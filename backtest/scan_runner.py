@@ -47,6 +47,8 @@ from zoneinfo import ZoneInfo
 import requests
 
 import paper_journal
+import neck_slope_priority as NSP
+import notify_score_and_alt_stop as NSAS
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -477,6 +479,51 @@ def build_payload(rows: list[dict], tier: str, scan_time: str, last_bar, n_watch
     return payload
 
 
+BELOW_ENTRY_NO_CHASE_TEXT = "现价已低于官方入场，不要市价追空。"
+
+
+def official_rr(sig: dict) -> float | None:
+    """Official R:R uses official entry vs TP1, never the scan's current-price rr."""
+    try:
+        entry = float(sig.get("official_entry"))
+        stop = float(sig.get("stop"))
+        t1 = float(sig.get("target_1h"))
+    except (TypeError, ValueError):
+        return None
+    if stop > entry > t1:
+        return (entry - t1) / (stop - entry)
+    return None
+
+
+def apply_notify_presentation(sig: dict) -> dict:
+    """Label an outgoing payload when price is already below the official entry.
+
+    Identity ``status`` is not rewritten. Does not POST. The box gap-watchdog and
+    missed-slot delay text are not part of this GitHub port.
+    """
+    out = sig
+    below = False
+    try:
+        current, official = sig.get("current"), sig.get("official_entry")
+        below = current is not None and official is not None and float(current) < float(official)
+    except (TypeError, ValueError):
+        below = False
+    title = sig.get("notify_title") or sig.get("title") or sig.get("status") or ""
+    if below:
+        title = STATUS_RETEST
+        out["notify_below_official_entry"] = True
+        note = out.get("note") or ""
+        if BELOW_ENTRY_NO_CHASE_TEXT not in note:
+            out["note"] = (note + " " + BELOW_ENTRY_NO_CHASE_TEXT).strip() if note else BELOW_ENTRY_NO_CHASE_TEXT
+    out["notify_title"] = title
+    out["title"] = title
+    rr_off = official_rr(sig)
+    if rr_off is not None:
+        out["official_rr"] = rr_off
+    out["notify_body"] = out.get("note") or ""
+    return out
+
+
 def summarize(sig: dict) -> dict:
     entry = sig.get("suggest_entry")
     if entry is None:
@@ -484,7 +531,7 @@ def summarize(sig: dict) -> dict:
     chart = sig.get("chart")
     exchange = sig.get("exchange") or "binance"
     tf = sig.get("timeframe") or "15m"
-    return {
+    out = {
         "signal_id": signal_id(sig),
         "timeframe": tf,
         "data_source": sig.get("data_source") or ("okx_swap" if exchange == "okx" else "binance_fapi"),
@@ -506,6 +553,7 @@ def summarize(sig: dict) -> dict:
         "neck_s2": sig.get("neck_s2"),
         "neck_class_cn": sig.get("neck_class_cn"),
         "neck_angle_deg": sig.get("neck_angle_deg"),
+        "neck_standard_angle_deg": sig.get("neck_standard_angle_deg"),
         "prop_ls_time": sig.get("prop_ls_time"),
         "prop_rs_time": sig.get("prop_rs_time"),
         "prop_ls_height": sig.get("prop_ls_height"),
@@ -557,7 +605,13 @@ def summarize(sig: dict) -> dict:
         "confirm_x3_text": sig.get("confirm_x3_text"),
         "break_bar_shanghai": sig.get("break_bar_shanghai"),
         "exits": sig.get("exits"),
+        "scoreboard_line": sig.get("scoreboard_line") or NSP.scoreboard_line(sig),
+        "scoreboard_quality": sig.get("scoreboard_quality"),
+        "scoreboard_divergence": sig.get("scoreboard_divergence"),
+        "neck_above_right_shoulder": sig.get("neck_above_right_shoulder"),
+        **NSAS.payload_fields(sig),
     }
+    return apply_notify_presentation(out)
 
 
 def acquire_lock():
@@ -679,11 +733,7 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
         data, nested_rows = strip_nested(data)
         if nested_box is not None:
             nested_box.append((data, nested_rows))
-        rows = [
-            s
-            for s in (data.get("signals") or [])
-            if isinstance(s, dict) and s.get("status") in ACTIONABLE
-        ]
+        rows = [s for s in (data.get("signals") or []) if notify_eligible(s, ACTIONABLE)]
         n_entry = sum(1 for s in rows if s.get("status") == "可入场")
         n_retest = sum(1 for s in rows if s.get("status") == STATUS_RETEST)
         n_watch = sum(1 for s in rows if s.get("status") == "观望")
@@ -1022,7 +1072,7 @@ def build_htf_payload(rows: list[dict], tf: str, scan_time: str, last_bar,
         "exchanges_scanned": scan_meta.get("exchanges") or ["binance"],
         "okx_ok": scan_meta.get("okx_ok", None),
         "okx_error": scan_meta.get("okx_error") or "",
-        "rule": scan_meta.get("rule") or "v3 价格认肩（左肩回调按收盘价）+ 收盘破颈线 + R:R≥1.5",
+        "rule": scan_meta.get("rule") or "v3 价格认肩（左肩回调按收盘价）+ 收盘破颈线 + R:R≥1.0",
         "disclaimer": (
             f"{HTF_TF_CN.get(tf, tf)}头肩（未验证）：v3 价格认肩，量/RSI/MACD 只作确认；"
             "1H/4H 历史回测为负、样本太薄，建议风险 0.5%，单独记账，不计入也不受 15m 熔断影响。只通知，不下单。"
@@ -1052,8 +1102,7 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
         data = json.loads(path.read_text(encoding="utf-8"))
         data, nested_rows = strip_nested(data)
         pending_nested.append((nested_rows, tf, data))
-        rows = [s for s in (data.get("signals") or [])
-                if isinstance(s, dict) and s.get("status") in HTF_ACTIONABLE]
+        rows = [s for s in (data.get("signals") or []) if notify_eligible(s, HTF_ACTIONABLE)]
         for s in rows:
             s.setdefault("timeframe", tf)
         book = paper_journal.HTF_BOOKS[tf]
@@ -1111,6 +1160,23 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
 
 # --------------------------------------------------------------------------- nested H&S
 NESTED_ACTIONABLE = {"可入场", "已破位·等回踩"}  # inner already requires a close below the small neckline to push
+
+
+def notify_eligible(sig, actionable) -> bool:
+    """Webhook eligibility. The neck-break review gate is may_enter_neck_break_notify_review.
+
+    Pre-break 观望 is excluded by ``actionable``. Missing angle / span / five-wave
+    audit does not invent a veto (that decision lives in neck_slope_priority).
+    Volume-advance observe blocking is not wired here: that module is not part
+    of this GitHub sync.
+    """
+    return (
+        isinstance(sig, dict)
+        and sig.get("status") in actionable
+        and NSP.may_enter_neck_break_notify_review(sig)
+    )
+
+
 NESTED_TF_CN = {"15m": "15分钟", "1h": "1小时", "4h": "4小时"}
 
 
@@ -1163,7 +1229,7 @@ def build_nested_payload(rows: list[dict], tf: str, scan_time: str, last_bar,
 def run_nested(rows: list[dict], tf: str, data: dict, dry_run: bool = False,
                journal_paths: dict | None = None) -> int:
     """Journal + push nested inner signals for one timeframe. Own book; no breaker; no cap."""
-    rows = [s for s in (rows or []) if isinstance(s, dict) and s.get("status") in NESTED_ACTIONABLE]
+    rows = [s for s in (rows or []) if notify_eligible(s, NESTED_ACTIONABLE)]
     for s in rows:
         s.setdefault("timeframe", tf)
     book = paper_journal.NESTED_BOOKS[tf]
