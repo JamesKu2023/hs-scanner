@@ -52,8 +52,10 @@ from hs_backtest_v2_3lines import (  # noqa: E402
 )
 import hs_shoulder_v3_core as V  # noqa: E402
 import scan_v6 as S6  # noqa: E402
+import same_hr_ls as SHLS  # noqa: E402  official RR_MIN=1.0; collector not wired here
 import okx_market  # noqa: E402
 import scan_15m as SC  # noqa: E402
+import neck_slope_priority as NSP  # noqa: E402
 import binance_data  # noqa: E402
 
 TIER_HTF = "htf"
@@ -61,7 +63,7 @@ STATUS_ENTRY = "可入场"
 STATUS_WATCH = "观望"
 STATUS_RETEST = "已破位·等回踩"
 HTF_RISK_PCT = 0.5
-RR_MIN = 1.5
+RR_MIN = SHLS.RR_MIN  # 1.0. Do not retune. Stop formula below stays RS high + 0.5 ATR.
 K_U = 1.5
 STOP_ATR = 0.5
 MMR = 0.005            # maintenance-margin allowance in the leverage cap
@@ -266,7 +268,7 @@ def make_row(symbol: str, tf: str, df: pd.DataFrame, ev: dict, df_up: pd.DataFra
         "note": (
             f"{cfg['label']} 收盘跌破颈线，按收盘价/下一根开盘入场；有效至 {to_shanghai(valid_until)}（北京时间），过期不追。"
             if is_entry else
-            f"{cfg['label']} 已收盘跌破颈线，但按收盘价追的盈亏比不足 1.5；在 {SC.fmt_px(ev['brk'])} 附近挂限价空单等回踩，有效至 {to_shanghai(valid_until)}，过期撤单。"
+            f"{cfg['label']} 已收盘跌破颈线，但按收盘价追的盈亏比不足 {RR_MIN:.1f}；在 {SC.fmt_px(ev['brk'])} 附近挂限价空单等回踩，有效至 {to_shanghai(valid_until)}，过期撤单。"
             if is_retest else
             f"{cfg['label']} 头肩已成型、尚未破位：等 {cfg['label']} 阴线收盘跌破 {SC.fmt_px(ev['brk'])} 再进，不要提前空。"
         ) + " 未验证（1H/4H 回测为负），建议风险 0.5%，单独记账，不计入15m熔断。",
@@ -275,6 +277,11 @@ def make_row(symbol: str, tf: str, df: pd.DataFrame, ev: dict, df_up: pd.DataFra
     S6.decorate(row, df, int(t), tf, SC.pivot_confirmation)  # 2026-11-14 v6 tier label + 比例分 + 确认 x/3
     row["note"] = row["note"].replace("未验证（1H/4H 回测为负）", f"{row['tier_cn']}（1H/4H 回测为负）")
     SC.attach_shoulder_prop(row, df)
+    if is_broken:
+        row["break_i"] = int(t)
+    NSP.attach_scoreboard(row, df)
+    import notify_score_and_alt_stop as NSAS
+    NSAS.attach_score_and_alt_stop(row, df, df_htf=df_up, htf_ts=last_close_ts, htf_bar_delta=cfg["up_delta"])
     return row
 
 
@@ -307,7 +314,12 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
                 # or because the current-price R:R is below 1.5 (R:R is measured at brk).
                 if high[ev["t"]:].max() >= ev["stop"] or low[ev["t"]:].min() <= ev["t1"]:
                     continue
-            out.append(dict(make_row(symbol, tf, df, ev, df_up), _ev_t=int(ev["t"])))
+            row = dict(make_row(symbol, tf, df, ev, df_up), _ev_t=int(ev["t"]))
+            # Post-break rows enter notify review only through the production gate
+            # (standard angle, head span, five-wave 情形甲/乙).
+            if row.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES and not NSP.may_enter_neck_break_notify_review(row):
+                continue
+            out.append(row)
         elif ev["kind"] == "forming" and ev["t"] == n - 1:
             out.append(dict(make_row(symbol, tf, df, ev, df_up), _ev_t=int(ev["t"])))
     # Prefer a market entry over a retest over a still-forming watch, same head.
@@ -455,7 +467,7 @@ def scan(tfs: list[str]) -> int:
             "n_retest": sum(1 for r in rs if r["status"] == STATUS_RETEST and not r.get("nested_signal")),
             "n_watch": sum(1 for r in rs if r["status"] == STATUS_WATCH and not r.get("nested_signal")),
             "n_nested": sum(1 for r in rs if r.get("nested_signal")),
-            "rule": "scan_htf.py: v3 价格认肩（左肩回调按收盘价）+ 收盘破颈线 + R:R≥1.5；量/RSI/MACD 只做确认信息",
+            "rule": f"scan_htf.py: v3 价格认肩（左肩回调按收盘价）+ 收盘破颈线 + R:R≥{RR_MIN:.1f}；量/RSI/MACD 只做确认信息",
             "scan_seconds_total": round(time.monotonic() - t0, 1),
             "binance_data": binance_data.summary(),
         }
