@@ -7,8 +7,9 @@ Pivots (price only, research/hs_v6_core.py, locked research/hs_v6_meta.json):
 Break: a bearish candle that CLOSES below the sloped v6 neckline (no band).
        Retest limit = the neckline value at the break bar.
 15m hard conditions = research V6B: span 12–80, trough gap >= 3, |RS-LS| <= 0.5*hgt,
-       head excess >= 0.2*hgt, RSI<50 + MACD break + volume > 1.5x MA20 on the break bar,
+       head excess >= 0.2*hgt, RSI<50 + MACD break on the break bar,
        1H not clearly bullish, R:R >= 1.5 (else 已破位·等回踩 when R:R at the break level >= 1.5).
+       Break-bar volume vs λ×MA20 is stored on the event (vol_ratio) and is not a hard veto.
 Proportion score and confirmation x/3 are display only (never filters).
 """
 from __future__ import annotations
@@ -167,14 +168,15 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
             if rsi_[t] >= 50 or not macd_break_ok(ml, ms, mh, t):
                 continue
             vr = float(vol[t] / vma[t]) if vma[t] > 0 else 0.0
-            if vr <= LAM:
-                continue
+            # Volume vs λ is recorded on the event. It does not drop the break
+            # (production annotates 破位量能不足; it is not a notify veto).
             if htf_bullish_at(df_htf, _ts(times.iloc[t]) + bar, htf_delta):
                 continue
             sig = make_signal(symbol, df, L, H, R, t, t + 1, lt, y1, rt, y2, vr)
             if sig is None:
                 continue
-            ev = dict(sig=sig, L=L, H=H, R=R, t=t, lt=lt, y1=y1, rt=rt, y2=y2, neck=nk, brk=brk, hgt=hgt)
+            ev = dict(sig=sig, L=L, H=H, R=R, t=t, lt=lt, y1=y1, rt=rt, y2=y2, neck=nk, brk=brk, hgt=hgt,
+                      vol_ratio=vr, vol_ratio_lam=LAM)
             if measured_ok(sig):
                 out.append(dict(ev, kind="entry"))
                 break

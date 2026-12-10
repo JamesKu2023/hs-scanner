@@ -48,6 +48,8 @@ from hs_15m_ac_forward import find_watch  # noqa: E402
 from hs_nearmiss import SUGGESTED_RISK_PCT, scan_nearmiss  # noqa: E402
 import okx_market  # noqa: E402
 import binance_data  # noqa: E402
+import same_hr_ls as SHLS  # noqa: E402  official RR_MIN=1.0 read by five_wave_notify_gate
+import neck_slope_priority as NSP  # noqa: E402
 
 # 档位：正式（已过样本外的 A+C，含「可入场」「观望」）与观察（near-miss，未验证）。
 TIER_FORMAL = "formal"
@@ -66,7 +68,7 @@ FAPI = "https://fapi.binance.com/fapi/v1/klines"
 UA = {"User-Agent": "hs-scan-15m/1.0"}
 BAR_15 = pd.Timedelta(minutes=15)
 BAR_1H = pd.Timedelta(hours=1)
-RR_MIN = 1.5
+RR_MIN = SHLS.RR_MIN  # 1.0; five_wave_notify_gate.jia_live_checks reads this. Do not retune.
 # "刚破位"：官方入场之后最多再看 24 根已收盘 15m（6 小时）
 ENTRY_FRESH_BARS = 24
 KLINE_LIMIT_15M = 800
@@ -173,6 +175,8 @@ def attach_neck_slope(row: dict, df15: pd.DataFrame | None = None, head_high=Non
         s2 = None
     row["neck_s2"] = None if s2 is None else round(float(s2), 4)
     row["neck_class_cn"] = neck_class_cn(s2)
+    # Standard angle is the notify-gate input. s2 stays comparison-only.
+    NSP.attach_standard_angle(row, df15, head_high=head_high)
     return row
 
 
@@ -783,7 +787,7 @@ def live_retest(symbol, df15, df1, sigs, now: pd.Timestamp,
             "dist_t1_pct": 100.0 * (brk - t1) / brk,
             "valid_until_shanghai": to_shanghai(valid_until),
             "note": (
-                f"15m 已收盘跌破颈线，但按收盘价追的盈亏比不足 1.5；在 {fmt_px(brk)} 附近挂限价空单等回踩，"
+                f"15m 已收盘跌破颈线，但按收盘价追的盈亏比不足 {RR_MIN:.1f}；在 {fmt_px(brk)} 附近挂限价空单等回踩，"
                 f"有效至 {to_shanghai(valid_until)}，过期撤单。"
             ),
         }
@@ -1428,7 +1432,7 @@ def write_outputs(meta: dict, rows: list[dict]):
 
     lines += [
         "建议入场对「可入场」是现价或官方下一根开盘；对「观望」必须等有效跌破，不要提前空。",
-        "风报 = (当前价 − 1.0H) / (止损 − 当前价)，必须 ≥ 1.5 才允许标成可入场。",
+        f"风报 = (当前价 − 1.0H) / (止损 − 当前价)，必须 ≥ {RR_MIN:.1f} 才允许标成可入场。",
         "「同币另一所」列出同一轮里另一家交易所也出信号的同一个币，可合并看。",
         "本扫描不自动下单。",
         "",
@@ -1510,8 +1514,10 @@ def clear_old_charts():
 def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestamp,
             events: list[dict] | None = None) -> list[dict]:
     """2026-11-14 三栋: 15m v6 rows (可入场 / 已破位·等回踩) after a close below the v6 neckline.
-    Same live gates as the old rule (fresh <= 24 bars, price between stop and TP1, R:R >= 1.5,
-    1H veto now). Tier 'v6', 0.5% risk, own paper book; unvalidated."""
+    Same live gates as the old rule (fresh <= 24 bars, price between stop and TP1, R:R >= RR_MIN,
+    1H veto now). Tier 'v6', 0.5% risk, own paper book; unvalidated.
+    Post-break rows then pass neck_slope_priority.may_enter_neck_break_notify_review
+    (standard angle, head span, five-wave 情形甲/乙)."""
     import scan_v6 as S6
     if events is None:
         events = S6.detect_15m(symbol, df15, df1)
@@ -1543,6 +1549,13 @@ def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestam
             head = ("15m 已收盘跌破 v6 颈线（三栋认肩），" if r["status"] == "可入场" else "")
             r["note"] = head + (r.get("note") or "") + " 15m·v6 三栋认肩·未验证，建议风险 0.5%，单独记账（paper_v6_15m）。"
             attach_shoulder_prop(r, df15)
+            r["break_i"] = int(ev["t"])
+            NSP.attach_scoreboard(r, df15)
+            import notify_score_and_alt_stop as NSAS
+            NSAS.attach_score_and_alt_stop(r, df15, df_htf=df1, htf_ts=now, htf_bar_delta=BAR_1H)
+            # Neck-break notify review: angle band, head span, five-wave 情形甲/乙.
+            if r.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES and not NSP.may_enter_neck_break_notify_review(r):
+                continue
             r["_ev_t"] = int(ev["t"])
             rows.append(r)
     entry_heads = {r["H"] for r in rows if r["status"] == "可入场"}

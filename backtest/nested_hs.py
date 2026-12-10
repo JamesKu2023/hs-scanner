@@ -37,6 +37,7 @@ import pandas as pd
 import scan_htf as HT  # noqa: E402  (also puts research/ on sys.path)
 import hs_shoulder_v3_core as V  # noqa: E402
 import scan_15m as SC
+import neck_slope_priority as NSP
 from hs_backtest import neck_at, to_shanghai
 from hs_backtest_v2_3lines import BREAK_LOOKAHEAD, _ts, levels_at
 
@@ -227,7 +228,7 @@ def inner_text(parent: dict, child: dict, status: str, ref: float | None = None)
     if status == HT.STATUS_ENTRY:
         return f"{head}，小颈线破位先入场；{tgt}。"
     if status == HT.STATUS_RETEST:
-        return f"{head}，小颈线已收盘跌破但按收盘价追盈亏比不足 1.5，在小颈线 {_px(child['break_level'])} 挂限价等回踩；{tgt}。"
+        return f"{head}，小颈线已收盘跌破但按收盘价追盈亏比不足 {RR_MIN:.1f}，在小颈线 {_px(child['break_level'])} 挂限价等回踩；{tgt}。"
     return f"{head}，等小颈线 {_px(child['break_level'])} 收盘跌破再进；{tgt}。"
 
 
@@ -236,7 +237,7 @@ def outer_text(child: dict, lowrr: dict | None = None) -> str:
          f"小H=右肩 {child['H_time'][5:]} {_px(child['H_px'])} / 小RS {child['R_time'][5:]} {_px(child['R_px'])}，"
          f"小颈线 {_px(child['neck_now'])}）")
     if lowrr is not None:
-        s += f"；小颈线已破但按小形态止损 R:R {lowrr['rr']:.1f}<1.5，未单独发小形态入场"
+        s += f"；小颈线已破但按小形态止损 R:R {lowrr['rr']:.1f}<{RR_MIN:.1f}，未单独发小形态入场"
     return s + "。"
 
 
@@ -363,6 +364,18 @@ def live_nested(symbol: str, tf: str, df, df_up, rows: list[dict], events: list[
         row["tier_cn"] = f"{tf}·嵌套小头肩·未验证" if tf == "15m" else f"{tf.upper()}·嵌套小头肩·未验证"
         row["note"] = (row.get("note") or "").replace(HT.S6.V6_TIER_CN.get(tf, "@@"), "嵌套小头肩·未验证")
         decorate_inner(row, df, e, tf)
+        NSP.attach_scoreboard(row, df)
+        import notify_score_and_alt_stop as NSAS
+        _cfg = cfg or HT.TF_CFG.get(tf) or CFG_15M
+        _bar = _cfg.get("bar")
+        _up_delta = _cfg.get("up_delta")
+        _ts_htf = None
+        if _bar is not None and len(df):
+            _ts_htf = _ts(df["dt"].iloc[-1]) + _bar
+        NSAS.attach_score_and_alt_stop(row, df, df_htf=df_up, htf_ts=_ts_htf, htf_bar_delta=_up_delta)
+        if row.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES and not NSP.may_enter_neck_break_notify_review(row):
+            done.add(key)
+            continue
         out.append(row); done.add(key)
     heads_entry = {r["H"] for r in out if r["status"] == HT.STATUS_ENTRY}
     heads_retest = {r["H"] for r in out if r["status"] == HT.STATUS_RETEST}
