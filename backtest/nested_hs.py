@@ -20,7 +20,7 @@ never gates. Rules (locked in research/hs_nested_meta.json before any result was
   troughs >= 3 bars apart, L->R span 12-80 bars); time symmetry (R-H)/(H-L) in [1/3, 3].
 - Signal: identical to scan_htf -- bearish close below the inner break level within 24 bars after
   the inner RS (and at/after outer t0); entry = that close; stop = inner RS high + 0.5 ATR;
-  TP1 = inner neck - 1.0 inner Hgt (close 60%, then BE), TP2 = 1.5 Hgt; R:R >= 1.5; 观望 = formed,
+  TP1 = inner neck - 1.0 inner Hgt (close 60%, then BE), TP2 = 1.5 Hgt; R:R >= RR_MIN; 观望 = formed,
   not broken, R:R at the break level >= 1.5 (kept in signals.json only; the runner webhooks an
   inner signal only after a close below the small neckline). Outer neck / outer targets shown as
   follow-up targets. Nested outer notes only ride on post-break parent alerts (the runner no
@@ -37,6 +37,8 @@ import pandas as pd
 import scan_htf as HT  # noqa: E402  (also puts research/ on sys.path)
 import hs_shoulder_v3_core as V  # noqa: E402
 import scan_15m as SC
+import neck_slope_priority as NSP
+import volume_advance_observe as VAO
 from hs_backtest import neck_at, to_shanghai
 from hs_backtest_v2_3lines import BREAK_LOOKAHEAD, _ts, levels_at
 
@@ -227,7 +229,7 @@ def inner_text(parent: dict, child: dict, status: str, ref: float | None = None)
     if status == HT.STATUS_ENTRY:
         return f"{head}，小颈线破位先入场；{tgt}。"
     if status == HT.STATUS_RETEST:
-        return f"{head}，小颈线已收盘跌破但按收盘价追盈亏比不足 1.5，在小颈线 {_px(child['break_level'])} 挂限价等回踩；{tgt}。"
+        return f"{head}，小颈线已收盘跌破但按收盘价追盈亏比不足 {RR_MIN:.1f}，在小颈线 {_px(child['break_level'])} 挂限价等回踩；{tgt}。"
     return f"{head}，等小颈线 {_px(child['break_level'])} 收盘跌破再进；{tgt}。"
 
 
@@ -236,7 +238,7 @@ def outer_text(child: dict, lowrr: dict | None = None) -> str:
          f"小H=右肩 {child['H_time'][5:]} {_px(child['H_px'])} / 小RS {child['R_time'][5:]} {_px(child['R_px'])}，"
          f"小颈线 {_px(child['neck_now'])}）")
     if lowrr is not None:
-        s += f"；小颈线已破但按小形态止损 R:R {lowrr['rr']:.1f}<1.5，未单独发小形态入场"
+        s += f"；小颈线已破但按小形态止损 R:R {lowrr['rr']:.1f}<{RR_MIN:.1f}，未单独发小形态入场"
     return s + "。"
 
 
@@ -304,7 +306,7 @@ def find_parent(outers, H, t):
 
 
 def live_nested(symbol: str, tf: str, df, df_up, rows: list[dict], events: list[dict], outers: list[dict],
-                extra_outers: list[dict] | None = None, cfg: dict | None = None) -> list[dict]:
+                extra_outers: list[dict] | None = None, cfg: dict | None = None, htf_ts=None) -> list[dict]:
     """Annotate regular rows (outer/inner) in place and return the nested inner signal rows that are
     actionable at the last closed bar."""
     n = len(df)
@@ -363,6 +365,31 @@ def live_nested(symbol: str, tf: str, df, df_up, rows: list[dict], events: list[
         row["tier_cn"] = f"{tf}·嵌套小头肩·未验证" if tf == "15m" else f"{tf.upper()}·嵌套小头肩·未验证"
         row["note"] = (row.get("note") or "").replace(HT.S6.V6_TIER_CN.get(tf, "@@"), "嵌套小头肩·未验证")
         decorate_inner(row, df, e, tf)
+        import notify_score_and_alt_stop as NSAS
+        _cfg = cfg or HT.TF_CFG.get(tf) or CFG_15M
+        _bar = _cfg.get("bar")
+        _up_delta = _cfg.get("up_delta")
+        _ts_htf = htf_ts
+        if _ts_htf is None and _bar is not None and len(df):
+            _ts_htf = _ts(df["dt"].iloc[-1]) + _bar
+        # t516 review2：二次 attach 前确保破位棒下标（make_row 已写；防御性补齐）
+        row["_ev_t"] = int(e["t"])
+        if e.get("kind") in ("entry", "retest"):
+            row["break_i"] = int(e["t"])
+        NSP.attach_scoreboard(row, df, df_htf=df_up, htf_ts=_ts_htf, htf_bar_delta=_up_delta, require_htf=True)
+        VAO.attach_to_row(row, df)
+        NSAS.attach_score_and_alt_stop(row, df, df_htf=df_up, htf_ts=_ts_htf, htf_bar_delta=_up_delta)
+        # 2026-12-08 四层打分上图 + 段内红绿（只标注；在 NSAS 之后、通知门判定之前/之后均不改门）
+        try:
+            import four_layer_score_chart as FL
+            FL.attach_four_layer(row, df, df_htf=df_up, htf_ts=_ts_htf, htf_bar_delta=_up_delta)
+            FL.attach_notify_line(row)
+        except Exception as e:  # annotation only; never break the scan
+            print(f"  four-layer annotation skipped: {type(e).__name__} {e}", flush=True)
+        # Keep an already-vetoed review; do not resend.
+        if row.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES and not NSP.may_enter_neck_break_notify_review(row):
+            done.add(key)
+            continue
         out.append(row); done.add(key)
     heads_entry = {r["H"] for r in out if r["status"] == HT.STATUS_ENTRY}
     heads_retest = {r["H"] for r in out if r["status"] == HT.STATUS_RETEST}
@@ -393,13 +420,13 @@ def outers_from_rows(rows: list[dict], df) -> list[dict]:
     return out
 
 
-def scan_15m_nested(symbol: str, df15i, df1i, rows: list[dict]) -> list[dict]:
+def scan_15m_nested(symbol: str, df15i, df1i, rows: list[dict], now=None) -> list[dict]:
     """15m: annotate BASE rows + v3 outers, return nested inner rows (tier watch, 0.5%, unvalidated)."""
     events, outers = outer_patterns(df15i)
     extra = outers_from_rows(rows, df15i)
     known = {(o["H"], o["R"]) for o in outers}
     extra = [o for o in extra if (o["H"], o["R"]) not in known]
-    out = live_nested(symbol, "15m", df15i, df1i, rows, [], outers, extra, cfg=CFG_15M)
+    out = live_nested(symbol, "15m", df15i, df1i, rows, [], outers, extra, cfg=CFG_15M, htf_ts=now)
     for r in out:
         r["note"] = ("15m 嵌套小头肩：" + (r.get("note") or "")).replace("15m 收盘", "收盘")
     return out

@@ -47,7 +47,8 @@ BOOK_NESTED_1H = "nested1h"
 BOOK_NESTED_4H = "nested4h"
 NESTED_BOOKS = {"15m": BOOK_NESTED_15M, "1h": BOOK_NESTED_1H, "4h": BOOK_NESTED_4H}
 NESTED_BOOK_TF = {v: k for k, v in NESTED_BOOKS.items()}
-# 2026-11-14 三栋: 15m v6 三栋认肩（未验证 0.5%）独立账本；15m 熔断改为只作用在这个账本上。
+# 2026-11-14 三栋: 15m v6 三栋认肩（未验证 0.5%）独立账本；纸面 day_R/连亏仍记在此账本。
+# 2026-12-01: 不再把 tripped 写成通知门，也不再发熔断简报。
 # 旧 formal / watch 账本不再开新仓（扫描器不再产生这两档），已有持仓继续跟踪到平仓。
 BOOK_V6_15M = "v6_15m"
 TIER_V6 = "v6"
@@ -67,7 +68,7 @@ MAX_CONCURRENT = 2
 EQUITY_START = 1.0
 DAY_R_LIMIT = -3.0
 LOSS_STREAK_LIMIT = 3
-BREAKER_RESUME_HOUR = 9  # Beijing; overnight 24h scans must not resume a prior day's trip before 09:02
+BREAKER_RESUME_HOUR = 9  # retained for review only; no longer a notify-suppress clock
 BLOCKED_NOTE = "熔断中，未推送入场提醒。"
 
 FetchFn = Callable[[str, pd.Timestamp | None], pd.DataFrame]
@@ -246,9 +247,9 @@ def empty_journal(now: datetime | None = None, book: str = BOOK_FORMAL) -> dict:
             "day_R": 0.0,
             "loss_streak": 0,
             "resume_note": (
-                "次日北京时间第一个扫描（09:02）自动恢复推送；"
-                "当日 −3R 计数按日历日清零；"
-                "连亏计数保留到之后出现盈利平仓，但次日仍允许重新推送。"
+                "纸面 day_R 与连亏仅供复盘，不再作为通知门；"
+                "已有 tripped 在评估时清除；notification_plan 恒为不抑制、不发熔断简报；"
+                "加载本代码后，当晚已触发的 15m 停发立即解除。"
             ),
         },
         "trades": [],
@@ -636,72 +637,61 @@ def day_realized_R(journal: dict, day: str) -> float:
     return float(total)
 
 
-def maybe_resume_breaker(journal: dict, now: datetime | None = None) -> bool:
-    """Clear a previous calendar day's trip. Returns True if just resumed.
+def _breaker_review_note() -> str:
+    return (
+        "纸面 day_R 与连亏仅供复盘，不再作为通知门；"
+        "已有 tripped 在评估时清除；notification_plan 恒为不抑制、不发熔断简报；"
+        "加载本代码后，当晚已触发的 15m 停发立即解除。"
+    )
 
-    Resume only at/after 09:00 Beijing, so the first eligible scan is still 09:02
-    even though the daemon now also runs overnight.
+
+def maybe_resume_breaker(journal: dict, now: datetime | None = None) -> bool:
+    """Clear a stored trip flag immediately. 09:02 is no longer a suppress clock.
+
+    Returns True if a stored trip was cleared. Refreshes day_R / loss_streak for
+    review. Does not save the journal. notification_plan does not depend on this.
     """
     t = now_sh(now)
-    if t.hour < BREAKER_RESUME_HOUR:
-        return False
     today = t.strftime("%Y-%m-%d")
     b = journal.setdefault("breaker", empty_journal()["breaker"])
-    trip_date = b.get("trip_date")
-    if b.get("tripped") and trip_date and str(trip_date) < today:
+    b["day_R"] = day_realized_R(journal, today)
+    b["loss_streak"] = loss_streak(journal)
+    if b.get("tripped"):
         b["tripped"] = False
         b["reason"] = ""
-        # notice_sent_date stays as the old day so a new trip today can notify again
-        b["day_R"] = day_realized_R(journal, today)
-        b["loss_streak"] = loss_streak(journal)
+        b["resume_note"] = _breaker_review_note()
+        # trip_date and notice_sent_date stay as historical; already-sent briefs are not rewritten.
         return True
     return False
 
 
 def evaluate_breaker(journal: dict, now: datetime | None = None) -> dict:
-    """Update breaker flags. An old 3-loss streak does not re-trip until a new close today."""
+    """Record day_R and loss_streak for review. Never write tripped as a notify gate.
+
+    Also clears any existing tripped flag (cutover-load lift of today's v6_15m
+    suppress once this code later runs against a journal). Does not change fill math.
+    """
     t = now_sh(now)
     today = t.strftime("%Y-%m-%d")
     b = journal.setdefault("breaker", empty_journal()["breaker"])
-    maybe_resume_breaker(journal, t)
     day_r = day_realized_R(journal, today)
     streak = loss_streak(journal)
     b["day_R"] = float(day_r)
     b["loss_streak"] = int(streak)
-
-    # Stay tripped overnight after a previous calendar day's trip until 09:02.
-    if b.get("tripped") and (b.get("trip_date") == today or t.hour < BREAKER_RESUME_HOUR):
-        return b
-
-    reasons: list[str] = []
-    if day_r <= DAY_R_LIMIT:
-        reasons.append(f"当日账户已实现盈亏合计 {day_r:.3f}R，触发熔断（阈值 {DAY_R_LIMIT:.0f}R）")
-
-    closed = _closed_account_trades(journal)
-    last_exit_today = False
-    if closed:
-        last_exit = str(closed[-1].get("exit_time") or "")[:10]
-        last_exit_today = last_exit == today
-    if streak >= LOSS_STREAK_LIMIT and last_exit_today:
-        reasons.append(f"账户内最近 {streak} 笔已平仓均为亏损，触发熔断")
-
-    if reasons:
-        b["tripped"] = True
-        b["trip_date"] = today
-        b["reason"] = "；".join(reasons)
-    else:
-        b["tripped"] = False
-        if b.get("trip_date") != today:
-            b["reason"] = ""
+    if b.get("tripped"):
+        b["reason"] = ""
+    b["tripped"] = False
+    b["resume_note"] = _breaker_review_note()
     return b
 
 
 def is_tripped(journal: dict, now: datetime | None = None) -> bool:
-    maybe_resume_breaker(journal, now)
-    return bool((journal.get("breaker") or {}).get("tripped"))
+    """Notify-gate helper: always False. Does not mutate the journal (ignore path)."""
+    return False
 
 
 def breaker_notice_payload(journal: dict, scan_time: str | None = None, now: datetime | None = None) -> dict:
+    """Kept for review/tests. Production notification_plan no longer emits this payload."""
     b = journal.get("breaker") or {}
     t = now_sh(now)
     return {
@@ -716,19 +706,16 @@ def breaker_notice_payload(journal: dict, scan_time: str | None = None, now: dat
 
 
 def notification_plan(journal: dict, now: datetime | None = None) -> dict:
-    """Decide whether to suppress the trading webhook and/or send the one-time breaker notice."""
-    t = now_sh(now)
-    today = t.strftime("%Y-%m-%d")
-    maybe_resume_breaker(journal, t)
-    b = journal.get("breaker") or {}
-    tripped = bool(b.get("tripped"))
-    sent = str(b.get("notice_sent_date") or "") == today
-    # Do not re-notify a previous day's still-active trip during 00:00-08:59.
-    send_notice = tripped and not sent and str(b.get("trip_date") or "") == today
+    """Production notify plan: never suppress, never send a circuit_breaker brief.
+
+    Constant, and does not mutate the journal. A still-tripped on-disk v6_15m
+    ledger is ignored, so a later cutover/restart lifts tonight's suppress even
+    before evaluate_breaker clears the stored flag.
+    """
     return {
-        "suppress_trading": tripped,
-        "send_breaker_notice": send_notice,
-        "payload": breaker_notice_payload(journal, now=t) if send_notice else None,
+        "suppress_trading": False,
+        "send_breaker_notice": False,
+        "payload": None,
     }
 
 
@@ -933,9 +920,9 @@ def update_from_scan(
     已破位·等回踩 is also ignored here: the live simulator assumes a market fill at
     official_entry_time, and does not wait for a limit at the break level to be tagged.
 
-    book="formal": ingests 可入场 into paper_journal.json, drives the circuit breaker.
+    book="formal": ingests 可入场 into paper_journal.json. No longer a notify gate.
     book="watch":  ingests 观察 into paper_watch_journal.json (0.5% risk). Never evaluates
-                   or trips a breaker; never touches the formal journal.
+                   a notify-suppressing breaker; never touches the formal journal.
     Always runs even when there are no new signals, so open trades keep being marked.
     """
     if book not in BOOK_STATUS:
@@ -1001,10 +988,9 @@ def update_from_scan(
 
     if book in BREAKER_BOOKS:
         evaluate_breaker(journal, t)
-        if (journal.get("breaker") or {}).get("tripped"):
-            note_alerts_blocked(journal, new_ids)
+        # Do not annotate new trades with BLOCKED_NOTE; existing notes are left as-is.
     else:
-        # Watch / old formal / HTF / nested books: never trip anything (breaker lives on v6_15m).
+        # Watch / old formal / HTF / nested books: never trip anything (stats live on v6_15m).
         b = journal.setdefault("breaker", empty_journal(book=book)["breaker"])
         b["tripped"] = False
         b["reason"] = ""
@@ -1067,10 +1053,7 @@ def render_snapshot(journal: dict, now: datetime | None = None) -> str:
     if (journal.get("book") == BOOK_WATCH or journal.get("book") in BOOK_TIMEFRAME
             or journal.get("book") in NESTED_BOOK_TF):
         return render_watch_snapshot(journal, now=now)
-    if b.get("tripped"):
-        br = f"已熔断（{b.get('trip_date')}）。{b.get('reason') or ''} 次日 09:02 起恢复推送，开仓纸面单仍继续记账。"
-    else:
-        br = "未熔断，可推送新信号。"
+    br = "day_R 与连亏仅供复盘，不再作为通知门；合格形态仍可推送。"
     lines = [
         ("# 15m·v6 三栋认肩 纸面记账（未验证，0.5% 风险，不下单）" if journal.get("book") == BOOK_V6_15M
          else "# 纸面交易记账（不下单）"),
@@ -1155,7 +1138,7 @@ def render_snapshot(journal: dict, now: datetime | None = None) -> str:
         "- 表格：`scan_out/paper_trades.csv`",
         "- 本快照：`scan_out/paper_journal.md`",
         "",
-        "本模块只记账、只在熔断时抑制新的入场提醒，绝不自动下单。",
+        "本模块只记账，不再因熔断停发入场提醒，绝不自动下单。",
         "",
     ]
     return "\n".join(lines)
@@ -1216,7 +1199,7 @@ def render_watch_snapshot(journal: dict, now: datetime | None = None) -> str:
             f"已平 {st['n_closed']} 笔，平均 {mean}，PF {pf}。",
             "",
             "本账本与正式账本（paper_journal.json）完全分开：不计入正式统计、不触发正式熔断。",
-            "正式熔断期间观察提醒也停发，但观察单仍在这里记账。",
+            "15m 纸面亏损不再停发观察提醒；观察单仍在这里记账。",
             "",
         ]
     lines = head + [

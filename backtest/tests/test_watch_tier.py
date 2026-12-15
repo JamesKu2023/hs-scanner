@@ -34,6 +34,8 @@ def sig(symbol, status="观察", entry_time="2026-11-11 10:00", R="2026-11-11 08
         "L_time": "2026-11-11 06:00", "H_time": "2026-11-11 07:15", "R_time": f"{R} {symbol}",
         "official_entry": 100.0, "official_entry_time": entry_time, "suggest_entry": 100.0,
         "stop": 102.0, "target_1h": 97.0, "target_15h": 95.5, "current": 100.0, "rr": 1.5, "neck": 99.0,
+        # Plumbing fixture: the structure gate already passed. The gate itself is not relaxed.
+        "notify_structure_gate": {"evaluated": True, "passes": True, "blocks": []},
     }
     if status == "观察":
         d.update({"tier": "watch", "missed_condition": "shoulder_sym", "missed_text": "两肩高度差 0.9 ATR",

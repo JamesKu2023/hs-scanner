@@ -40,16 +40,17 @@ jobs:
 
       - name: Scan (notify only, never places orders)
         env:
-          HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
-          HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
+          # Trial: the box daemon remains the only notifier. Do not pass webhook
+          # secrets here, or a scheduled run of this file would double-push.
+          HS_PUSH_DISABLED: "1"
+          HS_WEBHOOK_URL: ""
+          HS_WEBHOOK_KEY: ""
           HS_FORCE_15M: ${{ github.event.inputs.force_15m || '0' }}
           HS_BINANCE_SOURCE: auto
           TZ: Asia/Shanghai
           MPLBACKEND: Agg
         run: |
-          if [ -z "$HS_WEBHOOK_URL" ] || [ -z "$HS_WEBHOOK_KEY" ]; then
-            echo "::notice::HS_WEBHOOK_URL / HS_WEBHOOK_KEY 未设置：照常扫描记账，但不推送。"
-          fi
+          echo "::notice::trial: HS_PUSH_DISABLED=1, webhook env empty. Box daemon remains the notifier."
           python backtest/gha_runner.py
 
       - name: Commit state

@@ -27,22 +27,29 @@ import pandas as pd
 import requests
 
 HERE = Path(__file__).resolve().parent
+# 隔离候选：池文件写本候选 pools/；每次扫描前重选（max_age=0）
 ROOT = HERE.parent
+# 池文件路径：候选写 pools/，生产写根目录（切产后自然落到生产路径）
+if "candidates" in HERE.parts:
+    OKX_POOL_PATH = ROOT / "pools" / "okx_pool.json"
+else:
+    OKX_POOL_PATH = ROOT / "okx_pool.json"
+# 池龄不依赖路径：每次扫描前按当前成交额重选前 100
+OKX_POOL_MAX_AGE_SEC = 0
 OKX_BASE = "https://www.okx.com"
-OKX_POOL_PATH = ROOT / "okx_pool.json"
-OKX_POOL_MAX_AGE_SEC = 24 * 3600
-OKX_POOL_TOP_N = 30
+OKX_POOL_TOP_N = 100
 MIN_LIST_DAYS = 14
 MAX_ABS_FUNDING = 0.001
 UA = {"User-Agent": "hs-scan-15m/1.0 (+okx public)"}
-BAR_MS = {"15m": 15 * 60 * 1000, "1H": 60 * 60 * 1000, "4H": 4 * 60 * 60 * 1000,
-          "1Dutc": 24 * 60 * 60 * 1000}  # 4H/1Dutc: 1H/4H scan (scan_htf.py)
+BAR_MS = {"1m": 60 * 1000, "15m": 15 * 60 * 1000, "1H": 60 * 60 * 1000, "4H": 4 * 60 * 60 * 1000,
+          "1Dutc": 24 * 60 * 60 * 1000}  # 1m: official-entry retest bars; 4H/1Dutc: 1H/4H scan (scan_htf.py)
 
 # Same stable / fiat exclusion as the Binance core pool.
 try:
-    from build_core_pool import STABLE_BASES  # type: ignore
+    from build_core_pool import STABLE_BASES, GOLD_OR_RWA_BASES  # type: ignore
 except Exception:  # pragma: no cover
     STABLE_BASES = {"USDC", "USDT", "DAI", "FDUSD", "TUSD", "BUSD", "USDE", "USD1", "PYUSD", "EUR"}
+    GOLD_OR_RWA_BASES = {"PAXG", "XAUT"}
 
 
 class OkxError(RuntimeError):
@@ -227,7 +234,7 @@ def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> d
     insts = _get("/api/v5/public/instruments", {"instType": "SWAP"}, LIMIT_PUBLIC)
     meta = {i["instId"]: i for i in insts}
     now_ms = int(time.time() * 1000)
-    excluded = {"not_usdt_swap": 0, "stable": 0, "not_crypto": 0, "not_live": 0,
+    excluded = {"not_usdt_swap": 0, "stable": 0, "gold_rwa": 0, "not_crypto": 0, "not_live": 0,
                 "short_history": 0, "extreme_funding": 0}
     cands = []
     for t in tickers:
@@ -238,6 +245,9 @@ def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> d
         base = okx_base(iid)
         if base in STABLE_BASES:
             excluded["stable"] += 1
+            continue
+        if base in GOLD_OR_RWA_BASES:
+            excluded["gold_rwa"] += 1
             continue
         m = meta.get(iid) or {}
         # instCategory 1 = crypto; 3 = tokenized stocks/ETFs, 4 = commodities (XAU, CL...).
@@ -286,8 +296,10 @@ def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> d
             "quote_volume": "volCcy24h * last",
             "exclude_stable_bases": True,
             "crypto_only": "instCategory == 1 (drops tokenized stocks/ETFs and commodities)",
+            "exclude_gold_rwa_bases": sorted(GOLD_OR_RWA_BASES),
             "min_list_days": MIN_LIST_DAYS,
             "max_abs_funding": MAX_ABS_FUNDING,
+            "t505_note": "使用池子前按当前成交额重选；候选写 pools/okx_pool.json",
         },
         "excluded_counts": excluded,
         "symbols": chosen,
@@ -314,6 +326,7 @@ def load_okx_pool(path: Path = OKX_POOL_PATH, max_age: float = OKX_POOL_MAX_AGE_
         try:
             pool = build_okx_pool()
             if pool["symbols"]:
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps(pool, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                 log(f"okx pool rebuilt: {len(pool['symbols'])} symbols")
         except Exception as e:

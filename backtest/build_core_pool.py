@@ -16,9 +16,16 @@ from pathlib import Path
 
 import requests
 
-ROOT = Path(__file__).resolve().parents[1]
-OUT_JSON = ROOT / "core_pool.json"
-OUT_MD = ROOT / "core_pool.md"
+_HERE = Path(__file__).resolve().parent
+# 隔离候选：写到本候选 pools/，绝不覆盖生产 /workspace/trading/core_pool.json
+if "candidates" in _HERE.parts:
+    ROOT = _HERE.parent  # .../pool_candle_label_20261211
+    OUT_JSON = ROOT / "pools" / "core_pool.json"
+    OUT_MD = ROOT / "pools" / "core_pool.md"
+else:
+    ROOT = _HERE.parent
+    OUT_JSON = ROOT / "core_pool.json"
+    OUT_MD = ROOT / "core_pool.md"
 
 FAPI = "https://fapi.binance.com"
 UA = {"User-Agent": "hs-core-pool/1.0"}
@@ -31,9 +38,14 @@ STABLE_BASES = {
     "PAX", "TUSD", "USD",
 }
 
-TOP_N = 30
+TOP_N = 100
 MAX_ABS_FUNDING = 0.001  # 0.1% per 8h
 MIN_HISTORY_DAYS = 14
+# 黄金锚定及明确非加密（t505）：PAXG/XAUT 即使 underlyingType=COIN 也剔除。
+GOLD_OR_RWA_BASES = {"PAXG", "XAUT"}
+# underlyingType 必须是 COIN；TRADIFI_PERPETUAL 已由 contractType==PERPETUAL 挡掉。
+REQUIRE_UNDERLYING_TYPE = "COIN"
+
 MAJORS = {"BTCUSDT", "ETHUSDT"}
 
 
@@ -54,12 +66,20 @@ def main() -> int:
     prem = {p["symbol"]: p for p in get_json("/fapi/v1/premiumIndex")}
 
     eligible = []
-    excluded = {"not_usdt_perp": 0, "stable": 0, "not_trading": 0,
+    excluded = {"not_usdt_perp": 0, "tradifi_perp": 0, "stable": 0, "gold_rwa": 0,
+                "not_coin_underlying": 0, "not_trading": 0,
                 "short_history": 0, "extreme_funding": 0, "no_ticker": 0}
 
     for s in info.get("symbols", []):
         symbol = s.get("symbol", "")
-        if s.get("contractType") != "PERPETUAL" or s.get("quoteAsset") != "USDT":
+        ctype = s.get("contractType")
+        if s.get("quoteAsset") != "USDT":
+            excluded["not_usdt_perp"] += 1
+            continue
+        if ctype == "TRADIFI_PERPETUAL":
+            excluded["tradifi_perp"] += 1
+            continue
+        if ctype != "PERPETUAL":
             excluded["not_usdt_perp"] += 1
             continue
         if s.get("status") != "TRADING":
@@ -68,6 +88,13 @@ def main() -> int:
         base = s.get("baseAsset", "")
         if base in STABLE_BASES:
             excluded["stable"] += 1
+            continue
+        if base in GOLD_OR_RWA_BASES or symbol in {b + "USDT" for b in GOLD_OR_RWA_BASES}:
+            excluded["gold_rwa"] += 1
+            continue
+        ut = s.get("underlyingType") or ""
+        if ut != REQUIRE_UNDERLYING_TYPE:
+            excluded["not_coin_underlying"] += 1
             continue
         onboard = s.get("onboardDate") or s.get("deliveryDate") or 0
         try:
@@ -101,6 +128,9 @@ def main() -> int:
         eligible.append({
             "symbol": symbol,
             "base_asset": base,
+            "underlying_type": s.get("underlyingType"),
+            "underlying_sub_type": s.get("underlyingSubType"),
+            "contract_type": ctype,
             "quote_volume_24h": qvol,
             "funding_rate": funding,
             "funding_rate_pct_8h": funding * 100.0,
@@ -120,16 +150,21 @@ def main() -> int:
         "rules": {
             "market": "Binance USDT-M perpetual",
             "exclude_stable_bases": sorted(STABLE_BASES),
+            "exclude_gold_rwa_bases": sorted(GOLD_OR_RWA_BASES),
+            "require_underlying_type": REQUIRE_UNDERLYING_TYPE,
+            "exclude_contract_types": ["TRADIFI_PERPETUAL"],
             "top_n_by_24h_quote_volume": TOP_N,
             "max_abs_funding_per_8h": MAX_ABS_FUNDING,
             "min_history_days": MIN_HISTORY_DAYS,
             "slippage_bps": {"BTCUSDT": 2, "ETHUSDT": 2, "others": 5},
+            "t505_note": "每次扫描前重选前100；候选写 pools/core_pool.json，不改生产池",
         },
         "excluded_counts": excluded,
         "n_eligible_before_top": len(eligible),
         "n": len(picked),
         "symbols": picked,
     }
+    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     lines = [
@@ -140,8 +175,9 @@ def main() -> int:
         "",
         "## 筛选标准",
         "",
-        f"- 只保留币安 **USDT 永续**、状态为 TRADING 的合约。",
+        f"- 只保留币安 **USDT 永续**（contractType=PERPETUAL）、状态为 TRADING 的合约；排除 TRADIFI_PERPETUAL。",
         f"- 排除稳定币/法币本位（如 USDC、FDUSD、DAI、USDE、EUR 等，共 {len(STABLE_BASES)} 个代码）。",
+        f"- 排除黄金锚定 {sorted(GOLD_OR_RWA_BASES)}；underlyingType 必须为 {REQUIRE_UNDERLYING_TYPE}。",
         f"- 上市至少 **{MIN_HISTORY_DAYS} 天**，以保证 15m 形态跨度（最多 80 根）和 1H EMA60 能算出来。",
         f"- 当前资金费率绝对值不超过 **0.1% / 8h**（即 `|lastFundingRate| ≤ 0.001`），避开极端拥挤费率。",
         f"- 在通过以上过滤的合约里，按 24h 报价货币成交额（USDT）取前 **{TOP_N}**。",

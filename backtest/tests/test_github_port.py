@@ -21,7 +21,7 @@ import render_from_payload as RP  # noqa: E402
 import scan_15m  # noqa: E402
 import scan_htf  # noqa: E402
 import scan_runner as SR  # noqa: E402
-from test_htf import synth_hs  # noqa: E402
+from test_htf import supporting_higher_tf, synth_hs  # noqa: E402
 
 TZ = ZoneInfo("Asia/Shanghai")
 
@@ -137,7 +137,7 @@ def test_pool_age_from_asof(tmp_path):
 def test_chart_spec_roundtrip_renders(tmp_path, monkeypatch):
     df = synth_hs()
     df["open_time"] = (df["dt"].astype("int64") // 1_000_000).astype("int64")
-    rows = scan_htf.live_rows("TESTUSDT", "1h", df, None)
+    rows = scan_htf.live_rows("TESTUSDT", "1h", df, supporting_higher_tf(df))
     assert rows
     r = rows[0]
     r["exchange"] = "binance"

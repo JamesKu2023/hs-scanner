@@ -23,6 +23,34 @@ from hs_backtest import add_indicators  # noqa: E402
 TZ = ZoneInfo("Asia/Shanghai")
 
 
+def supporting_higher_tf(df: pd.DataFrame) -> pd.DataFrame:
+    """4h downtrend the t516 short-support gate accepts.
+
+    Production live rows do not notify when the higher timeframe is missing.
+    This frame is only the higher-timeframe fixture, not a change to that gate.
+    """
+    n = 50
+    i = np.arange(n)
+    high = 200 - 2 * i.astype(float)
+    low = high - 15
+    open_ = high - 3
+    close = high - 8
+    for p, bump in ((8, 40), (18, 28), (28, 16), (38, 4)):
+        high[p] += bump
+    for p, dip in ((13, 40), (23, 50), (33, 60), (43, 70)):
+        low[p] -= dip
+    close[-1] = float(low[-1]) - 5
+    open_[-1] = close[-1] + 10
+    high[-1] = max(float(high[-1]), float(open_[-1]), float(close[-1]))
+    low[-1] = min(float(low[-1]), float(open_[-1]), float(close[-1]))
+    start = pd.Timestamp(df["dt"].iloc[0]) - pd.Timedelta(hours=4 * n)
+    return pd.DataFrame({
+        "dt": pd.date_range(start, periods=n, freq="4h"),
+        "open": open_, "high": high, "low": low, "close": close,
+        "volume": np.ones(n),
+    })
+
+
 def synth_hs(break_bar: bool = True) -> pd.DataFrame:
     """Flat base, rise to LS 110, pullback 104, head 118, back to 104, RS 110, break below 104."""
     pts = [(0, 100), (100, 100), (110, 110), (116, 104), (124, 118), (132, 104), (138, 110), (146, 103)]
@@ -67,12 +95,14 @@ def test_volume_is_not_a_gate():
 
 
 def test_live_rows_watch_then_entry():
-    rows = scan_htf.live_rows("TESTUSDT", "1h", synth_hs(break_bar=False), None)
+    formed = synth_hs(break_bar=False)
+    rows = scan_htf.live_rows("TESTUSDT", "1h", formed, supporting_higher_tf(formed))
     assert [r["status"] for r in rows] == ["观望"]
     r = rows[0]
     assert r["tier"] == "htf" and r["timeframe"] == "1h" and r["validated"] is False
     assert r["suggested_risk_pct"] == 0.5
-    rows = scan_htf.live_rows("TESTUSDT", "1h", synth_hs(), None)
+    broken = synth_hs()
+    rows = scan_htf.live_rows("TESTUSDT", "1h", broken, supporting_higher_tf(broken))
     assert [r["status"] for r in rows] == ["可入场"]
     r = rows[0]
     for k in ("official_entry", "official_entry_time", "stop", "target_1h", "target_15h", "rr",
@@ -87,7 +117,7 @@ def test_live_rows_expired_break_is_not_emitted():
     extra = df.iloc[[-1]].copy()
     extra["dt"] = extra["dt"] + pd.Timedelta(hours=1)
     one = pd.concat([df, extra], ignore_index=True)
-    assert any(r["status"] == "可入场" for r in scan_htf.live_rows("TESTUSDT", "1h", one, None))
+    assert any(r["status"] == "可入场" for r in scan_htf.live_rows("TESTUSDT", "1h", one, supporting_higher_tf(one)))
     # three extra bars: ev.t < n-1-2 -> dropped
     more = df
     last = df.iloc[-1]
@@ -95,7 +125,7 @@ def test_live_rows_expired_break_is_not_emitted():
         row = last.copy()
         row["dt"] = last["dt"] + pd.Timedelta(hours=i)
         more = pd.concat([more, pd.DataFrame([row])], ignore_index=True)
-    rows = scan_htf.live_rows("TESTUSDT", "1h", more, None)
+    rows = scan_htf.live_rows("TESTUSDT", "1h", more, supporting_higher_tf(more))
     assert [r["status"] for r in rows] == []
 
 
@@ -116,10 +146,10 @@ def test_leverage_cap_keeps_liq_at_2x_stop():
 
 def test_htf_due_schedule():
     d = lambda h, m: datetime(2026, 11, 12, h, m, tzinfo=TZ)
-    assert scan_runner.htf_due(d(14, 2)) == ["1h"]
-    assert scan_runner.htf_due(d(16, 2)) == ["1h", "4h"]
-    assert scan_runner.htf_due(d(0, 2)) == ["1h", "4h"]
-    assert scan_runner.htf_due(d(8, 2)) == ["1h", "4h"]
+    assert scan_runner.htf_due(d(14, 0)) == ["1h"]
+    assert scan_runner.htf_due(d(16, 0)) == ["1h", "4h"]
+    assert scan_runner.htf_due(d(0, 0)) == ["1h", "4h"]
+    assert scan_runner.htf_due(d(8, 0)) == ["1h", "4h"]
     assert scan_runner.htf_due(d(14, 17)) == []
     assert scan_runner.htf_due(d(16, 47)) == []
 
@@ -130,7 +160,8 @@ def htf_sig(tf="1h", status="可入场", symbol="BTCUSDT", exchange="binance", H
         "L_time": "2026-11-11 18:00", "H_time": H, "R_time": "2026-11-12 08:00",
         "official_entry": 100.0, "official_entry_time": "2026-11-12 14:00", "suggest_entry": 100.0,
         "stop": 102.0, "target_1h": 96.0, "target_15h": 94.0, "current": 100.0, "rr": 2.0, "neck": 100.5,
-        "leverage_cap": 22, "valid_until_shanghai": "2026-11-12 17:00", "neck_s2": 0.05, "neck_class_cn": "平",
+        "leverage_cap": 22, "valid_until_shanghai": "2099-01-01 00:00", "neck_s2": 0.05, "neck_class_cn": "平",
+        "notify_structure_gate": {"evaluated": True, "passes": True, "blocks": []},
         "neck_angle_deg": 2.0, "prop_text": "比例协调", "chart": "/tmp/x.png", "suggested_risk_pct": 0.5,
     }
 
@@ -195,7 +226,7 @@ def test_run_htf_posts_once_dedups_and_ignores_15m_breaker(tmp_path, monkeypatch
     monkeypatch.setattr(scan_runner, "HTF_OUT_DIR", out)
     monkeypatch.setattr(scan_runner, "STATE_PATH", tmp_path / "state.json")
     monkeypatch.setattr(scan_runner, "LOG_PATH", tmp_path / "log.txt")
-    monkeypatch.setattr(scan_runner, "run_htf_scan", lambda tfs: 0)
+    monkeypatch.setattr(scan_runner, "run_htf_scan", lambda tfs, catchup_valid_window=False: 0)
     monkeypatch.setattr(pj, "OUT_DIR", tmp_path)
     monkeypatch.setattr(pj.JournalPaths, "htf", classmethod(lambda cls, tf: cls.under(tmp_path, book=pj.HTF_BOOKS[tf])))
     monkeypatch.setattr(pj, "default_fetch_klines", lambda sym, start=None: pd.DataFrame())
@@ -233,7 +264,7 @@ def test_run_htf_dry_run_never_posts(tmp_path, monkeypatch):
     monkeypatch.setattr(scan_runner, "HTF_OUT_DIR", out)
     monkeypatch.setattr(scan_runner, "STATE_PATH", tmp_path / "state.json")
     monkeypatch.setattr(scan_runner, "LOG_PATH", tmp_path / "log.txt")
-    monkeypatch.setattr(scan_runner, "run_htf_scan", lambda tfs: 0)
+    monkeypatch.setattr(scan_runner, "run_htf_scan", lambda tfs, catchup_valid_window=False: 0)
     monkeypatch.setattr(pj, "default_fetch_klines", lambda sym, start=None: pd.DataFrame())
 
     def boom(*a, **k):
@@ -299,7 +330,7 @@ def test_htf_catchup_stale_4h_after_missed_1602(tmp_path):
     now = datetime(2026, 11, 12, 17, 4, tzinfo=TZ)
     assert scan_runner.htf_catchup(now, signals_dir=tmp_path) == ["4h"]
     # 17:02 is a 1H-only slot; catch-up still adds 4h
-    assert scan_runner.htf_due(datetime(2026, 11, 12, 17, 2, tzinfo=TZ)) == ["1h"]
+    assert scan_runner.htf_due(datetime(2026, 11, 12, 17, 0, tzinfo=TZ)) == ["1h"]
     assert scan_runner.resolve_htf_tfs(["1h"], now=now, signals_dir=tmp_path) == ["1h", "4h"]
     # a later :17/:32/:47 slot has no scheduled HTF, but 4H still catch-up
     assert scan_runner.htf_due(datetime(2026, 11, 12, 17, 17, tzinfo=TZ)) == []
@@ -441,7 +472,7 @@ def test_detect_emits_retest_when_close_rr_fails():
 
 def test_live_rows_retest_fields_freshness_and_invalidation():
     df = synth_hs_deep_break()
-    rows = scan_htf.live_rows("TESTUSDT", "1h", df, None, nested=False)
+    rows = scan_htf.live_rows("TESTUSDT", "1h", df, supporting_higher_tf(df), nested=False)
     assert [r["status"] for r in rows] == [scan_htf.STATUS_RETEST]
     r = rows[0]
     assert r["status"] == "已破位·等回踩"
@@ -464,7 +495,7 @@ def test_live_rows_retest_fields_freshness_and_invalidation():
     # keep high below the stop
     last["high"] = min(float(last["high"]), float(r["stop"]) - 0.05)
     tagged = pd.concat([tagged, pd.DataFrame([last])], ignore_index=True)
-    rows2 = scan_htf.live_rows("TESTUSDT", "1h", tagged, None, nested=False)
+    rows2 = scan_htf.live_rows("TESTUSDT", "1h", tagged, supporting_higher_tf(tagged), nested=False)
     assert [x["status"] for x in rows2] == [scan_htf.STATUS_RETEST]
     # stop hit after the break drops it
     stopped = df.copy()
@@ -473,7 +504,7 @@ def test_live_rows_retest_fields_freshness_and_invalidation():
     hit["high"] = float(r["stop"]) + 0.2
     hit["close"] = float(r["official_entry"])
     stopped = pd.concat([stopped, pd.DataFrame([hit])], ignore_index=True)
-    assert scan_htf.live_rows("TESTUSDT", "1h", stopped, None, nested=False) == []
+    assert scan_htf.live_rows("TESTUSDT", "1h", stopped, supporting_higher_tf(stopped), nested=False) == []
     # stale beyond fresh_bars (1H: 2)
     stale = df
     last0 = df.iloc[-1]
@@ -481,12 +512,12 @@ def test_live_rows_retest_fields_freshness_and_invalidation():
         row = last0.copy()
         row["dt"] = last0["dt"] + pd.Timedelta(hours=i)
         stale = pd.concat([stale, pd.DataFrame([row])], ignore_index=True)
-    assert scan_htf.live_rows("TESTUSDT", "1h", stale, None, nested=False) == []
+    assert scan_htf.live_rows("TESTUSDT", "1h", stale, supporting_higher_tf(stale), nested=False) == []
 
 
 def test_entry_preferred_over_retest_same_head():
     df = synth_hs()  # close-R:R already qualifies as 可入场
-    rows = scan_htf.live_rows("TESTUSDT", "1h", df, None, nested=False)
+    rows = scan_htf.live_rows("TESTUSDT", "1h", df, supporting_higher_tf(df), nested=False)
     assert [r["status"] for r in rows] == ["可入场"]
 
 

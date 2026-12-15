@@ -16,12 +16,12 @@ Rules (unvalidated; 1H/4H backtests were negative -> tier "htf", suggested risk 
   (neck_s2 / angle are shown only).
 - Break: bearish bar that CLOSES below the neckline break level within 24 bars after RS.
   Entry = that close (next bar open); stop = RS high + 0.5 ATR; TP1 1.0H (close 60%, then
-  break-even), TP2 1.5H; R:R >= 1.5 at entry. Higher-TF trend (4H for 1H, 1D for 4H) is info only.
-- 已破位·等回踩: a bearish close below the break level exists, but R:R at that close is < 1.5
-  (or entry <= TP1). If R:R computed at the break level (limit entry = brk) is still >= 1.5
+  break-even), TP2 1.5H; R:R >= RR_MIN at entry. Higher-TF trend (4H for 1H, 1D for 4H) is info only.
+- 已破位·等回踩: a bearish close below the break level exists, but R:R at that close is < RR_MIN
+  (or entry <= TP1). If R:R computed at the break level (limit entry = brk) is still >= RR_MIN
   and stop > brk > t1, emit once per head on the first such bar. Pushed via webhook; hang a
   limit short at brk, same stop/TP/validity as entry. Not a market chase.
-- 观望: L/H/R valid at the last closed bar, not yet broken, estimated R:R at the break level >= 1.5.
+- 观望: L/H/R valid at the last closed bar, not yet broken, estimated R:R at the break level >= RR_MIN.
   Kept in signals.json / logs for tracking; the runner does not webhook 观望 (2026-11-12, 三栋:
   only push after a closed bearish bar has already broken the neckline). An expired break
   (outside fresh_bars / validity window) is not emitted as 可入场 or 已破位·等回踩.
@@ -37,14 +37,34 @@ import sys
 import time
 from pathlib import Path
 
+# Candidate snapshot: prefer local backtest+research, then production.
+_HERE = Path(__file__).resolve().parent
+_PROD_BT = Path("/workspace/trading/backtest")
+_PROD_RS = Path("/workspace/trading/research")
+_CAND_RS = _HERE.parent / "research"
+_path_order = [_HERE, _CAND_RS, _PROD_BT, _PROD_RS] if _HERE.parent.name != "trading" else [_HERE, _HERE.parent / "research"]
+for _p in reversed(_path_order):
+    _s = str(_p)
+    if _s in sys.path:
+        sys.path.remove(_s)
+    sys.path.insert(0, _s)
+
 import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
+# Candidate snapshot: prefer local copies, then production helpers. Never write production.
+_PROD_BT = Path("/workspace/trading/backtest")
+_PROD_RS = Path("/workspace/trading/research")
+_CAND_RS = HERE.parent / "research"
+_path_order = [HERE, _CAND_RS, _PROD_BT, _PROD_RS] if HERE.parent.name != "trading" else [HERE, HERE.parent / "research"]
+for _p in reversed(_path_order):
+    _s = str(_p)
+    if _s in sys.path:
+        sys.path.remove(_s)
+    sys.path.insert(0, _s)
+
 ROOT = HERE.parent
-for p in (str(HERE), str(ROOT / "research")):
-    if p not in sys.path:
-        sys.path.insert(0, p)
 
 from hs_backtest import add_indicators, neck_at, to_shanghai  # noqa: E402
 from hs_backtest_v2_3lines import (  # noqa: E402
@@ -52,8 +72,11 @@ from hs_backtest_v2_3lines import (  # noqa: E402
 )
 import hs_shoulder_v3_core as V  # noqa: E402
 import scan_v6 as S6  # noqa: E402
+import same_hr_ls as SHLS  # noqa: E402
 import okx_market  # noqa: E402
 import scan_15m as SC  # noqa: E402
+import neck_slope_priority as NSP  # noqa: E402
+import volume_advance_observe as VAO  # noqa: E402
 import binance_data  # noqa: E402
 
 TIER_HTF = "htf"
@@ -61,7 +84,7 @@ STATUS_ENTRY = "可入场"
 STATUS_WATCH = "观望"
 STATUS_RETEST = "已破位·等回踩"
 HTF_RISK_PCT = 0.5
-RR_MIN = 1.5
+RR_MIN = SHLS.RR_MIN
 K_U = 1.5
 STOP_ATR = 0.5
 MMR = 0.005            # maintenance-margin allowance in the leverage cap
@@ -111,6 +134,11 @@ def ls_candidates(high, low, close, sw, nge, H, u, k=K_U):
     return out
 
 
+# 2026-12-05 t450u MYX 大形态：肩高差上沿 0.5→0.65（对称过门但 |RS-LS| 略超 0.5·hgt）。
+# 不改 SYM / MAX_SPAN / 夹角 / RR / 止损止盈 / 头跨度。
+SHOULDER_HEIGHT_BAL_MAX = 0.65
+
+
 def price_geometry(high, low, atrv, L, H, R):
     if not (MIN_SPAN <= R - L <= MAX_SPAN) or not np.isfinite(atrv[R]) or atrv[R] <= 0:
         return None
@@ -123,7 +151,7 @@ def price_geometry(high, low, atrv, L, H, R):
     hgt = float(high[H] - neck_at(lt, y1, rt, y2, H))
     if hgt <= 0:
         return None
-    if abs(high[R] - high[L]) > 0.5 * hgt:
+    if abs(high[R] - high[L]) > SHOULDER_HEIGHT_BAL_MAX * hgt:
         return None
     if high[H] - max(high[L], high[R]) < 0.2 * hgt:
         return None
@@ -134,7 +162,7 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
     """Walk every head bar by bar (no look-ahead). Returns events:
     {"kind": "entry"|"forming"|"retest", "t", "L", "H", "R", "lt", "y1", "rt", "y2", "hgt", ...}.
     One entry per head (first qualifying break); one retest per head (first low-RR break whose
-    R:R at the break level is still >= 1.5); 'forming' = first bar a head is ready (dedup by H).
+    R:R at the break level is still >= RR_MIN); 'forming' = first bar a head is ready (dedup by H).
     trace (optional dict, 2026-11-12 nested H&S): filled with every price-valid outer pattern
     {(H, R): {L, H, R, lt, y1, rt, y2, hgt, t0}} where t0 = first bar it was identifiable
     (regardless of R:R). Does not change the returned events."""
@@ -165,34 +193,76 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
                 continue
             if not (R + 1 <= t <= R + BREAK_LOOKAHEAD) or high[R:t + 1].max() > high[R]:
                 continue
-            if not (V.SYM_LO <= (R - H) / (H - L) <= V.SYM_HI):
-                continue
-            g = price_geometry(high, low, atrv, L, H, R)
+            # 2026-12-05 t450u: if pick_ls LS fails symmetry/geometry on this R, evaluate
+            # other independent qualified LS (same_hr_ls / local_leg). Promote a passing
+            # set so a far-LS symmetry miss cannot discard a nearer valid structure.
+            work_L = L
+            g = None
+            if V.SYM_LO <= (R - H) / (H - L) <= V.SYM_HI:
+                g = price_geometry(high, low, atrv, L, H, R)
+            if g is None:
+                for cand in SHLS.iter_qualified_ls(high, low, sw, nge, H, u, k, include_local_leg=True):
+                    Lc = int(cand["L"])
+                    if Lc == int(L):
+                        continue
+                    if not (V.SYM_LO <= (R - H) / (H - Lc) <= V.SYM_HI):
+                        continue
+                    gc = price_geometry(high, low, atrv, Lc, H, R)
+                    if gc is None:
+                        continue
+                    work_L, g = Lc, gc
+                    break
             if g is None or not np.isfinite(atrv[t]):
                 continue
             lt, y1, rt, y2, hgt = g
             if trace is not None and (H, R) not in trace:
-                trace[(H, R)] = dict(L=L, H=H, R=R, lt=lt, y1=y1, rt=rt, y2=y2, hgt=hgt, t0=t)
+                trace[(H, R)] = dict(L=work_L, H=H, R=R, lt=lt, y1=y1, rt=rt, y2=y2, hgt=hgt, t0=t)
             nk, brk = S6.v6_break_level(lt, y1, rt, y2, t, atrv[t])
             stop = float(high[R] + STOP_ATR * atrv[t])
             t1, t2 = float(nk - hgt), float(nk - 1.5 * hgt)
-            base = dict(L=L, H=H, R=R, lt=lt, y1=y1, rt=rt, y2=y2, hgt=hgt, neck=float(nk), t=t,
-                        stop=stop, t1=t1, t2=t2, brk=float(brk))
-            if close[t] < opn[t] and close[t] < brk:
+            # Same H+same R, other qualified left shoulders (annotation).
+            same_raw = SHLS.collect_same_hr_ls(
+                high, low, sw, nge, H, u, k, work_L, R, t,
+                geo_fn=lambda LL, HH, RR, _h=high, _l=low, _a=atrv: price_geometry(_h, _l, _a, LL, HH, RR),
+                atrv=atrv, stop_atr=STOP_ATR, rr_min=RR_MIN,
+            )
+            base = dict(L=work_L, H=H, R=R, lt=lt, y1=y1, rt=rt, y2=y2, hgt=hgt, neck=float(nk), t=t,
+                        stop=stop, t1=t1, t2=t2, brk=float(brk), same_hr_ls_raw=same_raw,
+                        pick_ls_L=int(L), ls_promoted=bool(int(work_L) != int(L)))
+            primary_break = close[t] < opn[t] and close[t] < brk
+            alt_hit = SHLS.companion_break_trigger(close[t], opn[t], same_raw, L)
+            if primary_break or alt_hit is not None:
+                if primary_break:
+                    broken = True
+                    entry = float(close[t])
+                    rr = (entry - t1) / (stop - entry) if stop > entry else 0.0
+                    if stop > entry > t1 and t2 > 0 and rr >= RR_MIN:  # targets must be real prices
+                        events.append(dict(base, kind="entry", entry=entry, rr=float(rr)))
+                        break
+                    # Deep/low-RR close: do not drop silently. If a limit at the break level
+                    # still has R:R >= RR_MIN, emit one retest event and keep looking for a later entry.
+                    if (not retest_done) and stop > brk > t1 and t2 > 0:
+                        rr_brk = (brk - t1) / (stop - brk)
+                        if rr_brk >= RR_MIN:
+                            events.append(dict(base, kind="retest", entry=float(brk), rr=float(rr_brk)))
+                            retest_done = True
+                    continue  # A-style: keep looking at later bars of the window
+                # Only a companion neck (independently R:R-ok) broke; primary fields stay pick_ls.
                 broken = True
+                a_stop, a_brk, a_t1, a_t2 = alt_hit["stop"], alt_hit["break_level"], alt_hit["t1"], alt_hit["t2"]
                 entry = float(close[t])
-                rr = (entry - t1) / (stop - entry) if stop > entry else 0.0
-                if stop > entry > t1 and t2 > 0 and rr >= RR_MIN:  # targets must be real prices
-                    events.append(dict(base, kind="entry", entry=entry, rr=float(rr)))
+                rr = (entry - a_t1) / (a_stop - entry) if a_stop and a_stop > entry else 0.0
+                if a_stop and a_stop > entry > a_t1 and a_t2 > 0 and rr >= RR_MIN:
+                    events.append(dict(base, kind="entry", entry=entry, rr=float(rr),
+                                       same_hr_ls_trigger_L=int(alt_hit["L"])))
                     break
-                # Deep/low-RR close: do not drop silently. If a limit at the break level
-                # still has R:R >= 1.5, emit one retest event and keep looking for a later entry.
-                if (not retest_done) and stop > brk > t1 and t2 > 0:
-                    rr_brk = (brk - t1) / (stop - brk)
+                if (not retest_done) and a_stop and a_stop > a_brk > a_t1 and a_t2 > 0:
+                    rr_brk = (a_brk - a_t1) / (a_stop - a_brk)
                     if rr_brk >= RR_MIN:
-                        events.append(dict(base, kind="retest", entry=float(brk), rr=float(rr_brk)))
+                        events.append(dict(base, kind="retest", entry=float(a_brk), rr=float(rr_brk),
+                                           same_hr_ls_trigger_L=int(alt_hit["L"])))
                         retest_done = True
-                continue  # A-style: keep looking at later bars of the window
+                continue
             if broken or (forming_done and t != n - 1):
                 continue  # keep the first ready bar (history) and the last closed bar (live)
             if close[t] >= brk and stop > brk > t1 and t2 > 0:
@@ -266,7 +336,7 @@ def make_row(symbol: str, tf: str, df: pd.DataFrame, ev: dict, df_up: pd.DataFra
         "note": (
             f"{cfg['label']} 收盘跌破颈线，按收盘价/下一根开盘入场；有效至 {to_shanghai(valid_until)}（北京时间），过期不追。"
             if is_entry else
-            f"{cfg['label']} 已收盘跌破颈线，但按收盘价追的盈亏比不足 1.5；在 {SC.fmt_px(ev['brk'])} 附近挂限价空单等回踩，有效至 {to_shanghai(valid_until)}，过期撤单。"
+            f"{cfg['label']} 已收盘跌破颈线，但按收盘价追的盈亏比不足 {RR_MIN:.1f}；在 {SC.fmt_px(ev['brk'])} 附近挂限价空单等回踩，有效至 {to_shanghai(valid_until)}，过期撤单。"
             if is_retest else
             f"{cfg['label']} 头肩已成型、尚未破位：等 {cfg['label']} 阴线收盘跌破 {SC.fmt_px(ev['brk'])} 再进，不要提前空。"
         ) + " 未验证（1H/4H 回测为负），建议风险 0.5%，单独记账，不计入15m熔断。",
@@ -275,12 +345,37 @@ def make_row(symbol: str, tf: str, df: pd.DataFrame, ev: dict, df_up: pd.DataFra
     S6.decorate(row, df, int(t), tf, SC.pivot_confirmation)  # 2026-11-14 v6 tier label + 比例分 + 确认 x/3
     row["note"] = row["note"].replace("未验证（1H/4H 回测为负）", f"{row['tier_cn']}（1H/4H 回测为负）")
     SC.attach_shoulder_prop(row, df)
+    SHLS.finalize_row(row, df, ev, to_shanghai)
+    S6.attach_pattern_quality(row, df, ev)
+    # t516 review2：attach 之前写入破位棒下标；否则 wave_eval_asof 会落到 frame_last_bar
+    row["_ev_t"] = int(t)
+    if is_broken:
+        row["break_i"] = int(t)
+    NSP.attach_scoreboard(row, df, df_htf=df_up, htf_ts=last_close_ts, htf_bar_delta=cfg["up_delta"], require_htf=True)
+    VAO.attach_to_row(row, df)
+    import notify_score_and_alt_stop as NSAS
+    NSAS.attach_score_and_alt_stop(row, df, df_htf=df_up, htf_ts=last_close_ts, htf_bar_delta=cfg["up_delta"])
+    # 2026-12-08 四层打分上图 + 段内红绿（只标注；在 NSAS 之后、通知门判定之前/之后均不改门）
+    try:
+        import four_layer_score_chart as FL
+        FL.attach_four_layer(row, df, df_htf=df_up, htf_ts=last_close_ts, htf_bar_delta=cfg["up_delta"])
+        FL.attach_notify_line(row)
+    except Exception as e:  # annotation only; never break the scan
+        print(f"  four-layer annotation skipped: {type(e).__name__} {e}", flush=True)
     return row
 
 
 def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None,
-              events: list[dict] | None = None, nested: bool = True) -> list[dict]:
-    """Rows actionable at the last closed bar."""
+              events: list[dict] | None = None, nested: bool = True,
+              max_break_age_bars: int | None = None) -> list[dict]:
+    """Rows actionable at the last closed bar.
+
+    max_break_age_bars: if set, treat this many latest bars as the emission
+    window (used only for missed-slot catchup, equal to 1+valid_bars). The
+    default incremental path still uses TF_CFG fresh_bars. Validity numbers
+    themselves are not rewritten; per-signal valid_until_shanghai still applies
+    at the delivery layer.
+    """
     n = len(df)
     if n < 60:
         return []
@@ -288,11 +383,16 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
     if events is None:
         events = detect(df, trace=trace)
     high, low, close = (df[c].to_numpy(dtype=float) for c in ("high", "low", "close"))
-    cur = float(close[-1]); fresh = TF_CFG[tf]["fresh_bars"]
+    cur = float(close[-1])
+    if max_break_age_bars is None:
+        fresh = TF_CFG[tf]["fresh_bars"]
+        oldest = n - 1 - fresh
+    else:
+        oldest = n - int(max_break_age_bars)
     out = []
     for ev in events:
         if ev["kind"] in ("entry", "retest"):
-            if ev["t"] < n - 1 - fresh:
+            if ev["t"] < oldest:
                 continue
             if ev["kind"] == "entry":
                 if not (ev["stop"] > cur > ev["t1"]):
@@ -304,10 +404,14 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
             else:
                 # Retest: drop only if stop or TP1 traded at/after the break bar.
                 # Do not drop just because price already tagged the break level (limit would have filled)
-                # or because the current-price R:R is below 1.5 (R:R is measured at brk).
+                # or because the current-price R:R is below RR_MIN (R:R is measured at brk).
                 if high[ev["t"]:].max() >= ev["stop"] or low[ev["t"]:].min() <= ev["t1"]:
                     continue
-            out.append(dict(make_row(symbol, tf, df, ev, df_up), _ev_t=int(ev["t"])))
+            row = dict(make_row(symbol, tf, df, ev, df_up), _ev_t=int(ev["t"]))
+            # s2 priority band: post-break rows do not enter neck-break notify review if outside.
+            if row.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES and not NSP.may_enter_neck_break_notify_review(row):
+                continue
+            out.append(row)
         elif ev["kind"] == "forming" and ev["t"] == n - 1:
             out.append(dict(make_row(symbol, tf, df, ev, df_up), _ev_t=int(ev["t"])))
     # Prefer a market entry over a retest over a still-forming watch, same head.
@@ -333,6 +437,8 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
             out += nested_hs.live_nested(symbol, tf, df, df_up, out, events, outers)
         except Exception as e:  # noqa: BLE001
             print(f"  nested skipped {tf} {symbol}: {type(e).__name__} {e}", flush=True)
+    for r in out:
+        S6.attach_pattern_quality(r, df)
     return out
 
 
@@ -374,7 +480,7 @@ def title_extra(r: dict) -> str:
     return "未验证·风险0.5%"
 
 
-def scan(tfs: list[str]) -> int:
+def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
     t0 = time.monotonic()
     pool = json.loads((ROOT / "core_pool.json").read_text())
     bsyms = [s["symbol"] if isinstance(s, dict) else s for s in pool["symbols"]]
@@ -416,13 +522,27 @@ def scan(tfs: list[str]) -> int:
                     dupi = add_indicators(dup) if dup is not None and len(dup) else None
                     last = _ts(dfi["dt"].iloc[-1])
                     newest[tf] = last if newest[tf] is None else max(newest[tf], last)
-                    found = live_rows(sym, tf, dfi, dupi)
+                    max_age = (1 + int(TF_CFG[tf]["valid_bars"])) if catchup_valid_window else None
+                    found = live_rows(sym, tf, dfi, dupi, max_break_age_bars=max_age)
                     for r in found:
                         r["exchange"] = exchange
                         r["exchange_cn"] = SC.EXCHANGE_CN[exchange]
                         r["coin"] = okx_market.coin_key(sym, exchange)
                         cp = chart_path(r)
-                        SC.plot_setup(dfi, r, cp, title_extra=title_extra(r), tf_label=TF_CFG[tf]["label"])
+                        # T-47 候选：1H/4H 出图行补上候选分数板与高周期 A/B/C（高周期分别为 4H / 日线，用本扫描已取的 dupi）。
+                        # 只改出图用的副本：signals.json 行、note、通知门、淘汰判定都不变。异常时照原样出图。
+                        plot_r = r
+                        try:
+                            import htf_board_fill_candidate as HBF
+                            _pr = dict(r)
+                            _pr.setdefault("exchange", exchange)
+                            _pr.setdefault("symbol", sym)
+                            HBF.fill_row_before_score(_pr, df_up=dupi, htf_ts=last + TF_CFG[tf]["bar"], allow_fetch=False)
+                            plot_r = HBF.attach_board_for_chart(_pr, dfi, side="short", allow_fetch=False)
+                        except Exception as e:  # noqa: BLE001
+                            print(f"  htf score board skipped {tf} {exchange}:{sym}: {type(e).__name__} {e}", flush=True)
+                            plot_r = r
+                        SC.plot_setup(dfi, plot_r, cp, title_extra=title_extra(r), tf_label=TF_CFG[tf]["label"])
                         r["chart"] = str(cp)
                         r["data_source"] = binance_data.source_of(sym, exchange)
                         try:
@@ -455,7 +575,7 @@ def scan(tfs: list[str]) -> int:
             "n_retest": sum(1 for r in rs if r["status"] == STATUS_RETEST and not r.get("nested_signal")),
             "n_watch": sum(1 for r in rs if r["status"] == STATUS_WATCH and not r.get("nested_signal")),
             "n_nested": sum(1 for r in rs if r.get("nested_signal")),
-            "rule": "scan_htf.py: v3 价格认肩（左肩回调按收盘价）+ 收盘破颈线 + R:R≥1.5；量/RSI/MACD 只做确认信息",
+            "rule": f"scan_htf.py: v3 价格认肩（左肩回调按收盘价）+ 收盘破颈线 + R:R≥{RR_MIN:.1f}；量/RSI/MACD 只做确认信息",
             "scan_seconds_total": round(time.monotonic() - t0, 1),
             "binance_data": binance_data.summary(),
         }
@@ -472,13 +592,15 @@ def scan(tfs: list[str]) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tf", default="1h", help="comma list: 1h,4h")
+    ap.add_argument("--catchup-valid-window", action="store_true",
+                    help="missed-slot catchup: emit still-valid breaks inside 1+valid_bars, not only fresh_bars")
     a = ap.parse_args()
     tfs = [x.strip().lower() for x in a.tf.split(",") if x.strip()]
     bad = [x for x in tfs if x not in TF_CFG]
     if bad:
         print(f"unknown tf {bad}", file=sys.stderr)
         return 2
-    return scan(tfs)
+    return scan(tfs, catchup_valid_window=a.catchup_valid_window)
 
 
 if __name__ == "__main__":

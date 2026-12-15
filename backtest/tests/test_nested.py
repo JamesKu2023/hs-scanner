@@ -70,7 +70,9 @@ def test_uni_v6_pivots_and_no_break_below_sloped_neck(uni):
     evs = [e for e in scan_htf.detect(uni) if e["H"] == o["H"]]
     assert not [e for e in evs if e["kind"] in ("entry", "retest")]
     for cut in (494, 499):
-        rows = scan_htf.live_rows("UNIUSDT", "4h", uni.iloc[:cut].reset_index(drop=True), None)
+        frame = uni.iloc[:cut].reset_index(drop=True)
+        from test_htf import supporting_higher_tf
+        rows = scan_htf.live_rows("UNIUSDT", "4h", frame, supporting_higher_tf(frame))
         assert not [r for r in rows if r.get("H_time") == "2026-11-05 04:00" and r["status"] in ("可入场", "已破位·等回踩")]
 
 

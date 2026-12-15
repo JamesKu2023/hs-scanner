@@ -261,25 +261,15 @@ def test_daily_minus_3r_trips_and_suppresses_new_alert(tmp_path):
         book=pj.BOOK_V6_15M,
     )
     b = journal["breaker"]
-    assert b["tripped"] is True
-    assert b["trip_date"] == "2026-11-11"
+    # 2026-12-01 production: day_R stays on the ledger for review and does not suppress.
+    assert b["tripped"] is False
     assert b["day_R"] == pytest.approx(-3.3)
     new = [t for t in journal["trades"] if t["symbol"] == "NEARUSDT"][0]
     assert new["status"] in {"open", "pending_entry"}
-    assert new["alerted"] is False
-    assert "熔断" in (new.get("note") or "")
     plan = pj.notification_plan(journal, now=NOW)
-    assert plan["suppress_trading"] is True
-    assert plan["send_breaker_notice"] is True
-    assert plan["payload"]["test"] is False
-    assert plan["payload"]["kind"] == "circuit_breaker"
-    assert plan["payload"]["day_R"] == pytest.approx(-3.3)
-    # One-time notice: after marking sent, do not re-spam.
-    pj.mark_notice_sent(journal, now=NOW, paths=pj.JournalPaths.under(tmp_path))
-    plan2 = pj.notification_plan(journal, now=NOW)
-    assert plan2["suppress_trading"] is True
-    assert plan2["send_breaker_notice"] is False
-    assert plan2["payload"] is None
+    assert plan["suppress_trading"] is False
+    assert plan["send_breaker_notice"] is False
+    assert plan["payload"] is None
 
 
 def test_three_consecutive_losses_trip_breaker(tmp_path):
@@ -298,12 +288,11 @@ def test_three_consecutive_losses_trip_breaker(tmp_path):
     assert new["status"] == "closed"
     assert new["account_taken"] is True
     assert new["pnl_R"] < 0
-    assert journal["breaker"]["tripped"] is True
+    assert journal["breaker"]["tripped"] is False
     assert journal["breaker"]["loss_streak"] == 3
-    assert "3 笔" in (journal["breaker"]["reason"] or "")
     plan = pj.notification_plan(journal, now=NOW)
-    assert plan["suppress_trading"] is True
-    assert plan["send_breaker_notice"] is True
+    assert plan["suppress_trading"] is False
+    assert plan["send_breaker_notice"] is False
 
 
 def test_auto_resume_next_shanghai_day(tmp_path):
@@ -345,12 +334,11 @@ def test_auto_resume_next_shanghai_day(tmp_path):
     loss_today = closed("ADAUSDT", -0.5, "2026-11-11 10:00", suffix="-d")
     journal["trades"].append(loss_today)
     pj.evaluate_breaker(journal, NOW)
-    assert journal["breaker"]["tripped"] is True
-    assert journal["breaker"]["trip_date"] == "2026-11-11"
+    assert journal["breaker"]["tripped"] is False
 
 
-def test_breaker_stays_tripped_overnight_until_0902(tmp_path):
-    """24h scans must not resume a prior day's trip at 00:02; first resume is still 09:02."""
+def test_breaker_clears_immediately_and_does_not_suppress(tmp_path):
+    """A stored trip is cleared on the next evaluation and never suppresses a scan."""
     prior = [
         closed("BTCUSDT", -1.1, "2026-11-10 14:00", suffix="-a"),
         closed("ETHUSDT", -1.0, "2026-11-10 16:00", suffix="-b"),
@@ -368,24 +356,15 @@ def test_breaker_stays_tripped_overnight_until_0902(tmp_path):
     paths = pj.JournalPaths.under(tmp_path)
     pj.save_journal(j, paths=paths, now=datetime(2026, 11, 10, 18, 30, tzinfo=TZ))
 
-    for hh, mm in ((0, 2), (8, 59)):
+    for hh, mm in ((0, 2), (8, 59), (9, 0)):
         t = datetime(2026, 11, 11, hh, mm, tzinfo=TZ)
         journal = pj.load_journal(paths)
-        assert pj.maybe_resume_breaker(journal, t) is False
-        pj.evaluate_breaker(journal, t)
-        assert journal["breaker"]["tripped"] is True
+        assert pj.maybe_resume_breaker(journal, t) is True
+        assert journal["breaker"]["tripped"] is False
         assert journal["breaker"]["trip_date"] == "2026-11-10"
         plan = pj.notification_plan(journal, now=t)
-        assert plan["suppress_trading"] is True
-        assert plan["send_breaker_notice"] is False  # do not re-ping the previous day's trip
-
-    nxt = datetime(2026, 11, 11, 9, 2, tzinfo=TZ)
-    journal = pj.load_journal(paths)
-    assert pj.maybe_resume_breaker(journal, nxt) is True
-    assert journal["breaker"]["tripped"] is False
-    plan = pj.notification_plan(journal, now=nxt)
-    assert plan["suppress_trading"] is False
-    assert plan["send_breaker_notice"] is False
+        assert plan["suppress_trading"] is False
+        assert plan["send_breaker_notice"] is False
 
 
 def test_fourth_concurrent_is_capacity_skipped_but_journaled(tmp_path):

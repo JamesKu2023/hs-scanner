@@ -1,0 +1,127 @@
+name: hs-scan-chain
+
+# Push-disabled self-chain. Proves a 15m cadence while the box daemon stays the
+# notifier. Does not call the webhook. scan.yml is also push-disabled for this
+# trial so a merge cannot double-push.
+#
+# workflow_dispatch creates a new run when called with this job's GITHUB_TOKEN
+# (GitHub's documented exception). The workflow file must already be on the
+# default branch or the API returns 404 — a pull-request branch cannot start
+# the chain.
+#
+# Schedule is heal-only and stays idle unless the repository variable
+# HS_CHAIN_HEAL is "1". GitHub's own cron on this repo lands about once or
+# twice a day, so it is not the cadence. Set HS_CHAIN_STOP=1, or run once with
+# stop_after=1, to stop after the run that is already queued. Disabling this
+# workflow in the Actions tab stops it immediately.
+
+on:
+  workflow_dispatch:
+    inputs:
+      force_15m:
+        description: "1=rescan the latest 15m bar even if it was already scanned"
+        required: false
+        default: "0"
+      chain:
+        description: "1=this run was started by the previous run"
+        required: false
+        default: "0"
+      stop_after:
+        description: "1=scan this time but do not start another run"
+        required: false
+        default: "0"
+  schedule:
+    # UTC. Heal only, and only when vars.HS_CHAIN_HEAL == 1. Not the cadence.
+    - cron: "7,37 * * * *"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: hs-scan-chain
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: ${{ github.event_name != 'schedule' || vars.HS_CHAIN_HEAL == '1' }}
+    runs-on: ubuntu-slim
+    # Pool rebuild + 15m scan + 1h/4h scan are each allowed up to 10 minutes in
+    # scan_runner, and a chained run may wait almost 16 minutes for the next
+    # close. 25 minutes (the candidate) can die during that wait, before the
+    # next run exists. Dispatch happens first so a later timeout still leaves
+    # a successor queued.
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 50
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Link the next run before install, wait, or scan
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          WF_FILE: scan_chain.yml
+          STOP_AFTER: ${{ github.event.inputs.stop_after || '0' }}
+          HS_CHAIN_STOP: ${{ vars.HS_CHAIN_STOP }}
+        run: bash backtest/gha_self_chain_dispatch.sh dispatch
+
+      - name: Install
+        if: ${{ !cancelled() }}
+        run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+
+      - name: Wait for the next 15m close when this bar is already scanned
+        if: ${{ !cancelled() }}
+        env:
+          # schedule/manual heal scans immediately. A run started by dispatch
+          # (chain=1) waits until 45s after the next close if the bar is current.
+          CHAINED: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.chain == '1' && '1' || '0' }}
+          TZ: Asia/Shanghai
+        run: bash backtest/gha_self_chain_dispatch.sh wait
+
+      - name: Scan (push disabled, no webhook)
+        if: ${{ !cancelled() }}
+        env:
+          HS_PUSH_DISABLED: "1"
+          HS_WEBHOOK_URL: ""
+          HS_WEBHOOK_KEY: ""
+          HS_FORCE_15M: ${{ github.event.inputs.force_15m || '0' }}
+          HS_BINANCE_SOURCE: auto
+          TZ: Asia/Shanghai
+          MPLBACKEND: Agg
+          GITHUB_ACTIONS: "true"
+        run: |
+          bash backtest/gha_self_chain_dispatch.sh guard
+          echo "::notice::hs-scan-chain proving mode: HS_PUSH_DISABLED=1, webhook env empty. Box daemon remains the notifier."
+          python backtest/gha_runner.py
+
+      - name: Commit state
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "hs-scanner-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- state charts core_pool.json okx_pool.json
+          bad="$(git diff --cached --name-only | grep -Ev '^(state/|charts/|core_pool.json$|okx_pool.json$)' || true)"
+          secretish="$(git diff --cached --name-only | grep -Ei 'webhook|secret|\.env|sqlite|box_push|notify_runtime' || true)"
+          if [ -n "$bad" ] || [ -n "$secretish" ]; then
+            echo "::error::refusing to commit unexpected paths"
+            echo "$bad"
+            echo "$secretish"
+            git reset -q
+            exit 0
+          fi
+          if git diff --cached --quiet; then echo "state unchanged"; exit 0; fi
+          git commit -q -m "state $(TZ=Asia/Shanghai date '+%m-%d %H:%M') Asia/Shanghai [skip ci]"
+          for i in 1 2 3; do
+            git pull -q --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep 5
+          done
+          echo "::warning::state push failed after 3 tries"

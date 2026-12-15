@@ -7,8 +7,10 @@ Pivots (price only, research/hs_v6_core.py, locked research/hs_v6_meta.json):
 Break: a bearish candle that CLOSES below the sloped v6 neckline (no band).
        Retest limit = the neckline value at the break bar.
 15m hard conditions = research V6B: span 12–80, trough gap >= 3, |RS-LS| <= 0.5*hgt,
-       head excess >= 0.2*hgt, RSI<50 + MACD break + volume > 1.5x MA20 on the break bar,
-       1H not clearly bullish, R:R >= 1.5 (else 已破位·等回踩 when R:R at the break level >= 1.5).
+       head excess >= 0.2*hgt, RSI<50 + MACD break, 1H not clearly bullish,
+       R:R >= RR_MIN (else 已破位·等回踩 when R:R at the break level >= RR_MIN).
+       Break-bar volume vs 1.5x MA20 (LAM) is recorded and annotated; as of 2026-11-27
+       it is not a notify veto (volume shortfall must not silently drop the signal).
 Proportion score and confirmation x/3 are display only (never filters).
 """
 from __future__ import annotations
@@ -20,20 +22,64 @@ import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-for _p in (str(HERE), str(HERE.parent / "research")):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+# Candidate snapshot: prefer local copies, then production helpers. Never write production.
+_PROD_BT = Path("/workspace/trading/backtest")
+_PROD_RS = Path("/workspace/trading/research")
+_CAND_RS = HERE.parent / "research"
+_path_order = [HERE, _CAND_RS, _PROD_BT, _PROD_RS] if HERE.parent.name != "trading" else [HERE, HERE.parent / "research"]
+for _p in reversed(_path_order):
+    _s = str(_p)
+    if _s in sys.path:
+        sys.path.remove(_s)
+    sys.path.insert(0, _s)
 
-from hs_backtest import macd_break_ok, neck_at  # noqa: E402
+
+from hs_backtest import Signal, macd_break_ok, neck_at  # noqa: E402
 from hs_backtest_v2_3lines import MAX_SPAN, MIN_SPAN, MIN_TROUGH_GAP, _ts, band_width, htf_bullish_at  # noqa: E402
-from hs_opt_strategy import LAM, make_signal, measured_ok  # noqa: E402
+from hs_opt_strategy import LAM, make_signal  # noqa: E402  # live R:R gate is live_measured_ok / SHLS.RR_MIN
 import hs_shoulder_v3_core as V  # noqa: E402
 import hs_v6_core as C6  # noqa: E402
+import same_hr_ls as SHLS  # noqa: E402
 
 TIER_V6 = "v6"
+WATCH_STRUCTURES_BUF: list[dict] = []  # recognized HS not yet close-broken (intrabar)
 V6_RISK_PCT = 0.5
 V6_TIER_CN = {"15m": "15m·v6 三栋认肩·未验证", "1h": "1H·v6 三栋认肩·未验证", "4h": "4H·v6 三栋认肩·未验证"}
 K = C6.K
+
+def break_vol_annotation(vr, lam=LAM) -> dict:
+    """Record break-bar volume vs the existing LAM (1.5 × vol_ma20).
+
+    Authorized 2026-11-27 ~20:26 Asia/Shanghai: a volume shortfall may be
+    annotated and used as a quality defect (D-VOL-LAM), but must not silently
+    drop a notify-qualified break. LAM itself is unchanged. Never a veto.
+    """
+    try:
+        v = float(vr)
+        if not np.isfinite(v):
+            v = 0.0
+    except (TypeError, ValueError):
+        v = 0.0
+    lam_f = float(lam)
+    ok = v > lam_f
+    if ok:
+        text = f"破位量能：量比 {v:.2f}，已达到 {lam_f:.1f} 倍 20 周期均量。"
+    else:
+        text = f"破位量能不足：量比 {v:.2f}，未达到 {lam_f:.1f} 倍 20 周期均量。"
+    return dict(
+        vol_ratio=v,
+        vol_ratio_lam=lam_f,
+        break_vol_ok=ok,
+        break_vol_short=not ok,
+        break_vol_text=text,
+    )
+
+
+def volume_vetoes_notify(vr, lam=LAM) -> bool:
+    """Always False after the 2026-11-27 authorization. Explicit hook so tests
+    can lock the 'record, do not veto' rule. Does not change LAM."""
+    return False
+
 
 
 def next_greater(high: np.ndarray) -> np.ndarray:
@@ -53,6 +99,10 @@ def v6_break_level(lt, y1, rt, y2, t, atr_t) -> tuple[float, float]:
     return nk, nk
 
 
+# Aligned with scan_htf.SHOULDER_HEIGHT_BAL_MAX (2026-12-05 t450u MYX).
+SHOULDER_HEIGHT_BAL_MAX = 0.65
+
+
 def geo_head(high, low, L, H, R):
     """V6B price geometry. Returns (lt, y1, rt, y2, hgt) or None."""
     if not (MIN_SPAN <= R - L <= MAX_SPAN):
@@ -63,7 +113,7 @@ def geo_head(high, low, L, H, R):
     if rt - lt < MIN_TROUGH_GAP:
         return None
     y1, y2 = float(low[lt]), float(low[rt]); hgt = float(high[H] - neck_at(lt, y1, rt, y2, H))
-    if hgt <= 0 or abs(high[R] - high[L]) > 0.5 * hgt or high[H] - max(high[L], high[R]) < 0.2 * hgt:
+    if hgt <= 0 or abs(high[R] - high[L]) > SHOULDER_HEIGHT_BAL_MAX * hgt or high[H] - max(high[L], high[R]) < 0.2 * hgt:
         return None
     return lt, y1, rt, y2, hgt
 
@@ -120,11 +170,82 @@ def decorate(row: dict, df: pd.DataFrame, t: int, tf: str, pivot_confirmation) -
     return row
 
 
+def live_measured_ok(sig, rr_min=None) -> bool:
+    """Live notify / execution R:R gate. Uses SHLS.RR_MIN (1.0 inclusive as of 2026-11-28).
+
+    Historical hs_opt_* / hs_backtest.RR_MIN records stay 1.5 and are not rewritten.
+    """
+    if rr_min is None:
+        rr_min = SHLS.RR_MIN
+    if sig is None:
+        return False
+    if not (sig.stop > sig.entry_px > sig.target):
+        return False
+    if sig.rr < rr_min:
+        return False
+    return True
+
+
+
+
+
+ENTRY_PROJECTED_NOTE = (
+    "投影入场：破位下一根尚未开出；官方入场价=破位棒收盘价，"
+    "官方入场时间=破位棒时间+15m（可审计；非静默乱取）。"
+)
+
+
+def make_signal_for_break(symbol, df, L, Hh, R, t, lt, y1, rt, y2, vol_ratio):
+    """Official entry = next-bar open. If next bar not yet open (entry_i == n),
+    use auditable projection: entry_px=close[t], entry_time=dt[t]+15m.
+
+    Returns (sig|None, entry_projected: bool). Does not change make_signal for
+    the entry_i < n path (delegates unchanged).
+    """
+    n = len(df)
+    entry_i = int(t) + 1
+    if entry_i < n:
+        return make_signal(symbol, df, L, Hh, R, t, entry_i, lt, y1, rt, y2, vol_ratio), False
+    # Projected path — mirror make_signal stop/target math; no IndexError.
+    high = df["high"].to_numpy()
+    close = df["close"].to_numpy()
+    atrv = df["atr"].to_numpy()
+    times = df["dt"]
+    height = float(high[Hh] - neck_at(lt, y1, rt, y2, Hh))
+    if height <= 0:
+        return None, True
+    nk = float(neck_at(lt, y1, rt, y2, t))
+    target = float(nk - height)
+    target15 = float(nk - 1.5 * height)
+    rs_high = float(high[R])
+    entry_px = float(close[t])  # projection convention
+    # Same slice as make_signal high[R:entry_i] with entry_i == n
+    swing_hi = float(np.max(high[R:n])) if R < n else rs_high
+    near = min(rs_high, swing_hi)
+    stop = min(near + 0.5 * float(atrv[t]), rs_high + 0.5 * float(atrv[t]))
+    if not (stop > entry_px):
+        return None, True
+    rr = (entry_px - target) / (stop - entry_px) if (stop > entry_px) else 0.0
+    entry_time = _ts(times.iloc[t]) + pd.Timedelta(minutes=15)
+    sig = Signal(
+        symbol=symbol, lam=vol_ratio, L=L, H=Hh, R=R, break_i=t,
+        entry_time=entry_time, entry_px=entry_px, stop=float(stop),
+        target=target, target15=target15, neck=float(nk),
+        head_high=float(high[Hh]), rs_high=rs_high, atr_1h=float(atrv[t]),
+        height=float(height), left_high=float(high[L]), vol_ratio=vol_ratio, rr=float(rr),
+    )
+    return sig, True
+
+
 def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=pd.Timedelta(minutes=15),
                htf_delta=pd.Timedelta(hours=1)) -> list[dict]:
-    """Causal V6B scan. Per head: first qualifying break with R:R>=1.5 -> 'entry'; the first
-    qualifying low-R:R break before it -> 'lowrr' (retest candidate). Break bar <= n-2 (next bar
-    open = official entry, same convention as the old 15m rule)."""
+    """Causal V6B scan. Per head: first qualifying break with R:R>=RR_MIN -> 'entry'; the first
+    qualifying low-R:R break before it -> 'lowrr' (retest candidate).
+
+    Break bar may be the last closed bar (t <= n-1). Official entry remains next-bar open;
+    if that next bar is not yet open (entry_i == n), use auditable projection
+    (entry_px=close[t], entry_time=dt[t]+15m, entry_projected=True). Hard gates unchanged.
+    """
     n = len(df)
     if n < 100:
         return []
@@ -135,50 +256,108 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
     times = df["dt"]
     sw = V.swing_highs(high); uu = V.unit_series(atrv); nge = next_greater(high)
     out: list[dict] = []
+    global WATCH_STRUCTURES_BUF
+    WATCH_STRUCTURES_BUF.clear()  # per-symbol; scan_15m consumes after detect
     for H in np.nonzero(sw)[0]:
         H = int(H); u = uu[H]
         if H < 20 or not (np.isfinite(u) and u > 0 and np.isfinite(atrv[H]) and atrv[H] > 0):
             continue
-        if H + 4 > n - 2:
+        if H + 4 > n - 1:
             continue
         P = C6.pick_ls(high, low, sw, nge, H, u, K)
         if P is None:
             continue
         L = P["L"]; W = C6.RightWalker(high, low, H, u, K); combo: dict = {}; lowrr = None
-        for t in range(H + 1, min(n - 2, H + V.MAX_SIDE + C6.MAX_RS_TO_BREAK) + 1):
+        for t in range(H + 1, min(n - 1, H + V.MAX_SIDE + C6.MAX_RS_TO_BREAK) + 1):
             if high[t] > high[H]:
                 break
             R = W.rs(); W.update(t)
             if R is None or R >= t or t - R > C6.MAX_RS_TO_BREAK or R - H > V.MAX_SIDE:
                 continue
-            if not (V.SYM_LO <= (R - H) / (H - L) <= V.SYM_HI):
-                continue
-            if R not in combo:
-                combo[R] = geo_head(high, low, L, H, R)
-            g = combo[R]
+            work_L = L
+            g = None
+            if V.SYM_LO <= (R - H) / (H - L) <= V.SYM_HI:
+                if R not in combo:
+                    combo[R] = geo_head(high, low, L, H, R)
+                g = combo[R]
+            if g is None:
+                for cand in SHLS.iter_qualified_ls(high, low, sw, nge, H, u, K, include_local_leg=True):
+                    Lc = int(cand["L"])
+                    if Lc == int(L):
+                        continue
+                    if not (V.SYM_LO <= (R - H) / (H - Lc) <= V.SYM_HI):
+                        continue
+                    gc = geo_head(high, low, Lc, H, R)
+                    if gc is None:
+                        continue
+                    work_L, g = Lc, gc
+                    combo[R] = gc
+                    break
             if g is None:
                 continue
             lt, y1, rt, y2, hgt = g
             if not (np.isfinite(vma[t]) and np.isfinite(rsi_[t]) and np.isfinite(atrv[t])):
                 continue
             nk, brk = v6_break_level(lt, y1, rt, y2, t, atrv[t])
-            if not (close[t] < opn[t] and close[t] < brk):
+            same_raw = SHLS.collect_same_hr_ls(
+                high, low, sw, nge, H, u, K, work_L, R, t,
+                geo_fn=lambda LL, HH, RR, _h=high, _l=low: geo_head(_h, _l, LL, HH, RR),
+                atrv=atrv, stop_atr=SHLS.STOP_ATR, rr_min=SHLS.RR_MIN,
+            )
+            primary_break = close[t] < opn[t] and close[t] < brk
+            alt_hit = SHLS.companion_break_trigger(close[t], opn[t], same_raw, work_L)
+            if not (primary_break or alt_hit is not None):
+                # formed structure, not yet close-broken → intrabar watch snap (open_time anchors)
+                # only keep RS still "fresh" (within 24 bars of last bar) to avoid thousands of stale snaps
+                try:
+                    if "open_time" in df.columns and (n - 1 - int(R)) <= 24:
+                        WATCH_STRUCTURES_BUF.append(dict(
+                            L=int(work_L), H=int(H), R=int(R), lt=int(lt), rt=int(rt),
+                            y1=float(y1), y2=float(y2),
+                            L_ms=int(df["open_time"].iloc[int(work_L)]),
+                            H_ms=int(df["open_time"].iloc[int(H)]),
+                            R_ms=int(df["open_time"].iloc[int(R)]),
+                            lt_ms=int(df["open_time"].iloc[int(lt)]),
+                            rt_ms=int(df["open_time"].iloc[int(rt)]),
+                            side="short", pattern="hs",
+                        ))
+                except Exception:
+                    pass
                 continue
             if rsi_[t] >= 50 or not macd_break_ok(ml, ms, mh, t):
                 continue
             vr = float(vol[t] / vma[t]) if vma[t] > 0 else 0.0
-            if vr <= LAM:
+            vol_ann = break_vol_annotation(vr)
+            # LAM is recorded on the event; it is not a notify veto (2026-11-27).
+            if volume_vetoes_notify(vr):
                 continue
             if htf_bullish_at(df_htf, _ts(times.iloc[t]) + bar, htf_delta):
                 continue
-            sig = make_signal(symbol, df, L, H, R, t, t + 1, lt, y1, rt, y2, vr)
+            sig, entry_projected = make_signal_for_break(
+                symbol, df, work_L, H, R, t, lt, y1, rt, y2, vr)
             if sig is None:
                 continue
-            ev = dict(sig=sig, L=L, H=H, R=R, t=t, lt=lt, y1=y1, rt=rt, y2=y2, neck=nk, brk=brk, hgt=hgt)
-            if measured_ok(sig):
+            ev = dict(sig=sig, L=work_L, H=H, R=R, t=t, lt=lt, y1=y1, rt=rt, y2=y2, neck=nk, brk=brk, hgt=hgt,
+                      entry_projected=bool(entry_projected),
+                      entry_projected_note=(ENTRY_PROJECTED_NOTE if entry_projected else None),
+                      same_hr_ls_raw=same_raw, pick_ls_L=int(L), ls_promoted=bool(int(work_L) != int(L)), **vol_ann)
+            if live_measured_ok(sig):
                 out.append(dict(ev, kind="entry"))
                 break
             if lowrr is None:
                 lowrr = dict(ev, kind="lowrr")
                 out.append(lowrr)
+    # keep newest snap per H|R for intrabar watchlist
+    if WATCH_STRUCTURES_BUF:
+        keyed = {}
+        for w in list(WATCH_STRUCTURES_BUF):
+            keyed[(w.get("H"), w.get("R"), w.get("L"))] = w
+        WATCH_STRUCTURES_BUF[:] = list(keyed.values())
     return out
+
+
+def attach_pattern_quality(row, df=None, ev=None, **kwargs):
+    """Overlay 形态质量三级 on an already-qualified scan row. Does not change
+    recognition, notify entry, or risk numbers. Quality is unverified."""
+    import pattern_quality as PQ
+    return PQ.attach_to_row(row, df=df, ev=ev, already_v6_qualified=True, **kwargs)
