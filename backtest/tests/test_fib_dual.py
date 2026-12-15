@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE.parent / "research" / "tp"))
 from tp_sim import FIBK, level_px  # noqa: E402
 
 from test_momentum_panel import _hs_frame  # noqa: E402
-from test_htf import synth_hs  # noqa: E402
+from test_htf import supporting_higher_tf, synth_hs  # noqa: E402
 
 
 TRADE_KEYS = ("status", "suggest_entry", "official_entry", "stop", "target_1h",
@@ -156,7 +156,8 @@ def test_plot_setup_survives_missing_macd_lines(tmp_path):
 
 
 def test_htf_live_row_and_payload_carry_display_fields():
-    rows = scan_htf.live_rows("TESTUSDT", "1h", synth_hs(), None)
+    frame = synth_hs()
+    rows = scan_htf.live_rows("TESTUSDT", "1h", frame, supporting_higher_tf(frame))
     assert rows and rows[0]["status"] == "可入场"
     r = rows[0]
     for k in ("fib_ext", "fib_text", "dual_neck_tier1", "dual_neck_tier2", "dual_neck_text"):

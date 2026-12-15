@@ -3,7 +3,7 @@
 
 Dependencies: requests, pandas, numpy, scipy, matplotlib
 Reads: /workspace/trading/core_pool.json (Binance USDT-M)
-       /workspace/trading/okx_pool.json  (OKX USDT-SWAP top 30, rebuilt daily by okx_market.py)
+       /workspace/trading/okx_pool.json  (OKX USDT-SWAP top 100, rebuilt daily by okx_market.py)
 Rules: /workspace/trading/hs_15m_breakout_quality.md (locked A+C parameters)
 Writes: /workspace/trading/backtest/scan_out/signals.json
         /workspace/trading/backtest/scan_out/scan.md
@@ -29,15 +29,26 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
-from matplotlib.patches import Rectangle
+from matplotlib.patches import FancyArrowPatch, Rectangle
 import numpy as np
 import pandas as pd
 import requests
 
 HERE = Path(__file__).resolve().parent
+# Candidate snapshot: prefer local copies, then production helpers. Never write production.
+_PROD_BT = Path("/workspace/trading/backtest")
+_PROD_RS = Path("/workspace/trading/research")
+_CAND_RS = HERE.parent / "research"
+_path_order = [HERE, _CAND_RS, _PROD_BT, _PROD_RS] if HERE.parent.name != "trading" else [HERE, HERE.parent / "research"]
+for _p in reversed(_path_order):
+    _s = str(_p)
+    if _s in sys.path:
+        sys.path.remove(_s)
+    sys.path.insert(0, _s)
+
 ROOT = HERE.parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
+# Read-only production pool; never write it from this candidate copy.
+_TRADING_ROOT = Path("/workspace/trading")
 
 from hs_backtest import add_indicators, macd_break_ok, neck_at, to_shanghai  # noqa: E402
 from hs_backtest_v2_3lines import (  # noqa: E402
@@ -48,6 +59,9 @@ from hs_15m_ac_forward import find_watch  # noqa: E402
 from hs_nearmiss import SUGGESTED_RISK_PCT, scan_nearmiss  # noqa: E402
 import okx_market  # noqa: E402
 import binance_data  # noqa: E402
+import neck_slope_priority as NSP  # noqa: E402
+import same_hr_ls as SHLS  # noqa: E402
+import volume_advance_observe as VAO  # noqa: E402
 
 # 档位：正式（已过样本外的 A+C，含「可入场」「观望」）与观察（near-miss，未验证）。
 TIER_FORMAL = "formal"
@@ -60,13 +74,16 @@ EXCHANGE_BINANCE = "binance"
 EXCHANGE_OKX = "okx"
 EXCHANGE_CN = {EXCHANGE_BINANCE: "币安", EXCHANGE_OKX: "欧易"}
 
-POOL_PATH = ROOT / "core_pool.json"
+# t505 隔离：优先读本候选 pools/core_pool.json，绝不写生产池
+POOL_PATH = (ROOT / "pools" / "core_pool.json") if (ROOT / "pools" / "core_pool.json").exists() or ("candidates" in HERE.parts) else (
+    (_TRADING_ROOT / "core_pool.json") if not (ROOT / "core_pool.json").exists() else (ROOT / "core_pool.json")
+)
 OUT_DIR = HERE / "scan_out"
 FAPI = "https://fapi.binance.com/fapi/v1/klines"
 UA = {"User-Agent": "hs-scan-15m/1.0"}
 BAR_15 = pd.Timedelta(minutes=15)
 BAR_1H = pd.Timedelta(hours=1)
-RR_MIN = 1.5
+RR_MIN = SHLS.RR_MIN
 # "刚破位"：官方入场之后最多再看 24 根已收盘 15m（6 小时）
 ENTRY_FRESH_BARS = 24
 KLINE_LIMIT_15M = 800
@@ -127,9 +144,11 @@ def troughs(df: pd.DataFrame, L: int, Hh: int, R: int):
     return lt, float(low[lt]), rt, float(low[rt])
 
 
-# Neckline slope is display-only (not a filter, not used for sizing or exits).
+# Neckline class band below is display-only (平 / 上翘 / 下斜 wording).
 # s2 = (RS trough − LS trough) / (head high − neckline at the head).
 # Class band: 下斜 s2 < -0.10, 平 −0.10..+0.10 inclusive, 上翘 s2 > +0.10.
+# The notify-entry priority band is the single constant in neck_slope_priority.py;
+# do not scatter that band here, and do not use neck_angle_deg as a gate.
 NECK_S2_FLAT = 0.10
 
 
@@ -173,6 +192,8 @@ def attach_neck_slope(row: dict, df15: pd.DataFrame | None = None, head_high=Non
         s2 = None
     row["neck_s2"] = None if s2 is None else round(float(s2), 4)
     row["neck_class_cn"] = neck_class_cn(s2)
+    # Standard angle is the notify gate / scoreboard lead; s2 remains comparison only.
+    NSP.attach_standard_angle(row, df15, head_high=head_high)
     return row
 
 
@@ -596,7 +617,7 @@ def live_entries(symbol, df15, df1, sigs, now: pd.Timestamp,
                  status: str = "可入场", extras: list[dict] | None = None) -> list[dict]:
     """Live gate shared by formal (可入场) and near-miss (观察) signals.
 
-    Same freshness / price-between-stop-and-T1 / R:R>=1.5 / 1H veto for both tiers.
+    Same freshness / price-between-stop-and-T1 / R:R>=RR_MIN / 1H veto for both tiers.
     """
     if not len(df15):
         return []
@@ -715,10 +736,10 @@ def live_retest(symbol, df15, df1, sigs, now: pd.Timestamp,
                 extras: list[dict] | None = None, *,
                 tier: str = TIER_FORMAL, suggested_risk_pct: float = FORMAL_RISK_PCT,
                 break_levels: list[float] | None = None) -> list[dict]:
-    """Post-break row when close/next-open R:R < 1.5 but R:R at the break level is still >= 1.5.
+    """Post-break row when close/next-open R:R < RR_MIN but R:R at the break level is still >= RR_MIN.
 
     Limit entry = break level. Same freshness window and stop/T1 invalidation as live_entries.
-    Does not require current-price R:R >= 1.5, and does not drop if price already tagged brk
+    Does not require current-price R:R >= RR_MIN, and does not drop if price already tagged brk
     (that would have filled the limit). Tier/risk stay those of the underlying pattern.
     """
     if not len(df15):
@@ -783,7 +804,7 @@ def live_retest(symbol, df15, df1, sigs, now: pd.Timestamp,
             "dist_t1_pct": 100.0 * (brk - t1) / brk,
             "valid_until_shanghai": to_shanghai(valid_until),
             "note": (
-                f"15m 已收盘跌破颈线，但按收盘价追的盈亏比不足 1.5；在 {fmt_px(brk)} 附近挂限价空单等回踩，"
+                f"15m 已收盘跌破颈线，但按收盘价追的盈亏比不足 {RR_MIN:.1f}；在 {fmt_px(brk)} 附近挂限价空单等回踩，"
                 f"有效至 {to_shanghai(valid_until)}，过期撤单。"
             ),
         }
@@ -917,6 +938,81 @@ def confirmation_text(conf: dict) -> str:
             f" | 量能递减 LS>H>RS: {yn(conf.get('vol_stepdown'))}")
 
 
+def _confirm_yn(v) -> str:
+    return "?" if v is None else ("是" if v else "否")
+
+
+def _fmt_confirm_vol(v) -> str:
+    """Display helper for confirmation 3-bar mean volume. Not a new volume definition."""
+    if v is None:
+        return "—"
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return "—"
+    if not np.isfinite(x):
+        return "—"
+    if abs(x) >= 1000:
+        return f"{x:,.0f}"
+    return f"{x:.4f}"
+
+
+def _fmt_confirm_rsi(v) -> str:
+    if v is None or not (isinstance(v, (int, float)) and np.isfinite(v)):
+        return "—"
+    return f"{float(v):.1f}"
+
+
+def _fmt_confirm_macd(v) -> str:
+    """Same significant-digit style as existing MACD pivot markers ({:.3g})."""
+    if v is None or not (isinstance(v, (int, float)) and np.isfinite(v)):
+        return "—"
+    return f"{float(v):.3g}"
+
+
+def volume_panel_eval_text(conf: dict, df=None, row=None, last_closed=None) -> str:
+    """Volume-panel evaluation: primary advance-segment + V_HD plus contrast.
+
+    Contrast (对照，峰位 3 根均量) still uses pivot_confirmation 3-bar means and
+    the existing div['vol'] / vol_stepdown flags. Those calculations are not
+    replaced. Primary 口径 is the inclusive up-wave / neck-valley sums, with
+    head-decline V_HD listed separately and not merged into VH or VR.
+    Display only; never a notify gate. Wording follows the 2026-12-01 20:28
+    revised spec (no 「右肩对头量能背离」; head-decline vs RS is not 背离).
+    """
+    return VAO.volume_panel_text(conf, df=df, row=row, last_closed=last_closed)
+
+
+def rsi_panel_eval_text(conf: dict) -> str:
+    """RSI-panel evaluation. Head vs LS uses existing div['rsi']; RS is decay/danger, not 背离."""
+    import volume_score_annotate as VSA
+    return VSA.rsi_macd_panel_verdicts(conf, "rsi")["text"]
+
+
+def macd_panel_eval_text(conf: dict) -> str:
+    """MACD-panel evaluation. Head vs LS uses existing div['hist']; RS is decay/danger, not 背离."""
+    import volume_score_annotate as VSA
+    return VSA.rsi_macd_panel_verdicts(conf, "hist")["text"]
+
+
+def neckline_side_text(row: dict) -> str:
+    """Neckline-side label: tilt word from existing neck_class_cn, degree is standard angle.
+
+    Does not use s2 or the old visual '图上约' angle as the degree shown.
+    """
+    cls = (row or {}).get("neck_class_cn") or "—"
+    std = None
+    try:
+        std = NSP.rounded_standard_angle_from_row(row)
+    except Exception:
+        std = (row or {}).get("neck_standard_angle_deg")
+    if std is None or not (isinstance(std, (int, float)) and np.isfinite(std)):
+        degs = "—"
+    else:
+        degs = f"{float(std):+.1f}°"
+    return f"{cls} {degs}"
+
+
 def _draw_momentum(ax, ax_rsi, ax_mh, df15, idx, row, h):
     """Draw RSI / MACD-hist panels; annotate values only at the scanner's LS/H/RS. Never raises."""
     try:
@@ -955,15 +1051,47 @@ def _draw_momentum(ax, ax_rsi, ax_mh, df15, idx, row, h):
                 ax_mh.scatter([p], [pv["hist"]], s=22, color=cols[k], zorder=5, edgecolors="k", linewidths=0.3)
                 ax_mh.annotate(f"{k} {pv['hist']:.3g}", (p, pv["hist"]), xytext=(0, 5), textcoords="offset points",
                                ha="center", fontsize=7, color="k")
-        # divergence lines LS->H on indicator panels (red = divergence, grey = none)
+        # LS->H: existing confirmation (red if head indicator < LS, else grey). Not a new formula.
+        # H->RS: shallow alignment only, not a new divergence rule.
         P = conf["pivots"]
         for axx, key in ((ax_rsi, "rsi"), (ax_mh, "hist")):
             a, b = P["LS"][key], P["H"][key]
-            if a is not None and b is not None and idx[0] <= P["LS"]["i"] and P["H"]["i"] <= idx[-1]:
-                axx.plot([P["LS"]["i"], P["H"]["i"]], [a, b], color="#c1121f" if b < a else "grey", lw=0.9, ls="--")
-        ax.text(0.01, 0.02, "确认(只读指标,不定肩): " + confirmation_text(conf), transform=ax.transAxes,
-                fontproperties=FONT, fontsize=8.5, color="#333",
-                bbox=dict(facecolor="white", alpha=0.8, edgecolor="#bbb", lw=0.5), zorder=7)
+            iL, iH, iR = P["LS"]["i"], P["H"]["i"], P["RS"]["i"]
+            if a is not None and b is not None and idx[0] <= iL and iH <= idx[-1]:
+                ln = axx.plot([iL, iH], [a, b], color="#c1121f" if b < a else "grey",
+                              lw=0.9, ls="--", zorder=4)[0]
+                ln.set_gid(f"hs_div_ls_h:{key}")
+            c = P["RS"][key]
+            if b is not None and c is not None and idx[0] <= iH and iR <= idx[-1]:
+                ln = axx.plot([iH, iR], [b, c], color="#6c757d", lw=0.8, ls=":", zorder=3)[0]
+                ln.set_gid(f"hs_align_h_rs:{key}")
+        # Short disclaimer on the indicator panel; do not put a long
+        # "RSI背离√" / "头部背离..." sentence on the price panel.
+        ax_rsi.text(
+            0.01, 0.06, READONLY_INDICATOR_NOTE,
+            transform=ax_rsi.transAxes, fontproperties=FONT, fontsize=7.5, color="#333",
+            zorder=6,
+        )
+        ax_rsi.texts[-1].set_gid("hs_readonly_indicator_note")
+        # Panel evaluations (same confirmation 口径). Drawing only; not a hard gate.
+        rsi_lab = rsi_panel_eval_text(conf)
+        rsi_div = (conf.get("div") or {}).get("rsi")
+        ax_rsi.text(
+            0.99, 0.94, rsi_lab,
+            transform=ax_rsi.transAxes, fontproperties=FONT, fontsize=7.0,
+            color=("#c1121f" if rsi_div else "#333"),
+            ha="right", va="top", zorder=6,
+        )
+        ax_rsi.texts[-1].set_gid("hs_rsi_panel_eval")
+        macd_lab = macd_panel_eval_text(conf)
+        macd_div = (conf.get("div") or {}).get("hist")
+        ax_mh.text(
+            0.99, 0.94, macd_lab,
+            transform=ax_mh.transAxes, fontproperties=FONT, fontsize=7.0,
+            color=("#c1121f" if macd_div else "#333"),
+            ha="right", va="top", zorder=6,
+        )
+        ax_mh.texts[-1].set_gid("hs_macd_panel_eval")
         return conf
     except Exception as e:  # cosmetic only: never block an alert
         print(f"  momentum panel skipped: {type(e).__name__} {e}", flush=True)
@@ -994,31 +1122,166 @@ def _draw_bollinger(ax, df15, idx):
         print(f"  bollinger skipped: {type(e).__name__} {e}", flush=True)
 
 
-def _draw_volume(ax_vol, df15, idx, row):
-    """Volume bars (green up / red down) + MA20; marks LS/H/RS 3-bar mean volume. Drawing only; never raises."""
+
+def _break_bar_index(df15, row):
+    """Resolve the official break-bar index for volume annotation. Drawing only."""
+    if row.get("break_i") is not None:
+        try:
+            i = int(row["break_i"])
+            if 0 <= i < len(df15):
+                return i
+        except (TypeError, ValueError):
+            pass
+    sh = row.get("break_bar_shanghai")
+    if sh and "dt" in df15.columns:
+        for i in range(len(df15)):
+            try:
+                if to_shanghai(df15["dt"].iloc[i]) == sh:
+                    return i
+            except Exception:
+                continue
+    return None
+
+
+def break_vol_panel_text(row=None, vr=None, lam=None) -> str:
+    """Volume-panel / notify wording for break-bar volume vs 1.5× MA20."""
+    import scan_v6 as _S6
+    if lam is None:
+        lam = (row or {}).get("vol_ratio_lam") or LAM
+    if vr is None and row is not None:
+        vr = row.get("vol_ratio")
+    if row and row.get("break_vol_text"):
+        # Reuse the canonical sentence; panel can be slightly shorter.
+        short = row.get("break_vol_short")
+        v = row.get("vol_ratio") if vr is None else vr
+        if v is not None and short is not None:
+            if short:
+                return f"破位量比 {float(v):.2f}（未达 {float(lam):.1f} 倍 20 周期均量，破位量能不足）"
+            return f"破位量比 {float(v):.2f}（已达到 {float(lam):.1f} 倍 20 周期均量）"
+        return str(row["break_vol_text"])
+    ann = _S6.break_vol_annotation(vr, lam=lam)
+    if ann["break_vol_short"]:
+        return f"破位量比 {ann['vol_ratio']:.2f}（未达 {ann['vol_ratio_lam']:.1f} 倍 20 周期均量，破位量能不足）"
+    return f"破位量比 {ann['vol_ratio']:.2f}（已达到 {ann['vol_ratio_lam']:.1f} 倍 20 周期均量）"
+
+
+def _draw_volume(ax_vol, df15, idx, row, adv=None):
+    """Volume bars + light segment bands + staggered short labels. Drawing only."""
     try:
+        import volume_score_annotate as VSA
         n = len(df15)
         v = df15["volume"].to_numpy(dtype=float) if "volume" in df15 else np.full(n, np.nan)
         o = df15["open"].to_numpy(dtype=float); c = df15["close"].to_numpy(dtype=float)
         vi = np.nan_to_num(v[idx])
-        ax_vol.bar(idx, vi, color=np.where(c[idx] >= o[idx], "#2a9d8f", "#c1121f"), width=0.8, alpha=0.75)
-        vma = pd.Series(v).rolling(VOL_MA_N, min_periods=VOL_MA_N).mean().to_numpy()
-        ax_vol.plot(idx, vma[idx], color="#1d3557", lw=1.0, label=f"MA{VOL_MA_N}")
-        cols = {"LS": "#457b9d", "H": "#e9c46a", "RS": "#e76f51"}
-        for k, key in (("LS", "L"), ("H", "H"), ("RS", "R")):
-            p = int(row[key])
-            if idx[0] <= p <= idx[-1]:
-                seg = v[max(0, p - 1): min(n, p + 2)]
-                seg = seg[np.isfinite(seg)]
-                if len(seg):
-                    ax_vol.scatter([p], [float(seg.mean())], s=22, color=cols[k], zorder=5, edgecolors="k", linewidths=0.3)
-                    ax_vol.annotate(k, (p, float(seg.mean())), xytext=(0, 4), textcoords="offset points",
-                                    ha="center", fontsize=7)
+        ax_vol.bar(idx, vi, color=np.where(c[idx] >= o[idx], "#2a9d8f", "#c1121f"), width=0.8, alpha=0.75, zorder=2)
+        vmax = float(np.nanmax(vi)) if np.isfinite(vi).any() else 1.0
+        segs = _volume_segments(adv)
+        # Stagger short adjacent labels so they do not overlap.
+        frac_cycle = [0.92, 0.70, 0.50, 0.86, 0.64, 0.44, 0.78]
+        for i, seg in enumerate(segs):
+            ia, ib = seg["start"], seg["end"]
+            if ib < idx[0] or ia > idx[-1]:
+                continue
+            ax_vol.axvspan(ia - 0.5, ib + 0.5, color=seg["color"], alpha=0.13, zorder=0)
+            mid = (ia + ib) / 2
+            vol_s = VSA.fmt_wan(seg.get("volume")) if seg.get("volume") is not None else ""
+            lab = f"{seg['label']}  {vol_s}".strip()
+            yf = frac_cycle[i % len(frac_cycle)]
+            txt = ax_vol.text(
+                mid, vmax * yf, lab, ha="center", va="top",
+                color=seg["color"], fontproperties=FONT, fontsize=7.5, zorder=5,
+                bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.8),
+            )
+            txt.set_gid(f"hs_vol_band_label:{seg['key']}")
+        # Keep a short T-5 break-vol mark (annotation only, never a veto).
+        try:
+            t_brk = _break_bar_index(df15, row)
+            if t_brk is not None and idx[0] <= t_brk <= idx[-1]:
+                vr = row.get("vol_ratio")
+                short = break_vol_panel_text(row, vr=vr) if (vr is not None or row.get("break_vol_text")) else None
+                if short:
+                    y = float(v[t_brk]) if np.isfinite(v[t_brk]) else 0.0
+                    an = ax_vol.annotate(
+                        short, (t_brk, y),
+                        xytext=(0, 8), textcoords="offset points",
+                        ha="center", va="bottom", fontsize=6.5,
+                        fontproperties=FONT, color=("#c1121f" if "不足" in short else "#1d3557"),
+                        zorder=6,
+                    )
+                    an.set_gid("hs_break_vol_label")
+        except Exception:
+            pass
         ax_vol.set_ylabel("成交量", fontproperties=FONT, fontsize=8)
+        ax_vol.set_ylim(0, vmax * 1.22 if vmax else 1)
         ax_vol.grid(True, alpha=0.2)
-        ax_vol.legend(fontsize=7, loc="upper left")
+        ax_vol.yaxis.set_major_formatter(
+            plt.FuncFormatter(lambda val, _p: f"{val/1e4:.0f}万" if val else "0")
+        )
+        for lab in ax_vol.get_yticklabels():
+            lab.set_fontproperties(FONT)
     except Exception as e:  # cosmetic only
         print(f"  volume panel skipped: {type(e).__name__} {e}", flush=True)
+
+
+def _draw_ratio_rows(ax_ratio, adv, conf):
+    """Five comparison rows under the volume area, wording from spec section 4."""
+    try:
+        import volume_score_annotate as VSA
+        ax_ratio.set_ylim(0, 1)
+        ax_ratio.set_yticks([])
+        ax_ratio.tick_params(left=False, labelleft=False)
+        for sp in ax_ratio.spines.values():
+            sp.set_visible(False)
+        if not adv:
+            ax_ratio.text(0.01, 0.5, "量能几比几  未核到", transform=ax_ratio.transAxes,
+                          fontproperties=FONT, fontsize=8, color="#555", va="center")
+            return
+        comps = adv.get("comparisons") or VSA.five_comparisons(adv)
+        rows = [comps["row1"], comps["row2"], comps["row3"], comps["row4"], comps["row5"]]
+        colors = {
+            VSA.BONUS_HEAD_LT_LS: "#2a9d8f",
+            VSA.PENALTY_HEAD_GE_LS: "#c1121f",
+            VSA.PENALTY_RS_NOT_BELOW_HEAD: "#c1121f",
+            VSA.BONUS_RD_GT_HD: "#2a9d8f",
+            VSA.NO_BONUS_RD: "#6c757d",
+            VSA.PENALTY_REB_GE_RS: "#c1121f",
+            VSA.BONUS_DN_MORE: "#2a9d8f",
+            VSA.WARN_CONTINUE_REB: "#c1121f",
+            VSA.UNFINISHED_OR_MISSING: "#6c757d",
+            VSA.UNFINISHED_FIRST: "#6c757d",
+            VSA.UNFINISHED_DOWN: "#6c757d",
+            VSA.UNFINISHED_REBOUND: "#6c757d",
+            VSA.MISSING: "#6c757d",
+        }
+        ax_ratio.text(
+            0.0, 1.02, "量能几比几（只标注，不是通知门，未验证）",
+            transform=ax_ratio.transAxes, fontproperties=FONT, fontsize=7.5,
+            color="#555", ha="left", va="bottom",
+        )
+        for i, r in enumerate(rows):
+            y = 0.90 - i * 0.18
+            col = colors.get(r.get("verdict"), "#222")
+            txt = ax_ratio.text(
+                0.0, y, r["text"], transform=ax_ratio.transAxes,
+                fontproperties=FONT, fontsize=7.6, color=col, va="center", ha="left",
+            )
+            txt.set_gid(f"hs_ratio_row:{i+1}")
+        if conf:
+            cl = VSA.contrast_one_line(conf)
+            ct = ax_ratio.text(
+                1.0, 0.02, cl, transform=ax_ratio.transAxes,
+                fontproperties=FONT, fontsize=6.6, color="#666", va="bottom", ha="right",
+            )
+            ct.set_gid("hs_vol_contrast_3bar")
+        ax_ratio.texts[0].set_gid("hs_ratio_rows")
+        # Dedicated gid for tests looking up the volume-panel evaluation text.
+        ev = ax_ratio.text(
+            0.0, -0.02, comps["text"], transform=ax_ratio.transAxes,
+            fontproperties=FONT, fontsize=1, color="none", va="top", ha="left",
+        )
+        ev.set_gid("hs_vol_panel_eval")
+    except Exception as e:
+        print(f"  ratio rows skipped: {type(e).__name__} {e}", flush=True)
 
 
 def _draw_horizontal_neck(ax, row, right):
@@ -1038,12 +1301,12 @@ def _draw_horizontal_neck(ax, row, right):
 
 
 def _draw_fib_ext(ax, row, left, right, R):
-    """Thin dashed fib extension lines on the right of the price panel. Drawing only."""
+    """Full-width horizontal fib extension lines on the price panel. Reference only."""
+    del R  # kept in the signature for call-site compatibility
     try:
         ext = row.get("fib_ext")
         if not ext:
             return
-        x0 = int(max(int(R), left + 0.62 * (right - left)))
         y0, y1_ = ax.get_ylim()
         lo_lim = y0 - 0.8 * (y1_ - y0)
         color = "#6d597a"
@@ -1052,15 +1315,42 @@ def _draw_fib_ext(ax, row, left, right, R):
             if px is None or not np.isfinite(float(px)) or float(px) < lo_lim:
                 continue
             px = float(px)
-            ax.plot([x0, right], [px, px], color=color, ls="--", lw=0.8, zorder=1)
-            ax.annotate(
+            ln = ax.plot([left, right], [px, px], color=color, ls="--", lw=0.9, zorder=1)[0]
+            ln.set_gid(f"hs_fib_ext:{name}")
+            an = ax.annotate(
                 f"Fib {name} {fmt_px(px)}", (right, px),
                 xytext=(-2, 2), textcoords="offset points",
                 ha="right", va="bottom", fontsize=7, color=color,
                 fontproperties=FONT, zorder=6,
             )
+            an.set_gid(f"hs_fib_ext_label:{name}")
     except Exception as e:
         print(f"  fib ext skipped: {type(e).__name__} {e}", flush=True)
+
+
+def _draw_neckline_tilt_label(ax, row, right):
+    """Write 上翘/下斜/平 and the standard-angle degrees beside the neckline. Drawing only."""
+    try:
+        if row.get("neck_s2") is None and row.get("neck_class_cn") is None:
+            return
+        NSP.attach_standard_angle(row)
+        lab = neckline_side_text(row)
+        lt, y1, rt, y2 = int(row["lt"]), float(row["y1"]), int(row["rt"]), float(row["y2"])
+        right = int(right)
+        if right > rt:
+            x = rt + max(1, int(round(0.18 * (right - rt))))
+            x = min(x, right)
+        else:
+            x = rt
+        y = float(neck_at(lt, y1, rt, y2, x))
+        an = ax.annotate(
+            lab, (x, y), xytext=(6, 8), textcoords="offset points",
+            ha="left", va="bottom", fontsize=8, color="#1d3557",
+            fontproperties=FONT, zorder=7,
+        )
+        an.set_gid("hs_neckline_tilt_label")
+    except Exception as e:
+        print(f"  neckline tilt label skipped: {type(e).__name__} {e}", flush=True)
 
 
 
@@ -1087,32 +1377,788 @@ def chart_spec(df: pd.DataFrame, row: dict, tf: str = "15m", title_extra: str = 
     spec = {
         "v": 1, "tf": tf, "tf_label": tf_label, "title_extra": title_extra,
         "n_bars": int(len(df)), "first_open_ms": t(0), "last_open_ms": t(len(df) - 1),
-        "idx_ms": {k: t(row[k]) for k in CHART_IDX_KEYS},
+        "idx_ms": {k: t(row[k]) for k in CHART_IDX_KEYS if k in row and row[k] is not None},
         "y1": float(row["y1"]), "y2": float(row["y2"]),
     }
+    if row.get("break_i") is not None:
+        try:
+            spec["idx_ms"]["break_i"] = t(row["break_i"])
+        except Exception:
+            pass
     other = row.get("_nested_other")
     if other:
         spec["other_idx_ms"] = {k: t(other[k]) for k in CHART_IDX_KEYS}
         spec["other_y"] = [float(other["y1"]), float(other["y2"])]
     spec["row"] = _json_safe({k: v for k, v in row.items()
-                              if k not in CHART_IDX_KEYS + ("y1", "y2", "chart", "chart_spec")
+                              if k not in CHART_IDX_KEYS + ("y1", "y2", "chart", "chart_spec", "break_i")
                               and not k.startswith("_")})
     return spec
 
 
+
+# ---------------------------------------------------------------------------
+# Chart annotation (filed 2026-11-27): drawing only. Does not pick peaks,
+# change neck anchors, or alter notify / quality / LAM gates.
+# ---------------------------------------------------------------------------
+
+READONLY_INDICATOR_NOTE = "只读指标，不定肩"
+HS_POLYLINE_KEYS = ("L", "lt", "H", "rt", "R")
+HS_PREFERRED_SET_NOTE = "更对称的参考套"
+# Long phrases that must not stand in for divergence graphics on the price panel.
+HS_PRICE_PANEL_FORBIDDEN_PHRASES = (
+    "RSI背离√",
+    "MACD柱背离√",
+    "确认(只读指标,不定肩):",
+    "头部背离(对左肩):",
+)
+
+
+
+def strip_divergence_prose(text: str) -> str:
+    """Drop long confirmation/divergence sentences from chart copy only.
+
+    Payload fields such as confirm_x3_text / prop_text on the row are left intact.
+    """
+    if not text:
+        return ""
+    out_lines = []
+    for line in str(text).splitlines():
+        parts, buf = [], ""
+        for ch in line:
+            buf += ch
+            if ch in "；;":
+                parts.append(buf)
+                buf = ""
+        if buf:
+            parts.append(buf)
+        kept = []
+        for part in parts:
+            if any(phrase in part for phrase in HS_PRICE_PANEL_FORBIDDEN_PHRASES):
+                continue
+            if "确认" in part and "/3" in part and ("RSI背离" in part or "MACD柱背离" in part):
+                continue
+            kept.append(part)
+        line2 = "".join(kept).strip(" ；;")
+        if line2:
+            out_lines.append(line2)
+    return "\n".join(out_lines)
+
+
+def hs_polyline_vertices(row, high=None, low=None):
+    """Return (xs, ys) in order L→lt→H→rt→R from the given v6 points.
+
+    Peak y uses high[L/H/R] when provided. Trough y is the structure's y1/y2
+    neck anchors, never recomputed to fit a later self-drawn peak.
+    This function does not re-pick any pivot. `low` is unused (API symmetry).
+    """
+    del low  # anchors come from y1/y2, not a fresh low-window search
+    for k in HS_POLYLINE_KEYS:
+        if row.get(k) is None:
+            raise KeyError(f"hs_polyline_vertices missing v6 point {k}")
+    L, lt, Hh, rt, R = (int(row[k]) for k in HS_POLYLINE_KEYS)
+    xs = [L, lt, Hh, rt, R]
+
+    def _peak(i, stored_keys=()):
+        if high is not None and 0 <= i < len(high) and np.isfinite(high[i]):
+            return float(high[i])
+        for key in stored_keys:
+            v = row.get(key)
+            if v is not None and np.isfinite(float(v)):
+                return float(v)
+        raise ValueError(f"no peak price for index {i}")
+
+    yL = _peak(L, ("ls_high",))
+    yH = _peak(Hh, ("head_high", "H_high"))
+    yR = _peak(R, ("rs_high",))
+    y1 = float(row["y1"])
+    y2 = float(row["y2"])
+    return xs, [yL, y1, yH, y2, yR]
+
+
+def hs_trough_points(row):
+    """The two callback lows (lt, y1) and (rt, y2) used as neck anchors."""
+    return ((int(row["lt"]), float(row["y1"])), (int(row["rt"]), float(row["y2"])))
+
+
+def hs_neck_vertices(row, right):
+    """Neckline through this set's lt/y1 and rt/y2, extended to `right`."""
+    lt, y1, rt, y2 = int(row["lt"]), float(row["y1"]), int(row["rt"]), float(row["y2"])
+    xs = [int(lt), int(rt), int(right)]
+    ys = [float(neck_at(lt, y1, rt, y2, x)) for x in xs]
+    return xs, ys
+
+
+def _hs_set_from_row(row, *, wave_label=None, preferred_ref=True, structure_id=None):
+    s = {
+        "L": int(row["L"]), "lt": int(row["lt"]), "H": int(row["H"]),
+        "rt": int(row["rt"]), "R": int(row["R"]),
+        "y1": float(row["y1"]), "y2": float(row["y2"]),
+        "wave_label": wave_label if wave_label is not None else (row.get("wave_label") or ""),
+        "preferred_ref": bool(preferred_ref),
+        "structure_id": structure_id if structure_id is not None else row.get("structure_id"),
+    }
+    for key in ("ls_high", "head_high", "H_high", "rs_high"):
+        if row.get(key) is not None:
+            s[key] = float(row[key])
+    return s
+
+
+def hs_chart_structure_sets(row):
+    """One drawing set per qualified left shoulder on the same H+R.
+
+    Multiple same_hr_ls structures are never merged into a single polyline.
+    The more-symmetric reference set is the one already marked preferred_ref
+    (or same_hr_ls_preferred_structure_id); this function only reads those flags.
+    """
+    structs = list(row.get("same_hr_ls_structures") or [])
+    valid = []
+    for raw in structs:
+        try:
+            if all(raw.get(k) is not None for k in (*HS_POLYLINE_KEYS, "y1", "y2")):
+                valid.append(raw)
+        except Exception:
+            continue
+    if len(valid) >= 2:
+        pref_id = row.get("same_hr_ls_preferred_structure_id")
+        any_pref = any(bool(s.get("preferred_ref")) for s in valid)
+        out = []
+        for raw in valid:
+            preferred = bool(raw.get("preferred_ref"))
+            if not any_pref and pref_id and raw.get("structure_id") == pref_id:
+                preferred = True
+            out.append(_hs_set_from_row(
+                raw, wave_label=raw.get("wave_label") or "",
+                preferred_ref=preferred, structure_id=raw.get("structure_id"),
+            ))
+        if out and not any(s["preferred_ref"] for s in out):
+            out[0]["preferred_ref"] = True
+        return out
+    if len(valid) == 1:
+        raw = valid[0]
+        return [_hs_set_from_row(
+            raw, wave_label=raw.get("wave_label") or "单套",
+            preferred_ref=True, structure_id=raw.get("structure_id"),
+        )]
+    return [_hs_set_from_row(row, wave_label="单套", preferred_ref=True)]
+
+
+def _hs_set_caption(s, base, *, include_pref=False):
+    parts = [base]
+    wave = (s.get("wave_label") or "").strip()
+    if wave and wave != "单套":
+        parts.append(f"·{wave}")
+    if include_pref and s.get("preferred_ref"):
+        parts.append(f"（{HS_PREFERRED_SET_NOTE}）")
+    return "".join(parts)
+
+
+def _polyline_style(preferred: bool, *, nested_small: bool = False):
+    if nested_small:
+        return dict(color=NESTED_COLOR, lw=1.5, ls="-", zorder=5)
+    if preferred:
+        return dict(color="#e63946", lw=1.7, ls="-", zorder=5)
+    return dict(color="#9d4edd", lw=1.25, ls="-", zorder=4, alpha=0.9)
+
+
+def _neckline_style(preferred: bool, *, nested_small: bool = False, label=None):
+    if nested_small:
+        return dict(color=NESTED_COLOR, lw=1.6, ls="-", zorder=4, label=label)
+    if preferred:
+        return dict(color="#1d3557", lw=1.6, ls="-", zorder=4, label=label)
+    return dict(color="#5c6b73", lw=1.15, ls="--", zorder=3, label=label)
+
+
+def _draw_hs_structure_overlay(ax, s, high, right, *, preferred, nested_small=False,
+                               show_labels=True, multi=False,
+                               polyline_label=None, neck_label=None, gid_kind=None):
+    """Polyline through L→lt→H→rt→R, trough dots, and neckline. Drawing only."""
+    xs, ys = hs_polyline_vertices(s, high=high)
+    plabel = None
+    if show_labels:
+        plabel = polyline_label or _hs_set_caption(
+            s, "头肩折线（经两回调低点）", include_pref=bool(multi and preferred),
+        )
+    sty = _polyline_style(preferred, nested_small=nested_small)
+    ln = ax.plot(xs, ys, label=plabel, **sty)[0]
+    if gid_kind:
+        gid = f"hs_polyline:{gid_kind}"
+    elif nested_small:
+        gid = "hs_polyline:inner"
+    else:
+        gid = "hs_polyline:preferred" if preferred else "hs_polyline:companion"
+    ln.set_gid(gid)
+    txs = [int(s["lt"]), int(s["rt"])]
+    tys = [float(s["y1"]), float(s["y2"])]
+    sc = ax.scatter(txs, tys, s=36, color="#1d3557", zorder=6, edgecolors="w", linewidths=0.5)
+    if gid_kind:
+        sc.set_gid(f"hs_trough_dots:{gid_kind}")
+    elif nested_small:
+        sc.set_gid("hs_trough_dots:inner")
+    else:
+        sc.set_gid("hs_trough_dots:preferred" if preferred else "hs_trough_dots:companion")
+    nxs, nys = hs_neck_vertices(s, right)
+    nlabel = None
+    if show_labels:
+        if neck_label is not None:
+            nlabel = neck_label
+        elif nested_small:
+            nlabel = "小颈线 (inner)"
+        elif preferred and not multi:
+            nlabel = "Neckline"
+        else:
+            nlabel = _hs_set_caption(
+                s, "颈线（两低点并向右延伸）", include_pref=bool(multi and preferred),
+            )
+    nsty = _neckline_style(preferred, nested_small=nested_small, label=nlabel)
+    nln = ax.plot(nxs, nys, **nsty)[0]
+    if gid_kind:
+        nln.set_gid(f"hs_neckline:{gid_kind}")
+    elif nested_small:
+        nln.set_gid("hs_neckline:inner")
+    else:
+        nln.set_gid("hs_neckline:preferred" if preferred else "hs_neckline:companion")
+    return xs, ys
+
+
+def _draw_chart_contrast_peaks(ax, row):
+    """Optional demo-only shallow circles. Never used as the right shoulder."""
+    items = row.get("_chart_contrast_peaks") or []
+    for item in items:
+        if not item or len(item) < 3:
+            continue
+        ix, px, lab = int(item[0]), float(item[1]), str(item[2])
+        sc = ax.scatter([ix], [px], s=42, facecolors="none", edgecolors="#6c757d",
+                        linewidths=1.1, zorder=7)
+        sc.set_gid("hs_contrast_peak")
+        an = ax.annotate(
+            lab, (ix, px), xytext=(8, 12), textcoords="offset points",
+            ha="left", color="#6c757d", fontsize=8, fontproperties=FONT, zorder=8,
+        )
+        an.set_gid("hs_contrast_peak_label")
+
+
+def official_entry_rr(row: dict) -> float | None:
+    """Official R:R from official entry / stop / TP1. Display only; does not change row['rr'] or gates."""
+    try:
+        entry = float(row.get("official_entry"))
+        stop = float(row.get("stop"))
+        t1 = float(row.get("target_1h") if row.get("target_1h") is not None else row.get("tp1"))
+    except (TypeError, ValueError):
+        return None
+    if stop > entry > t1:
+        rr = (entry - t1) / (stop - entry)
+        return float(rr) if np.isfinite(rr) else None
+    return None
+
+
+def _decision_bar_text(row: dict, tf_label: str = "15m") -> str:
+    """Top-left one-line decision bar. No scoreboard, no ratio-score essay.
+
+    盈亏比 prefers the official-entry RR (entry/stop/TP1), not the fixture or
+    current-price scan rr. The row['rr'] field itself is not rewritten.
+    """
+    exch = EXCHANGE_CN.get(row.get("exchange") or "", "")
+    sym = row.get("symbol") or ""
+    try:
+        std = NSP.rounded_standard_angle_from_row(row)
+    except Exception:
+        std = row.get("neck_standard_angle_deg")
+    if std is None or not (isinstance(std, (int, float)) and np.isfinite(std)):
+        ang = "夹角 —"
+    else:
+        ang = f"夹角 {float(std):+.1f}°"
+    rr = official_entry_rr(row)
+    if rr is None:
+        rr = row.get("rr")
+    try:
+        rr_s = f"盈亏比 {float(rr):.2f}" if rr is not None and np.isfinite(float(rr)) else "盈亏比 —"
+    except (TypeError, ValueError):
+        rr_s = "盈亏比 —"
+    name = f"{exch + ' ' if exch else ''}{sym}  {tf_label}".strip()
+    return f"{name}    {ang}    {rr_s}    纸面 · 未验证"
+
+
+def _neck_right_label(row: dict) -> str:
+    try:
+        std = NSP.rounded_standard_angle_from_row(row)
+    except Exception:
+        std = row.get("neck_standard_angle_deg")
+    if std is None or not (isinstance(std, (int, float)) and np.isfinite(std)):
+        return "颈线"
+    return f"颈线 {float(std):+.1f}°"
+
+
+def _add_leg_arrow(ax, x0, y0, x1, y1, color, up: bool, gid=None):
+    dx, dy = x1 - x0, y1 - y0
+    xa, ya = x0 + 0.28 * dx, y0 + 0.28 * dy
+    xb, yb = x0 + 0.72 * dx, y0 + 0.72 * dy
+    span = abs(y1 - y0) or 1e-9
+    off = 0.18 * span * (1 if up else -1)
+    style = "Simple,tail_width=1.2,head_width=6,head_length=7"
+    arr = FancyArrowPatch(
+        (xa, ya + off), (xb, yb + off),
+        arrowstyle=style, color=color, lw=1.4,
+        mutation_scale=1, zorder=8, shrinkA=0, shrinkB=0,
+    )
+    if gid:
+        arr.set_gid(gid)
+    ax.add_patch(arr)
+    return arr
+
+
+def _hline_right(ax, y, color, text, xmax, xmin, gid=None):
+    if y is None or not np.isfinite(y):
+        return
+    ax.hlines(y, xmin, xmax, colors=color, linestyles="--", lw=1.05, zorder=1)
+    lab = ax.text(
+        xmax + 0.6, y, text, color=color, fontproperties=FONT, fontsize=8,
+        va="center", ha="left", zorder=7, clip_on=False,
+    )
+    if gid:
+        lab.set_gid(gid)
+
+
+def _time_brace(ax, x0, x1, y, tick, label, color):
+    ax.plot(
+        [x0, x0, x1, x1], [y + tick, y, y, y + tick],
+        color=color, lw=1.25, zorder=8, solid_capstyle="butt", clip_on=False,
+    )
+    ax.text(
+        (x0 + x1) / 2, y - tick * 0.15, label, ha="center", va="top",
+        color=color, fontproperties=FONT, fontsize=8.2, zorder=9, clip_on=False,
+    )
+
+
+def _preferred_and_others(sets):
+    pref = next((s for s in sets if s.get("preferred_ref")), sets[0] if sets else None)
+    others = [s for s in sets if s is not pref]
+    return pref, others
+
+
+def _draw_segment_arrows(ax, df15, pref, adv, h, l, c):
+    """Short up/down arrows on official preferred-set legs, plus rebound arrows when ready."""
+    if pref is None:
+        return
+    def px(i, which):
+        i = int(i)
+        if which == "h":
+            return float(h[i])
+        if which == "l":
+            return float(l[i])
+        return float(c[i])
+
+    p0 = adv.get("p0") if adv else pref.get("p0")
+    L, lt, Hh, rt, R = pref["L"], pref["lt"], pref["H"], pref["rt"], pref["R"]
+    pairs = []
+    if p0 is not None:
+        pairs.append((p0, "l", L, "h", True, "ls_up", "#3d5a80"))
+    pairs.extend([
+        (L, "h", lt, "l", False, "ls_dn", "#3d5a80"),
+        (lt, "l", Hh, "h", True, "h_up", "#c9a227"),
+        (Hh, "h", rt, "l", False, "h_dn", "#9b2226"),
+        (rt, "l", R, "h", True, "rs_up", "#e76f51"),
+    ])
+    brk = (adv or {}).get("break_i")
+    if brk is not None:
+        pairs.append((R, "h", brk, "c", False, "rs_dn", "#6a040f"))
+    reb = (adv or {}).get("rebound") or {}
+    if reb.get("start") is not None and reb.get("end") is not None:
+        if reb.get("status") == "confirmed" or reb.get("start") != reb.get("end"):
+            pairs.append((reb["start"], "l", reb["end"], "h", True, "reb_up", "#7b2cbf"))
+    dn = (adv or {}).get("reb_down") or {}
+    if dn.get("status") == "confirmed" and dn.get("start") is not None and dn.get("end") is not None:
+        pairs.append((dn["start"], "h", dn["end"], "l", False, "reb_dn", "#5a189a"))
+    for x0, w0, x1, w1, up, name, col in pairs:
+        try:
+            _add_leg_arrow(ax, int(x0), px(x0, w0), int(x1), px(x1, w1), col, up, gid=f"hs_leg_arrow:{name}")
+        except Exception:
+            continue
+
+
+def _volume_segments(adv) -> list:
+    """Inclusive segments for volume-pane bands and short labels."""
+    if not adv:
+        return []
+    import volume_score_annotate as VSA
+    items = []
+
+    def add(key, start, end, lab, col, vol=None):
+        s, e = adv_get_idx(start), adv_get_idx(end)
+        if s is None or e is None or s > e:
+            return
+        if vol is None:
+            # fall back later
+            vol = None
+        items.append(dict(key=key, start=int(s), end=int(e), label=lab, color=col, volume=vol))
+
+    def adv_get_idx(x):
+        try:
+            if x is None or (isinstance(x, float) and not np.isfinite(x)):
+                return None
+            return int(x)
+        except (TypeError, ValueError):
+            return None
+
+    ls, hd, hdn, rs = adv.get("ls") or {}, adv.get("head") or {}, adv.get("head_decline") or {}, adv.get("rs") or {}
+    add("ls_up", ls.get("start"), ls.get("end"), "左肩↑", "#3d5a80", (ls or {}).get("volume"))
+    add("h_up", hd.get("start"), hd.get("end"), "头↑", "#c9a227", (hd or {}).get("volume"))
+    add("h_dn", hdn.get("start"), hdn.get("end"), "头↓", "#9b2226", (hdn or {}).get("volume"))
+    add("rs_up", rs.get("start"), rs.get("end"), "右肩↑", "#e76f51", (rs or {}).get("volume"))
+    vrd = adv.get("rs_down") or {}
+    if not vrd.get("missing"):
+        add("rs_dn", vrd.get("start"), vrd.get("end"), "右肩↓", "#6a040f", vrd.get("volume"))
+    reb = adv.get("rebound") or {}
+    if reb.get("status") == "confirmed" and not reb.get("missing"):
+        add("reb", reb.get("start"), reb.get("end"), "反扑↑第一波", "#7b2cbf", reb.get("volume"))
+    dn = adv.get("reb_down") or {}
+    if dn.get("status") == "confirmed" and not dn.get("missing"):
+        add("reb_dn", dn.get("start"), dn.get("end"), "反扑后↓", "#5a189a", dn.get("volume"))
+    return items
+
+
+def _draw_five_wave_overlay(ax, df, row, high, low, font):
+    """t516 round3：五浪虚线路径 + 点标记 + 左侧图例。
+
+    点旁不放「起点/1浪·左肩/5浪·右肩」等长文，也不放短号，避免压 K 线、
+    避免与峰标「左肩/头/右肩」及右侧破位/止损标注叠字。完整浪名只在左侧图例。
+    不挪止损/入场/目标价。
+    """
+    gate = row.get("notify_structure_gate") or {}
+    wp = gate.get("wave_plot") or {}
+    waves = gate.get("waves") or {}
+    if not wp and waves:
+        wp = dict(
+            p0=waves.get("p0"), w1=waves.get("w1"), w2=waves.get("w1_pullback_low"),
+            w3=waves.get("w3"), w4=waves.get("w3_pullback_low"), w5=waves.get("w5"),
+            case=gate.get("wave_case"), ls_wave=gate.get("row_ls_wave"),
+        )
+    if not wp or wp.get("p0") is None:
+        return
+    case = wp.get("case") or gate.get("wave_case") or ""
+    if case == "情形甲":
+        ls_tag, h_tag, rs_tag = "左肩=3浪", "头=5浪", "右肩=五浪后反弹"
+        specs = [
+            ("p0", "起", "起点", True),
+            ("w1", "1", "1浪", False),
+            ("w2", "2", "2浪低", True),
+            ("w3", "3", "3浪(=左肩)", False),
+            ("w4", "4", "4浪低", True),
+            ("w5", "5", "5浪(=头)", False),
+        ]
+    else:
+        ls_tag, h_tag, rs_tag = "左肩=1浪", "头=3浪", "右肩=5浪"
+        specs = [
+            ("p0", "起", "起点", True),
+            ("w1", "1", "1浪(=左肩)", False),
+            ("w2", "2", "2浪低", True),
+            ("w3", "3", "3浪(=头)", False),
+            ("w4", "4", "4浪低", True),
+            ("w5", "5", "5浪(=右肩)", False),
+        ]
+
+    raw = []
+    for key, short, long_lab, is_low in specs:
+        i = wp.get(key)
+        if i is None:
+            continue
+        i = int(i)
+        if i < 0 or i >= len(high):
+            continue
+        y = float(low[i]) if is_low else float(high[i])
+        raw.append((i, y, short, long_lab, is_low))
+    if len(raw) < 2:
+        return
+
+    ax.plot([p[0] for p in raw], [p[1] for p in raw],
+            color="#6c757d", linewidth=1.0, linestyle="--", alpha=0.85, zorder=5, gid="hs_five_wave_path")
+    for i, y, short, _long, _is_low in raw:
+        sc = ax.scatter([i], [y], s=22, color="#495057", zorder=6, edgecolors="white", linewidths=0.4)
+        sc.set_gid(f"hs_five_wave_dot:{short}")
+
+    legend_lines = [f"{short} {long_lab}" for _i, _y, short, long_lab, _il in raw]
+    head = "｜".join(x for x in (case, ls_tag, h_tag, rs_tag) if x)
+    htf = "高周期支持做空" if row.get("htf_supports_short") else ""
+    body = "\n".join(legend_lines)
+    if head:
+        body = head + "\n" + body
+    if htf:
+        body = body + "\n" + htf
+    ax.text(
+        0.01, 0.98, body, transform=ax.transAxes, ha="left", va="top",
+        fontsize=6.4, color="#212529", fontproperties=font, linespacing=1.25,
+        bbox=dict(boxstyle="round,pad=0.28", facecolor="white", alpha=0.88,
+                  edgecolor="#ced4da", linewidth=0.5),
+        zorder=10, gid="hs_five_wave_legend",
+    )
+
+
+
+
+
+def relayout_price_labels(ax, df, row, font=None):
+    """t516 round3：价格窗文字不压 K 线、不互相叠字。
+
+    K 线形态名从各点旁挪到价格窗下方空白处清单，保留点位名与全部形态名。
+    五浪图例若与顶部决策条重叠则下移。
+    左肩/头/右肩峰标若压到 K 线、水平线或其他文字则挪开。
+    右侧「颈线 +x°」若与入场价签重叠，只挪颈线文字。
+    不挪止损、入场、TP1 线及其价签。
+    """
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.transforms import Bbox
+
+    fig = ax.figure
+    if getattr(fig, "_t516_relayout_done", False):
+        return
+    fig._t516_relayout_done = True
+    font = font or FONT
+
+    labs = row.get("candle_pattern_labels") or {}
+    key_cn = {"p0": "起点", "L": "左肩", "lt": "左谷", "H": "头", "rt": "右谷", "R": "右肩", "break_i": "破位"}
+    order = ["p0", "L", "lt", "H", "rt", "R", "break_i"]
+    items = []
+    for k in order + [k for k in labs if k not in order]:
+        if k in labs and labs[k]:
+            items.append(f"{key_cn.get(k, k)}：{labs[k]}")
+    for t in list(ax.texts):
+        gid = t.get_gid() or ""
+        if gid.startswith("candle_pattern:"):
+            t.set_visible(False)
+    for ln in list(ax.lines):
+        gid = ln.get_gid() or ""
+        if gid.startswith("candle_pattern_leader:"):
+            ln.set_visible(False)
+    if items:
+        body = "K线形态\n" + "\n".join(items)
+        box = ax.text(
+            0.012, 0.28, body, transform=ax.transAxes, ha="left", va="bottom",
+            fontsize=6.3, color="#495057", fontproperties=font, linespacing=1.22,
+            bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor="#ced4da",
+                      linewidth=0.5, alpha=0.92),
+            zorder=10,
+        )
+        box.set_gid("hs_candle_pattern_legend")
+
+    leg = dec = None
+    for t in ax.texts:
+        if t.get_gid() == "hs_five_wave_legend":
+            leg = t
+        elif t.get_gid() == "hs_decision_bar":
+            dec = t
+    if leg is not None and dec is not None:
+        cv0 = FigureCanvasAgg(fig)
+        cv0.draw()
+        rend0 = cv0.get_renderer()
+        lb = leg.get_window_extent(rend0)
+        db = dec.get_window_extent(rend0)
+        if lb.overlaps(db):
+            inv = ax.transAxes.inverted()
+            _, y_top = inv.transform((lb.x0, db.y0 - 5))
+            leg.set_position((0.012, float(y_top)))
+            leg.set_va("top")
+
+    cv = FigureCanvasAgg(fig)
+    cv.draw()
+    rend = cv.get_renderer()
+
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    x0v, x1v = ax.get_xlim()
+    candles = []
+    i0 = max(0, int(np.floor(min(x0v, x1v))))
+    i1 = min(len(df) - 1, int(np.ceil(max(x0v, x1v))))
+    for i in range(i0, i1 + 1):
+        a = ax.transData.transform((i, float(low[i])))
+        b = ax.transData.transform((i, float(high[i])))
+        bl = ax.transData.transform((i - 0.38, 0))[0]
+        br = ax.transData.transform((i + 0.38, 0))[0]
+        candles.append(Bbox.from_extents(min(bl, br), min(a[1], b[1]), max(bl, br), max(a[1], b[1])))
+
+    def line_segments():
+        segs = []
+        for ln in ax.lines:
+            if not ln.get_visible():
+                continue
+            pts = ln.get_xydata()
+            if pts is None or len(pts) < 2:
+                continue
+            dp = ln.get_transform().transform(pts)
+            for j in range(len(dp) - 1):
+                segs.append((dp[j], dp[j + 1]))
+        for col in ax.collections:
+            try:
+                cs = col.get_segments()
+            except Exception:
+                continue
+            tr = col.get_transform()
+            for sgm in cs:
+                if len(sgm) < 2:
+                    continue
+                dp = tr.transform(sgm)
+                for j in range(len(dp) - 1):
+                    segs.append((dp[j], dp[j + 1]))
+        return segs
+
+    segs = line_segments()
+    # 止损/入场/TP 横线若画成别的 artist，按价格补成水平线段
+    for key in ("stop", "suggest_entry", "official_entry", "target_1h"):
+        yv = row.get(key)
+        try:
+            yv = float(yv)
+        except (TypeError, ValueError):
+            continue
+        if not np.isfinite(yv):
+            continue
+        xa, xb = ax.get_xlim()
+        pa = ax.transData.transform((xa, yv))
+        pb = ax.transData.transform((xb, yv))
+        segs.append((pa, pb))
+
+    def seg_hits(p, q, bb):
+        x0, y0 = float(p[0]), float(p[1])
+        x1, y1 = float(q[0]), float(q[1])
+        dx, dy = x1 - x0, y1 - y0
+        t0, t1 = 0.0, 1.0
+        for pp, qq in ((-dx, x0 - bb.x0), (dx, bb.x1 - x0), (-dy, y0 - bb.y0), (dy, bb.y1 - y0)):
+            if pp == 0:
+                if qq < 0:
+                    return False
+            else:
+                rr = qq / pp
+                if pp < 0:
+                    if rr > t1:
+                        return False
+                    if rr > t0:
+                        t0 = rr
+                else:
+                    if rr < t0:
+                        return False
+                    if rr < t1:
+                        t1 = rr
+        return True
+
+    def others_bb(skip):
+        out = []
+        for t in ax.texts:
+            if t is skip or not t.get_visible() or not str(t.get_text()).strip():
+                continue
+            out.append(t.get_window_extent(rend))
+        return out
+
+    axbb = ax.get_window_extent(rend)
+
+    def bad(bb, skip, margin=6.0):
+        b = Bbox.from_extents(bb.x0 - margin, bb.y0 - margin, bb.x1 + margin, bb.y1 + margin)
+        if b.x0 < axbb.x0 + 2 or b.x1 > axbb.x1 - 2 or b.y0 < axbb.y0 + 2 or b.y1 > axbb.y1 - 2:
+            return True
+        for cb in candles:
+            if b.overlaps(cb):
+                return True
+        for ob in others_bb(skip):
+            if bb.overlaps(ob):
+                return True
+        for p, q in segs:
+            if seg_hits(p, q, Bbox.from_extents(bb.x0 - 2, bb.y0 - 2, bb.x1 + 2, bb.y1 + 2)):
+                return True
+        return False
+
+    def shift_points(t, dx_pt, dy_pt):
+        if hasattr(t, "xyann"):
+            x, y = t.xyann
+            t.xyann = (x + dx_pt, y + dy_pt)
+
+    for t in list(ax.texts):
+        gid = t.get_gid() or ""
+        if not gid.startswith("hs_peak_label:"):
+            continue
+        bb = t.get_window_extent(rend)
+        if not bad(bb, t, margin=4.0):
+            continue
+        moved = False
+        for dy in (6, 10, 14, 18, 24, -10, -16):
+            for dx in (0, -12, 12, -20, 20):
+                shift_points(t, dx, dy)
+                cv.draw()
+                rend = cv.get_renderer()
+                bb2 = t.get_window_extent(rend)
+                if not bad(bb2, t, margin=4.0):
+                    moved = True
+                    break
+                shift_points(t, -dx, -dy)
+            if moved:
+                break
+
+    neck = entry = None
+    for t in ax.texts:
+        if t.get_gid() == "hs_neck_right_label":
+            neck = t
+        elif t.get_gid() == "hs_entry_label":
+            entry = t
+    if neck is not None and entry is not None:
+        cv.draw()
+        rend = cv.get_renderer()
+        if neck.get_window_extent(rend).overlaps(entry.get_window_extent(rend)):
+            x, y = neck.get_position()
+            px = ax.transData.transform((x, y))
+            placed = False
+            for step in (16, 24, 32, -16, -24, -32):
+                ny = ax.transData.inverted().transform((px[0], px[1] + step))[1]
+                neck.set_position((x, float(ny)))
+                cv.draw()
+                rend = cv.get_renderer()
+                nb = neck.get_window_extent(rend)
+                eb = entry.get_window_extent(rend)
+                if (not nb.overlaps(eb)) and (not bad(nb, neck, margin=3.0)):
+                    placed = True
+                    break
+            if not placed:
+                neck.set_position((x, y))
+
+
+
 def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str = "", tf_label: str = "15m"):
+    """Main decision chart, simplified per 2026-12-01 23:27 volume-score annotate spec.
+
+    No scoreboard essay, no dual-neckline long text, no Fibonacci label wall,
+    no Bollinger on this main chart. Volume and RSI/MACD stay as annotation only.
+    """
+    import volume_score_annotate as VSA
     n = len(df15)
     L, Hh, R = row["L"], row["H"], row["R"]
-    other = row.get("_nested_other")  # 2026-11-12 嵌套头肩: the other (outer/inner) pattern
+    other = row.get("_nested_other")
     role = row.get("nested_role") if other else None
-    left = max(0, min(L, other["L"]) - 12) if other else max(0, L - 12)
-    right = min(n - 1, max(R + 16, n - 1))
-    # keep window readable
-    if right - left > (260 if other else 160):
-        left = max(0, (min(L, other["L"]) - 4) if other else R - 120)
-        if right - left > 300:
-            left = max(0, R - 200)
-    sl = slice(left, right + 1)
+    if row.get("neck_s2") is None and row.get("neck_class_cn") is None:
+        attach_neck_slope(row, df15)
+    attach_shoulder_prop(row, df15)
+
+    last_closed = n - 1
+    try:
+        sets_vol = VSA.volumes_for_row(df15, row, last_closed=last_closed) if "volume" in df15.columns else []
+        adv = VSA.preferred_adv(sets_vol)
+    except Exception as e:
+        print(f"  volume segments skipped: {type(e).__name__} {e}", flush=True)
+        sets_vol, adv = [], None
+    span = (adv or {}).get("time_span") or VSA.official_time_span(row, (adv or {}).get("p0"), (adv or {}).get("break_i"))
+
+    # Window: include LS origin, break, first wave and post-rebound down when present.
+    p0 = (adv or {}).get("p0")
+    left_candidates = [L - 12]
+    if other:
+        left_candidates.append(int(other["L"]) - 12)
+    if p0 is not None:
+        left_candidates.append(int(p0) - 2)
+    left = max(0, min(left_candidates))
+    right_candidates = [R + 16, n - 1]
+    for obj in ((adv or {}).get("rebound") or {}, (adv or {}).get("reb_down") or {}, (adv or {}).get("rs_down") or {}):
+        for k in ("start", "end"):
+            if obj.get(k) is not None:
+                right_candidates.append(int(obj[k]) + 6)
+    if (adv or {}).get("break_i") is not None:
+        right_candidates.append(int(adv["break_i"]) + 8)
+    right = min(n - 1, max(right_candidates))
+    if right - left > 300:
+        left = max(0, right - 300)
+
     idx = np.arange(left, right + 1)
     o = df15["open"].to_numpy()
     h = df15["high"].to_numpy()
@@ -1120,11 +2166,11 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     c = df15["close"].to_numpy()
     times = df15["dt"]
 
-    fig, (ax, ax_vol, ax_rsi, ax_mh) = plt.subplots(
-        4, 1, figsize=(13, 10.6), dpi=130, sharex=True,
-        gridspec_kw={"height_ratios": [3.4, 0.95, 1.0, 1.0]},
+    fig, (ax, ax_vol, ax_ratio, ax_rsi, ax_mh) = plt.subplots(
+        5, 1, figsize=(13.2, 12.2), dpi=130, sharex=True,
+        gridspec_kw={"height_ratios": [3.45, 1.05, 1.05, 0.95, 0.95], "hspace": 0.06},
     )
-    _draw_bollinger(ax, df15, idx)
+    # Bollinger and Fibonacci are off the main decision chart by default.
     for i in idx:
         up = c[i] >= o[i]
         col = "#2a9d8f" if up else "#c1121f"
@@ -1136,131 +2182,202 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
             facecolor=col, edgecolor=col, lw=0.4, zorder=3,
         ))
 
-    # neckline through troughs, extended
     lt, y1, rt, y2 = row["lt"], row["y1"], row["rt"], row["y2"]
-    xs = np.array([lt, rt, right], dtype=float)
-    ys = np.array([
-        neck_at(lt, y1, rt, y2, lt),
-        neck_at(lt, y1, rt, y2, rt),
-        neck_at(lt, y1, rt, y2, right),
-    ])
     small = role == "inner"
-    ax.plot(xs, ys, color=(NESTED_COLOR if small else "#1d3557"), lw=1.6, ls="-", zorder=4,
-            label=("小颈线 (inner)" if small else "Neckline"))
+    sets = hs_chart_structure_sets(row)
+    pref, others = _preferred_and_others(sets)
+    if pref is None and sets:
+        pref = sets[0]
+        others = sets[1:]
 
-    if small:
-        peaks = [(L, float(h[L]), "小LS", NESTED_COLOR), (Hh, float(h[Hh]), "小H", NESTED_COLOR),
-                 (R, float(h[R]), "小RS", NESTED_COLOR)]
-    else:
-        peaks = [
-            (L, float(h[L]), "LS 左肩", "#457b9d"),
-            (Hh, float(h[Hh]), "H 头部", "#e9c46a"),
-            (R, float(h[R]), "RS 右肩", "#e76f51"),
-        ]
-    if other:
-        ol, oh, orr = int(other["L"]), int(other["H"]), int(other["R"])
-        olt, oy1, ort, oy2 = other["lt"], other["y1"], other["rt"], other["y2"]
-        oxs = np.array([olt, ort, right], dtype=float)
-        oys = np.array([neck_at(olt, oy1, ort, oy2, x) for x in oxs])
-        if small:  # other = outer (big) pattern in the original colours
-            ax.plot(oxs, oys, color="#1d3557", lw=1.4, ls="-", zorder=4, label="大颈线 (outer)")
-            peaks += [(ol, float(h[ol]), "LS 左肩", "#457b9d"), (oh, float(h[oh]), "H 头部", "#e9c46a")]
-            if orr != Hh:
-                peaks.append((orr, float(h[orr]), "RS 右肩", "#e76f51"))
-            else:
-                peaks[1] = (Hh, float(h[Hh]), "小H = RS 右肩", NESTED_COLOR)
-        else:      # other = inner (small) pattern in the nested colour
-            ax.plot(oxs, oys, color=NESTED_COLOR, lw=1.3, ls="-", zorder=4, label="小颈线 (inner)")
-            peaks.append((ol, float(h[ol]), "小LS", NESTED_COLOR))
-            peaks.append((orr, float(h[orr]), "小RS", NESTED_COLOR))
-            if oh == R:
-                peaks[2] = (R, float(h[R]), "RS 右肩 = 小H", "#e76f51")
-            else:
-                peaks.append((oh, float(h[oh]), "小H", NESTED_COLOR))
-    for x, y, lab, col in peaks:
-        ax.scatter([x], [y], s=70, color=col, zorder=5, edgecolors="k", linewidths=0.4)
-        ax.annotate(
-            lab, (x, y), xytext=(0, 10), textcoords="offset points",
-            ha="center", color=col, fontsize=9,
-            fontproperties=FONT, zorder=6,
+    # Only the official preferred-set polyline + one official slanted neckline.
+    if pref is not None:
+        _draw_hs_structure_overlay(
+            ax, pref, h, right,
+            preferred=True, nested_small=small, show_labels=False, multi=False,
+            polyline_label=None, neck_label=None,
         )
+        # Right-end neck label only: 「颈线 +x.x°」. No second horizontal neck, no long caption.
+        try:
+            nxs, nys = hs_neck_vertices(pref, right)
+            lab = ax.text(
+                nxs[-1] + 0.6, nys[-1], _neck_right_label(row),
+                color="#1d3557", fontproperties=FONT, fontsize=8.5,
+                va="center", ha="left", zorder=7, clip_on=False,
+            )
+            lab.set_gid("hs_neck_right_label")
+        except Exception:
+            pass
 
-    def hline(val, color, ls, label):
-        if val is None or not np.isfinite(val):
-            return
-        ax.axhline(val, color=color, ls=ls, lw=1.15, label=label, zorder=1)
+    # Other valid left shoulders of the same H+RS: small dot + short name only.
+    # No second dense polyline or long notes.
+    labeled_ls = {int(pref["L"])} if pref is not None else set()
+    for s in others:
+        lx = int(s["L"])
+        if lx in labeled_ls:
+            continue
+        wave = (s.get("wave_label") or "").strip() or "其余左肩"
+        short = wave if ("左肩" in wave) else f"{wave}左肩" if wave not in ("单套", "") else "其余左肩"
+        if "紧凑" in wave and "左肩" not in short:
+            short = "紧凑左肩"
+        sc = ax.scatter([lx], [float(h[lx])], s=28, facecolors="none", edgecolors="#3d5a80",
+                        linewidths=1.1, zorder=6)
+        sc.set_gid("hs_other_ls_dot")
+        an = ax.annotate(
+            short, (lx, float(h[lx])), xytext=(6, 10), textcoords="offset points",
+            ha="left", color="#3d5a80", fontproperties=FONT, fontsize=7.5, zorder=8,
+        )
+        an.set_gid("hs_other_ls_label")
+        labeled_ls.add(lx)
 
-    hline(row.get("suggest_entry") or row.get("official_entry"), "#1d3557", "--", "Entry")
-    hline(row.get("stop"), "#c1121f", "--", "Stop")
-    hline(row.get("target_1h"), "#2a9d8f", "--", "Target 1.0H")
-    hline(row.get("target_15h"), "#264653", ":", "Target 1.5H")
-    if small:
-        ref = row.get("official_entry") or row.get("break_level")
-        for key, lab in (("parent_neck_now", "大颈线(后续目标)"), ("parent_target_1h", "大形态 1.0H")):
-            v = row.get(key)
-            if v is not None and (ref is None or v < ref):
-                hline(v, "#9d4edd", "-.", lab)
-                break
+    # Short peak labels LS/H/RS on the preferred set.
+    if pref is not None:
+        peaks = [
+            (int(pref["L"]), float(h[int(pref["L"])]), "左肩", "#3d5a80", "L"),
+            (int(pref["H"]), float(h[int(pref["H"])]), "头", "#c9a227", "H"),
+            (int(pref["R"]), float(h[int(pref["R"])]), "右肩", "#e76f51", "R"),
+        ]
+        for x, y, lab, col, kind in peaks:
+            ax.scatter([x], [y], s=52, color=col, zorder=6, edgecolors="k", linewidths=0.35)
+            an = ax.annotate(
+                lab, (x, y), xytext=(0, 8), textcoords="offset points",
+                ha="center", va="bottom", color=col, fontproperties=FONT, fontsize=9.5, zorder=8,
+            )
+            an.set_gid(f"hs_peak_label:{kind}")
 
-    if row.get("neck_s2") is None and row.get("neck_class_cn") is None:
-        attach_neck_slope(row, df15)
-    attach_shoulder_prop(row, df15)
-    _draw_horizontal_neck(ax, row, right)
-    _draw_fib_ext(ax, row, left, right, R)
+    # t516：五浪路径标注（不做空门；门在 notify_structure_gate）
+    try:
+        _draw_five_wave_overlay(ax, df15, row, h, l, FONT)
+    except Exception as e:  # annotation only
+        print(f"  five-wave overlay skipped: {type(e).__name__} {e}", flush=True)
 
-    _draw_volume(ax_vol, df15, idx, row)
-    _draw_momentum(ax, ax_rsi, ax_mh, df15, idx, row, h)
-    try:  # headroom so the H label is not clipped (cosmetic)
-        y0, y1_ = ax.get_ylim(); ax.set_ylim(y0, y1_ + 0.05 * (y1_ - y0))
-    except Exception:
-        pass
+    # t505：起点/峰/谷/终点 K 线形态标注（只标注，非淘汰门）
+    try:
+        import candle_pattern_labels as CPL
+        # 补 p0 / break_i 供标注
+        if row.get("p0") is None and (adv or {}).get("p0") is not None:
+            row = dict(row)
+            row["p0"] = int(adv["p0"])
+        if row.get("break_i") is None and (adv or {}).get("break_i") is not None:
+            row = dict(row)
+            row["break_i"] = int(adv["break_i"])
+        CPL.annotate_row_candle_patterns(row, df15)
+        CPL.draw_labels_on_ax(ax, df15, row, font=FONT, zorder=8)
+    except Exception as e:  # annotation only
+        print(f"  candle pattern labels skipped: {type(e).__name__} {e}", flush=True)
+
+    # Short names for first-wave top and post-rebound low; no long prose.
+    reb = (adv or {}).get("rebound") or {}
+    if reb.get("status") == "confirmed" and reb.get("end") is not None:
+        i = int(reb["end"])
+        ax.scatter([i], [float(h[i])], s=28, color="#7b2cbf", zorder=6, edgecolors="k", linewidths=0.3)
+        an = ax.annotate(
+            "第一波顶点", (i, float(h[i])), xytext=(4, 8), textcoords="offset points",
+            ha="left", color="#7b2cbf", fontproperties=FONT, fontsize=7.5, zorder=8,
+        )
+        an.set_gid("hs_reb_top_label")
+    dn = (adv or {}).get("reb_down") or {}
+    if dn.get("status") == "confirmed" and dn.get("end") is not None:
+        i = int(dn["end"])
+        ax.scatter([i], [float(l[i])], s=28, color="#5a189a", zorder=6, edgecolors="k", linewidths=0.3)
+        an = ax.annotate(
+            "反扑后低点", (i, float(l[i])), xytext=(4, -10), textcoords="offset points",
+            ha="left", va="top", color="#5a189a", fontproperties=FONT, fontsize=7.5, zorder=8,
+        )
+        an.set_gid("hs_reb_low_label")
+
+    _draw_segment_arrows(ax, df15, pref, adv, h, l, c)
+    _draw_chart_contrast_peaks(ax, row)
+
+    # Entry / stop / TP1 only; labels on the right edge. No 1.5H, no legend box.
+    xmin, xmax = left, right
+    _hline_right(ax, row.get("suggest_entry") or row.get("official_entry"),
+                 "#1d3557", f"入场  {row.get('suggest_entry') or row.get('official_entry')}", xmax, xmin, gid="hs_entry_label")
+    _hline_right(ax, row.get("stop"), "#c1121f", f"止损  {row.get('stop')}", xmax, xmin, gid="hs_stop_label")
+    _hline_right(ax, row.get("target_1h"), "#2a9d8f", f"TP1  {row.get('target_1h')}", xmax, xmin, gid="hs_tp1_label")
+
+    # Time-span ticks on the formation, just above the volume pane (bottom of price pane).
+    ymin = min(float(np.nanmin(l[idx])), float(row["target_1h"] or np.nanmin(l[idx])))
+    ymax = float(np.nanmax(h[idx]))
+    rng = max(ymax - ymin, 1e-9)
+    band = 0.13 * rng
+    tick = 0.018 * rng
+    y_brace = ymin - 0.62 * band
+    ax.set_ylim(ymin - band, ymax + 0.10 * rng)
+    span_l, span_h, span_r = span.get("span_left"), span.get("span_head"), span.get("span_right")
+    x0 = span.get("p0") if span.get("p0") is not None else (adv or {}).get("p0") or L
+    x_lt = span.get("lt") if span.get("lt") is not None else lt
+    x_rt = span.get("rt") if span.get("rt") is not None else rt
+    x_brk = span.get("break_i") if span.get("break_i") is not None else (adv or {}).get("break_i") or R
+    if None not in (x0, x_lt, x_rt, x_brk):
+        _time_brace(ax, int(x0), int(x_lt), y_brace, tick, f"左  {span_l if span_l is not None else '—'}根", "#3d5a80")
+        _time_brace(ax, int(x_lt), int(x_rt), y_brace, tick, f"头  {span_h if span_h is not None else '—'}根", "#c9a227")
+        _time_brace(ax, int(x_rt), int(x_brk), y_brace, tick, f"右  {span_r if span_r is not None else '—'}根", "#e76f51")
+        note = ax.text(
+            (int(x0) + int(x_brk)) / 2, y_brace - 2.15 * tick,
+            f"时间跨度  {span.get('ratio', '—')}    {span.get('note', '越对称越好')}",
+            ha="center", va="top", color="#444", fontproperties=FONT, fontsize=8.0, zorder=9, clip_on=False,
+        )
+        note.set_gid("hs_time_span")
+
+    # Top-left one-line decision bar. No scoreboard, no ratio-score essay.
+    chip = _decision_bar_text(row, tf_label)
+    tb = ax.text(
+        0.01, 0.985, chip, transform=ax.transAxes, fontproperties=FONT,
+        fontsize=9.0, color="#222", va="top", ha="left",
+        bbox=dict(boxstyle="round,pad=0.28", facecolor="white", edgecolor="#cfcfcf", alpha=0.92, lw=0.6),
+        zorder=9,
+    )
+    tb.set_gid("hs_decision_bar")
+
+    ax.set_ylabel("价格", fontproperties=FONT, fontsize=9)
+    # Main decision chart title: do not write '可入场' (fixture/status label, not a new entry call).
+    _st = str(row.get("status") or "").strip()
+    _st_show = "" if _st in {"可入场", "可入场（纸面）"} else _st
+    title = f"{EXCHANGE_CN.get(row.get('exchange') or '', '')} {row.get('symbol', '')}  {tf_label}  {_st_show}  {title_extra}".strip()
+    title = "  ".join(title.split())
+    ax.set_title(title, fontproperties=FONT, fontsize=13, pad=8)
+    ax.grid(True, alpha=0.25)
+    ax.set_xlim(left - 1.2, right + 10)
+    if ax.get_legend() is not None:
+        ax.get_legend().remove()
+
+    _draw_volume(ax_vol, df15, idx, row, adv=adv)
+    conf = _draw_momentum(ax, ax_rsi, ax_mh, df15, idx, row, h)
+    _draw_ratio_rows(ax_ratio, adv, conf)
+
     ticks = np.linspace(left, right, num=min(7, right - left + 1), dtype=int)
     labels = [to_shanghai(times.iloc[i])[5:] for i in ticks]  # MM-DD HH:MM
     ax_mh.set_xticks(ticks)
     ax_mh.set_xticklabels(labels, rotation=20, ha="right")
-    ax.set_xlim(left - 1, right + 1)
-    ax.grid(True, alpha=0.25)
-    exch = EXCHANGE_CN.get(row.get("exchange") or "", "")
-    title = f"{exch + ' ' if exch else ''}{row['symbol']}  {tf_label}  {row.get('status', '')}  {title_extra}".strip()
-    ax.set_title(title, fontproperties=FONT, fontsize=13)
-    ax.set_ylabel("Price", fontproperties=FONT)
-    ax.legend(prop=FONT, fontsize=8, loc="best")
-    fig.tight_layout()
+    fig.subplots_adjust(left=0.07, right=0.90, top=0.94, bottom=0.06, hspace=0.08)
+    # 2026-12-08 四层打分上图 + 段内红绿（只标注；row 无 four_layer_* 字段时不画，图形与原先一致）
+    try:
+        import four_layer_chart_overlay as FLCH
+        FLCH.draw_overlay(fig, row)
+        FLCH.rebalance_ratio_pane(fig)
+    except ImportError:
+        pass
+    except Exception as e:  # cosmetic only
+        print(f"  four-layer overlay skipped: {type(e).__name__} {e}", flush=True)
     try:
         fig.canvas.draw()
         ang = neck_visual_angle_deg(ax, lt, y1, rt, y2)
     except Exception:
         ang = None
-    if row.get("neck_s2") is None and row.get("neck_class_cn") is None:
-        attach_neck_slope(row, df15)
-    attach_shoulder_prop(row, df15)
     row["neck_angle_deg"] = None if ang is None else round(float(ang), 1)
-    attach_dual_neck(row)
-    neck_line = neck_info_text(row.get("neck_s2"), row.get("neck_class_cn"), row.get("neck_angle_deg"))
-    prop_line = row.get("prop_text") or ""
-    info_line = neck_line if not prop_line else f"{neck_line}\n{prop_line}"
-    if row.get("nested_text"):
-        info_line += "\n" + _wrap_cn(str(row["nested_text"]), 56)
-    for extra in (row.get("fib_text") or "", row.get("dual_neck_text") or ""):
-        if extra:
-            info_line += "\n" + _wrap_cn(str(extra), 56)
     try:
-        updated = False
-        for txt in ax.texts:
-            if str(txt.get_text()).startswith("确认(只读指标"):
-                txt.set_text(str(txt.get_text()) + "\n" + info_line)
-                updated = True
-                break
-        if not updated:
-            ax.text(0.01, 0.02, info_line, transform=ax.transAxes,
-                    fontproperties=FONT, fontsize=8.5, color="#333",
-                    bbox=dict(facecolor="white", alpha=0.8, edgecolor="#bbb", lw=0.5), zorder=7)
-    except Exception as e:
-        print(f"  neck angle label skipped: {type(e).__name__} {e}", flush=True)
+        attach_dual_neck(row)  # payload only; not drawn on the main decision chart
+    except Exception:
+        pass
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    if not (row.get("candle_pattern_labels") or {}):
+        try:
+            relayout_price_labels(ax, df15, row, font=FONT)
+        except Exception as e:
+            print(f"  price label relayout skipped: {type(e).__name__} {e}", flush=True)
     fig.savefig(out_path)
     plt.close(fig)
-
 
 NESTED_COLOR = "#7b2cbf"
 
@@ -1428,7 +2545,7 @@ def write_outputs(meta: dict, rows: list[dict]):
 
     lines += [
         "建议入场对「可入场」是现价或官方下一根开盘；对「观望」必须等有效跌破，不要提前空。",
-        "风报 = (当前价 − 1.0H) / (止损 − 当前价)，必须 ≥ 1.5 才允许标成可入场。",
+        f"风报 = (当前价 − 1.0H) / (止损 − 当前价)，必须 ≥ {RR_MIN:.1f} 才允许标成可入场。",
         "「同币另一所」列出同一轮里另一家交易所也出信号的同一个币，可合并看。",
         "本扫描不自动下单。",
         "",
@@ -1510,7 +2627,7 @@ def clear_old_charts():
 def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestamp,
             events: list[dict] | None = None) -> list[dict]:
     """2026-11-14 三栋: 15m v6 rows (可入场 / 已破位·等回踩) after a close below the v6 neckline.
-    Same live gates as the old rule (fresh <= 24 bars, price between stop and TP1, R:R >= 1.5,
+    Same live gates as the old rule (fresh <= 24 bars, price between stop and TP1, R:R >= RR_MIN,
     1H veto now). Tier 'v6', 0.5% risk, own paper book; unvalidated."""
     import scan_v6 as S6
     if events is None:
@@ -1520,6 +2637,10 @@ def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestam
         sig = ev["sig"]
         if ev["kind"] == "entry":
             got = live_entries(symbol, df15, df1, [sig], now)
+            # t505：现价盈亏比 < 1 但颈线回踩盈亏比仍 ≥ 1 → 仍发「已破位·等回踩」，不改成可入场
+            if not got:
+                got = live_retest(symbol, df15, df1, [sig], now, tier=S6.TIER_V6,
+                                  suggested_risk_pct=S6.V6_RISK_PCT, break_levels=[float(ev["brk"])])
         else:
             got = live_retest(symbol, df15, df1, [sig], now, tier=S6.TIER_V6,
                               suggested_risk_pct=S6.V6_RISK_PCT, break_levels=[float(ev["brk"])])
@@ -1538,12 +2659,62 @@ def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestam
                 "valid_until_shanghai": r.get("valid_until_shanghai") or to_shanghai(valid_until.tz_convert("UTC")),
                 "leverage_cap": lev, "leverage_note": (f"杠杆≤{lev}x（强平距离≥2×止损距离）" if lev else None),
                 "exits": "TP1=1.0H 平60%后止损移到保本；TP2=1.5H 平余仓",
+                "entry_projected": bool(ev.get("entry_projected")),
             })
             S6.decorate(r, df15, int(ev["t"]), "15m", pivot_confirmation)
+            vol_ann = S6.break_vol_annotation(
+                ev.get("vol_ratio", getattr(sig, "vol_ratio", 0.0)),
+                lam=ev.get("vol_ratio_lam", LAM),
+            )
+            r.update(vol_ann)
+            r["break_i"] = int(ev["t"])
             head = ("15m 已收盘跌破 v6 颈线（三栋认肩），" if r["status"] == "可入场" else "")
-            r["note"] = head + (r.get("note") or "") + " 15m·v6 三栋认肩·未验证，建议风险 0.5%，单独记账（paper_v6_15m）。"
+            proj_note = ""
+            if ev.get("entry_projected"):
+                proj_note = " " + (ev.get("entry_projected_note") or S6.ENTRY_PROJECTED_NOTE)
+                # Prefer projected-entry wording over live_entries' "下一根已开盘" default.
+                if "破位下一根已开盘" in (r.get("note") or ""):
+                    r["note"] = "破位当根收盘可发；下一根尚未开出，官方入场为投影（收盘价 / +15m）。"
+            r["note"] = (head + (r.get("note") or "")
+                         + " 15m·v6 三栋认肩·未验证，建议风险 0.5%，单独记账（paper_v6_15m）。"
+                         + " " + vol_ann["break_vol_text"] + proj_note)
             attach_shoulder_prop(r, df15)
+            import same_hr_ls as SHLS
+            SHLS.finalize_row(r, df15, ev, to_shanghai)
+            S6.attach_pattern_quality(r, df15, ev)
+            # t516 round3：attach 前写齐破位棒下标（break_i 已在上方写入；_ev_t 不得拖到 attach 后）
             r["_ev_t"] = int(ev["t"])
+            NSP.attach_scoreboard(r, df15, df_htf=df1, htf_ts=now, htf_bar_delta=BAR_1H, require_htf=True)
+            VAO.attach_to_row(r, df15)
+            import notify_score_and_alt_stop as NSAS
+            NSAS.attach_score_and_alt_stop(r, df15, df_htf=df1, htf_ts=now, htf_bar_delta=BAR_1H)
+            # t505：K线形态识别（置 pivot_engulfing/dark_cloud_cover；只标注，非门）
+            try:
+                import candle_pattern_labels as CPL
+                CPL.annotate_row_candle_patterns(r, df15)
+            except Exception as e:
+                print(f"  candle pattern attach skipped: {type(e).__name__} {e}", flush=True)
+            # 2026-12-08 四层打分上图 + 段内红绿（只标注；在 NSAS 之后、通知门判定之前/之后均不改门）
+            try:
+                import four_layer_score_chart as FL
+                FL.attach_four_layer(r, df15, df_htf=df1, htf_ts=now, htf_bar_delta=BAR_1H)
+                FL.attach_notify_line(r)
+            except Exception as e:  # annotation only; never break the scan
+                print(f"  four-layer annotation skipped: {type(e).__name__} {e}", flush=True)
+            # 2026-12-09 t491u：对称优选左肩 + 形态淘汰（淘汰不通知）+ 百分制评分
+            try:
+                import pattern_cull_and_score100 as PCS
+                # T-47 候选：打分前用本扫描已有 1H 数据补齐分数板高周期（只标注；不改 in_scope / htf_align_*）
+                PCS.attach_cull_and_score100(r, df15, df_htf=df1, htf_ts=now)
+                if r.get("notify_blocked_by_cull"):
+                    print(f"  cull {r.get('symbol')} preferred_L={r.get('sym_preferred_L_time')} reasons={r.get('pattern_cull_reasons')}", flush=True)
+                    continue
+            except Exception as e:  # noqa: BLE001
+                print(f"  pattern cull/score100 skipped: {type(e).__name__} {e}", flush=True)
+            # s2 priority band: do not enter the existing neck-break notify review.
+            # Observe annotation must not resurrect a vetoed row (keep the veto, do not resend).
+            if r.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES and not NSP.may_enter_neck_break_notify_review(r):
+                continue
             rows.append(r)
     entry_heads = {r["H"] for r in rows if r["status"] == "可入场"}
     return [r for r in rows if r["status"] == "可入场" or r["H"] not in entry_heads]
@@ -1566,16 +2737,38 @@ def scan_symbol(exchange: str, sym: str, df15: pd.DataFrame, df1: pd.DataFrame,
         if NESTED_15M:
             try:
                 import nested_hs
-                nest = nested_hs.scan_15m_nested(sym, df15i, df1i, rows)
+                nest = nested_hs.scan_15m_nested(sym, df15i, df1i, rows, now=now)
                 if nest:
                     print(f"  {exchange[:3]} {sym:18s} nested={len(nest)}", flush=True)
                 rows = rows + nest
             except Exception as e:  # noqa: BLE001
                 print(f"  FAIL {exchange}:{sym} nested: {type(e).__name__} {e}", flush=True)
+        # 档间观察清单：消费 scan_v6.detect 写入的 WATCH_STRUCTURES_BUF
+        try:
+            import scan_v6 as _S6w
+            import intrabar_touch_runner as ITR
+            import intrabar_watchlist_export as IWE
+            snaps = list(getattr(_S6w, "WATCH_STRUCTURES_BUF", []) or [])
+            _S6w.WATCH_STRUCTURES_BUF.clear()
+            entries = []
+            for w in snaps:
+                entries.append(ITR.build_watchlist_entry(
+                    exchange=exchange, symbol=sym, side="short", pattern="hs",
+                    L_ms=w["L_ms"], H_ms=w["H_ms"], R_ms=w["R_ms"],
+                    lt_ms=w["lt_ms"], rt_ms=w["rt_ms"], y1=w["y1"], y2=w["y2"],
+                    close_break_delivered=False,
+                ))
+            if entries:
+                IWE.merge_write(entries)
+        except Exception as e:  # noqa: BLE001
+            print(f"  watchlist export skipped {exchange}:{sym}: {type(e).__name__} {e}", flush=True)
         for r in rows:
             r["exchange"] = exchange
             r["exchange_cn"] = EXCHANGE_CN[exchange]
             r["coin"] = okx_market.coin_key(sym, exchange)
+            # Nested inner rows (and any missed base row): overlay quality on output only.
+            import scan_v6 as _S6q
+            _S6q.attach_pattern_quality(r, df15i)
         return rows, df15i
     recs = scan_line(sym, df15i, BAR_15, df1i, BAR_1H)
     sigs = collect_ac_signals(sym, df15i, df1i, recs=recs)
@@ -1597,7 +2790,7 @@ def scan_symbol(exchange: str, sym: str, df15: pd.DataFrame, df1: pd.DataFrame,
         # 2026-11-12 嵌套头肩 (unvalidated, own book, never gates or changes the BASE rows' levels)
         try:
             import nested_hs
-            nest = nested_hs.scan_15m_nested(sym, df15i, df1i, rows)
+            nest = nested_hs.scan_15m_nested(sym, df15i, df1i, rows, now=now)
             if nest:
                 print(f"  {exchange[:3]} {sym:18s} nested={len(nest)}", flush=True)
             rows = rows + nest

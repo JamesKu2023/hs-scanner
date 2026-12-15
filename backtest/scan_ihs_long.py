@@ -1,0 +1,225 @@
+"""IHS long causal detector (candidate dry-run). Mirror of short scan_v6 / scan_htf.
+
+Break (T-33): open <= extended neck AND close > neck AND first such bar.
+ENTRY_FRESH mirrors short (24 bars on 15m scale; callers pass max_age).
+Status after a qualifying break:
+  - RR>=RR_MIN → 可入场 (still: 未回踩不追多 is entry discipline annotation, not a veto)
+  - else if RR at break >= RR_MIN would be N/A; we use watch_rr_ok on packed structure
+Far-from-neck after break (age=(n-1)-t > max_age_bars, 15m=24): marked
+  已破位·远离·不追多 (kind=far) and must NOT enter notify review — mirrors short
+  scan_15m freshness (age_bars > ENTRY_FRESH_BARS → skip). T-33 顾问复验 2026-12-08 R3.
+Structure gate (five-wave 情形) written by detect is judged as of the break bar t
+  (inclusive); later bars never re-judge it.
+
+First-break lock (T-33 顾问复验阻断项, 2026-12-08):
+  Each structure (same head H / recognized L-R suite) only recognizes the
+  chronologically first neck break. After that first break is emitted
+  (entry / lowrr / far), the H loop ends — a later re-cross must never be
+  labeled 可入场 (do not turn an expired break into a new opportunity).
+
+Does NOT connect to scan_runner daemon. Does NOT send webhooks. Notify-only stub.
+Default: returns structures; caller decides review. 观望 is never pushed.
+"""
+from __future__ import annotations
+
+IHS_WATCH_BUF: list[dict] = []
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+_HERE = Path(__file__).resolve().parent
+_RS = _HERE.parent / "research"
+_PROD_BT = Path("/workspace/trading/backtest")
+_PROD_RS = Path("/workspace/trading/research")
+for _p in (_HERE, _RS, _PROD_BT, _PROD_RS):
+    s = str(_p)
+    if s in sys.path:
+        sys.path.remove(s)
+    sys.path.insert(0, s)
+
+import hs_shoulder_v3_core as V  # noqa: E402
+import ihs_v6_core as I6  # noqa: E402
+import ihs_same_hr_ls as IHLS  # noqa: E402
+import ihs_notify_gate as IG  # noqa: E402
+import ihs_pattern_quality as IPQ  # noqa: E402
+
+K = I6.K
+ENTRY_FRESH_BARS = 24  # mirror scan_15m.ENTRY_FRESH_BARS
+V6_RISK_PCT = 0.5
+SHOULDER_HEIGHT_BAL_MAX = IHLS.SHOULDER_HEIGHT_BAL_MAX
+
+
+def is_ihs_break(open_t, close_t, brk) -> bool:
+    """开盘 ≤ 外延颈 且 收盘 > 颈."""
+    return bool(open_t <= brk and close_t > brk)
+
+
+def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> list[dict]:
+    """Causal IHS long scan on a single timeframe frame.
+
+    Requires columns: high, low, open, close, atr (ATR14). Optional: dt.
+    Returns list of event dicts with kind in {entry, lowrr, far} and status.
+    Does not filter by RSI/MACD/volume (those must not veto a passed neck break).
+
+    First-break discipline: for each head H, only the first is_ihs_break bar
+    produces an event; the loop then stops for that H.
+    """
+    n = len(df)
+    if n < 100:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    opn = df["open"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    atrv = df["atr"].to_numpy(dtype=float)
+    sw = I6.swing_lows(low)
+    uu = V.unit_series(atrv)
+    nle = I6.next_lower(low)
+    out: list[dict] = []
+    IHS_WATCH_BUF.clear()
+
+    for H in np.nonzero(sw)[0]:
+        H = int(H)
+        u = uu[H]
+        if H < 20 or not (np.isfinite(u) and u > 0 and np.isfinite(atrv[H]) and atrv[H] > 0):
+            continue
+        if H + 4 > n - 1:
+            continue
+        P = I6.pick_ls(high, low, sw, nle, H, u, K)
+        if P is None:
+            continue
+        L = int(P["L"])
+        W = I6.RightWalker(high, low, H, u, K)
+        broke_once = False
+        first_break_t = None
+        for t in range(H + 1, n):
+            R = W.rs()
+            W.update(t)
+            if R is None:
+                continue
+            if (R - H) > V.MAX_SIDE or (t - R) > I6.MAX_RS_TO_BREAK:
+                continue
+            if not IHLS.time_symmetry_ok(L, H, R):
+                # try local-leg alternate LS
+                promoted = None
+                for cand in IHLS.iter_qualified_ls(
+                    high, low, sw, nle, H, u, K, include_local_leg=True
+                ):
+                    Lc = int(cand["L"])
+                    if IHLS.time_symmetry_ok(Lc, H, R) and IHLS.geo_ihs(high, low, Lc, H, R):
+                        promoted = Lc
+                        break
+                if promoted is None:
+                    continue
+                work_L = promoted
+            else:
+                work_L = L
+            g = IHLS.geo_ihs(high, low, work_L, H, R)
+            if g is None:
+                continue
+            lt, y1, rt, y2, hgt = g
+            nk, brk = IHLS.ihs_break_level(lt, y1, rt, y2, t)
+            if not is_ihs_break(float(opn[t]), float(close[t]), brk):
+                try:
+                    if "open_time" in df.columns and (n - 1 - int(R)) <= 24:
+                        IHS_WATCH_BUF.append(dict(
+                            L=int(work_L), H=int(H), R=int(R), lt=int(lt), rt=int(rt),
+                            y1=float(y1), y2=float(y2),
+                            L_ms=int(df["open_time"].iloc[int(work_L)]),
+                            H_ms=int(df["open_time"].iloc[int(H)]),
+                            R_ms=int(df["open_time"].iloc[int(R)]),
+                            lt_ms=int(df["open_time"].iloc[int(lt)]),
+                            rt_ms=int(df["open_time"].iloc[int(rt)]),
+                            side="long", pattern="ihs",
+                        ))
+                except Exception:
+                    pass
+                continue
+
+            # --- first-break lock ---
+            if broke_once:
+                # Secondary re-cross after the first break of this H: never a new
+                # 可入场 opportunity (expired/far first break must not be patched).
+                break
+            broke_once = True
+            first_break_t = int(t)
+
+            packed = IHLS.pack_structure(
+                high, low, work_L, H, R, t, g, atrv=atrv,
+                stop_atr=IHLS.STOP_ATR, rr_min=IHLS.RR_MIN, role="primary",
+            )
+            theta = IG.rounded_standard_neck_angle_deg_ihs(
+                lt, y1, rt, y2, float(low[H])
+            )
+            spans = None
+            try:
+                props = I6.props(high, low, dict(L=work_L, p0=P.get("p0", work_L), lt=P.get("lt", lt)), H, R, t)
+                spans = {"ls": int(props["span_L"]), "head": int(props["span_H"]), "rs": int(props["span_R"])}
+            except Exception:
+                spans = packed.get("v6_spans")
+
+            age = (n - 1) - t
+            frame_len = n
+            far = bool(max_age_bars is not None and age > max_age_bars)
+            # Entry discipline annotation — never a notify veto.
+            discipline = "未回踩不追多（入场纪律标注，不是扣发/否决通知的理由）"
+            if far:
+                status = "已破位·远离·不追多"
+                kind = "far"
+            elif packed["watch_rr_ok"]:
+                status = "可入场"
+                kind = "entry"
+            else:
+                status = "已破位·等回踩"
+                kind = "lowrr"
+
+            row = dict(
+                packed,
+                kind=kind,
+                status=status,
+                t=int(t),
+                break_i=int(t),
+                first_break_t=first_break_t,
+                neck_standard_angle_deg=theta,
+                v6_spans=spans,
+                p0=P.get("p0"),
+                v6_ls_start=P.get("p0"),
+                entry_discipline=discipline,
+                age=int(age),
+                frame_len=int(frame_len),
+                max_age_bars=max_age_bars,
+                side="long",
+                pattern="ihs",
+                validated=False,
+                suggested_risk_pct=V6_RISK_PCT,
+                note="候选干跑：过门才可进入通知审核；默认不接 webhook；测试通过不是盈利验证",
+            )
+            hard = IPQ.hard_structure_errors_ihs(row, high=high, low=low)
+            row["hard_structure_errors"] = hard
+            if hard:
+                # Hard left-side errors block notify eligibility (mirror short).
+                row["status"] = "不合格"
+                row["kind"] = "hard_fail"
+                IG.attach_ihs_structure_gate(row, df)
+                row["may_enter_notify_review"] = False
+                out.append(row)
+                break
+
+            # Five-wave / 情形甲乙 structure audit (writes notify_structure_gate).
+            IG.attach_ihs_structure_gate(row, df)
+            row["row_ls_wave"] = (row.get("notify_structure_gate") or {}).get("row_ls_wave")
+            row["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(row)
+            out.append(row)
+            # Always end this H after the first break event (far / entry / lowrr).
+            # Do not keep scanning for a later re-cross to upgrade into 可入场.
+            break
+    return out
+
+
+def dry_run_notify_eligible(df: pd.DataFrame) -> list[dict]:
+    """Return only rows that may enter notify review. Never pushes. 观望 excluded."""
+    rows = detect(df)
+    return [r for r in rows if r.get("may_enter_notify_review")]

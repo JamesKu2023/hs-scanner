@@ -227,7 +227,7 @@ def load_perp_list(path: Path = PERP_LIST_PATH) -> set[str]:
         return set()
 
 
-def build_pool_from_spot(top_n: int = 30, perps: set[str] | None = None, stable: set[str] | None = None) -> dict:
+def build_pool_from_spot(top_n: int = 100, perps: set[str] | None = None, stable: set[str] | None = None) -> dict:
     """Fallback core pool: spot 24h quote volume, restricted to coins with a USDT perp.
 
     Perp-only coins (no spot pair) cannot be ranked here and are dropped. Funding and listing
@@ -255,6 +255,9 @@ def build_pool_from_spot(top_n: int = 30, perps: set[str] | None = None, stable:
             continue
         base = pair[:-4]
         if base in stable:
+            continue
+        # t505/t508：现货回退也不得把黄金锚定加回来
+        if base in {"PAXG", "XAUT"} or pair in {"PAXGUSDT", "XAUTUSDT"}:
             continue
         try:
             qv = float(t.get("quoteVolume") or 0)

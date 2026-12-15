@@ -355,18 +355,18 @@ def test_daemon_step_missed_and_night_still_runs():
 
 
 def test_missed_slot_runs_once_then_next_future_slot():
-    woke = datetime(2026, 11, 11, 18, 31, 5, tzinfo=TZ)  # missed 17:32, 17:47, 18:02, 18:17
+    woke = datetime(2026, 11, 11, 18, 31, 5, tzinfo=TZ)  # missed 18:00, 18:15, 18:30
     nxt = scan_runner.next_slot(woke)
-    assert nxt == datetime(2026, 11, 11, 18, 32, tzinfo=TZ)  # only the next real slot; no burst
+    assert nxt == datetime(2026, 11, 11, 18, 45, tzinfo=TZ)  # only the next real slot; no burst
 
 
-def test_next_slot_is_24h_and_wraps_to_0002():
-    assert scan_runner.next_slot(datetime(2026, 11, 11, 8, 50, tzinfo=TZ)) == datetime(2026, 11, 11, 9, 2, tzinfo=TZ)
-    assert scan_runner.next_slot(datetime(2026, 11, 11, 23, 47, tzinfo=TZ)) == datetime(2026, 11, 12, 0, 2, tzinfo=TZ)
-    assert scan_runner.next_slot(datetime(2026, 11, 12, 0, 0, tzinfo=TZ)) == datetime(2026, 11, 12, 0, 2, tzinfo=TZ)
-    assert scan_runner.next_slot(datetime(2026, 11, 12, 0, 2, tzinfo=TZ)) == datetime(2026, 11, 12, 0, 17, tzinfo=TZ)
+def test_next_slot_is_24h_and_wraps_to_0000():
+    assert scan_runner.next_slot(datetime(2026, 11, 11, 8, 50, tzinfo=TZ)) == datetime(2026, 11, 11, 9, 0, tzinfo=TZ)
+    assert scan_runner.next_slot(datetime(2026, 11, 11, 23, 47, tzinfo=TZ)) == datetime(2026, 11, 12, 0, 0, tzinfo=TZ)
+    assert scan_runner.next_slot(datetime(2026, 11, 12, 0, 0, tzinfo=TZ)) == datetime(2026, 11, 12, 0, 15, tzinfo=TZ)
+    assert scan_runner.next_slot(datetime(2026, 11, 12, 0, 2, tzinfo=TZ)) == datetime(2026, 11, 12, 0, 15, tzinfo=TZ)
     # exactly on a slot + 1s still advances to the next one
-    assert scan_runner.next_slot(datetime(2026, 11, 11, 23, 47, 2, tzinfo=TZ)) == datetime(2026, 11, 12, 0, 2, tzinfo=TZ)
+    assert scan_runner.next_slot(datetime(2026, 11, 11, 23, 45, 2, tzinfo=TZ)) == datetime(2026, 11, 12, 0, 0, tzinfo=TZ)
 
 
 def test_payload_quiet_and_night_flags():

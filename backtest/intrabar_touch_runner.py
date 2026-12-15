@@ -1,0 +1,490 @@
+"""两档 15m 收盘扫描之间的盘中触线检查（隔离候选，dry-run）。
+
+流程：
+1. 收盘扫描后，把「已认出、尚未因收盘破颈送达」的结构写进观察清单
+   scan_out_candidate/intrabar_watchlist.json（本候选提供 build_watchlist_entry）。
+   生产收盘扫描目前不落这份清单 —— 未接线。
+2. 档间（例如每 1–3 分钟）调用 run_intrabar_check：
+   - 拉**包含形成中 15m 棒**的 K 线（fetch 不丢最后一根）；
+   - 做多：形成中棒 high 越过该结构外延颈线；做空：low 越过；
+   - 首次触线 → 生成「盘中触线·未收盘」通知内容，写 dry-run 文件；
+   - 该根后来收盘收回颈内 → 另写「触线后收回」记录；原触线通知不改成可入场；
+   - 该根收盘确认破颈 → 记「收盘确认破颈」，交给现有收盘通知路径去重。
+3. 账本独立：intrabar_touch_ledger.json，键 = 结构键|touch。不碰生产 pushed_state / delivery.sqlite。
+
+入场纪律仍未回踩不追多/不追空。不加 5m 头肩。不改 SLOT_MINUTES、止损、RR_MIN。不下单。
+不 POST 任何 webhook（本候选没有 post 函数）。
+"""
+from __future__ import annotations
+
+import json
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+HERE = Path(__file__).resolve().parent
+for _p in (HERE, Path("/workspace/trading/backtest"), Path("/workspace/trading/research")):
+    if str(_p) not in sys.path:
+        sys.path.append(str(_p))
+
+import forming_bar_neck_touch as FT  # noqa: E402
+
+TZ = ZoneInfo("Asia/Shanghai")
+BAR_MS = 15 * 60 * 1000
+OUT_DIR = HERE.parent / "scan_out_candidate"
+WATCHLIST = OUT_DIR / "intrabar_watchlist.json"
+LEDGER = OUT_DIR / "intrabar_touch_ledger.json"
+DRY_PAYLOAD = OUT_DIR / "intrabar_touch_dry_run_payload.json"
+
+STATUS_TOUCH = FT.STATUS_TOUCH                    # 盘中触线·未收盘
+STATUS_RECLAIMED = FT.STATUS_TOUCH_RECLAIMED      # 触线后收回
+STATUS_CLOSE_CONFIRMED = "收盘确认破颈"
+ENTRY_DISCIPLINE = {"long": "未回踩不追多", "short": "未回踩不追空"}
+RR_MIN = 1.0  # 含边界；不改官方止损
+
+
+def _neck_at(y1, y2, lt, rt, x) -> float:
+    if rt == lt:
+        return float(y1)
+    return float(y1 + (y2 - y1) * (float(x) - lt) / (rt - lt))
+
+
+def _rr_from_neck(entry: dict, df, nk: float) -> float | None:
+    """给定破位/回踩颈线价，算官方计划盈亏比。risk<=0 返回 None。"""
+    import numpy as np
+    H, R = int(entry["H"]), int(entry["R"])
+    lt, rt = int(entry["lt"]), int(entry["rt"])
+    y1, y2 = float(entry["y1"]), float(entry["y2"])
+    side = entry.get("side") or "short"
+    high = df["high"].to_numpy(float)
+    low = df["low"].to_numpy(float)
+    close = df["close"].to_numpy(float)
+    n = len(df)
+    if n < 15 or max(H, R, lt, rt) >= n:
+        return None
+    tr = np.maximum(high[1:] - low[1:],
+                    np.maximum(np.abs(high[1:] - close[:-1]), np.abs(low[1:] - close[:-1])))
+    atr = float(np.nanmean(tr[-14:]))
+    if not np.isfinite(atr) or atr <= 0:
+        return None
+    nk_h = _neck_at(y1, y2, lt, rt, H)
+    if side == "long":
+        hgt = float(nk_h - low[H])
+        if hgt <= 0:
+            return None
+        stop = float(low[R] - 0.5 * atr)
+        t1 = float(nk + hgt)
+        risk = float(nk) - stop
+        if risk <= 0:
+            return None
+        return float((t1 - float(nk)) / risk)
+    hgt = float(high[H] - nk_h)
+    if hgt <= 0:
+        return None
+    stop = float(high[R] + 0.5 * atr)
+    t1 = float(nk - hgt)
+    risk = stop - float(nk)
+    if risk <= 0:
+        return None
+    return float((float(nk) - t1) / risk)
+
+
+def official_plan_rr_from_entry(entry: dict, df, *, touch_i: int | None = None,
+                                touch_neck: float | None = None) -> float | None:
+    """观察清单结构的官方计划盈亏比（回踩颈线入场）。
+
+    颈线口径（触线当时，不自创定义）：
+    1) 行上已有触线颈线字段（touch_neck / neck_at_touch / touch_bar_neck）优先；
+    2) 否则用触线那根（touch_i）的外延颈线；
+    3) 再否则用右肩后一根（R+1）颈线（观望态）。
+    不再用当前末棒外延颈线（会把远离后的 risk<=0 误当成「算不出」）。
+    """
+    try:
+        L, H, R = int(entry["L"]), int(entry["H"]), int(entry["R"])
+        lt, rt = int(entry["lt"]), int(entry["rt"])
+        y1, y2 = float(entry["y1"]), float(entry["y2"])
+        n = len(df)
+        if n < 15 or max(L, H, R, lt, rt) >= n:
+            return None
+        # 1) 行上字段
+        nk = touch_neck
+        if nk is None:
+            for k in ("touch_neck", "neck_at_touch", "touch_bar_neck"):
+                if entry.get(k) is not None:
+                    try:
+                        nk = float(entry[k])
+                        break
+                    except (TypeError, ValueError):
+                        pass
+        # 2) 触线那根
+        if nk is None and touch_i is not None and 0 <= int(touch_i) < n:
+            nk = _neck_at(y1, y2, lt, rt, int(touch_i))
+        # 3) 右肩后一根
+        if nk is None:
+            x = R + 1
+            if x >= n:
+                return None
+            nk = _neck_at(y1, y2, lt, rt, x)
+        return _rr_from_neck(entry, df, float(nk))
+    except Exception:
+        return None
+
+
+def official_plan_rr_both(entry: dict, df, *, touch_i: int | None = None,
+                          touch_neck: float | None = None) -> dict:
+    """同时给出触线当时与右肩后一根两种口径，便于审计差异。"""
+    L = H = R = lt = rt = None
+    try:
+        R = int(entry["R"]); lt = int(entry["lt"]); rt = int(entry["rt"])
+        y1, y2 = float(entry["y1"]), float(entry["y2"])
+        n = len(df)
+        nk_touch = touch_neck
+        if nk_touch is None:
+            for k in ("touch_neck", "neck_at_touch", "touch_bar_neck"):
+                if entry.get(k) is not None:
+                    nk_touch = float(entry[k]); break
+        if nk_touch is None and touch_i is not None and 0 <= int(touch_i) < n:
+            nk_touch = _neck_at(y1, y2, lt, rt, int(touch_i))
+        nk_r1 = _neck_at(y1, y2, lt, rt, R + 1) if (R + 1) < n else None
+        rr_touch = _rr_from_neck(entry, df, float(nk_touch)) if nk_touch is not None else None
+        rr_r1 = _rr_from_neck(entry, df, float(nk_r1)) if nk_r1 is not None else None
+        # 旧错误口径：末棒外延
+        nk_last = _neck_at(y1, y2, lt, rt, n - 1) if n else None
+        rr_last = _rr_from_neck(entry, df, float(nk_last)) if nk_last is not None else None
+        return dict(neck_touch=nk_touch, rr_touch=rr_touch,
+                    neck_r1=nk_r1, rr_r1=rr_r1,
+                    neck_last_bar=nk_last, rr_last_bar=rr_last)
+    except Exception as e:
+        return dict(error=f"{type(e).__name__}: {e}")
+
+
+def official_rr_blocks_touch(entry: dict, df, *, touch_i: int | None = None,
+                             touch_neck: float | None = None) -> bool:
+    """官方计划盈亏比 < RR_MIN → 挡盘中触线通知。
+
+    用触线当时颈线。若触线当时算不出，再用右肩后一根复核：若其 RR < 1 则仍挡，
+    避免「末棒外延算不出」把本该 <1 的触线放过去。两种都算不出才不拦（缺数据）。
+    """
+    both = official_plan_rr_both(entry, df, touch_i=touch_i, touch_neck=touch_neck)
+    rr = both.get("rr_touch")
+    if rr is None:
+        rr = official_plan_rr_from_entry(entry, df, touch_i=touch_i, touch_neck=touch_neck)
+    if rr is not None:
+        return bool(rr < RR_MIN)
+    rr_r1 = both.get("rr_r1")
+    if rr_r1 is not None and rr_r1 < RR_MIN:
+        return True
+    return False
+
+
+def _now_sh() -> str:
+    return datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _sh_ms(ms) -> str:
+    return pd.Timestamp(int(ms), unit="ms", tz="UTC").tz_convert(TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def _read_json(path: Path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+
+
+# ------------------------------------------------------------------ data incl. forming bar
+def fetch_15m_with_forming(exchange: str, sym: str, limit: int = 500) -> pd.DataFrame:
+    """Public 15m klines, KEEPING the forming (unclosed) last bar. Adds `closed` column."""
+    if exchange == "okx":
+        import okx_market
+        df = okx_market.fetch_okx_klines(sym, "15m", limit)
+    else:
+        import binance_data
+        df = binance_data.fetch(sym, "15m", limit)
+    if df is None or not len(df):
+        return pd.DataFrame()
+    df = df.copy()
+    now_ms = int(pd.Timestamp.now(tz="UTC").timestamp() * 1000)
+    if "close_time" in df.columns:
+        df["closed"] = df["close_time"].astype("int64") < now_ms
+    else:
+        df["closed"] = df["open_time"].astype("int64") + BAR_MS <= now_ms
+    df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
+    return df.reset_index(drop=True)
+
+
+def df_to_bars(df: pd.DataFrame) -> list[dict]:
+    out = []
+    for i in range(len(df)):
+        out.append(dict(
+            open_time=int(df["open_time"].iloc[i]),
+            open=float(df["open"].iloc[i]), high=float(df["high"].iloc[i]),
+            low=float(df["low"].iloc[i]), close=float(df["close"].iloc[i]),
+            closed=bool(df["closed"].iloc[i]) if "closed" in df.columns else True,
+        ))
+    return out
+
+
+def index_of_open_ms(df: pd.DataFrame, ms) -> int | None:
+    if ms is None or not len(df):
+        return None
+    hits = (df["open_time"].astype("int64") == int(ms)).to_numpy().nonzero()[0]
+    return int(hits[0]) if len(hits) else None
+
+
+# ------------------------------------------------------------------ watchlist
+def build_watchlist_entry(*, exchange: str, symbol: str, side: str, pattern: str,
+                          L_ms, H_ms, R_ms, lt_ms, rt_ms, y1, y2,
+                          L_time=None, H_time=None, R_time=None,
+                          wave_case=None, row_ls_wave=None, p0_ms=None,
+                          close_break_delivered: bool = False, extra: dict | None = None) -> dict:
+    """One recognized structure. Indices are bar OPEN times (ms) so refetch realigns."""
+    key = "|".join(["touch", exchange, symbol, "15m", side, str(H_time or H_ms)])
+    e = dict(
+        structure_key=key, exchange=exchange, symbol=symbol, side=side, pattern=pattern,
+        L_ms=int(L_ms), H_ms=int(H_ms), R_ms=int(R_ms), lt_ms=int(lt_ms), rt_ms=int(rt_ms),
+        y1=float(y1), y2=float(y2), L_time=L_time, H_time=H_time, R_time=R_time,
+        wave_case=wave_case, row_ls_wave=row_ls_wave, p0_ms=p0_ms,
+        close_break_delivered=bool(close_break_delivered),
+    )
+    if extra:
+        e.update(extra)
+    return e
+
+
+def load_watchlist(path: Path = WATCHLIST) -> list[dict]:
+    d = _read_json(path, {"structures": []})
+    return list(d.get("structures") or [])
+
+
+# ------------------------------------------------------------------ per-structure check
+
+def _pattern_culled(entry: dict, df: pd.DataFrame, ix: dict) -> bool:
+    """Reuse production cull (pattern_cull_and_score100). Thresholds unchanged.
+    Evaluation error → False (do not invent a cull).
+    """
+    try:
+        import pattern_cull_and_score100 as PCS
+        row = dict(
+            side=entry.get("side"),
+            pattern=entry.get("pattern"),
+            L=ix.get("L"), H=ix.get("H"), R=ix.get("R"),
+        )
+        PCS.attach_cull_and_score100(row, df)
+        return bool(row.get("notify_blocked_by_cull") or row.get("pattern_cull"))
+    except Exception:
+        return False
+
+
+def _block_short_touch_t516(entry, df, ix, rec, meta) -> bool:
+    blocked, summary = _short_structure_gate_blocks(entry, df, ix)
+    if blocked:
+        rec.update(touch_recorded=True, t516_structure_blocked=True,
+                   t516_structure_summary=summary, **meta)
+        return True
+    return False
+
+
+def _short_structure_gate_blocks(entry: dict, df: pd.DataFrame, ix: dict) -> tuple[bool, dict]:
+    """t516：盘中触线做空路径也要过上升五浪 + 高周期支持门。倒头肩（long）不改判定。
+
+    返回 (blocked, audit_summary)。缺高周期数据 → 阻断（缺失不当成支持）。
+    """
+    if (entry.get("side") or "short") != "short":
+        return False, dict(skipped=True, reason="ihs_long_unchanged")
+    try:
+        import pandas as pd
+        import five_wave_notify_gate as FWG
+        import htf_short_support as HSS
+        row = dict(
+            side="short", pattern=entry.get("pattern") or "hs",
+            L=ix.get("L"), H=ix.get("H"), R=ix.get("R"),
+            lt=ix.get("lt"), rt=ix.get("rt"),
+            y1=entry.get("y1"), y2=entry.get("y2"),
+            status="可入场",
+            timeframe="15m",
+            exchange=entry.get("exchange"),
+            symbol=entry.get("symbol"),
+            v6_ls_start=None,
+            neck_standard_angle_deg=entry.get("neck_standard_angle_deg"),
+        )
+        # 五浪窗口：优先结构破位棒；否则用触线当时已收盘末棒（破位后 K 不得改判）
+        if entry.get("break_i") is not None:
+            row["break_i"] = int(entry["break_i"])
+        elif ix.get("break_i") is not None:
+            row["break_i"] = int(ix["break_i"])
+        elif len(df):
+            row["break_i"] = int(len(df) - 1)
+        # 尝试取 1H 高周期（公共 K 线）；失败则缺失阻断
+        df_htf = None
+        htf_ts = None
+        bar_delta = pd.Timedelta(hours=1)
+        try:
+            import scan_15m as SC
+            exch = entry.get("exchange") or "binance"
+            sym = entry.get("symbol")
+            # prefer already-closed as-of = last 15m bar open + 15m
+            if "dt" in df.columns and len(df):
+                htf_ts = pd.Timestamp(df["dt"].iloc[-1]) + pd.Timedelta(minutes=15)
+            fetch = getattr(SC, "fetch_klines", None) or getattr(SC, "fetch_1h", None)
+            # scan_runner / binance_data style
+            if df_htf is None:
+                try:
+                    import binance_data as BD
+                    if exch == "binance" and hasattr(BD, "fetch_klines"):
+                        df_htf = BD.fetch_klines(sym, "1h", limit=200)
+                except Exception:
+                    df_htf = None
+            if df_htf is None:
+                try:
+                    import okx_market as OM
+                    if exch == "okx" and hasattr(OM, "fetch_klines"):
+                        df_htf = OM.fetch_klines(sym, "1H", limit=200)
+                except Exception:
+                    df_htf = None
+        except Exception:
+            df_htf = None
+        FWG.attach(row, df, df_htf=df_htf, htf_ts=htf_ts, htf_bar_delta=bar_delta, require_htf=True)
+        audit = row.get(FWG.AUDIT_KEY) or {}
+        # t516 复核：审计缺失/未评估/异常/passes=False 一律阻断
+        blocked = (not isinstance(audit, dict)) or (not audit.get("evaluated")) or bool(audit.get("error")) or (not bool(audit.get("passes", False)))
+        return blocked, dict(
+            blocked=blocked,
+            wave_case=audit.get("wave_case"),
+            blocks=list(audit.get("blocks") or []),
+            htf=row.get("htf_support_reason") or (row.get("htf_short_support") or {}).get("reason"),
+            rising_start=(audit.get("rising_start") or {}),
+        )
+    except Exception as exc:  # noqa: BLE001
+        # 门计算失败：按缺失处理，阻断做空触线
+        return True, dict(blocked=True, error=f"{type(exc).__name__}: {exc}", reason="结构门计算失败视为不放行")
+
+
+
+def check_structure(entry: dict, df: pd.DataFrame, ledger: dict) -> list[dict]:
+    """Return events for one structure (touch / reclaimed / close-confirmed). Updates ledger in place."""
+    events = []
+    key = entry["structure_key"]
+    if entry.get("close_break_delivered"):
+        return events  # 已因收盘破颈送达：不再发触线
+    ix = {k: index_of_open_ms(df, entry.get(f"{k}_ms")) for k in ("L", "H", "R", "lt", "rt")}
+    if any(v is None for v in ix.values()):
+        return [dict(kind="skip", structure_key=key, reason="结构锚点不在本次 K 线窗口内")]
+    row = dict(side=entry["side"], pattern=entry.get("pattern"), **ix,
+               y1=float(entry["y1"]), y2=float(entry["y2"]))
+    bars = df_to_bars(df)
+    rec = ledger.setdefault(key, {})
+
+    # --- first touch at/after RS+1, including forming last bar
+    # 盘中触线通知只发：检查时该根 K 线还没收盘、且这是该结构第一次触线。
+    # 触线棒在检查时已收盘：不发盘中触线；只内部记账，随后 settle。
+    touch = FT.first_forming_touch(row, bars, start_i=ix["R"] + 1)
+    if touch and not rec.get("touch_sent") and not rec.get("touch_recorded"):
+        ti = int(touch["touch_i"])
+        closed_at_check = bool(bars[ti]["closed"])
+        meta = dict(touch_i_open_ms=bars[ti]["open_time"],
+                    touch_bar_shanghai=_sh_ms(bars[ti]["open_time"]),
+                    touch_neck=touch["neck"])
+        if closed_at_check:
+            # 历史触线：内部记录，不生成 kind=touch，因此不会 POST
+            rec.update(touch_recorded=True, historical_closed_touch=True, **meta)
+        elif _pattern_culled(entry, df, ix):
+            # 形态淘汰：形成中触线也不 POST、不通知
+            rec.update(touch_recorded=True, pattern_cull=True, **meta)
+        elif official_rr_blocks_touch(dict(entry, **ix), df, touch_i=ti, touch_neck=touch.get("neck")):
+            # t508：官方计划盈亏比 < 1 不发盘中触线（触线当时颈线；兼核右肩后一根）
+            both = official_plan_rr_both(dict(entry, **ix), df, touch_i=ti, touch_neck=touch.get("neck"))
+            rr = both.get("rr_touch")
+            if rr is None:
+                rr = both.get("rr_r1")
+            rec.update(touch_recorded=True, official_rr_blocked=True, official_plan_rr=rr,
+                       official_plan_rr_detail=both, **meta)
+        elif _block_short_touch_t516(entry, df, ix, rec, meta):
+            pass
+        else:
+            ev = dict(kind="touch", structure_key=key, status=STATUS_TOUCH,
+                      side=entry["side"], pattern=entry.get("pattern"),
+                      exchange=entry["exchange"], symbol=entry["symbol"],
+                      touch_bar_shanghai=meta["touch_bar_shanghai"],
+                      touch_bar_closed_at_check=False,
+                      neck=touch["neck"], high=touch["high"], low=touch["low"],
+                      open=touch["open"], close=touch["close"],
+                      entry_discipline=ENTRY_DISCIPLINE.get(entry["side"]),
+                      detected_at_shanghai=_now_sh())
+            # 不写 touch_recorded：POST 失败会清 touch_sent，形成中仍可重试；
+            # 若重试时该根已收盘，走上面 historical 分支，不再 POST。
+            rec.update(touch_sent=True, **meta)
+            events.append(ev)
+
+    # --- settle the touched bar once it has closed (internal; reclaimed/close_confirmed 不另发盘中触线)
+    if (rec.get("touch_sent") or rec.get("touch_recorded")) and not rec.get("settled"):
+        ti = index_of_open_ms(df, rec.get("touch_i_open_ms"))
+        if ti is not None and bars[ti]["closed"]:
+            b = bars[ti]
+            if FT.bar_close_reclaims_neck(row, b, ti):
+                ev = dict(kind="reclaimed", structure_key=key, status=STATUS_RECLAIMED,
+                          side=entry["side"], exchange=entry["exchange"], symbol=entry["symbol"],
+                          touch_bar_shanghai=_sh_ms(b["open_time"]), neck=FT.extended_neck(row, ti),
+                          close=b["close"], note="原「盘中触线·未收盘」通知不改成可入场；不构成入场",
+                          detected_at_shanghai=_now_sh())
+                rec["settled"] = "reclaimed"
+                events.append(ev)
+            elif FT.bar_close_breaks_neck(row, b, ti):
+                rec["settled"] = "close_confirmed"
+                events.append(dict(kind="close_confirmed", structure_key=key,
+                                   status=STATUS_CLOSE_CONFIRMED, touch_bar_shanghai=_sh_ms(b["open_time"]),
+                                   note="交现有收盘破颈通知路径去重", detected_at_shanghai=_now_sh()))
+            else:
+                rec["settled"] = "close_other"  # 例如开盘已在颈外，收盘仍在颈外
+    return events
+
+
+def run_intrabar_check(*, watchlist: list[dict] | None = None, fetch_fn=None,
+                       ledger_path: Path = LEDGER, out_path: Path = DRY_PAYLOAD) -> dict:
+    """档间一次检查。只写候选目录 dry-run 文件，不 POST。"""
+    watchlist = load_watchlist() if watchlist is None else watchlist
+    fetch_fn = fetch_fn or fetch_15m_with_forming
+    ledger = _read_json(ledger_path, {})
+    all_events, errors = [], []
+    cache: dict = {}
+    for entry in watchlist:
+        k = (entry["exchange"], entry["symbol"])
+        try:
+            if k not in cache:
+                cache[k] = fetch_fn(*k)
+            df = cache[k]
+            if df is None or not len(df):
+                errors.append(f"empty klines {k}")
+                continue
+            all_events.extend(check_structure(entry, df, ledger))
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{k}: {type(e).__name__}: {e}")
+    _write_json(ledger_path, ledger)
+    payload = dict(dry_run=True, posted=False, checked_at_shanghai=_now_sh(),
+                   n_structures=len(watchlist), events=all_events, errors=errors,
+                   note="隔离候选：盘中触线检查 dry-run；未接 webhook；不下单")
+    _write_json(out_path, payload)
+    return payload
+
+
+def loop(interval_sec: int = 60, stop_after_sec: int | None = None) -> None:
+    """候选档间循环（独立进程用；本任务不启动）。"""
+    t0 = time.time()
+    while True:
+        run_intrabar_check()
+        if stop_after_sec is not None and time.time() - t0 >= stop_after_sec:
+            return
+        time.sleep(interval_sec)
+
+
+if __name__ == "__main__":
+    print(json.dumps(run_intrabar_check(), ensure_ascii=False, indent=2))

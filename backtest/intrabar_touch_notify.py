@@ -1,0 +1,176 @@
+"""档间盘中触线：读观察清单 → 检查 forming 棒 → 入通知账本（|touch 去重）。
+
+Kill: backtest/intrabar_touch_disabled 或 INTRABAR_TOUCH=0。
+不下单。触线 ≠ 可入场。未回踩不追。
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+HERE = Path(__file__).resolve().parent
+PROD = Path("/workspace/trading/backtest")
+for _p in (HERE, PROD, Path("/workspace/trading/research")):
+    if str(_p) not in sys.path:
+        sys.path.append(str(_p))
+
+import forming_bar_neck_touch as FT  # noqa: E402
+import intrabar_touch_runner as ITR  # noqa: E402
+import notify_compose as NC  # noqa: E402
+
+TZ = ZoneInfo("Asia/Shanghai")
+OUT_DIR = PROD / "scan_out"
+WATCHLIST = OUT_DIR / "intrabar_watchlist.json"
+LEDGER = OUT_DIR / "intrabar_touch_ledger.json"
+KILL_FLAG = PROD / "intrabar_touch_disabled"
+LAST_RUN = OUT_DIR / "intrabar_last_run.json"
+INTERVAL_SEC = 90
+
+
+def enabled() -> bool:
+    if os.environ.get("INTRABAR_TOUCH", "1") in ("0", "false", "False"):
+        return False
+    return not KILL_FLAG.exists()
+
+
+def _now() -> str:
+    return datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _read(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+
+
+def signal_id_for_touch(ev: dict) -> str:
+    return "|".join([
+        "touch", ev.get("exchange") or "", ev.get("symbol") or "", "15m",
+        ev.get("side") or "", str(ev.get("touch_bar_shanghai") or ""), "touch",
+    ])
+
+
+def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
+    lines = []
+    signals = []
+    for ev in events:
+        if ev.get("kind") != "touch":
+            continue
+        side = ev.get("side")
+        disc = "未回踩不追多" if side == "long" else "未回踩不追空"
+        line = (
+            f"{'【做多·倒头肩】' if side=='long' else '【做空·头肩顶】'}"
+            f"{ev.get('exchange')} {ev.get('symbol')} 15m 盘中触线·未收盘｜"
+            f"触线棒 {ev.get('touch_bar_shanghai')}｜颈 {ev.get('neck')}｜"
+            f"O/H/L/C {ev.get('open')}/{ev.get('high')}/{ev.get('low')}/{ev.get('close')}｜"
+            f"{disc}｜触线通知≠入场｜未验证建议风险0.5%｜只通知不下单"
+        )
+        lines.append(line)
+        signals.append(dict(
+            signal_id=signal_id_for_touch(ev),
+            status=FT.STATUS_TOUCH,
+            exchange=ev.get("exchange"), symbol=ev.get("symbol"),
+            side=side, timeframe="15m", kind="touch",
+            notify_line=line, **{k: ev.get(k) for k in (
+                "touch_bar_shanghai", "neck", "open", "high", "low", "close", "structure_key")}
+        ))
+    return dict(
+        schema="intrabar_touch_v1",
+        scan_time=_now(),
+        quiet=quiet,
+        n_entry=0, n_retest=0,
+        signals=signals,
+        notify_lines=lines,
+        disclaimer="盘中触线·未收盘：形成中K线越过颈线即通知；若该根收盘收回则不是入场；未回踩不追；只通知不下单。",
+    )
+
+
+def run_once(*, post_fn=None, log=None, quiet_fn=None, force: bool = False) -> dict:
+    log = log or (lambda m: None)
+    summary = dict(enabled=enabled(), posted=False, n_touch=0, n_events=0, skipped=False)
+    if not summary["enabled"]:
+        summary["skipped"] = True
+        return summary
+    # rate limit
+    last = _read(LAST_RUN, {})
+    now_ts = time.time()
+    if not force and last.get("ts") and now_ts - float(last["ts"]) < INTERVAL_SEC - 5:
+        summary["skipped"] = True
+        summary["reason"] = "rate_limit"
+        return summary
+    watch = ITR.load_watchlist(WATCHLIST)
+    if not watch:
+        _write(LAST_RUN, dict(ts=now_ts, at=_now(), n=0, n_structures=0))
+        return summary
+    # Cap unique (exchange,symbol) pairs per tick so daemon sleep is not blocked for minutes
+    seen=set(); capped=[]
+    for e in watch:
+        k=(e.get("exchange"), e.get("symbol"))
+        if k in seen:
+            # still keep structure but fetch cache is per pair; allow all structs for same pair
+            capped.append(e)
+            continue
+        if len(seen) >= 80:
+            continue
+        seen.add(k)
+        capped.append(e)
+    watch = capped
+    _write(LAST_RUN, dict(ts=now_ts, at=_now(), n_structures=len(watch), phase="checking"))
+    log(f"intrabar check start structures={len(watch)} pairs={len(seen)}")
+    payload = ITR.run_intrabar_check(
+        watchlist=watch, ledger_path=LEDGER,
+        out_path=OUT_DIR / "intrabar_touch_dry_run_payload.json",
+    )
+    events = payload.get("events") or []
+    # 防御：检查时已收盘的触线不得进入 POST（即使 runner 误标 kind=touch）
+    touches = [e for e in events
+               if e.get("kind") == "touch"
+               and not e.get("touch_bar_closed_at_check")
+               and not e.get("pattern_cull")]
+    reclaimed = [e for e in events if e.get("kind") == "reclaimed"]
+    summary.update(n_events=len(events), n_touch=len(touches), n_reclaimed=len(reclaimed),
+                   errors=payload.get("errors") or [])
+    for e in reclaimed:
+        log(f"intrabar reclaimed {e.get('symbol')} {e.get('touch_bar_shanghai')} → 触线后收回")
+    if touches and post_fn is not None:
+        quiet = bool(quiet_fn(datetime.now(TZ))) if quiet_fn else False
+        body = compose_touch_payload(touches, quiet=quiet)
+        # delivery ledger via notify_delivery is owned by scan_runner; here we only POST
+        # and record local touch ledger (already updated by run_intrabar_check).
+        try:
+            status, style, _ = post_fn(body)
+            summary["http"] = status
+            summary["style"] = style
+            if 200 <= int(status) < 300:
+                summary["posted"] = True
+                log(f"intrabar touch posted n={len(touches)} style={style}")
+            else:
+                # allow retry: clear touch_sent for failed posts
+                ledger = _read(LEDGER, {})
+                for ev in touches:
+                    k = ev.get("structure_key")
+                    if k and k in ledger:
+                        ledger[k]["touch_sent"] = False
+                        ledger[k]["touch_post_failed"] = True
+                _write(LEDGER, ledger)
+                log(f"intrabar touch POST failed HTTP {status}; will retry")
+        except Exception as e:  # noqa: BLE001
+            log(f"intrabar touch post error: {type(e).__name__}: {e}")
+    elif touches:
+        log(f"intrabar touch dry n={len(touches)} (no post_fn)")
+        for ev in touches:
+            log("TOUCH " + (compose_touch_payload([ev])["notify_lines"][0]))
+    _write(LAST_RUN, dict(ts=now_ts, at=_now(), **{k: summary.get(k) for k in (
+        "n_touch", "n_events", "posted")}))
+    return summary
