@@ -170,3 +170,182 @@ def test_gha_state_roundtrip(tmp_path, monkeypatch):
     assert stub["last_bar_shanghai"] == "2026-11-13 16:00"
     assert "paper_journal.json" in " ".join(gha_runner.STATE_FILES)
     assert "paper_trades.csv" in " ".join(gha_runner.STATE_FILES)
+
+
+def _sh(text: str) -> datetime:
+    return datetime.strptime(text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=TZ)
+
+
+def _isolate_cursor(monkeypatch, tmp_path):
+    monkeypatch.setattr(SR, "CURSOR_PATH", tmp_path / "scan_cursor.json")
+    monkeypatch.setattr(SR, "BRIEF_LOG_PATH", tmp_path / "scan_brief.log")
+    monkeypatch.setattr(SR, "BRIEF_JSON_PATH", tmp_path / "scan_brief.json")
+    monkeypatch.setattr(SR, "LOG_PATH", tmp_path / "scan_runner.log")
+    monkeypatch.setattr(SR, "SIGNALS_PATH", tmp_path / "missing-signals.json")
+    monkeypatch.setattr(SR, "HTF_OUT_DIR", tmp_path / "htf")
+    saved = dict(SR.ROUND_STATS)
+    SR.ROUND_STATS.clear()
+    return saved
+
+
+def _restore_stats(saved: dict) -> None:
+    SR.ROUND_STATS.clear()
+    SR.ROUND_STATS.update(saved)
+
+
+def _put_cursor(path: Path, bars: dict, incomplete: list[str] | None = None,
+                updated: str = "2026-12-15 22:47:00") -> None:
+    payload = {"updated_shanghai": updated, "mode": "incremental", "last_closed_bars": bars}
+    if incomplete:
+        payload["incomplete_tfs"] = incomplete
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_planned_timeout_keeps_previous_bar_and_forces_catchup(tmp_path, monkeypatch):
+    """A planned 15m scan with no last_bar must not jump to the planned end bar."""
+    saved = _isolate_cursor(monkeypatch, tmp_path)
+    try:
+        now = _sh("2026-12-15 23:02:00")
+        _put_cursor(SR.CURSOR_PATH, {
+            "15m": "2026-12-15 22:00",
+            "1h": "2026-12-15 22:00",
+            "4h": "2026-12-15 16:00",
+        })
+        plan = {"mode": "incremental", "bars": {
+            "15m": ["2026-12-15 22:15", "2026-12-15 22:30"],
+        }}
+        SR.finish_round(plan, now=now)
+        cursor = json.loads(SR.CURSOR_PATH.read_text(encoding="utf-8"))
+        assert cursor["last_closed_bars"]["15m"] == "2026-12-15 22:00"
+        assert cursor["last_closed_bars"]["15m"] != "2026-12-15 22:30"
+        assert cursor["incomplete_tfs"] == ["15m"]
+        assert SR.scan_mode(now, cursor=cursor) == "catchup_valid_window"
+        caught = SR.round_plan(now=now, mode="catchup_valid_window", cursor=cursor)
+        assert "2026-12-15 22:15" in caught["bars"]["15m"]
+        assert "2026-12-15 22:30" in caught["bars"]["15m"]
+        # The old advance-to-plan-end cursor would drop those bars from the next incremental window.
+        skipped = SR.increment_bars(
+            "15m", now=now, last=_sh("2026-12-15 22:30:00"), mode="incremental")
+        skipped_text = [b.strftime("%Y-%m-%d %H:%M") for b in skipped]
+        assert "2026-12-15 22:15" not in skipped_text
+        assert "2026-12-15 22:30" not in skipped_text
+    finally:
+        _restore_stats(saved)
+
+
+def test_previous_incomplete_stays_incomplete_until_a_last_bar(tmp_path, monkeypatch):
+    saved = _isolate_cursor(monkeypatch, tmp_path)
+    try:
+        now = _sh("2026-12-15 23:02:00")
+        _put_cursor(SR.CURSOR_PATH, {
+            "15m": "2026-12-15 22:00",
+            "1h": "2026-12-15 20:00",
+            "4h": "2026-12-15 12:00",
+        }, incomplete=["15m", "1h"])
+        SR.ROUND_STATS["15m"] = {"last_bar": "2026-12-15 22:45", "fresh": 1, "n_entry": 1, "n_retest": 0}
+        plan = {"mode": "incremental", "bars": {"15m": ["2026-12-15 22:15", "2026-12-15 22:30", "2026-12-15 22:45"]}}
+        SR.finish_round(plan, now=now)
+        cursor = json.loads(SR.CURSOR_PATH.read_text(encoding="utf-8"))
+        assert cursor["last_closed_bars"]["15m"] == "2026-12-15 22:45"
+        assert cursor["last_closed_bars"]["1h"] == "2026-12-15 20:00"
+        assert cursor["incomplete_tfs"] == ["1h"]
+        assert "15m" not in cursor["incomplete_tfs"]
+        # 4h was not planned and was not incomplete, and it is behind the latest close, so it still advances.
+        assert cursor["last_closed_bars"]["4h"] == "2026-12-15 16:00"
+    finally:
+        _restore_stats(saved)
+
+
+def test_successful_round_omits_incomplete_tfs(tmp_path, monkeypatch):
+    saved = _isolate_cursor(monkeypatch, tmp_path)
+    try:
+        now = _sh("2026-12-15 23:02:00")
+        _put_cursor(SR.CURSOR_PATH, {
+            "15m": "2026-12-15 22:00",
+            "1h": "2026-12-15 22:00",
+            "4h": "2026-12-15 16:00",
+        }, incomplete=["15m"])
+        SR.ROUND_STATS["15m"] = {"last_bar": "2026-12-15 22:45", "fresh": 0, "n_entry": 0, "n_retest": 0}
+        SR.finish_round({"mode": "incremental", "bars": {"15m": ["2026-12-15 22:45"]}}, now=now)
+        cursor = json.loads(SR.CURSOR_PATH.read_text(encoding="utf-8"))
+        assert cursor["last_closed_bars"]["15m"] == "2026-12-15 22:45"
+        assert "incomplete_tfs" not in cursor
+        assert SR.scan_mode(now, cursor=cursor) == "incremental"
+    finally:
+        _restore_stats(saved)
+
+
+def test_gha_timeout_does_not_advance_last_bar(tmp_path, monkeypatch):
+    """GitHub progress is the signals last_bar. A scan that never rewrites it cannot skip ahead."""
+    here, state = tmp_path / "backtest", tmp_path / "state"
+    (here / "scan_out").mkdir(parents=True)
+    monkeypatch.setattr(gha_runner, "HERE", here)
+    monkeypatch.setattr(gha_runner, "STATE", state)
+    (here / "scan_out" / "signals.json").write_text(
+        json.dumps({"last_bar_shanghai": "2026-12-15 22:00", "signals": []}), encoding="utf-8")
+    bars = gha_runner.save_state()
+    assert bars["15m"] == "2026-12-15 22:00"
+    now = _sh("2026-12-15 23:02:00")
+    assert SR.bar_unscanned("15m", now=now, path=here / "scan_out" / "signals.json")
+
+
+def _aged_pool(n: int, source: str | None) -> dict:
+    rules = {} if source is None else {"source": source}
+    return {
+        "asof_utc": "2020-01-01T00:00:00Z",
+        "rules": rules,
+        "symbols": [{"symbol": f"C{i}USDT", "base_asset": f"C{i}"} for i in range(n)],
+    }
+
+
+def _spot_ranked(tag: str = "S") -> dict:
+    return {
+        "asof_utc": "2026-12-15T00:00:00Z",
+        "rules": {"source": "spot_fallback"},
+        "n": 100,
+        "symbols": [{"symbol": f"{tag}{i}USDT", "base_asset": f"{tag}{i}"} for i in range(100)],
+    }
+
+
+def _fapi_rebuild_fails(*_a, **_k):
+    raise SR.subprocess.CalledProcessError(1, ["build_core_pool.py"])
+
+
+def test_failed_futures_rebuild_keeps_qualified_pool(tmp_path, monkeypatch):
+    pool_path = tmp_path / "core_pool.json"
+    original = _aged_pool(100, None)  # production futures pool has no spot_fallback source
+    pool_path.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.setattr(SR, "POOL_PATH", pool_path)
+    monkeypatch.setattr(SR, "LOG_PATH", tmp_path / "scan_runner.log")
+
+    monkeypatch.setattr(SR.subprocess, "run", _fapi_rebuild_fails)
+    monkeypatch.setattr(BD, "build_pool_from_spot", lambda **_k: pytest.fail("spot ranking must not replace a qualified pool"))
+    SR.ensure_core_pool()
+    assert json.loads(pool_path.read_text(encoding="utf-8"))["symbols"][0]["symbol"] == "C0USDT"
+    assert "spot_fallback" not in pool_path.read_text(encoding="utf-8")
+
+
+def test_failed_futures_rebuild_still_replaces_spot_fallback_pool(tmp_path, monkeypatch):
+    pool_path = tmp_path / "core_pool.json"
+    pool_path.write_text(json.dumps(_aged_pool(100, "spot_fallback")), encoding="utf-8")
+    monkeypatch.setattr(SR, "POOL_PATH", pool_path)
+    monkeypatch.setattr(SR, "LOG_PATH", tmp_path / "scan_runner.log")
+    monkeypatch.setattr(SR.subprocess, "run", _fapi_rebuild_fails)
+    monkeypatch.setattr(BD, "build_pool_from_spot", lambda top_n=100: _spot_ranked("N"))
+    SR.ensure_core_pool()
+    saved = json.loads(pool_path.read_text(encoding="utf-8"))
+    assert saved["rules"]["source"] == "spot_fallback"
+    assert saved["symbols"][0]["symbol"] == "N0USDT"
+
+
+def test_failed_futures_rebuild_does_not_keep_a_short_pool(tmp_path, monkeypatch):
+    pool_path = tmp_path / "core_pool.json"
+    pool_path.write_text(json.dumps(_aged_pool(99, None)), encoding="utf-8")
+    monkeypatch.setattr(SR, "POOL_PATH", pool_path)
+    monkeypatch.setattr(SR, "LOG_PATH", tmp_path / "scan_runner.log")
+    monkeypatch.setattr(SR.subprocess, "run", _fapi_rebuild_fails)
+    monkeypatch.setattr(BD, "build_pool_from_spot", lambda top_n=100: _spot_ranked("Q"))
+    SR.ensure_core_pool()
+    saved = json.loads(pool_path.read_text(encoding="utf-8"))
+    assert saved["symbols"][0]["symbol"] == "Q0USDT"
