@@ -42,10 +42,39 @@ STATE_FILES = [f.replace("paper_journal_journal.json", "paper_journal.json")
                 .replace("paper_journal_journal.md", "paper_journal.md") for f in STATE_FILES]
 SIGNAL_FILES = {"15m": "scan_out/signals.json", "1h": "scan_out/htf/1h/signals.json",
                 "4h": "scan_out/htf/4h/signals.json"}
+# Dedup ledgers that have to survive a fresh Actions checkout. Runtime path
+# (under backtest/) -> path committed under state/. Kept out of STATE_FILES so
+# the box sync does not overwrite production ledgers with GitHub's copies.
+# delivery.sqlite and the rest of notify_runtime are not in this list.
+DEDUP_FILES = [
+    ("scan_out/ihs_long_notify_state.json", "dedup/ihs_long_notify_state.json"),
+    ("notify_runtime/neckline_retest_followup_state.json", "dedup/neckline_retest_followup_state.json"),
+    ("notify_runtime/neckline_retest_cutover.json", "dedup/neckline_retest_cutover.json"),
+]
 
 
 def log(msg: str) -> None:
     print(f"{datetime.now(TZ).strftime('%Y-%m-%d %H:%M:%S')} Asia/Shanghai [gha] {msg}", flush=True)
+
+
+def _copy_if_exists(src: Path, dst: Path) -> bool:
+    if not src.exists():
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    return True
+
+
+def restore_dedup() -> None:
+    """Copy committed dedup ledgers back into the runtime paths."""
+    for runtime_rel, persisted_rel in DEDUP_FILES:
+        _copy_if_exists(STATE / persisted_rel, HERE / runtime_rel)
+
+
+def save_dedup() -> None:
+    """Copy runtime dedup ledgers into state/. A missing runtime file does not delete history."""
+    for runtime_rel, persisted_rel in DEDUP_FILES:
+        _copy_if_exists(HERE / runtime_rel, STATE / persisted_rel)
 
 
 def restore_state() -> None:
@@ -68,6 +97,7 @@ def restore_state() -> None:
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_text(json.dumps({"last_bar_shanghai": bars[tf], "signals": [], "restored_stub": True},
                                       ensure_ascii=False) + "\n", encoding="utf-8")
+    restore_dedup()
     log(f"state restored: last_bars={bars}")
 
 
@@ -86,6 +116,7 @@ def save_state() -> dict:
         except (OSError, ValueError):
             bars[tf] = ""
     (STATE / "last_bars.json").write_text(json.dumps(bars, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    save_dedup()
     return bars
 
 

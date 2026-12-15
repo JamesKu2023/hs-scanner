@@ -3,6 +3,7 @@ state round-trip. No network, never POSTs."""
 from __future__ import annotations
 
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -349,3 +350,85 @@ def test_failed_futures_rebuild_does_not_keep_a_short_pool(tmp_path, monkeypatch
     SR.ensure_core_pool()
     saved = json.loads(pool_path.read_text(encoding="utf-8"))
     assert saved["symbols"][0]["symbol"] == "Q0USDT"
+
+
+def test_checked_in_pool_is_qualified_usdt_m_and_survives_fapi_451(tmp_path, monkeypatch):
+    """The committed pool is the production futures ranking, and a 451 rebuild must not replace it."""
+    repo_pool = json.loads((HERE.parent / "core_pool.json").read_text(encoding="utf-8"))
+    rules = repo_pool.get("rules") or {}
+    names = [s["symbol"] if isinstance(s, dict) else s for s in repo_pool["symbols"]]
+    assert rules.get("source") != "spot_fallback"
+    assert "SPOT" not in (rules.get("market") or "")
+    assert rules.get("market") == "Binance USDT-M perpetual"
+    assert len(names) >= 100 and len(names) == 100
+    assert "USELESSUSDT" in names
+    assert "PAXGUSDT" not in names and "XAUTUSDT" not in names
+    pool_path = tmp_path / "core_pool.json"
+    pool_path.write_text(json.dumps(repo_pool), encoding="utf-8")
+    before = pool_path.read_text(encoding="utf-8")
+    monkeypatch.setattr(SR, "POOL_PATH", pool_path)
+    monkeypatch.setattr(SR, "LOG_PATH", tmp_path / "scan_runner.log")
+    monkeypatch.setattr(SR.subprocess, "run", _fapi_rebuild_fails)
+    monkeypatch.setattr(BD, "build_pool_from_spot", lambda **_k: pytest.fail("spot ranking must not replace the qualified pool"))
+    SR.ensure_core_pool()
+    assert pool_path.read_text(encoding="utf-8") == before
+
+
+_COMMIT_ALLOW = re.compile(r"^(state/|charts/|core_pool.json$|okx_pool.json$)")
+_COMMIT_REFUSE = re.compile(r"webhook|secret|\.env|sqlite|box_push|notify_runtime", re.I)
+
+
+def test_dedup_ledgers_roundtrip_without_delivery_db(tmp_path, monkeypatch):
+    here, state = tmp_path / "backtest", tmp_path / "state"
+    (here / "notify_runtime").mkdir(parents=True)
+    (here / "scan_out").mkdir(parents=True)
+    monkeypatch.setattr(gha_runner, "HERE", here)
+    monkeypatch.setattr(gha_runner, "STATE", state)
+    (here / "scan_out" / "ihs_long_notify_state.json").write_text(
+        '{"pushed": {"ihs-long|binance|USELESSUSDT|15m|2026-12-15 20:00|可入场": {}}}', encoding="utf-8")
+    (here / "notify_runtime" / "neckline_retest_followup_state.json").write_text(
+        '{"emitted": {"retest-fail|abc": {"event_id": "evt-1"}}}', encoding="utf-8")
+    (here / "notify_runtime" / "neckline_retest_cutover.json").write_text(
+        '{"cutover_start_shanghai": "2026-12-15T21:00:00+08:00"}', encoding="utf-8")
+    (here / "notify_runtime" / "delivery.sqlite").write_bytes(b"not-a-ledger")
+    (here / "notify_runtime" / "neckline_retest_candidates").mkdir()
+    (here / "notify_runtime" / "neckline_retest_candidates" / "last_report.json").write_text("{}", encoding="utf-8")
+    gha_runner.save_state()
+    persisted = {rel for _runtime, rel in gha_runner.DEDUP_FILES}
+    assert persisted == {
+        "dedup/ihs_long_notify_state.json",
+        "dedup/neckline_retest_followup_state.json",
+        "dedup/neckline_retest_cutover.json",
+    }
+    for rel in persisted:
+        committed = f"state/{rel}"
+        assert _COMMIT_ALLOW.match(committed)
+        assert _COMMIT_REFUSE.search(committed) is None
+        assert (state / rel).is_file()
+    assert not (state / "notify_runtime").exists()
+    assert not list(state.rglob("*.sqlite"))
+    assert not list(state.rglob("delivery.sqlite"))
+    # STATE_FILES stays the journal/pushed set. The box sync must not pull these ledgers.
+    assert not any(rel in gha_runner.STATE_FILES for _runtime, rel in gha_runner.DEDUP_FILES)
+    assert not any("ihs_long" in rel or "neckline" in rel for rel in gha_runner.STATE_FILES)
+    import shutil
+    shutil.rmtree(here)
+    gha_runner.restore_state()
+    ihs = json.loads((here / "scan_out" / "ihs_long_notify_state.json").read_text(encoding="utf-8"))
+    assert "ihs-long|binance|USELESSUSDT|15m|2026-12-15 20:00|可入场" in ihs["pushed"]
+    neck = json.loads((here / "notify_runtime" / "neckline_retest_followup_state.json").read_text(encoding="utf-8"))
+    assert "retest-fail|abc" in neck["emitted"]
+    cut = json.loads((here / "notify_runtime" / "neckline_retest_cutover.json").read_text(encoding="utf-8"))
+    assert cut["cutover_start_shanghai"].startswith("2026-12-15")
+    assert not (here / "notify_runtime" / "delivery.sqlite").exists()
+
+
+def test_save_dedup_does_not_erase_history_when_runtime_file_is_missing(tmp_path, monkeypatch):
+    here, state = tmp_path / "backtest", tmp_path / "state"
+    monkeypatch.setattr(gha_runner, "HERE", here)
+    monkeypatch.setattr(gha_runner, "STATE", state)
+    kept = state / "dedup" / "ihs_long_notify_state.json"
+    kept.parent.mkdir(parents=True)
+    kept.write_text('{"pushed": {"keep": {}}}', encoding="utf-8")
+    gha_runner.save_dedup()
+    assert json.loads(kept.read_text(encoding="utf-8"))["pushed"] == {"keep": {}}
