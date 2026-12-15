@@ -204,3 +204,5 @@ def test_workflow_file_cannot_notify_and_survives_a_long_wait():
     assert "scan_chain.yml" in text
     # Existing notifier workflow is not this file and is not edited here.
     assert "also push-disabled" in text
+    assert text.index("Refresh scan state from main") < text.index("Wait for the next 15m close")
+    assert 'git checkout "origin/${GITHUB_REF_NAME}" -- state core_pool.json okx_pool.json' in text

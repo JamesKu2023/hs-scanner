@@ -85,6 +85,17 @@ jobs:
         if: ${{ !cancelled() }}
         run: python -m pip install --disable-pip-version-check -q -r requirements.txt
 
+      # workflow_dispatch pins the SHA from the moment of dispatch, which is
+      # before the previous run commits state. That checkout's last_bars is
+      # stale, so a chained run would treat an already-scanned 15m as unscanned
+      # and rescan it immediately. Overlay main's state before deciding to wait.
+      - name: Refresh scan state from main
+        if: ${{ !cancelled() }}
+        run: |
+          git fetch --no-tags origin "${GITHUB_REF_NAME}"
+          git checkout "origin/${GITHUB_REF_NAME}" -- state core_pool.json okx_pool.json
+          python -c 'import json; print("[chain] refreshed last_bars", json.load(open("state/last_bars.json")))'
+
       - name: Wait for the next 15m close when this bar is already scanned
         if: ${{ !cancelled() }}
         env:
