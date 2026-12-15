@@ -143,6 +143,28 @@ def test_dispatch_404_does_not_retry_forever():
     assert len([c for c in fake.calls if c[0] == "POST"]) == 1
 
 
+def _list_ok():
+    return [(200, json.dumps({"workflow_runs": []}))] * len(CH.ACTIVE_STATUSES)
+
+
+def test_dispatch_200_with_run_id_posts_once():
+    body = json.dumps({"workflow_run_id": 49560657071, "html_url": "https://github.com/JamesKu2023/hs-scanner/actions/runs/49560657071"})
+    fake = _Fake(_list_ok() + [(200, body)])
+    slept = []
+    assert CH.cmd_dispatch(fake, env=_env(), sleep=slept.append) == 0
+    assert slept == []
+    assert len([c for c in fake.calls if c[0] == "POST"]) == 1
+
+
+def test_dispatch_200_without_run_id_fails_without_retry():
+    for body in ("{}", "[]", "not-json", json.dumps({"workflow_run_id": None}), json.dumps({"html_url": "https://github.com/example"})):
+        fake = _Fake(_list_ok() + [(200, body), (200, body), (200, body), (200, body)])
+        slept = []
+        assert CH.cmd_dispatch(fake, env=_env(), sleep=slept.append) == 1
+        assert slept == []
+        assert len([c for c in fake.calls if c[0] == "POST"]) == 1
+
+
 def test_dispatch_retries_then_succeeds():
     responses = [(200, json.dumps({"workflow_runs": []}))] * len(CH.ACTIVE_STATUSES)
     responses += [(503, "unavailable"), (204, "")]
@@ -174,6 +196,8 @@ def test_workflow_file_cannot_notify_and_survives_a_long_wait():
     assert "HS_WEBHOOK_URL: \"\"" in text
     assert "HS_WEBHOOK_KEY: \"\"" in text
     assert "timeout-minutes: 50" in text
+    assert "runs-on: ubuntu-latest" in text
+    assert "runs-on: ubuntu-slim" not in text
     assert "cancel-in-progress: false" in text
     assert "actions: write" in text
     assert "vars.HS_CHAIN_HEAL" in text

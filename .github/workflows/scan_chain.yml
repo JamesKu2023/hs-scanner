@@ -49,7 +49,10 @@ concurrency:
 jobs:
   scan:
     if: ${{ github.event_name != 'schedule' || vars.HS_CHAIN_HEAL == '1' }}
-    runs-on: ubuntu-slim
+    # ubuntu-latest: public-repo standard runner, 4 vCPU, no per-job minute cap
+    # beyond timeout-minutes. ubuntu-slim is hard-killed at 15 minutes, so
+    # timeout-minutes: 50 never applied and the scan was cancelled mid-run.
+    runs-on: ubuntu-latest
     # Pool rebuild + 15m scan + 1h/4h scan are each allowed up to 10 minutes in
     # scan_runner, and a chained run may wait almost 16 minutes for the next
     # close. 25 minutes (the candidate) can die during that wait, before the

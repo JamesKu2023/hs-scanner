@@ -179,6 +179,26 @@ def dispatch_once(request, *, repo: str, token: str, workflow: str, ref: str) ->
     return request("POST", url, token, payload)
 
 
+def dispatch_succeeded(code: int, body: str) -> bool:
+    """workflow_dispatch is done on 204, or on 200 whose JSON names the new run.
+
+    GitHub's documented response is 204 with an empty body. This repository's
+    token currently gets HTTP 200 and a workflow_run_id. Treating that 200 as
+    a failure made the chain retry and queue a run per attempt.
+    """
+    if code == 204:
+        return True
+    if code != 200:
+        return False
+    try:
+        data = json.loads(body or "")
+    except ValueError:
+        return False
+    if not isinstance(data, dict):
+        return False
+    return bool(data.get("workflow_run_id"))
+
+
 def stop_requested(env: dict | None = None) -> bool:
     env = os.environ if env is None else env
     return str(env.get("STOP_AFTER", "")).strip() == "1" or str(env.get("HS_CHAIN_STOP", "")).strip() == "1"
@@ -224,9 +244,12 @@ def cmd_dispatch(request=http_request, env: dict | None = None, sleep=time.sleep
             code, body = 0, f"{type(exc).__name__}"
         last = f"HTTP {code} {body[:180]}"
         print(f"[chain] dispatch attempt {attempt} {last}", flush=True)
-        if code == 204:
+        if dispatch_succeeded(code, body):
             print(f"[chain] next run dispatched ref={ref}", flush=True)
             return 0
+        if code == 200:
+            print("[chain] dispatch HTTP 200 without workflow_run_id; not retrying", flush=True)
+            return 1
         if code == 404:
             print("[chain] dispatch HTTP 404: workflow_dispatch only runs after the workflow "
                   "file is on the default branch. This repository's default branch does not "
