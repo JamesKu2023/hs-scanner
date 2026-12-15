@@ -86,9 +86,10 @@ class RightWalker:
     normal post-RS decline toward neck break must NOT reset RS.
 
     2026-12-05 head-pullback continuation: when the first deep-enough rebound bar also
-    prints a new low (low[t] < m), do not lock rt0/RS; extend m,mp and keep walking.
-    Only a clean rebound (low[t] >= m) locks. After lock, higher highs update RS
-    (open interval after rt0). Deeper lows after a clean lock never clear RS by themselves.
+    prints a new low (low[t] < m), treat the head pullback as unfinished — do not lock
+    rt0/RS; set m,mp to that bar and keep walking. Only a clean rebound (low[t] >= m)
+    locks. After lock, higher highs update RS (open interval after rt0). Deeper lows
+    after a clean lock never clear RS by themselves.
     """
     def __init__(self, high, low, H, u, k=K):
         self.h, self.l, self.H, self.thr = high, low, H, k * u
