@@ -16,6 +16,10 @@ name: hs-scan-chain
 # workflow in the Actions tab stops it immediately.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/scan_chain.yml
   workflow_dispatch:
     inputs:
       force_15m:
