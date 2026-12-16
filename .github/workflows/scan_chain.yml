@@ -9,11 +9,15 @@ name: hs-scan-chain
 # default branch or the API returns 404 — a pull-request branch cannot start
 # the chain.
 #
-# Schedule is heal-only and stays idle unless the repository variable
-# HS_CHAIN_HEAL is "1". GitHub's own cron on this repo lands about once or
-# twice a day, so it is not the cadence. Set HS_CHAIN_STOP=1, or run once with
-# stop_after=1, to stop after the run that is already queued. Disabling this
-# workflow in the Actions tab stops it immediately.
+# Schedule is not the cadence. It joins this concurrency group, so it cannot
+# scan beside a chain run. GitHub's default queue is single: a new pending run
+# cancels the one already waiting. The minute-7/37 cron was replacing the
+# queued successor and then skipping its own job, which dropped the chain.
+# queue: max keeps that successor. A schedule run does not count as the
+# successor. If no chain run is queued or in progress, the cron scans once and
+# dispatches the next run. Set HS_CHAIN_STOP=1, or run once with stop_after=1,
+# to stop after the run that is already queued. Disabling this workflow in
+# the Actions tab stops it immediately.
 
 on:
   push:
@@ -35,7 +39,7 @@ on:
         required: false
         default: "0"
   schedule:
-    # UTC. Heal only, and only when vars.HS_CHAIN_HEAL == 1. Not the cadence.
+    # UTC. Reconnect only, when no chain run is queued or in progress. Not the cadence.
     - cron: "7,37 * * * *"
 
 permissions:
@@ -45,10 +49,11 @@ permissions:
 concurrency:
   group: hs-scan-chain
   cancel-in-progress: false
+  # single (the default) replaces a pending run. max keeps the queued successor.
+  queue: max
 
 jobs:
   scan:
-    if: ${{ github.event_name != 'schedule' || vars.HS_CHAIN_HEAL == '1' }}
     # ubuntu-latest: public-repo standard runner, 4 vCPU, no per-job minute cap
     # beyond timeout-minutes. ubuntu-slim is hard-killed at 15 minutes, so
     # timeout-minutes: 50 never applied and the scan was cancelled mid-run.
@@ -64,13 +69,8 @@ jobs:
         with:
           fetch-depth: 50
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: requirements.txt
-
       - name: Link the next run before install, wait, or scan
+        id: chain
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -79,10 +79,19 @@ jobs:
           WF_FILE: scan_chain.yml
           STOP_AFTER: ${{ github.event.inputs.stop_after || '0' }}
           HS_CHAIN_STOP: ${{ vars.HS_CHAIN_STOP }}
+          # scan=0 when a chain run is already queued or running, or when stop is set.
+          CHAIN_HEAL: ${{ github.event_name == 'schedule' && '1' || '0' }}
         run: bash backtest/gha_self_chain_dispatch.sh dispatch
 
+      - uses: actions/setup-python@v6
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
       - name: Install
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         run: python -m pip install --disable-pip-version-check -q -r requirements.txt
 
       # workflow_dispatch pins the SHA from the moment of dispatch, which is
@@ -90,14 +99,14 @@ jobs:
       # stale, so a chained run would treat an already-scanned 15m as unscanned
       # and rescan it immediately. Overlay main's state before deciding to wait.
       - name: Refresh scan state from main
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         run: |
           git fetch --no-tags origin "${GITHUB_REF_NAME}"
           git checkout "origin/${GITHUB_REF_NAME}" -- state core_pool.json okx_pool.json
           python -c 'import json; print("[chain] refreshed last_bars", json.load(open("state/last_bars.json")))'
 
       - name: Wait for the next 15m close when this bar is already scanned
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         env:
           # schedule/manual heal scans immediately. A run started by dispatch
           # (chain=1) waits until 45s after the next close if the bar is current.
@@ -106,7 +115,7 @@ jobs:
         run: bash backtest/gha_self_chain_dispatch.sh wait
 
       - name: Scan (push disabled, no webhook)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         env:
           HS_PUSH_DISABLED: "1"
           HS_WEBHOOK_URL: ""
@@ -122,7 +131,7 @@ jobs:
           python backtest/gha_runner.py
 
       - name: Commit state
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         run: |
           git config user.name "hs-scanner-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
