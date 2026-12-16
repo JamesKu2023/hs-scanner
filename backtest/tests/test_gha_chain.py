@@ -175,12 +175,73 @@ def test_dispatch_retries_then_succeeds():
     assert len([c for c in fake.calls if c[0] == "POST"]) == 2
 
 
-def test_stop_after_does_not_call_the_api():
+def test_stop_after_does_not_call_the_api(tmp_path):
     fake = _Fake([])
-    assert CH.cmd_dispatch(fake, env=_env(STOP_AFTER="1"), sleep=lambda _s: None) == 0
+    stopped = _env(STOP_AFTER="1", GITHUB_OUTPUT=str(tmp_path / "a"))
+    assert CH.cmd_dispatch(fake, env=stopped, sleep=lambda _s: None) == 0
     assert fake.calls == []
-    assert CH.cmd_dispatch(fake, env=_env(HS_CHAIN_STOP="1"), sleep=lambda _s: None) == 0
+    assert (tmp_path / "a").read_text(encoding="utf-8").strip() == "scan=1"
+    halted = _env(HS_CHAIN_STOP="1", GITHUB_OUTPUT=str(tmp_path / "b"))
+    assert CH.cmd_dispatch(fake, env=halted, sleep=lambda _s: None) == 0
     assert fake.calls == []
+    assert (tmp_path / "b").read_text(encoding="utf-8").strip() == "scan=1"
+
+
+def test_pending_schedule_does_not_block_the_successor(tmp_path):
+    body = json.dumps({"workflow_runs": [{"id": 300, "event": "schedule", "status": "pending"}]})
+    fake = _Fake([(200, body)] * len(CH.ACTIVE_STATUSES) + [(204, "")])
+    env = _env(GITHUB_OUTPUT=str(tmp_path / "out"))
+    assert CH.cmd_dispatch(fake, env=env, sleep=lambda _s: None) == 0
+    posts = [c for c in fake.calls if c[0] == "POST"]
+    assert len(posts) == 1
+    assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=1"
+
+
+def test_heal_leaves_a_queued_successor_and_does_not_scan(tmp_path):
+    body = json.dumps({"workflow_runs": [
+        {"id": 300, "event": "schedule"},
+        {"id": 200, "event": "workflow_dispatch"},
+    ]})
+    empty = json.dumps({"workflow_runs": []})
+    fake = _Fake([(200, body)] + [(200, empty)] * (len(CH.ACTIVE_STATUSES) - 1))
+    env = _env(CHAIN_HEAL="1", GITHUB_OUTPUT=str(tmp_path / "out"))
+    assert CH.cmd_dispatch(fake, env=env, sleep=lambda _s: None) == 0
+    assert [c for c in fake.calls if c[0] == "POST"] == []
+    assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=0"
+
+
+def test_heal_dispatches_and_scans_when_the_chain_is_down(tmp_path):
+    fake = _Fake(_list_ok() + [(204, "")])
+    env = _env(CHAIN_HEAL="1", GITHUB_OUTPUT=str(tmp_path / "out"))
+    assert CH.cmd_dispatch(fake, env=env, sleep=lambda _s: None) == 0
+    posts = [c for c in fake.calls if c[0] == "POST"]
+    assert len(posts) == 1
+    assert posts[0][3]["inputs"] == {"force_15m": "0", "chain": "1", "stop_after": "0"}
+    assert "webhook" not in json.dumps(posts[0][3]).lower()
+    assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=1"
+
+
+def test_heal_stop_does_not_dispatch_or_scan(tmp_path):
+    fake = _Fake([])
+    env = _env(CHAIN_HEAL="1", HS_CHAIN_STOP="1", GITHUB_OUTPUT=str(tmp_path / "out"))
+    assert CH.cmd_dispatch(fake, env=env, sleep=lambda _s: None) == 0
+    assert fake.calls == []
+    assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=0"
+
+
+def test_heal_does_not_scan_when_the_queue_cannot_be_listed(tmp_path):
+    fake = _Fake([(500, "unavailable")])
+    env = _env(CHAIN_HEAL="1", GITHUB_OUTPUT=str(tmp_path / "out"))
+    assert CH.cmd_dispatch(fake, env=env, sleep=lambda _s: None) == 1
+    assert [c for c in fake.calls if c[0] == "POST"] == []
+    assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=0"
+
+
+def test_chain_run_still_scans_when_listing_runs_fails(tmp_path):
+    fake = _Fake([(500, "unavailable")])
+    env = _env(GITHUB_OUTPUT=str(tmp_path / "out"))
+    assert CH.cmd_dispatch(fake, env=env, sleep=lambda _s: None) == 1
+    assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=1"
 
 
 def test_http_request_refuses_non_github_host():
@@ -199,9 +260,14 @@ def test_workflow_file_cannot_notify_and_survives_a_long_wait():
     assert "runs-on: ubuntu-latest" in text
     assert "runs-on: ubuntu-slim" not in text
     assert "cancel-in-progress: false" in text
+    assert "queue: max" in text
+    assert "queue: single" not in text
     assert "actions: write" in text
-    assert "vars.HS_CHAIN_HEAL" in text
+    assert "vars.HS_CHAIN_HEAL" not in text
+    assert "CHAIN_HEAL:" in text
+    assert "steps.chain.outputs.scan != '0'" in text
     assert "scan_chain.yml" in text
+    assert text.index("id: chain") < text.index("actions/setup-python@v6")
     # Existing notifier workflow is not this file and is not edited here.
     assert "also push-disabled" in text
     assert text.index("Refresh scan state from main") < text.index("Wait for the next 15m close")
