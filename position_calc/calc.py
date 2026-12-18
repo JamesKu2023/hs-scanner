@@ -89,6 +89,10 @@ def _http_json_cached(url: str, cache_name: str, ttl_s: float = _SPEC_CACHE_TTL_
 
 
 def http_json(url: str, timeout: float | None = None) -> Any:
+    if _os.environ.get("HS_SIM_FAPI_451") == "1" and (
+        "fapi.binance.com" in url or "www.binance.com/bapi/futures" in url
+    ):
+        raise CalcError("UPSTREAM", f"HTTP 451 (simulated) for {url}")
     if timeout is None:
         timeout = float(_os.environ.get("CALC_HTTP_TIMEOUT_S", "20.0"))
     req = urllib.request.Request(url, headers=UA)
@@ -274,7 +278,20 @@ def fetch_okx(inst_id: str) -> MarketBundle:
     )
 
 
-def fetch_binance(symbol: str) -> MarketBundle:
+def _binance_spot_ticker_price(symbol: str) -> tuple[Decimal, str]:
+    spot_sym = symbol
+    scale = Decimal("1")
+    for pref in ("1000000", "10000", "1000"):
+        if symbol.startswith(pref) and len(symbol) > len(pref) + 4:
+            spot_sym = symbol[len(pref):]
+            scale = Decimal(pref)
+            break
+    url = f"https://data-api.binance.vision/api/v3/ticker/price?symbol={spot_sym}"
+    px = http_json(url)
+    return D(px["price"]) * scale, url
+
+
+def fetch_binance(symbol: str, fallback_price: Decimal | None = None) -> MarketBundle:
     symbol = symbol.upper().replace("-", "").replace("SWAP", "")
     if symbol.endswith("USDT") is False:
         symbol = f"{symbol}USDT"
@@ -298,14 +315,37 @@ def fetch_binance(symbol: str) -> MarketBundle:
         raise CalcError("UPSTREAM", "Binance filters incomplete")
     min_notional = D(notion.get("notional") or notion.get("minNotional") or "0") if notion else None
 
-    px = http_json(f"https://fapi.binance.com/fapi/v1/ticker/price?symbol={symbol}")
-    prem = http_json(f"https://fapi.binance.com/fapi/v1/premiumIndex?symbol={symbol}")
-    last = D(px["price"])
-    fr_signed = str(prem.get("lastFundingRate") or "")
-    if fr_signed == "":
-        raise CalcError("MISSING_FUNDING", "Binance lastFundingRate missing")
-    fr_abs = abs(D(fr_signed))
-    funding_ts = int(prem["time"]) if prem.get("time") is not None else None
+    ticker_src = f"https://fapi.binance.com/fapi/v1/ticker/price?symbol={symbol}"
+    try:
+        px = http_json(ticker_src)
+        last = D(px["price"])
+    except CalcError:
+        try:
+            last, ticker_src = _binance_spot_ticker_price(symbol)
+        except CalcError:
+            if fallback_price is not None:
+                last = D(fallback_price)
+                ticker_src = "fallback:entry_price"
+            else:
+                raise
+
+    prem_src = f"https://fapi.binance.com/fapi/v1/premiumIndex?symbol={symbol}"
+    try:
+        prem = http_json(prem_src)
+        fr_signed = str(prem.get("lastFundingRate") or "")
+        if fr_signed == "":
+            raise CalcError("MISSING_FUNDING", "Binance lastFundingRate missing")
+        fr_abs = abs(D(fr_signed))
+        funding_ts = int(prem["time"]) if prem.get("time") is not None else None
+    except CalcError as e:
+        if e.code == "MISSING_FUNDING":
+            raise
+        # Geo-blocked fapi (HTTP 451 on US runners): degrade funding to 0 so sizing still works
+        # (DEFAULT_FUNDING_SETTLEMENTS=0; live funding is still verified in order preview).
+        fr_signed = "0"
+        fr_abs = Decimal("0")
+        funding_ts = None
+        prem_src = "fallback:0 (fapi unavailable)"
 
     brackets_url = "https://www.binance.com/bapi/futures/v1/friendly/future/common/brackets"
     br = _http_json_cached(brackets_url, "binance_brackets.json")
@@ -353,8 +393,8 @@ def fetch_binance(symbol: str) -> MarketBundle:
         fetched_at_bj=now_bj(),
         sources={
             "exchangeInfo": f"https://fapi.binance.com/fapi/v1/exchangeInfo?symbol={symbol}",
-            "ticker": f"https://fapi.binance.com/fapi/v1/ticker/price?symbol={symbol}",
-            "premiumIndex": f"https://fapi.binance.com/fapi/v1/premiumIndex?symbol={symbol}",
+            "ticker": ticker_src,
+            "premiumIndex": prem_src,
             "brackets": brackets_url,
             "brackets_note": "网页公开档位 friendly/future/common/brackets；非签名 leverageBracket；可能与账户档位不同",
             "brackets_version": str(data.get("version")),
@@ -682,7 +722,7 @@ def run_one(args: argparse.Namespace) -> dict:
     if exch == "okx":
         market = fetch_okx(args.symbol)
     else:
-        market = fetch_binance(args.symbol)
+        market = fetch_binance(args.symbol, fallback_price=D(args.entry))
 
     fee = D(args.taker_fee) if args.taker_fee is not None else DEFAULT_TAKER[exch]
     slip = D(args.slippage_bps) if args.slippage_bps is not None else DEFAULT_SLIPPAGE_BPS

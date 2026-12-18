@@ -2804,41 +2804,92 @@ def scan_symbol(exchange: str, sym: str, df15: pd.DataFrame, df1: pd.DataFrame,
     return rows, df15i
 
 
-def run_exchange(exchange: str, symbols: list[str], fetch, now: pd.Timestamp, rows: list[dict]):
-    """Scan one exchange's pool. Returns (newest_bar_ts, n_ok, n_fail). Never raises."""
+CYCLE_BARS_CACHE_PATH = OUT_DIR / "_cycle_bars_cache.pkl"
+
+
+def _save_cycle_bars_cache(bars_cache: dict) -> None:
+    """Persist this cycle's fetched 15m/1h DataFrames so ihs_long_notify_path skips duplicate HTTP."""
+    if not bars_cache:
+        return
+    try:
+        import os, pickle
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = CYCLE_BARS_CACHE_PATH.with_suffix(".pkl.tmp")
+        with open(tmp, "wb") as f:
+            pickle.dump({"ts": time.time(), "bars": bars_cache}, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, CYCLE_BARS_CACHE_PATH)
+    except Exception as e:  # noqa: BLE001
+        print(f"  cycle_bars_cache save skip: {type(e).__name__}: {e}", flush=True)
+
+
+def run_exchange(exchange: str, symbols: list[str], fetch, now: pd.Timestamp, rows: list[dict],
+                 bars_cache: dict | None = None):
+    """Scan one exchange's pool with bounded concurrent kline fetch.
+    Returns (newest_bar_ts, n_ok, n_fail). Never raises. Preserves symbol order in rows."""
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+
     newest = None
     n_ok = n_fail = 0
-    for sym in symbols:
+    if not symbols:
+        return newest, n_ok, n_fail
+
+    default_workers = "6" if exchange == EXCHANGE_BINANCE else "4"
+    env_key = "HS_SCAN_WORKERS_BINANCE" if exchange == EXCHANGE_BINANCE else "HS_SCAN_WORKERS_OKX"
+    workers = max(1, min(10, int(os.environ.get(env_key, default_workers))))
+
+    def _fetch_one(sym: str):
         try:
             df15 = fetch(sym, "15m", KLINE_LIMIT_15M)
             df1 = fetch(sym, "1h", KLINE_LIMIT_1H)
-        except Exception as e:
-            n_fail += 1
-            print(f"  FAIL {exchange}:{sym} fetch: {type(e).__name__} {e}", flush=True)
-            continue
-        if df15 is None or len(df15) < 120 or df1 is None or len(df1) < 80:
-            print(f"  skip {exchange}:{sym} short history 15m={0 if df15 is None else len(df15)}", flush=True)
-            continue
-        try:
-            found, df15i = scan_symbol(exchange, sym, df15, df1, now)
-            last = _ts(df15i["dt"].iloc[-1])
-            newest = last if newest is None else max(newest, last)
-            n_ok += 1
-            for r in found:
-                chart = chart_path(r)
-                plot_setup(df15i, r, chart, title_extra=(r.get("tier_cn") or "") if r.get("v6") else "")
-                r["chart"] = str(chart)
-                r["data_source"] = binance_data.source_of(sym, exchange)
-                try:
-                    r["chart_spec"] = chart_spec(df15i, r, "15m", title_extra=(r.get("tier_cn") or "") if r.get("v6") else "")
-                except Exception as e:  # noqa: BLE001  (chart spec is optional)
-                    print(f"  chart_spec {exchange}:{sym}: {type(e).__name__} {e}", flush=True)
-                rows.append(r)
-        except Exception as e:
-            # One symbol must not abort the whole scan (and miss alerts / journal updates).
-            n_fail += 1
-            print(f"  FAIL {exchange}:{sym} scan: {type(e).__name__} {e}", flush=True)
-            continue
+            return sym, df15, df1, None
+        except Exception as e:  # noqa: BLE001
+            return sym, None, None, e
+
+    if workers == 1 or len(symbols) <= 1:
+        fetched_iter = (_fetch_one(sym) for sym in symbols)
+        pool_ctx = None
+    else:
+        pool_ctx = ThreadPoolExecutor(max_workers=workers)
+        fetched_iter = pool_ctx.map(_fetch_one, symbols)
+
+    try:
+        for sym, df15, df1, err in fetched_iter:
+            if err is not None:
+                n_fail += 1
+                print(f"  FAIL {exchange}:{sym} fetch: {type(err).__name__} {err}", flush=True)
+                continue
+            if bars_cache is not None:
+                if df15 is not None and len(df15):
+                    bars_cache[(exchange, sym, "15m")] = df15
+                if df1 is not None and len(df1):
+                    bars_cache[(exchange, sym, "1h")] = df1
+            if df15 is None or len(df15) < 120 or df1 is None or len(df1) < 80:
+                print(f"  skip {exchange}:{sym} short history 15m={0 if df15 is None else len(df15)}", flush=True)
+                continue
+            try:
+                found, df15i = scan_symbol(exchange, sym, df15, df1, now)
+                last = _ts(df15i["dt"].iloc[-1])
+                newest = last if newest is None else max(newest, last)
+                n_ok += 1
+                for r in found:
+                    chart = chart_path(r)
+                    plot_setup(df15i, r, chart, title_extra=(r.get("tier_cn") or "") if r.get("v6") else "")
+                    r["chart"] = str(chart)
+                    r["data_source"] = binance_data.source_of(sym, exchange)
+                    try:
+                        r["chart_spec"] = chart_spec(df15i, r, "15m", title_extra=(r.get("tier_cn") or "") if r.get("v6") else "")
+                    except Exception as e:  # noqa: BLE001  (chart spec is optional)
+                        print(f"  chart_spec {exchange}:{sym}: {type(e).__name__} {e}", flush=True)
+                    rows.append(r)
+            except Exception as e:
+                # One symbol must not abort the whole scan (and miss alerts / journal updates).
+                n_fail += 1
+                print(f"  FAIL {exchange}:{sym} scan: {type(e).__name__} {e}", flush=True)
+                continue
+    finally:
+        if pool_ctx is not None:
+            pool_ctx.shutdown(wait=True)
     return newest, n_ok, n_fail
 
 
@@ -2861,7 +2912,8 @@ def main() -> int:
 
     now = now_utc()
     rows: list[dict] = []
-    newest, b_ok, b_fail = run_exchange(EXCHANGE_BINANCE, symbols, fetch_klines, now, rows)
+    bars_cache: dict = {}
+    newest, b_ok, b_fail = run_exchange(EXCHANGE_BINANCE, symbols, fetch_klines, now, rows, bars_cache=bars_cache)
     t_binance = time.monotonic() - t_start
 
     # ---- OKX: any failure skips OKX for this slot, never breaks Binance results ----
@@ -2887,7 +2939,7 @@ def main() -> int:
             return df
 
         okx_rows: list[dict] = []
-        o_newest, o_ok, o_fail = run_exchange(EXCHANGE_OKX, okx_syms, guarded_fetch, now, okx_rows)
+        o_newest, o_ok, o_fail = run_exchange(EXCHANGE_OKX, okx_syms, guarded_fetch, now, okx_rows, bars_cache=bars_cache)
         if o_ok == 0:
             raise okx_market.OkxError(f"no OKX symbol scanned ({o_fail} failures)")
         rows.extend(okx_rows)
@@ -2898,6 +2950,7 @@ def main() -> int:
         print(f"OKX skipped this slot: {okx_error}", flush=True)
     t_okx = time.monotonic() - t_okx0
 
+    _save_cycle_bars_cache(bars_cache)
     n_same = tag_same_coin(rows)
 
     try:

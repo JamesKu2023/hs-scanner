@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 SH = ZoneInfo("Asia/Shanghai")
 SLOT_MINUTES = 15
-PUBLISH_LAG_SEC = 45
+PUBLISH_LAG_SEC = 15
 # One full slot plus the publish lag. A lower cap (the candidate used 12 minutes)
 # wakes the next run before the 15m candle has closed.
 MAX_SLEEP_SEC = 16 * 60

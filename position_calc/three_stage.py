@@ -443,8 +443,10 @@ def main():
     p.add_argument("--tight-stop", default=None, help="第三档收紧保护止损参考")
     p.add_argument("--existing-margin", default=None, help="已有持仓逐仓保证金（缺省按锁定杠杆估算）")
     args = p.parse_args()
-    fetch = ns["fetch_okx"] if args.exchange == "okx" else ns["fetch_binance"]
-    market = fetch(args.symbol)
+    if args.exchange == "okx":
+        market = ns["fetch_okx"](args.symbol)
+    else:
+        market = ns["fetch_binance"](args.symbol, fallback_price=Decimal(args.entry))
     ass = ns["Assumptions"](
         taker_fee_rate=ns["DEFAULT_TAKER"][args.exchange],
         slippage_bps=ns["DEFAULT_SLIPPAGE_BPS"],

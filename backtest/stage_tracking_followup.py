@@ -2135,6 +2135,12 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
     # three closes confirm the neck reclaim (branch B) that label is expected and must not stop
     # branch B tracking. Real endings stay terminal_reason (right shoulder/stop, TP1, expiry).
     # invalidated is only ever written from the 「破位失效」 label, even if retest_final later changes.
+    # T-74: Before 3-bar first-entry confirmation and before Branch B, a single close back
+    # across the neckline must NOT leave invalidated=True (short & long IHS mirrored).
+    if (ticket_state.get("invalidated")
+            and not ticket_state.get("first_entry_hinted")
+            and not ticket_state.get("neck_reclaim_confirmed")):
+        ticket_state.pop("invalidated", None)
     if ticket_state.get("neck_reclaim_confirmed") and ticket_state.get("invalidated"):
         ticket_state.pop("invalidated", None)
         ticket_state["invalidated_cleared_by_branch_b"] = True
@@ -2546,8 +2552,20 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         ))
                         ticket_state["time_exit_emitted"] = True
 
-    if r.get("final") and str(r["final"]).startswith("破位失效") and not ticket_state.get("neck_reclaim_confirmed"):
-        ticket_state["invalidated"] = True
+    if (r.get("final") and str(r["final"]).startswith("破位失效")
+            and ticket_state.get("first_entry_hinted")
+            and not ticket_state.get("neck_reclaim_confirmed")):
+        # T-74: ignore an earlier pre-confirm single-bar dip when 3-bar confirmation
+        # happened later and no subsequent bar closed back across the neckline.
+        _fe_ms = ticket_state.get("first_entry_close_ms")
+        _dip_after_fe = True
+        if _fe_ms is not None and bars:
+            _dip_after_fe = any(
+                (int(b[0]) + int(x["step"]) > int(_fe_ms)) and (float(b[4]) >= neck_at(x, int(b[0])))
+                for b in bars
+            )
+        if _dip_after_fe:
+            ticket_state["invalidated"] = True
 
     if not x.get("_skip_initial_sizing"):
         return enrich_stage_candidates(x, bars, out)

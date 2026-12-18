@@ -36,13 +36,13 @@ def test_chained_run_waits_past_the_candidate_12_minute_cap():
     """30s after a boundary the next close is ~15m away. A 12-minute cap wakes early."""
     now = _sh("2026-12-15 13:00:30")
     sec = CH.chain_sleep_seconds(now, chained=True, unscanned=False)
-    assert sec == 15 * 60 + 15  # until 13:15:45
+    assert sec == 14 * 60 + 45  # until 13:15:15
     assert sec > 12 * 60
 
 
 def test_unscanned_bar_scans_after_publish_lag_only():
     just_closed = _sh("2026-12-15 13:15:10")
-    assert CH.chain_sleep_seconds(just_closed, chained=True, unscanned=True) == 35
+    assert CH.chain_sleep_seconds(just_closed, chained=True, unscanned=True) == 5
     published = _sh("2026-12-15 13:15:50")
     assert CH.chain_sleep_seconds(published, chained=True, unscanned=True) == 0
     assert CH.chain_sleep_seconds(published, chained=False, unscanned=True) == 0
@@ -51,7 +51,7 @@ def test_unscanned_bar_scans_after_publish_lag_only():
 def test_already_scanned_chained_run_waits_for_the_next_close():
     now = _sh("2026-12-15 13:15:50")
     sec = CH.chain_sleep_seconds(now, chained=True, unscanned=False)
-    assert sec == 14 * 60 + 55  # 13:30:45
+    assert sec == 14 * 60 + 25  # 13:30:15
 
 
 def test_manual_run_does_not_wait_out_a_whole_slot():

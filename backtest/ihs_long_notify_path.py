@@ -287,10 +287,22 @@ def eligible_ihs_rows(rows: list[dict]) -> list[dict]:
 
 # --------------------------------------------------------------------------- scan
 def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[list[dict], dict]:
+    cycle_cache: dict = {}
+    if fetch_fn is None:
+        _cpath = OUT_DIR / "_cycle_bars_cache.pkl"
+        if _cpath.exists():
+            try:
+                import pickle
+                _raw = pickle.loads(_cpath.read_bytes())
+                if isinstance(_raw, dict) and time.time() - float(_raw.get("ts") or 0) <= 600.0:
+                    cycle_cache = _raw.get("bars") or {}
+            except Exception:
+                cycle_cache = {}
+    use_default_fetch = fetch_fn is None
     fetch_fn = fetch_fn or fetch_closed_15m
     pools = pools or load_pools()
     signals: list[dict] = []
-    stats = {"scanned": 0, "failed": 0, "detected": 0, "eligible": 0, "by_exchange": {}}
+    stats = {"scanned": 0, "failed": 0, "detected": 0, "eligible": 0, "cache_hits": 0, "by_exchange": {}}
     newest = None
     for exchange in ("binance", "okx"):
         consec = 0
@@ -300,7 +312,14 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
                 log(f"ihs-long okx: stopped after {OKX_MAX_CONSEC_FAIL} consecutive failures")
                 break
             try:
-                df = fetch_fn(exchange, sym)
+                cached_15 = cycle_cache.get((exchange, sym, "15m")) if use_default_fetch else None
+                if cached_15 is not None and len(cached_15):
+                    df = cached_15.copy()
+                    if "dt" not in df.columns and "open_time" in df.columns:
+                        df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
+                    stats["cache_hits"] += 1
+                else:
+                    df = fetch_fn(exchange, sym)
                 consec = 0
             except Exception as e:  # noqa: BLE001
                 stats["failed"] += 1
@@ -345,8 +364,14 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
             df_htf = None
             htf_ts = None
             try:
-                import htf_board_fill_candidate as HBF
-                df_htf = HBF.fetch_up_frame_cached(exchange, sym, "15m")
+                cached_1h = cycle_cache.get((exchange, sym, "1h")) if use_default_fetch else None
+                if cached_1h is not None and len(cached_1h):
+                    df_htf = cached_1h.copy()
+                    if "dt" not in df_htf.columns and "open_time" in df_htf.columns:
+                        df_htf["dt"] = pd.to_datetime(df_htf["open_time"], unit="ms", utc=True)
+                else:
+                    import htf_board_fill_candidate as HBF
+                    df_htf = HBF.fetch_up_frame_cached(exchange, sym, "15m")
                 if "dt" in df.columns and len(df):
                     htf_ts = pd.Timestamp(df["dt"].iloc[-1]) + BAR_15  # last 15m close
             except Exception as e:  # noqa: BLE001

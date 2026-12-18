@@ -95,6 +95,8 @@ def _merge_ticket(local: dict, remote: dict) -> dict:
     if out.get("neck_reclaim_confirmed") and out.get("invalidated"):
         out.pop("invalidated", None)
         out["invalidated_cleared_by_branch_b"] = True
+    if out.get("invalidated") and not out.get("first_entry_hinted") and not out.get("neck_reclaim_confirmed"):
+        out.pop("invalidated", None)
     return out
 
 
