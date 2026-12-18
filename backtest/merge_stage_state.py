@@ -43,9 +43,27 @@ def _merge_emitted(local: dict, remote: dict) -> dict:
         if not isinstance(rv, dict) or not isinstance(lv, dict):
             out[k] = lv
             continue
-        lw, rw = bool(lv.get("wake_attempted")), bool(rv.get("wake_attempted"))
+        def _real_wake(e: dict) -> bool:
+            # A disabled / not-sent wake is not a real attempt.
+            return bool(e.get("wake_attempted")) and e.get("wake_style") not in ("disabled", "no-key", "no-url")
+
+        def _accepted(e: dict) -> bool:
+            return e.get("wake_status") == "accepted_not_delivered"
+
+        la, ra = _accepted(lv), _accepted(rv)
+        if la != ra:
+            # accepted_not_delivered always beats disabled / wake_failed.
+            out[k] = lv if la else rv
+            continue
+        # Record-only -> promoted-once: keep the promoted side.
+        lp, rp = bool(lv.get("promoted_from_record_only")), bool(rv.get("promoted_from_record_only"))
+        if lp != rp and not (la or ra):
+            out[k] = lv if lp else rv
+            continue
+        lw, rw = _real_wake(lv), _real_wake(rv)
         if lw != rw:
             out[k] = lv if lw else rv
+            continue
         elif str(rv.get("at") or "") and str(rv.get("at") or "") < str(lv.get("at") or ""):
             out[k] = rv
         else:

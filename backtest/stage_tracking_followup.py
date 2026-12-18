@@ -1201,12 +1201,21 @@ def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
         http_accepted_is_not_delivery=True,
         review_required=True,
     )
-    entry["wake_attempted"] = True
-    entry["wake_attempt_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
     try:
         status, style, _ = post_fn(payload)
     except Exception as ex:
         status, style = 0, f"exception:{type(ex).__name__}"
+    if style in ("disabled", "no-key", "no-url"):
+        # Push is disabled in this process (standby hs-scan, HS_PUSH_DISABLED=1) or webhook
+        # config is missing: nothing was sent. Do NOT consume the single wake attempt, so the
+        # live chain can still wake this required stage notice.
+        entry["wake_skipped_disabled_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
+        entry["wake_skipped_disabled_style"] = style
+        if log:
+            log(f"stage-track wake key={key} not sent (style={style}); wake attempt not consumed")
+        return {"key": key, "status": "not_sent_push_disabled", "http": status, "style": style}
+    entry["wake_attempted"] = True
+    entry["wake_attempt_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
     entry["wake_http_status"] = status
     entry["wake_style"] = style
     entry["wake_status"] = "accepted_not_delivered" if 200 <= int(status or 0) < 300 else "wake_failed"

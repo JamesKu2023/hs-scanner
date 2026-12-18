@@ -374,8 +374,8 @@ def _sleep_with_stage_watch(
             chunk = min(every, remaining)
             sleep(chunk)
             remaining -= chunk
-            # Skip a watch right at the end; the post-scan stage watch covers that moment.
-            if remaining > 60 and watch is not None:
+            # Only skip at the very end (remaining == 0): the scan right after runs stage tracking.
+            if remaining > 0 and watch is not None:
                 watch()
         return
 
@@ -383,12 +383,25 @@ def _sleep_with_stage_watch(
     step = max(15, int(intrabar_every))
     while remaining > 0:
         chunk = min(step, remaining)
+        # If this is the last chunk and it crosses the stage interval, run the stage watch
+        # before it (e.g. sleep=351: at 270s, 270+81>=300) so the wait still gets ~5-min
+        # stage tracking instead of deferring everything to the end.
+        if (
+            watch is not None
+            and chunk == remaining
+            and since_stage < every <= since_stage + remaining
+        ):
+            watch()
+            since_stage = 0
         sleep(chunk)
         remaining -= chunk
         since_stage += chunk
         if remaining > 25:
             intrabar_watch()
-        if watch is not None and since_stage >= every and remaining > 60:
+        # Run once ~every seconds have passed even when little wait remains (e.g. sleep=351 with
+        # 90s intrabar checks: at 270s since<300, at the end remaining=0). Only skip when the
+        # wait is over, because the scan right after runs stage tracking immediately.
+        if watch is not None and since_stage >= every and remaining > 0:
             watch()
             since_stage = 0
 
