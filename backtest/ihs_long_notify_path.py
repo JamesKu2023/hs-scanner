@@ -354,6 +354,7 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
                         exchange=exchange, symbol=sym, side="long", pattern="ihs",
                         L_ms=w["L_ms"], H_ms=w["H_ms"], R_ms=w["R_ms"],
                         lt_ms=w["lt_ms"], rt_ms=w["rt_ms"], y1=w["y1"], y2=w["y2"],
+                        p0_ms=w.get("p0_ms"),
                         close_break_delivered=False,
                     ))
                 if ents:

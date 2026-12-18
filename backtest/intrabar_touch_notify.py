@@ -141,7 +141,8 @@ def run_once(*, post_fn=None, log=None, quiet_fn=None, force: bool = False) -> d
             # still keep structure but fetch cache is per pair; allow all structs for same pair
             capped.append(e)
             continue
-        if len(seen) >= 80:
+        _max_pairs = int(os.environ.get("HS_INTRABAR_MAX_PAIRS", "250"))
+        if _max_pairs > 0 and len(seen) >= _max_pairs:
             continue
         seen.add(k)
         capped.append(e)

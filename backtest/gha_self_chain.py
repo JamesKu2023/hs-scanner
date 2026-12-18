@@ -311,14 +311,22 @@ def cmd_wait(env: dict | None = None, sleep=time.sleep, now: datetime | None = N
     print(f"[chain] chained={int(chained)} unscanned={int(unscanned)} "
           f"last_15m={last or '-'} sleep={sec}s", flush=True)
     if sec > 0:
-        if str(env.get("HS_CHAIN_STAGE_WATCH", "0")).strip() == "1":
-            _sleep_with_stage_watch(sec, sleep)
+        want_stage = str(env.get("HS_CHAIN_STAGE_WATCH", "0")).strip() == "1"
+        want_intrabar = str(env.get("HS_CHAIN_INTRABAR_WATCH", "0")).strip() == "1"
+        if want_stage or want_intrabar:
+            _sleep_with_stage_watch(
+                sec,
+                sleep,
+                watch=(_run_stage_watch_once if want_stage else None),
+                intrabar_watch=(_run_intrabar_watch_once if want_intrabar else None),
+            )
         else:
             sleep(sec)
     return 0
 
 
 STAGE_WATCH_EVERY_SEC = 300
+INTRABAR_WATCH_EVERY_SEC = 90
 
 
 def _run_stage_watch_once() -> None:
@@ -336,17 +344,53 @@ def _run_stage_watch_once() -> None:
         print(f"[chain] stage-watch during wait failed: {type(ex).__name__}: {ex}", flush=True)
 
 
-def _sleep_with_stage_watch(sec: int, sleep=time.sleep, every: int = STAGE_WATCH_EVERY_SEC,
-                            watch=_run_stage_watch_once) -> None:
-    """Sleep `sec` seconds in total, running the stage watch about every `every` seconds."""
+def _run_intrabar_watch_once() -> None:
+    """T-74: run lightweight intrabar first-neck-touch check during the 15m wait loop."""
+    import subprocess
+    import sys as _sys
+    try:
+        rc = subprocess.run(
+            [_sys.executable, str(Path(__file__).resolve().parent / "gha_intrabar_watch.py")],
+            timeout=90,
+        ).returncode
+        print(f"[chain] intrabar-watch during wait rc={rc}", flush=True)
+    except Exception as ex:  # noqa: BLE001
+        print(f"[chain] intrabar-watch during wait failed: {type(ex).__name__}: {ex}", flush=True)
+
+
+def _sleep_with_stage_watch(
+    sec: int,
+    sleep=time.sleep,
+    every: int = STAGE_WATCH_EVERY_SEC,
+    watch=_run_stage_watch_once,
+    intrabar_watch=None,
+    intrabar_every: int = INTRABAR_WATCH_EVERY_SEC,
+) -> None:
+    """Sleep `sec` seconds in total, running stage_watch every ~`every` s and
+    optional intrabar_watch every ~`intrabar_every` s."""
     remaining = int(sec)
+    if intrabar_watch is None:
+        while remaining > 0:
+            chunk = min(every, remaining)
+            sleep(chunk)
+            remaining -= chunk
+            # Skip a watch right at the end; the post-scan stage watch covers that moment.
+            if remaining > 60 and watch is not None:
+                watch()
+        return
+
+    since_stage = 0
+    step = max(15, int(intrabar_every))
     while remaining > 0:
-        chunk = min(every, remaining)
+        chunk = min(step, remaining)
         sleep(chunk)
         remaining -= chunk
-        # Skip a watch right at the end; the post-scan stage watch covers that moment.
-        if remaining > 60:
+        since_stage += chunk
+        if remaining > 25:
+            intrabar_watch()
+        if watch is not None and since_stage >= every and remaining > 60:
             watch()
+            since_stage = 0
 
 
 def cmd_guard(env: dict | None = None) -> int:

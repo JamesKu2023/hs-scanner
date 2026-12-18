@@ -246,6 +246,14 @@ def fetch_15m_with_forming(exchange: str, sym: str, limit: int = 500) -> pd.Data
     else:
         df["closed"] = df["open_time"].astype("int64") + BAR_MS <= now_ms
     df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
+    if "atr" not in df.columns and len(df) >= 2:
+        _pc = df["close"].astype(float).shift(1)
+        _tr = pd.concat([
+            (df["high"].astype(float) - df["low"].astype(float)).abs(),
+            (df["high"].astype(float) - _pc).abs(),
+            (df["low"].astype(float) - _pc).abs(),
+        ], axis=1).max(axis=1)
+        df["atr"] = _tr.ewm(alpha=1.0 / 14.0, adjust=False).mean()
     return df.reset_index(drop=True)
 
 
@@ -382,6 +390,17 @@ def _short_structure_gate_blocks(entry: dict, df: pd.DataFrame, ix: dict) -> tup
         # T-66: 补齐倒头肩做多侧结构门校验（严格镜像做空侧）
         try:
             import ihs_notify_gate as _IHG
+            if "atr" not in df.columns and len(df) >= 2:
+                import pandas as _pd
+                df = df.copy()
+                _pc = df["close"].astype(float).shift(1)
+                _tr = _pd.concat([
+                    (df["high"].astype(float) - df["low"].astype(float)).abs(),
+                    (df["high"].astype(float) - _pc).abs(),
+                    (df["low"].astype(float) - _pc).abs(),
+                ], axis=1).max(axis=1)
+                df["atr"] = _tr.ewm(alpha=1.0 / 14.0, adjust=False).mean()
+            _p0_idx = index_of_open_ms(df, entry.get("p0_ms")) if entry.get("p0_ms") is not None else None
             row = dict(
                 side="long", pattern=entry.get("pattern") or "ihs",
                 exchange=entry.get("exchange"), symbol=entry.get("symbol"),
@@ -392,6 +411,9 @@ def _short_structure_gate_blocks(entry: dict, df: pd.DataFrame, ix: dict) -> tup
                 head_low=float(df["low"].iloc[int(ix["H"])]),
                 neck_standard_angle_deg=entry.get("neck_standard_angle_deg"),
             )
+            if _p0_idx is not None:
+                row["p0"] = _p0_idx
+                row["v6_ls_start"] = _p0_idx
             df_htf = None
             try:
                 import htf_board_fill_candidate as _HBF
@@ -423,7 +445,7 @@ def _short_structure_gate_blocks(entry: dict, df: pd.DataFrame, ix: dict) -> tup
             timeframe="15m",
             exchange=entry.get("exchange"),
             symbol=entry.get("symbol"),
-            v6_ls_start=None,
+            v6_ls_start=(index_of_open_ms(df, entry.get("p0_ms")) if entry.get("p0_ms") is not None else None),
             neck_standard_angle_deg=entry.get("neck_standard_angle_deg"),
         )
         # 五浪窗口：优先结构破位棒；否则用触线当时已收盘末棒（破位后 K 不得改判）
@@ -671,13 +693,45 @@ def run_intrabar_check(*, watchlist: list[dict] | None = None, fetch_fn=None,
     fetch_fn = fetch_fn or fetch_15m_with_forming
     ledger = _read_json(ledger_path, {})
     all_events, errors = [], []
+    from concurrent.futures import ThreadPoolExecutor
+    import os as _os
+
+    unique_pairs: list[tuple[str, str]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for entry in watchlist:
+        k = (entry["exchange"], entry["symbol"])
+        if k not in seen_pairs:
+            seen_pairs.add(k)
+            unique_pairs.append(k)
+
     cache: dict = {}
+    fetch_errs: dict = {}
+    workers = max(1, min(8, int(_os.environ.get("HS_INTRABAR_WORKERS", "8"))))
+    if workers > 1 and len(unique_pairs) > 1 and fetch_fn is fetch_15m_with_forming:
+        def _grab(pair):
+            try:
+                return pair, fetch_fn(*pair), None
+            except Exception as exc:  # noqa: BLE001
+                return pair, None, exc
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for pair, df_res, err in ex.map(_grab, unique_pairs):
+                if err is not None:
+                    fetch_errs[pair] = err
+                else:
+                    cache[pair] = df_res
+    else:
+        for pair in unique_pairs:
+            try:
+                cache[pair] = fetch_fn(*pair)
+            except Exception as exc:  # noqa: BLE001
+                fetch_errs[pair] = exc
+
     for entry in watchlist:
         k = (entry["exchange"], entry["symbol"])
         try:
-            if k not in cache:
-                cache[k] = fetch_fn(*k)
-            df = cache[k]
+            if k in fetch_errs:
+                raise fetch_errs[k]
+            df = cache.get(k)
             if df is None or not len(df):
                 errors.append(f"empty klines {k}")
                 continue

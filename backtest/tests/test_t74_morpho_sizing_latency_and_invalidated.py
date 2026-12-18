@@ -215,3 +215,82 @@ def test_publish_lag_and_cycle_bars_cache_reuse(tmp_path):
         assert stats["scanned"] == 1
         assert stats["cache_hits"] == 1
         assert sigs == []
+
+
+# ------------------------------------------------------------------ 4. Intrabar watchlist cap, ATR gate & wait loop
+def test_intrabar_notify_does_not_drop_long_ihs_beyond_80_pairs(tmp_path):
+    import intrabar_touch_notify as ITN
+    import intrabar_touch_runner as ITR
+
+    # 85 short pairs + 5 long IHS pairs at the end (like MORPHOUSDT) -> all 90 pairs must be checked
+    watch = [
+        {"structure_key": f"s-{i}", "exchange": "binance", "symbol": f"COIN{i}USDT", "side": "short", "pattern": "hs"}
+        for i in range(85)
+    ] + [
+        {"structure_key": f"l-{i}", "exchange": "binance", "symbol": f"LONG{i}USDT", "side": "long", "pattern": "ihs"}
+        for i in range(5)
+    ]
+    seen_syms = []
+
+    def fake_check(*, watchlist, ledger_path, out_path):
+        seen_syms.extend(e["symbol"] for e in watchlist)
+        return {"events": [], "errors": []}
+
+    wl_file = tmp_path / "wl.json"
+    wl_file.write_text(json.dumps({"structures": watch}), encoding="utf-8")
+    with mock.patch.object(ITN, "WATCHLIST", wl_file), \
+         mock.patch.object(ITN, "LAST_RUN", tmp_path / "last.json"), \
+         mock.patch.object(ITN, "LEDGER", tmp_path / "ledger.json"), \
+         mock.patch.object(ITN, "OUT_DIR", tmp_path), \
+         mock.patch.object(ITR, "run_intrabar_check", side_effect=fake_check):
+        ITN.run_once(force=True)
+    assert len(seen_syms) == 90
+    assert "LONG4USDT" in seen_syms
+
+
+def test_intrabar_long_structure_gate_computes_atr_when_missing():
+    import intrabar_touch_runner as ITR
+
+    # Synthetic 15m df without atr column; verify _short_structure_gate_blocks adds atr before calling attach_ihs_structure_gate
+    idx = pd.date_range("2026-12-18 00:00", periods=60, freq="15min", tz="UTC")
+    df = pd.DataFrame({
+        "open_time": (idx.asi8 // 10**6),
+        "open": [1.5 - 0.001 * i for i in range(60)],
+        "high": [1.505 - 0.001 * i for i in range(60)],
+        "low": [1.495 - 0.001 * i for i in range(60)],
+        "close": [1.5 - 0.001 * i for i in range(60)],
+        "volume": 100.0,
+        "dt": idx,
+    })
+    assert "atr" not in df.columns
+    entry = {"exchange": "binance", "symbol": "MORPHOUSDT", "side": "long", "pattern": "ihs", "y1": 1.454, "y2": 1.449}
+    ix = {"L": 30, "H": 40, "R": 50, "lt": 32, "rt": 44}
+    seen_has_atr = []
+
+    def fake_attach(row, d_arg, **kw):
+        seen_has_atr.append("atr" in d_arg.columns and d_arg["atr"].notna().all())
+        row["notify_structure_gate"] = {"evaluated": True, "passes": True, "wave_case": "情形乙", "blocks": []}
+
+    with mock.patch("ihs_notify_gate.attach_ihs_structure_gate", side_effect=fake_attach), \
+         mock.patch("htf_board_fill_candidate.fetch_up_frame_cached", return_value=None):
+        blocked, summary = ITR._short_structure_gate_blocks(entry, df, ix)
+    assert seen_has_atr == [True]
+    assert blocked is False
+    assert summary.get("passes") is True
+
+
+def test_chain_wait_runs_intrabar_every_90s_and_stage_every_300s():
+    slept, stages, intrabars = [], [], []
+    CH._sleep_with_stage_watch(
+        15 * 60,
+        sleep=slept.append,
+        watch=lambda: stages.append(1),
+        intrabar_watch=lambda: intrabars.append(1),
+    )
+    assert sum(slept) == 15 * 60
+    assert len(intrabars) == 9   # every 90s across 15m (excluding final 0s remainder)
+    assert len(stages) >= 2      # every ~300s during the wait
+
+    text = (REPO / ".github" / "workflows" / "scan_chain.yml").read_text(encoding="utf-8")
+    assert 'HS_CHAIN_INTRABAR_WATCH: "1"' in text
+    assert 'git checkout -B' in text

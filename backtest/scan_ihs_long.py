@@ -133,6 +133,7 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
                             R_ms=int(df["open_time"].iloc[int(R)]),
                             lt_ms=int(df["open_time"].iloc[int(lt)]),
                             rt_ms=int(df["open_time"].iloc[int(rt)]),
+                            p0_ms=(int(df["open_time"].iloc[int(P["p0"])]) if P.get("p0") is not None else None),
                             side="long", pattern="ihs",
                         ))
                 except Exception:

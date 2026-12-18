@@ -100,12 +100,12 @@ jobs:
       # before the previous run commits state. That checkout's last_bars is
       # stale, so a chained run would treat an already-scanned 15m as unscanned
       # and rescan it immediately. Overlay main's state before deciding to wait.
-      - name: Refresh scan state from main
+      - name: Refresh scan code and state from main
         if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         run: |
           git fetch --no-tags origin "${GITHUB_REF_NAME}"
-          git checkout "origin/${GITHUB_REF_NAME}" -- state core_pool.json okx_pool.json
-          python -c 'import json; print("[chain] refreshed last_bars", json.load(open("state/last_bars.json")))'
+          git checkout -B "${GITHUB_REF_NAME}" "origin/${GITHUB_REF_NAME}"
+          python -c 'import json; print("[chain] refreshed HEAD and last_bars", json.load(open("state/last_bars.json")))'
 
       - name: Wait for the next 15m close when this bar is already scanned
         if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
@@ -113,8 +113,9 @@ jobs:
           # schedule/manual heal scans immediately. A run started by dispatch
           # (chain=1) waits until 45s after the next close if the bar is current.
           CHAINED: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.chain == '1' && '1' || '0' }}
-          # T-72: run the lightweight stage watch about every 5 min during the wait.
+          # T-72/T-74: run stage watch (~5m) and intrabar first-touch watch (~90s) during wait.
           HS_CHAIN_STAGE_WATCH: "1"
+          HS_CHAIN_INTRABAR_WATCH: "1"
           HS_PUSH_DISABLED: "0"
           HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
           HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
