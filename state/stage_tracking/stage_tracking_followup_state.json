@@ -161,6 +161,18 @@
    "wake_http_status": 0,
    "wake_style": "disabled",
    "wake_status": "wake_failed"
+  },
+  "stage|stage_high_vol_up_warn|53ff1dd16a1786ca713b0f33": {
+   "at": "2026-12-18T23:30:20+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_53ff1dd16a1786ca713b0f33.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": true,
+   "notification_id": "notification-5ca56befd1db4533c747a644ee5ee6af",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-18T23:30:21+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -226,7 +238,9 @@
   },
   "intrabar|binance|DOGSUSDT|15m|long|1797588000000": {
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
-   "hv_warn_bars": [],
+   "hv_warn_bars": [
+    "12-18 23:15"
+   ],
    "t57b_stages": {
     "15": {
      "price": 2.152e-05,
