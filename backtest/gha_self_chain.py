@@ -147,12 +147,23 @@ def _runs_url(repo: str, workflow: str, status: str) -> str:
             f"?status={status}&per_page=20")
 
 
+def blocks_another_dispatch(run: dict) -> bool:
+    """Schedule ticks share the concurrency group but are not the successor.
+
+    Counting a pending cron as the queued run made the chain skip dispatch,
+    then the cron itself skipped and nothing was left to scan.
+    """
+    return str(run.get("event") or "") != "schedule"
+
+
 def other_active_run_ids(request, *, repo: str, token: str, workflow: str,
                          run_id: str) -> list[int]:
-    """Runs already queued or running, excluding this one.
+    """Chain runs already queued or running, excluding this one.
 
     A second dispatch while one successor is waiting would stack runs in the
     concurrency queue and push the next real scan later than 15 minutes.
+    Schedule runs are ignored: queue: max keeps them beside the successor,
+    and they must not take the successor's slot.
     """
     mine = int(run_id or 0)
     found: list[int] = []
@@ -165,7 +176,7 @@ def other_active_run_ids(request, *, repo: str, token: str, workflow: str,
         except ValueError as exc:
             raise RuntimeError(f"list runs returned non-JSON (HTTP {code})") from exc
         for run in data.get("workflow_runs") or []:
-            if not isinstance(run, dict):
+            if not isinstance(run, dict) or not blocks_another_dispatch(run):
                 continue
             rid = int(run.get("id") or 0)
             if rid and rid != mine and rid not in found:
@@ -204,11 +215,32 @@ def stop_requested(env: dict | None = None) -> bool:
     return str(env.get("STOP_AFTER", "")).strip() == "1" or str(env.get("HS_CHAIN_STOP", "")).strip() == "1"
 
 
+def heal_requested(env: dict) -> bool:
+    """Schedule reconnect. This run scans only when the chain is down."""
+    return str(env.get("CHAIN_HEAL", "")).strip() == "1"
+
+
+def set_scan_output(env: dict, scan: bool) -> None:
+    """steps.chain.outputs.scan. Unset means the later steps still scan."""
+    path = str(env.get("GITHUB_OUTPUT", "")).strip()
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(f"scan={'1' if scan else '0'}\n")
+
+
+def _finish(env: dict, *, scan: bool, code: int) -> int:
+    set_scan_output(env, scan)
+    return code
+
+
 def cmd_dispatch(request=http_request, env: dict | None = None, sleep=time.sleep) -> int:
     env = os.environ if env is None else env
+    heal = heal_requested(env)
     if stop_requested(env):
         print("[chain] stop requested; not dispatching", flush=True)
-        return 0
+        # stop_after still scans this run. A schedule tick must not start one.
+        return _finish(env, scan=not heal, code=0)
     token = str(env.get("GITHUB_TOKEN", "")).strip()
     repo = str(env.get("GITHUB_REPOSITORY", "")).strip()
     ref = str(env.get("GITHUB_REF_NAME", "")).strip()
@@ -216,10 +248,10 @@ def cmd_dispatch(request=http_request, env: dict | None = None, sleep=time.sleep
     run_id = str(env.get("GITHUB_RUN_ID", "")).strip()
     if not token or not repo or not ref:
         print("[chain] missing GITHUB_TOKEN, GITHUB_REPOSITORY, or GITHUB_REF_NAME", flush=True)
-        return 1
+        return _finish(env, scan=not heal, code=1)
     if repo.count("/") != 1:
         print(f"[chain] refusing repository {repo!r}", flush=True)
-        return 1
+        return _finish(env, scan=not heal, code=1)
     try:
         active = other_active_run_ids(request, repo=repo, token=token, workflow=workflow, run_id=run_id)
     except RuntimeError as exc:
@@ -229,12 +261,15 @@ def cmd_dispatch(request=http_request, env: dict | None = None, sleep=time.sleep
             print("[chain] workflow is not dispatchable (HTTP 404). "
                   "scan_chain.yml must be on the default branch before GITHUB_TOKEN "
                   "can start the next run. Not merged yet — chain cannot continue.", flush=True)
-            return 1
-        print(f"[chain] could not list runs: {text}", flush=True)
-        return 1
+        else:
+            print(f"[chain] could not list runs: {text}", flush=True)
+        # A schedule tick that cannot see the queue must not scan over a live chain.
+        return _finish(env, scan=not heal, code=1)
     if active:
         print(f"[chain] run(s) already queued or active {active}; not dispatching another", flush=True)
-        return 0
+        if heal:
+            print("[chain] schedule left the queued successor in place", flush=True)
+        return _finish(env, scan=not heal, code=0)
     delay = 1
     last = ""
     for attempt in range(1, 5):
@@ -246,24 +281,24 @@ def cmd_dispatch(request=http_request, env: dict | None = None, sleep=time.sleep
         print(f"[chain] dispatch attempt {attempt} {last}", flush=True)
         if dispatch_succeeded(code, body):
             print(f"[chain] next run dispatched ref={ref}", flush=True)
-            return 0
+            return _finish(env, scan=True, code=0)
         if code == 200:
             print("[chain] dispatch HTTP 200 without workflow_run_id; not retrying", flush=True)
-            return 1
+            return _finish(env, scan=True, code=1)
         if code == 404:
             print("[chain] dispatch HTTP 404: workflow_dispatch only runs after the workflow "
                   "file is on the default branch. This repository's default branch does not "
                   "have scan_chain.yml yet, so the chain cannot be started from a pull request.",
                   flush=True)
-            return 1
+            return _finish(env, scan=True, code=1)
         if code == 422:
             print("[chain] dispatch rejected the inputs; not retrying", flush=True)
-            return 1
+            return _finish(env, scan=True, code=1)
         if attempt < 4:
             sleep(delay)
             delay *= 2
     print(f"[chain] dispatch failed after retries ({last})", flush=True)
-    return 1
+    return _finish(env, scan=True, code=1)
 
 
 def cmd_wait(env: dict | None = None, sleep=time.sleep, now: datetime | None = None) -> int:
