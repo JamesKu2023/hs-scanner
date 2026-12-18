@@ -2001,7 +2001,19 @@
     "touch_neck": 0.7484999999999999,
     "settled": "reclaimed"
   },
-  "touch|binance|OGUSDT|15m|short|1797605100000": {},
+  "touch|binance|OGUSDT|15m|short|1797605100000": {
+    "touch_recorded": true,
+    "pattern_cull": true,
+    "pattern_cull_reasons": [
+      "图上左/头 4.765 超出 [0.25,1.5]（81:17:25）",
+      "图上左/右 3.240 超出 [0.5,2.0]（81:17:25）",
+      "两肩相对头部比例 0.150 < 0.3",
+      "头相对两肩余量不足 0.003 < 0.2×hgt"
+    ],
+    "touch_i_open_ms": 1797630300000,
+    "touch_bar_shanghai": "2026-12-19 05:45",
+    "touch_neck": 1.6051764705882352
+  },
   "touch|okx|PEPE-USDT-SWAP|15m|short|1797605100000": {
     "touch_recorded": true,
     "historical_closed_touch": true,
@@ -2453,7 +2465,20 @@
     "touch_neck": 0.15686923076923076,
     "settled": "close_confirmed"
   },
-  "touch|binance|ATUSDT|15m|short|1797615900000": {},
+  "touch|binance|ATUSDT|15m|short|1797615900000": {
+    "touch_recorded": true,
+    "pattern_cull": true,
+    "pattern_cull_reasons": [
+      "图上左/头 0.091 超出 [0.25,1.5]（2:22:5）",
+      "图上右/头 0.227 超出 [0.25,1.5]（2:22:5）",
+      "图上左/右 0.400 超出 [0.5,2.0]（2:22:5）",
+      "头肩高度极端失衡 avg肩/头=0.289<0.32 且头出肩=0.641>=0.55（T-63）"
+    ],
+    "touch_i_open_ms": 1797629400000,
+    "touch_bar_shanghai": "2026-12-19 05:30",
+    "touch_neck": 0.04865909090909091,
+    "settled": "reclaimed"
+  },
   "touch|binance|ARKUSDT|15m|short|1797611400000": {},
   "touch|okx|TAO-USDT-SWAP|15m|short|1797620400000": {},
   "touch|okx|GRASS-USDT-SWAP|15m|short|1797618600000": {
@@ -2481,7 +2506,8 @@
     "neck_standard_angle_deg": 15.3,
     "touch_i_open_ms": 1797629400000,
     "touch_bar_shanghai": "2026-12-19 05:30",
-    "touch_neck": 0.58325
+    "touch_neck": 0.58325,
+    "settled": "reclaimed"
   },
   "touch|binance|KITEUSDT|15m|short|1797619500000": {},
   "touch|binance|ALLOUSDT|15m|short|1797624000000": {
@@ -2492,5 +2518,31 @@
     "touch_neck": 0.16540000000000002,
     "settled": "reclaimed"
   },
-  "touch|okx|SUI-USDT-SWAP|15m|short|1797620400000": {}
+  "touch|okx|SUI-USDT-SWAP|15m|short|1797620400000": {
+    "touch_recorded": true,
+    "historical_closed_touch": true,
+    "touch_i_open_ms": 1797629400000,
+    "touch_bar_shanghai": "2026-12-19 05:30",
+    "touch_neck": 0.5828374999999999,
+    "settled": "reclaimed"
+  },
+  "touch|binance|STRKUSDT|15m|short|1797619500000": {
+    "touch_recorded": true,
+    "std_angle_blocked": true,
+    "neck_standard_angle_deg": 12.5,
+    "touch_i_open_ms": 1797630300000,
+    "touch_bar_shanghai": "2026-12-19 05:45",
+    "touch_neck": 0.0437525
+  },
+  "touch|okx|STRK-USDT-SWAP|15m|short|1797619500000": {},
+  "touch|okx|ALLO-USDT-SWAP|15m|short|1797624000000": {},
+  "touch|okx|APR-USDT-SWAP|15m|short|1797617700000": {
+    "touch_recorded": true,
+    "historical_closed_touch": true,
+    "touch_i_open_ms": 1797629400000,
+    "touch_bar_shanghai": "2026-12-19 05:30",
+    "touch_neck": 0.018611304347826086,
+    "settled": "close_other"
+  },
+  "touch|okx|STX-USDT-SWAP|15m|short|1797624000000": {}
 }
