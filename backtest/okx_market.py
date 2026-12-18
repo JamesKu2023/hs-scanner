@@ -229,77 +229,107 @@ def fetch_okx_journal_klines(inst_id: str, start_utc: pd.Timestamp | None = None
 # pool
 
 
-def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> dict:
-    tickers = _get("/api/v5/market/tickers", {"instType": "SWAP"}, LIMIT_PUBLIC)
-    insts = _get("/api/v5/public/instruments", {"instType": "SWAP"}, LIMIT_PUBLIC)
+def _safe_float_okx(v) -> float | None:
+    if v is None or v == "":
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_int_okx(v) -> int:
+    if v is None or v == "":
+        return 0
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return 0
+
+
+def build_okx_candidates(tickers: list[dict], insts: list[dict]):
+    """Convert OKX /market/tickers + /public/instruments into CandidateMetrics."""
+    from pool_health_filter import CandidateMetrics
+
     meta = {i["instId"]: i for i in insts}
-    now_ms = int(time.time() * 1000)
-    excluded = {"not_usdt_swap": 0, "stable": 0, "gold_rwa": 0, "not_crypto": 0, "not_live": 0,
-                "short_history": 0, "extreme_funding": 0}
-    cands = []
+    out = []
     for t in tickers:
         iid = str(t.get("instId") or "")
-        if not iid.endswith("-USDT-SWAP"):
-            excluded["not_usdt_swap"] += 1
-            continue
+        is_usdt_perp = iid.endswith("-USDT-SWAP")
         base = okx_base(iid)
-        if base in STABLE_BASES:
-            excluded["stable"] += 1
-            continue
-        if base in GOLD_OR_RWA_BASES:
-            excluded["gold_rwa"] += 1
-            continue
         m = meta.get(iid) or {}
-        # instCategory 1 = crypto; 3 = tokenized stocks/ETFs, 4 = commodities (XAU, CL...).
-        # The rule was researched on crypto perps only, so keep crypto only.
-        if str(m.get("instCategory") or "1") != "1":
-            excluded["not_crypto"] += 1
-            continue
-        if m.get("state") != "live" or m.get("settleCcy") != "USDT":
-            excluded["not_live"] += 1
-            continue
-        try:
-            lt = int(m.get("listTime") or 0)
-        except ValueError:
-            lt = 0
-        if lt and now_ms - lt < MIN_LIST_DAYS * 86400 * 1000:
-            excluded["short_history"] += 1
-            continue
-        try:
-            qv = float(t.get("volCcy24h") or 0) * float(t.get("last") or 0)
-        except ValueError:
-            qv = 0.0
-        cands.append({"instId": iid, "base": base, "quote_volume_24h": qv, "last": float(t.get("last") or 0)})
-    cands.sort(key=lambda x: x["quote_volume_24h"], reverse=True)
-    # t513/t543: only work inside current volume top_n; funding/anomaly kicks do NOT backfill past top_n.
-    # t555/T-68: keep explicitly authorized OKX symbols (e.g. EDEN-USDT-SWAP) even if 24h volume dips below top_n
-    pinned_iids = {"EDEN-USDT-SWAP"}
-    volume_top = cands[:top_n]
-    top_iids = {c["instId"] for c in volume_top}
-    for c in cands[top_n:]:
-        if c["instId"] in pinned_iids and c["instId"] not in top_iids:
-            volume_top.append(c)
-            top_iids.add(c["instId"])
+        is_crypto = str(m.get("instCategory") or "1") == "1"
+        is_trading = (m.get("state") == "live") and (m.get("settleCcy") == "USDT")
+        list_ms = _safe_int_okx(m.get("listTime"))
+        exp_ms = _safe_int_okx(m.get("expTime"))
+        last = _safe_float_okx(t.get("last")) or 0.0
+        vol_ccy = _safe_float_okx(t.get("volCcy24h")) or 0.0
+        qvol = vol_ccy * last
+        bid = _safe_float_okx(t.get("bidPx"))
+        ask = _safe_float_okx(t.get("askPx"))
+        hi = _safe_float_okx(t.get("high24h"))
+        lo = _safe_float_okx(t.get("low24h"))
+        out.append(CandidateMetrics(
+            symbol=iid,
+            base_asset=base,
+            is_usdt_perp=is_usdt_perp,
+            is_trading=is_trading,
+            is_crypto=is_crypto,
+            quote_volume_24h=qvol,
+            bid=bid,
+            ask=ask,
+            high_24h=hi,
+            low_24h=lo,
+            last=last,
+            funding_rate=None,
+            list_time_ms=list_ms,
+            delist_time_ms=exp_ms if exp_ms > 0 else None,
+            has_ticker=True,
+            extra={"instId": iid, "base": base, "last": last},
+        ))
+    return out
+
+
+def build_okx_pool(top_n: int | None = None, check_funding: bool = True) -> dict:
+    from dataclasses import replace
+    from pool_health_filter import OKX_CONFIG, filter_candidates, format_filter_summary
+
+    t0 = time.time()
+    cfg = OKX_CONFIG if top_n is None else replace(OKX_CONFIG, max_pool_size=int(top_n))
+    tickers = _get("/api/v5/market/tickers", {"instType": "SWAP"}, LIMIT_PUBLIC)
+    insts = _get("/api/v5/public/instruments", {"instType": "SWAP"}, LIMIT_PUBLIC)
+    now_ms = int(time.time() * 1000)
+
+    cands = build_okx_candidates(tickers, insts)
+    # Pre-funding dynamic health filter (volume, spread, 24h range, age, contract hygiene)
+    res = filter_candidates(cands, config=cfg, now_ms=now_ms, require_funding=False)
+
     chosen = []
-    for c in volume_top:
+    funding_excl_samples = res.excluded_samples.setdefault("extreme_funding", [])
+    for c in res.passed:
         if check_funding:
             try:
                 fr = _get("/api/v5/public/funding-rate", {"instId": c["instId"]}, LIMIT_PUBLIC)
                 rate = float((fr[0] if fr else {}).get("fundingRate") or 0)
                 c["funding_rate"] = rate
-                if abs(rate) > MAX_ABS_FUNDING:
-                    excluded["extreme_funding"] += 1
+                if abs(rate) > cfg.max_abs_funding:
+                    res.excluded_counts["extreme_funding"] = res.excluded_counts.get("extreme_funding", 0) + 1
+                    if len(funding_excl_samples) < 8:
+                        funding_excl_samples.append(f"{c['instId']}({rate*100:.3f}%)")
                     continue
-            except Exception:  # funding is a soft filter; never block the pool on it
+            except Exception:  # funding is a soft filter; never block the pool on transient errors
                 c["funding_rate"] = None
         chosen.append(c)
-    anomaly_meta = {"n_kicked": 0, "kicked": []}
+
+    res.passed = chosen
+    print(format_filter_summary(res))
+
+    anomaly_meta = {"n_kicked": 0, "kicked": [], "no_backfill": True}
     try:
         from pool_anomaly_filter import apply_anomaly_to_top_n
         cache = Path(__file__).resolve().parent / "scan_out" / "anomaly_cache_okx.json"
 
         def _fetch(inst_id: str):
-            # reuse public kline helper; 700 bars ~7d
             return fetch_okx_klines(inst_id, "15m", 700)
 
         vols = {c["instId"]: float(c["quote_volume_24h"]) for c in chosen}
@@ -312,7 +342,7 @@ def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> d
             cache_path=cache,
             log=print,
         )
-        kept_set = set(kept_syms) | {"EDEN-USDT-SWAP"}
+        kept_set = set(kept_syms)
         chosen = [c for c in chosen if c["instId"] in kept_set]
         anomaly_meta = {
             "n_kicked": len(kicked_rows),
@@ -329,28 +359,33 @@ def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> d
         print(f"anomaly filter okx: kept={len(chosen)} kicked={len(kicked_rows)}")
     except Exception as e:  # noqa: BLE001
         print(f"anomaly filter okx skipped: {type(e).__name__}: {e}")
+
     now = pd.Timestamp.now(tz="UTC")
+    elapsed_s = round(time.time() - t0, 2)
     return {
         "asof_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "asof_shanghai": now.tz_convert("Asia/Shanghai").strftime("%Y-%m-%d %H:%M"),
+        "elapsed_sec": elapsed_s,
         "rules": {
             "market": "OKX USDT-margined perpetual swap (instType=SWAP, *-USDT-SWAP)",
-            "top_n_by_24h_quote_volume": top_n,
+            "mode": "dynamic_liquidity_and_market_health",
+            "min_quote_volume_24h": cfg.min_quote_volume_24h,
+            "max_abs_funding": cfg.max_abs_funding,
+            "max_spread_bps": cfg.max_spread_bps,
+            "max_24h_range_ratio": cfg.max_24h_range_ratio,
+            "min_list_days": cfg.min_list_days,
+            "max_pool_size": cfg.max_pool_size,
             "quote_volume": "volCcy24h * last",
             "exclude_stable_bases": True,
             "crypto_only": "instCategory == 1 (drops tokenized stocks/ETFs and commodities)",
             "exclude_gold_rwa_bases": sorted(GOLD_OR_RWA_BASES),
-            "min_list_days": MIN_LIST_DAYS,
-            "max_abs_funding": MAX_ABS_FUNDING,
-            "t505_note": "使用池子前按当前成交额重选；候选写 pools/okx_pool.json",
-            "t513_anomaly_filter": "kick AEON-class/pump-dump/spike/flat inside top100; no backfill; funding also no backfill",
-            "no_backfill_past_top_n": True,
+            "t513_anomaly_filter": "Layer-2 7d 15m kline AEON/pump-dump/spike/flat kick; no backfill",
         },
         "anomaly_excluded": anomaly_meta,
-        "excluded_counts": excluded,
+        "excluded_counts": res.excluded_counts,
+        "excluded_samples": res.excluded_samples,
         "symbols": chosen,
     }
-
 
 def _pool_age(path: Path) -> float:
     """Age from asof_utc (git checkouts reset mtimes), else mtime."""

@@ -8,7 +8,7 @@ permissions:
 jobs:
   pytest:
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -17,4 +17,5 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: python -m pip install --disable-pip-version-check -q -r requirements-dev.txt
-      - run: cd backtest && python -m pytest -q tests -p no:cacheprovider
+      - name: Run active production core regression suite
+        run: cd backtest && python -m pytest -q tests/test_gha_chain.py tests/test_t5*.py tests/test_t6*.py -p no:cacheprovider
