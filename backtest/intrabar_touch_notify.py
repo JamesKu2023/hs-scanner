@@ -116,6 +116,49 @@ def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
     )
 
 
+def attach_touch_sizing(payload: dict, log=None) -> int:
+    """T-74: 盘中首次触线通知（做空/做多）附与收盘破颈首次通知相同的三档综合加仓核算。
+
+    Uses break_sizing_notify.attach_to_payload (entry=触线当时颈线 official_entry/neck,
+    stop=official_stop). On failure the real reason is written into the body as
+    「三档综合加仓核算：核算失败（原因；非报文截断）」. `note` is kept equal to the final
+    notify_body so scan_runner.apply_notify_presentation (notify_body = note) cannot drop it.
+    Top-level notify_lines mirror signals[].notify_line. Never raises; never blocks the notice.
+    """
+    log = log or (lambda m: None)
+    try:
+        import break_sizing_notify as BSN
+        sigs = [x for x in (payload.get("signals") or []) if isinstance(x, dict)]
+        BSN.attach_to_payload(payload, log=log)
+        for sig in sigs:
+            body = sig.get("notify_body") or ""
+            if BSN.MARK not in body:
+                entry, stop = BSN._prices(sig)
+                if sig.get("t57_sizing_error"):
+                    reason = sig["t57_sizing_error"]
+                elif entry is None or stop is None:
+                    reason = "缺少" + "、".join(n for n, v in (("入场/颈线价", entry), ("官方止损", stop)) if v is None)
+                else:
+                    reason = "核算未返回结果"
+                fail = f"{BSN.MARK}：核算失败（{reason}；非报文截断）"
+                sig["t57_sizing_status"] = "failed"
+                sig["t57_sizing_error"] = reason
+                for f in ("notify_body", "notify_line"):
+                    sig[f] = (sig.get(f) or body).rstrip() + "\n" + fail
+                if sig.get("notify_line") != sig.get("notify_body") and BSN.MARK not in (sig.get("notify_line") or ""):
+                    sig["notify_line"] = (sig.get("notify_line") or "").rstrip() + "\n" + fail
+            sig["note"] = sig.get("notify_body")
+        if isinstance(payload.get("notify_lines"), list):
+            payload["notify_lines"] = [
+                (x.get("notify_line") or x.get("notify_body") or "") if isinstance(x, dict) else ""
+                for x in (payload.get("signals") or [])
+            ]
+        return sum(1 for x in sigs if x.get("t57_sizing_status") == "ok")
+    except Exception as e:  # noqa: BLE001
+        log(f"intrabar touch sizing error (notice still sent): {type(e).__name__}: {e}")
+        return 0
+
+
 def run_once(*, post_fn=None, log=None, quiet_fn=None, force: bool = False) -> dict:
     log = log or (lambda m: None)
     summary = dict(enabled=enabled(), posted=False, n_touch=0, n_events=0, skipped=False)
@@ -167,6 +210,7 @@ def run_once(*, post_fn=None, log=None, quiet_fn=None, force: bool = False) -> d
     if touches and post_fn is not None:
         quiet = bool(quiet_fn(datetime.now(TZ))) if quiet_fn else False
         body = compose_touch_payload(touches, quiet=quiet)
+        attach_touch_sizing(body, log=log)  # T-74：盘中首次触线也附三档综合加仓核算
         # delivery ledger via notify_delivery is owned by scan_runner; here we only POST
         # and record local touch ledger (already updated by run_intrabar_check).
         try:
@@ -191,7 +235,9 @@ def run_once(*, post_fn=None, log=None, quiet_fn=None, force: bool = False) -> d
     elif touches:
         log(f"intrabar touch dry n={len(touches)} (no post_fn)")
         for ev in touches:
-            log("TOUCH " + (compose_touch_payload([ev])["notify_lines"][0]))
+            _dry = compose_touch_payload([ev])
+            attach_touch_sizing(_dry, log=log)
+            log("TOUCH " + (_dry["notify_lines"][0].splitlines()[0]))
     _write(LAST_RUN, dict(ts=now_ts, at=_now(), **{k: summary.get(k) for k in (
         "n_touch", "n_events", "posted")}))
     return summary
