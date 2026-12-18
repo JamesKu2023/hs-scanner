@@ -84,8 +84,7 @@ def main() -> int:
         )
         return 0
     except Exception:
-        log("error:
-" + traceback.format_exc())
+        log("error:\n" + traceback.format_exc())
         return 0  # never break the parent chain wait
 
 
