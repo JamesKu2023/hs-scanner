@@ -1226,15 +1226,103 @@ def _stamp_push(cand: dict, do_push: bool) -> dict:
     return cand
 
 
+def _label_promoted_backfill(cand: dict) -> None:
+    """Mark a record-only -> push promotion as 【补发】 (it was delayed by definition)."""
+    text = str(cand.get("text") or "")
+    if "【补发】" not in text:
+        lines = text.splitlines()
+        if lines and lines[0].startswith("概要："):
+            lines[0] = "概要：【补发】" + lines[0][len("概要："):]
+        else:
+            lines.insert(0, "概要：【补发】此前只记录未推送的阶段通知。")
+        if not any("【补发说明】" in ln for ln in lines):
+            lines.insert(1, "【补发说明】本条此前只记录、未推送，现按现行规则补发一次，非刚刚发生。只通知不下单。")
+        text = "\n".join(lines)
+    cand["text"] = text
+    cand["is_backfill"] = True
+    sigs = cand.get("signals") or []
+    if sigs and isinstance(sigs[0], dict):
+        sigs[0]["text"] = text
+        sigs[0]["is_backfill"] = True
+
+
+# MORPHO 15m long second notice (stage_three_close_left, 18:47 record-only) was manually
+# backfilled in the main chat at about 23:03 on 2026-12-18. Never promote it automatically.
+MANUALLY_BACKFILLED_STAGE_KEYS = frozenset({
+    "stage|stage_three_close_left|92cc514e92c2fdde97fff903",
+})
+
+
+def _record_only_left_keys_for_ticket(state: dict, event_id: str) -> list[str]:
+    """Record-only stage_three_close_left keys that belong to THIS ticket (hash includes event_id)."""
+    out = []
+    for k, v in (state.get("emitted") or {}).items():
+        if not (
+            isinstance(v, dict)
+            and v.get("kind") == "stage_three_close_left"
+            and not v.get("push")
+            and not v.get("notification_id")
+            and not v.get("promoted_from_record_only")
+        ):
+            continue
+        if k in MANUALLY_BACKFILLED_STAGE_KEYS:
+            continue
+        owner = v.get("source_event_id")
+        if owner is not None:
+            if str(owner) == str(event_id):
+                out.append(k)
+            continue
+        # Legacy entries carry no event id: key = sha256(kind|event_id|extra)[:24],
+        # extra is a bar label "MM-DD HH:MM". Try labels within +/- 3 days of record time.
+        try:
+            at = dt.datetime.fromisoformat(str(v.get("at")))
+        except ValueError:
+            continue
+        base = at.replace(second=0, microsecond=0)
+        for m in range(-3 * 24 * 60, 3 * 24 * 60 + 1):
+            label = (base + dt.timedelta(minutes=m)).strftime("%m-%d %H:%M")
+            if stage_key("stage_three_close_left", str(event_id), label) == k:
+                out.append(k)
+                break
+    return out
+
+
+def _reopen_record_only_left(state: dict, ticket_state: dict, event_id: str) -> None:
+    """Let this ticket's three-close-left event that was only recorded (push=False) be regenerated once."""
+    if not ticket_state.get("left_recorded") or ticket_state.get("left_record_only_reopened"):
+        return
+    if _record_only_left_keys_for_ticket(state, event_id):
+        ticket_state["left_recorded"] = False
+        ticket_state["left_record_only_reopened"] = True
+
+
 def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None = None):
     key = cand.pop("_key")
     do_push = bool(cand.pop("_push", True))
+    promote_record_only = False
     if key in state["emitted"]:
-        return None
+        prev = state["emitted"].get(key) or {}
+        # A key first written as record-only (push=False, never enqueued) must not permanently
+        # block the same required stage event after the rules changed it to push=True.
+        # Promote it once, within validity (expired / stale volume warnings arrive here with
+        # do_push=False from apply_stale_backfill_guard and stay blocked). Short & long alike.
+        if (
+            do_push
+            and not prev.get("push")
+            and not prev.get("notification_id")
+            and not prev.get("promoted_from_record_only")
+            and str(cand.get("kind") or prev.get("kind") or "") not in STALE_RECORD_ONLY_KINDS
+            and key not in MANUALLY_BACKFILLED_STAGE_KEYS
+        ):
+            promote_record_only = True
+        else:
+            return None
     # T-72: the written/woken candidate must carry the real push decision. It used to keep the
     # hard-coded push=False from build_stage_candidate, so the notify routine silently dropped
     # delivered-ticket stage notices (e.g. KAITO stage_neck_reclaim_warn 12-18 13:32).
     _stamp_push(cand, do_push)
+    if promote_record_only and not cand.get("is_backfill"):
+        _label_promoted_backfill(cand)
     out_path = OUT_DIR / (key.replace("|", "_") + ".json")
     _atomic_write(out_path, cand)
     meta = {
@@ -1246,6 +1334,15 @@ def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None 
         "at": report["run_at"], "path": str(out_path), "kind": cand.get("kind"),
         "push": do_push,
     }
+    _owner = next((sg.get("source_event_id") for sg in (cand.get("signals") or [])
+                   if isinstance(sg, dict) and sg.get("source_event_id")), None)
+    if _owner:
+        state["emitted"][key]["source_event_id"] = _owner
+    if promote_record_only:
+        meta["promoted_from_record_only"] = True
+        state["emitted"][key]["promoted_from_record_only"] = True
+        state["emitted"][key]["record_only_at"] = prev.get("at")
+        meta["is_backfill"] = True
     report["new_candidates"].append(meta)
     if do_push and store is not None:
         try:
@@ -1257,6 +1354,10 @@ def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None 
                 wake_queue.append(key)
         except Exception as ex:
             report["errors"].append({"key": key, "error": f"enqueue:{type(ex).__name__}:{ex}"[:160]})
+            if promote_record_only:
+                # enqueue failed: keep it eligible for the one promotion on a later run
+                state["emitted"][key]["push"] = False
+                state["emitted"][key].pop("promoted_from_record_only", None)
     elif not do_push:
         report["recorded_only"].append(meta)
     return meta
@@ -3868,6 +3969,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     for x in tracked:
         tid = x["event_id"]
         ticket_state = dict(state["tickets"].get(tid) or {})
+        _reopen_record_only_left(state, ticket_state, tid)
         if ticket_state.get("terminal_reason") in _NON_TERMINAL_REASONS:
             ticket_state["tp1_hit_recorded"] = True
             ticket_state.pop("terminal_reason", None)
