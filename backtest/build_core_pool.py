@@ -48,6 +48,37 @@ REQUIRE_UNDERLYING_TYPE = "COIN"
 
 MAJORS = {"BTCUSDT", "ETHUSDT"}
 
+# anomaly cache: build_core_pool.py lives in trading/backtest/
+_ANOMALY_DIR = Path(__file__).resolve().parent / "scan_out"
+ANOMALY_CACHE = _ANOMALY_DIR / "anomaly_cache_binance.json"
+
+
+def _fetch_bn_15m(symbol: str):
+    """Closed 15m bars for anomaly filter (~7d)."""
+    import time as _time
+    import pandas as pd
+    r = requests.get(
+        f"{FAPI}/fapi/v1/klines",
+        params={"symbol": symbol, "interval": "15m", "limit": 700},
+        headers=UA,
+        timeout=(8, 30),
+    )
+    r.raise_for_status()
+    rows = r.json()
+    if not rows:
+        return pd.DataFrame()
+    df = pd.DataFrame(rows, columns=[
+        "open_time", "open", "high", "low", "close", "volume",
+        "close_time", "quote_volume", "n", "taker_buy_base", "taker_buy_quote", "ignore",
+    ])
+    for c in ("open", "high", "low", "close", "volume"):
+        df[c] = df[c].astype(float)
+    df["open_time"] = df["open_time"].astype(int)
+    now_ms = int(_time.time() * 1000)
+    df = df[df["close_time"].astype(int) < now_ms].copy()
+    return df.reset_index(drop=True)
+
+
 
 def get_json(path: str, params=None):
     r = requests.get(f"{FAPI}{path}", params=params, headers=UA, timeout=(8, 30))
@@ -141,6 +172,37 @@ def main() -> int:
 
     eligible.sort(key=lambda x: x["quote_volume_24h"], reverse=True)
     picked = eligible[:TOP_N]
+    # t513/t543: anomaly kick inside top-100 only; do not backfill from rank 101+.
+    anomaly_meta = {"n_kicked": 0, "kicked": []}
+    try:
+        from pool_anomaly_filter import apply_anomaly_to_top_n
+        vols = {r["symbol"]: float(r["quote_volume_24h"]) for r in picked}
+        ordered = [r["symbol"] for r in picked]
+        kept_syms, kicked_rows, _payload = apply_anomaly_to_top_n(
+            exchange="binance",
+            ordered_symbols=ordered,
+            volumes=vols,
+            fetch_fn=_fetch_bn_15m,
+            cache_path=ANOMALY_CACHE,
+            log=print,
+        )
+        kept_set = set(kept_syms)
+        picked = [r for r in picked if r["symbol"] in kept_set]
+        anomaly_meta = {
+            "n_kicked": len(kicked_rows),
+            "kicked": [
+                {
+                    "symbol": k["symbol"],
+                    "reasons": k.get("reasons"),
+                    "quote_volume_24h": k.get("quote_volume_24h"),
+                }
+                for k in kicked_rows
+            ],
+            "no_backfill": True,
+        }
+        print(f"anomaly filter binance: kept={len(picked)} kicked={len(kicked_rows)}")
+    except Exception as e:  # noqa: BLE001
+        print(f"anomaly filter binance skipped: {type(e).__name__}: {e}")
     for i, row in enumerate(picked, 1):
         row["rank"] = i
 
@@ -158,7 +220,10 @@ def main() -> int:
             "min_history_days": MIN_HISTORY_DAYS,
             "slippage_bps": {"BTCUSDT": 2, "ETHUSDT": 2, "others": 5},
             "t505_note": "每次扫描前重选前100；候选写 pools/core_pool.json，不改生产池",
+            "t513_anomaly_filter": "kick AEON-class/pump-dump/spike/flat inside top100; no backfill; no absolute vol floor",
+            "anomaly_cache": str(ANOMALY_CACHE),
         },
+        "anomaly_excluded": anomaly_meta,
         "excluded_counts": excluded,
         "n_eligible_before_top": len(eligible),
         "n": len(picked),
@@ -180,7 +245,7 @@ def main() -> int:
         f"- 排除黄金锚定 {sorted(GOLD_OR_RWA_BASES)}；underlyingType 必须为 {REQUIRE_UNDERLYING_TYPE}。",
         f"- 上市至少 **{MIN_HISTORY_DAYS} 天**，以保证 15m 形态跨度（最多 80 根）和 1H EMA60 能算出来。",
         f"- 当前资金费率绝对值不超过 **0.1% / 8h**（即 `|lastFundingRate| ≤ 0.001`），避开极端拥挤费率。",
-        f"- 在通过以上过滤的合约里，按 24h 报价货币成交额（USDT）取前 **{TOP_N}**。",
+        f"- 在通过以上过滤的合约里，按 24h 报价货币成交额（USDT）取前 **{TOP_N}**；再在这前 100 内剔除冲高回落/个币极端振幅等异常合约，不足 100 不补位。",
         "- 滑点档与回测一致：BTC/ETH **2 bps**，其他 **5 bps**。",
         "",
         f"过滤后还剩 {len(eligible)} 个合约，从中取前 {len(picked)} 个写入核心池。",

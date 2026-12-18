@@ -68,7 +68,7 @@ def expand_L_indices(row: dict, high, low, H: int, u: float, *, side: str,
 
 
 def prefer_with_primary_sticky(high, low, Ls, primary_L: int, H: int, R: int, *,
-                               side: str, times=None, close=None, break_i=None) -> dict:
+                               side: str, times=None, close=None, open_=None, break_i=None) -> dict:
     """If primary LS itself would not be culled, keep it (protects JUP).
     If primary would be culled, re-prefer among expanded Ls.
     """
@@ -78,7 +78,7 @@ def prefer_with_primary_sticky(high, low, Ls, primary_L: int, H: int, R: int, *,
         Ls = [int(primary_L)] + list(Ls)
     primary = S100.build_ls_candidate(
         high, low, int(primary_L), int(H), int(R),
-        side=side, times=times, close=close, break_i=break_i,
+        side=side, times=times, close=close, open_=open_, break_i=break_i,
     )
     primary_dec = S100.cull_decision(primary, side=side)
     if not primary_dec.get("cull"):
@@ -86,7 +86,7 @@ def prefer_with_primary_sticky(high, low, Ls, primary_L: int, H: int, R: int, *,
                     sticky_primary=True, expanded_used=False)
     result = S100.enumerate_and_prefer(
         high, low, Ls, H, R, side=side, times=times,
-        close=close, break_i=break_i,
+        close=close, open_=open_, break_i=break_i,
     )
     result["sticky_primary"] = False
     result["expanded_used"] = True
@@ -198,10 +198,11 @@ def attach_cull_and_score100(row: dict, df=None, *, df_htf=None, htf_ts=None,
             except Exception:
                 times = None
         Ls = expand_L_indices(row, high, low, H, u, side=side, R=R)
+        open_ = df["open"].to_numpy(dtype=float) if "open" in df.columns else None
         if side == "long":
             result = prefer_with_primary_sticky(
                 high, low, Ls, L, H, R, side=side, times=times,
-                close=close, break_i=break_i,
+                close=close, open_=open_, break_i=break_i,
             )
             pref = result.get("preferred")
             row["sym_ls_candidates"] = [

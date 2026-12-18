@@ -1,0 +1,157 @@
+"""T-57: attach the cumulative 15/30/50 target-total-loss sizing block to first break notices.
+
+Used by scan_runner.post_webhook (做空收盘破颈 / 盘中触线, via delivery ledger) and
+ihs_long_notify_path (倒头肩做多). Display only:
+- never changes gates, stops, RR_MIN, entry discipline; never places orders;
+- bounded by a short timeout (default 6 s per contract); any failure / timeout is logged and
+  the block is skipped, so the break notice is never blocked;
+- stage-tracking follow-up payloads (kind stage_*) are skipped (they carry their own block).
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+def _resolve_three_stage_py() -> Path:
+    """Repo-relative position_calc first (GitHub Actions checkout), then box production path."""
+    _repo = Path(__file__).resolve().parent.parent / "position_calc" / "three_stage.py"
+    if _repo.exists():
+        return _repo
+    return Path("/workspace/trading/position_calc/three_stage.py")
+
+
+THREE_STAGE_PY = _resolve_three_stage_py()
+VENV_PY = Path("/workspace/venv/bin/python")
+TIMEOUT_S = float(os.environ.get("T57_BREAK_SIZING_TIMEOUT_S", "6"))
+MARK = "三档综合加仓核算"
+_CACHE: dict = {}
+_CACHE_TTL_S = 600
+
+
+def _noop(msg: str) -> None:
+    pass
+
+
+def _side(sig: dict) -> str:
+    side = str(sig.get("side") or "").lower()
+    sid = str(sig.get("signal_id") or "")
+    if side == "long" or sid.startswith("ihs-long") or "|ihs-long|" in sid:
+        return "long"
+    return "short"
+
+
+def _exchange(sig: dict) -> str:
+    ex = str(sig.get("exchange") or "").lower()
+    if ex in ("okx", "okex"):
+        return "okx"
+    if ex == "binance":
+        return "binance"
+    sym = str(sig.get("symbol") or "")
+    return "okx" if sym.upper().endswith("-SWAP") else "binance"
+
+
+def _prices(sig: dict):
+    entry = sig.get("official_entry")
+    if entry is None:
+        entry = sig.get("entry")
+    if entry is None:
+        entry = sig.get("neck")
+    stop = sig.get("stop")
+    if stop is None:
+        stop = sig.get("official_stop")  # 盘中触线通知（T-57 附带）
+    return entry, stop
+
+
+def fetch_block(exchange: str, symbol: str, side: str, entry, stop, log=_noop, timeout: float | None = None):
+    """Return text block or None. Never raises."""
+    timeout = TIMEOUT_S if timeout is None else timeout
+    key = (exchange, symbol, side, str(entry), str(stop))
+    hit = _CACHE.get(key)
+    if hit and time.time() - hit[0] < _CACHE_TTL_S:
+        return hit[1]
+    py = str(VENV_PY if VENV_PY.exists() else sys.executable)
+    try:
+        env = dict(os.environ)
+        env.setdefault("CALC_HTTP_TIMEOUT_S", str(max(2.5, min(timeout - 1.0, 4.5))))
+        p = subprocess.run(
+            [py, str(THREE_STAGE_PY), "--exchange", exchange, "--symbol", symbol, "--side", side,
+             "--entry", str(entry), "--stop", str(stop), "--json"],
+            capture_output=True, text=True, timeout=timeout, env=env,
+        )
+        out = (p.stdout or "").strip()
+        data = json.loads(out) if out.startswith("{") else None
+        if not data or not data.get("cumulative_plan"):
+            log(f"t57 break sizing skip {exchange} {symbol}: 核算未通过 rc={p.returncode} {(p.stderr or '')[-200:]}")
+            return None
+        import runpy
+        text = runpy.run_path(str(THREE_STAGE_PY))["format_cumulative_text"](data)
+        text = text.rstrip() + "\n（按官方回踩入场价与官方止损估算；未回踩不追，这不是入场通知。）" \
+            + "\n后续若触发第二/三档加仓通知，将按届时真实触发价分别重算“已入场需加多少”与“未入场单开多少”。" \
+            + "\n纪律：逐仓同向合并持仓不拆分布止损，统一守同一止损线以锁死总可亏上限。"
+        _CACHE[key] = (time.time(), text)
+        return text
+    except subprocess.TimeoutExpired:
+        log(f"t57 break sizing skip {exchange} {symbol}: 取合约规格超时 {timeout}s，降级不附仓位核算")
+        return None
+    except Exception as e:  # noqa: BLE001
+        log(f"t57 break sizing skip {exchange} {symbol}: {type(e).__name__}: {e}")
+        return None
+
+
+def _is_stage_payload(payload: dict) -> bool:
+    k = str(payload.get("kind") or "")
+    return k.startswith("stage")
+
+
+def attach_to_signal(sig: dict, log=_noop, deadline: float | None = None) -> bool:
+    """Append block to sig notify_body/notify_line if applicable. Returns True if appended."""
+    try:
+        sid = str(sig.get("signal_id") or "")
+        if sid.startswith("stage"):
+            return False
+        entry, stop = _prices(sig)
+        if entry is None or stop is None:
+            return False
+        fields = [f for f in ("notify_body", "notify_line") if isinstance(sig.get(f), str)]
+        if not fields:
+            fields = ["notify_body"]
+            sig["notify_body"] = sig.get("note") or ""
+        missing_fields = [f for f in fields if MARK not in (sig.get(f) or "")]
+        if not missing_fields:
+            return False
+        block = sig.get("t57_sizing_text")
+        if not block:
+            timeout = TIMEOUT_S
+            if deadline is not None:
+                timeout = min(timeout, max(0.5, deadline - time.monotonic()))
+            block = fetch_block(_exchange(sig), str(sig.get("symbol") or ""), _side(sig), entry, stop,
+                                log=log, timeout=timeout)
+        if not block:
+            return False
+        for f in missing_fields:
+            sig[f] = (sig.get(f) or "").rstrip() + "\n" + block
+        sig["t57_sizing_text"] = block
+        sig["t57_cumulative_sizing"] = True
+        return True
+    except Exception as e:  # noqa: BLE001
+        log(f"t57 break sizing attach error: {type(e).__name__}: {e}")
+        return False
+
+
+def attach_to_payload(payload: dict, log=_noop, total_budget_s: float = 20.0) -> int:
+    """Attach to every eligible signal in an outgoing payload. Never raises."""
+    n = 0
+    try:
+        if not isinstance(payload, dict) or _is_stage_payload(payload):
+            return 0
+        deadline = time.monotonic() + total_budget_s
+        for sig in payload.get("signals") or []:
+            if isinstance(sig, dict) and attach_to_signal(sig, log=log, deadline=deadline):
+                n += 1
+    except Exception as e:  # noqa: BLE001
+        log(f"t57 break sizing payload error: {type(e).__name__}: {e}")
+    return n

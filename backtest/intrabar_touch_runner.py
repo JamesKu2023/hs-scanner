@@ -134,6 +134,32 @@ def official_plan_rr_from_entry(entry: dict, df, *, touch_i: int | None = None,
         return None
 
 
+def official_stop_from_entry(entry: dict, df) -> float | None:
+    """T-57 只读：与 _rr_from_neck 同一官方止损口径（做空 右肩高+0.5×ATR14，做多 右肩低−0.5×ATR14）。
+    只用于盘中触线通知附仓位核算；不改任何判定。算不出返回 None。"""
+    try:
+        import numpy as np
+        H, R = int(entry["H"]), int(entry["R"])
+        lt, rt = int(entry["lt"]), int(entry["rt"])
+        side = entry.get("side") or "short"
+        high = df["high"].to_numpy(float)
+        low = df["low"].to_numpy(float)
+        close = df["close"].to_numpy(float)
+        n = len(df)
+        if n < 15 or max(H, R, lt, rt) >= n:
+            return None
+        tr = np.maximum(high[1:] - low[1:],
+                        np.maximum(np.abs(high[1:] - close[:-1]), np.abs(low[1:] - close[:-1])))
+        atr = float(np.nanmean(tr[-14:]))
+        if not np.isfinite(atr) or atr <= 0:
+            return None
+        if side == "long":
+            return float(low[R] - 0.5 * atr)
+        return float(high[R] + 0.5 * atr)
+    except Exception:
+        return None
+
+
 def official_plan_rr_both(entry: dict, df, *, touch_i: int | None = None,
                           touch_neck: float | None = None) -> dict:
     """同时给出触线当时与右肩后一根两种口径，便于审计差异。"""
@@ -268,21 +294,73 @@ def load_watchlist(path: Path = WATCHLIST) -> list[dict]:
 
 # ------------------------------------------------------------------ per-structure check
 
-def _pattern_culled(entry: dict, df: pd.DataFrame, ix: dict) -> bool:
-    """Reuse production cull (pattern_cull_and_score100). Thresholds unchanged.
-    Evaluation error → False (do not invent a cull).
-    """
+_HTF_1H_CACHE: dict[tuple[str, str], tuple[float, pd.DataFrame | None]] = {}
+_HTF_1H_CACHE_TTL_S = 60.0
+
+
+def _standard_angle_and_blocked(entry: dict, df: pd.DataFrame, ix: dict) -> tuple[float | None, bool]:
+    """T-65: 盘中触线对齐收盘标准夹角硬门（做空 [-6.0°, +9.0°] / 做多镜像 [-9.0°, +6.0°]）。"""
+    try:
+        side = (entry.get("side") or "short").lower()
+        lt, rt, H = ix.get("lt"), ix.get("rt"), ix.get("H")
+        y1, y2 = entry.get("y1"), entry.get("y2")
+        if None in (lt, rt, H, y1, y2) or df is None or not len(df):
+            return entry.get("neck_standard_angle_deg"), False
+        if side == "long":
+            import ihs_notify_gate as IHG
+            head_low = float(df["low"].iloc[int(H)])
+            ang = IHG.rounded_standard_neck_angle_deg_ihs(lt, y1, rt, y2, head_low)
+            blocked = (ang is not None) and (not IHG.standard_angle_in_band(ang))
+            return ang, bool(blocked)
+        import neck_slope_priority as NSP
+        head_high = float(df["high"].iloc[int(H)])
+        ang = NSP.rounded_standard_neck_angle_deg(lt, y1, rt, y2, head_high)
+        blocked = (ang is not None) and (not NSP.standard_angle_in_priority_band(ang))
+        return ang, bool(blocked)
+    except Exception:
+        return entry.get("neck_standard_angle_deg"), False
+
+
+def _evaluate_pattern_cull_and_score(
+    entry: dict, df: pd.DataFrame, ix: dict,
+    *, touch_i: int | None = None, std_angle: float | None = None,
+) -> tuple[bool, dict]:
+    """Reuse production cull + score100 (incl. T-63 尖峰弱肩硬门 via lt/rt/y1/y2 + open_)."""
     try:
         import pattern_cull_and_score100 as PCS
         row = dict(
             side=entry.get("side"),
             pattern=entry.get("pattern"),
             L=ix.get("L"), H=ix.get("H"), R=ix.get("R"),
+            lt=ix.get("lt"), rt=ix.get("rt"),
+            y1=entry.get("y1"), y2=entry.get("y2"),
+            status=STATUS_TOUCH,
         )
+        if touch_i is not None:
+            row["break_i"] = int(touch_i)
+        if std_angle is not None:
+            row["neck_standard_angle_deg"] = float(std_angle)
+        elif entry.get("neck_standard_angle_deg") is not None:
+            row["neck_standard_angle_deg"] = float(entry["neck_standard_angle_deg"])
         PCS.attach_cull_and_score100(row, df)
-        return bool(row.get("notify_blocked_by_cull") or row.get("pattern_cull"))
+        culled = bool(row.get("notify_blocked_by_cull") or row.get("pattern_cull"))
+        meta = {
+            "score100": row.get("score100"),
+            "score100_summary_line": row.get("score100_summary_line"),
+            "sym_span_label": row.get("sym_span_label"),
+            "pattern_cull_reasons": list(row.get("pattern_cull_reasons") or []),
+        }
+        return culled, meta
     except Exception:
-        return False
+        return False, {}
+
+
+def _pattern_culled(entry: dict, df: pd.DataFrame, ix: dict) -> bool:
+    """Reuse production cull (pattern_cull_and_score100). Thresholds unchanged.
+    Evaluation error → False (do not invent a cull).
+    """
+    culled, _ = _evaluate_pattern_cull_and_score(entry, df, ix)
+    return culled
 
 
 def _block_short_touch_t516(entry, df, ix, rec, meta) -> bool:
@@ -336,21 +414,29 @@ def _short_structure_gate_blocks(entry: dict, df: pd.DataFrame, ix: dict) -> tup
             if "dt" in df.columns and len(df):
                 htf_ts = pd.Timestamp(df["dt"].iloc[-1]) + pd.Timedelta(minutes=15)
             fetch = getattr(SC, "fetch_klines", None) or getattr(SC, "fetch_1h", None)
-            # scan_runner / binance_data style
-            if df_htf is None:
+            # T-65: 修正真实函数名（binance_data.fetch / okx_market.fetch_okx_klines）并加 60s 缓存
+            _ck = (str(exch), str(sym))
+            _hit = _HTF_1H_CACHE.get(_ck)
+            if _hit is not None and (time.time() - _hit[0]) < _HTF_1H_CACHE_TTL_S:
+                df_htf = _hit[1]
+            if df_htf is None and exch == "binance":
                 try:
                     import binance_data as BD
-                    if exch == "binance" and hasattr(BD, "fetch_klines"):
-                        df_htf = BD.fetch_klines(sym, "1h", limit=200)
+                    fn = getattr(BD, "fetch", None) or getattr(BD, "fetch_klines", None)
+                    if fn is not None:
+                        df_htf = fn(sym, "1h", 200)
                 except Exception:
                     df_htf = None
-            if df_htf is None:
+            if df_htf is None and exch == "okx":
                 try:
                     import okx_market as OM
-                    if exch == "okx" and hasattr(OM, "fetch_klines"):
-                        df_htf = OM.fetch_klines(sym, "1H", limit=200)
+                    fn = getattr(OM, "fetch_okx_klines", None) or getattr(OM, "fetch_klines", None)
+                    if fn is not None:
+                        df_htf = fn(sym, "1H", 200)
                 except Exception:
                     df_htf = None
+            if df_htf is not None:
+                _HTF_1H_CACHE[_ck] = (time.time(), df_htf)
         except Exception:
             df_htf = None
         FWG.attach(row, df, df_htf=df_htf, htf_ts=htf_ts, htf_bar_delta=bar_delta, require_htf=True)
@@ -397,33 +483,56 @@ def check_structure(entry: dict, df: pd.DataFrame, ledger: dict) -> list[dict]:
         if closed_at_check:
             # 历史触线：内部记录，不生成 kind=touch，因此不会 POST
             rec.update(touch_recorded=True, historical_closed_touch=True, **meta)
-        elif _pattern_culled(entry, df, ix):
-            # 形态淘汰：形成中触线也不 POST、不通知
-            rec.update(touch_recorded=True, pattern_cull=True, **meta)
-        elif official_rr_blocks_touch(dict(entry, **ix), df, touch_i=ti, touch_neck=touch.get("neck")):
-            # t508：官方计划盈亏比 < 1 不发盘中触线（触线当时颈线；兼核右肩后一根）
-            both = official_plan_rr_both(dict(entry, **ix), df, touch_i=ti, touch_neck=touch.get("neck"))
-            rr = both.get("rr_touch")
-            if rr is None:
-                rr = both.get("rr_r1")
-            rec.update(touch_recorded=True, official_rr_blocked=True, official_plan_rr=rr,
-                       official_plan_rr_detail=both, **meta)
-        elif _block_short_touch_t516(entry, df, ix, rec, meta):
-            pass
         else:
-            ev = dict(kind="touch", structure_key=key, status=STATUS_TOUCH,
-                      side=entry["side"], pattern=entry.get("pattern"),
-                      exchange=entry["exchange"], symbol=entry["symbol"],
-                      touch_bar_shanghai=meta["touch_bar_shanghai"],
-                      touch_bar_closed_at_check=False,
-                      neck=touch["neck"], high=touch["high"], low=touch["low"],
-                      open=touch["open"], close=touch["close"],
-                      entry_discipline=ENTRY_DISCIPLINE.get(entry["side"]),
-                      detected_at_shanghai=_now_sh())
-            # 不写 touch_recorded：POST 失败会清 touch_sent，形成中仍可重试；
-            # 若重试时该根已收盘，走上面 historical 分支，不再 POST。
-            rec.update(touch_sent=True, **meta)
-            events.append(ev)
+            std_angle, angle_blocked = _standard_angle_and_blocked(entry, df, ix)
+            if angle_blocked:
+                rec.update(touch_recorded=True, std_angle_blocked=True,
+                           neck_standard_angle_deg=std_angle, **meta)
+            else:
+                culled, score_meta = _evaluate_pattern_cull_and_score(
+                    entry, df, ix, touch_i=ti, std_angle=std_angle,
+                )
+                if culled:
+                    # 形态淘汰（含 T-63 尖峰弱肩硬门）：形成中触线也不 POST、不通知
+                    rec.update(touch_recorded=True, pattern_cull=True,
+                               pattern_cull_reasons=score_meta.get("pattern_cull_reasons"), **meta)
+                elif official_rr_blocks_touch(dict(entry, **ix), df, touch_i=ti, touch_neck=touch.get("neck")):
+                    # t508：官方计划盈亏比 < 1 不发盘中触线（触线当时颈线；兼核右肩后一根）
+                    both = official_plan_rr_both(dict(entry, **ix), df, touch_i=ti, touch_neck=touch.get("neck"))
+                    rr = both.get("rr_touch")
+                    if rr is None:
+                        rr = both.get("rr_r1")
+                    rec.update(touch_recorded=True, official_rr_blocked=True, official_plan_rr=rr,
+                               official_plan_rr_detail=both, **meta)
+                elif _block_short_touch_t516(
+                    dict(entry, neck_standard_angle_deg=std_angle) if std_angle is not None else entry,
+                    df, ix, rec, meta,
+                ):
+                    pass
+                else:
+                    both = official_plan_rr_both(dict(entry, **ix), df, touch_i=ti, touch_neck=touch.get("neck"))
+                    rr_val = both.get("rr_touch") if both.get("rr_touch") is not None else both.get("rr_r1")
+                    ev = dict(kind="touch", structure_key=key, status=STATUS_TOUCH,
+                              side=entry["side"], pattern=entry.get("pattern"),
+                              exchange=entry["exchange"], symbol=entry["symbol"],
+                              touch_bar_shanghai=meta["touch_bar_shanghai"],
+                              touch_bar_closed_at_check=False,
+                              neck=touch["neck"], high=touch["high"], low=touch["low"],
+                              open=touch["open"], close=touch["close"],
+                              entry_discipline=ENTRY_DISCIPLINE.get(entry["side"]),
+                              official_entry=touch["neck"],
+                              # T-57：带上官方止损，供盘中触线通知附三档综合加仓核算（只展示）
+                              official_stop=official_stop_from_entry(dict(entry, **ix), df),
+                              official_rr=rr_val,
+                              neck_standard_angle_deg=std_angle,
+                              score100=score_meta.get("score100"),
+                              score100_summary_line=score_meta.get("score100_summary_line"),
+                              sym_span_label=score_meta.get("sym_span_label"),
+                              detected_at_shanghai=_now_sh())
+                    # 不写 touch_recorded：POST 失败会清 touch_sent，形成中仍可重试；
+                    # 若重试时该根已收盘，走上面 historical 分支，不再 POST。
+                    rec.update(touch_sent=True, **meta)
+                    events.append(ev)
 
     # --- settle the touched bar once it has closed (internal; reclaimed/close_confirmed 不另发盘中触线)
     if (rec.get("touch_sent") or rec.get("touch_recorded")) and not rec.get("settled"):

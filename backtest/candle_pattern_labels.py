@@ -1732,3 +1732,56 @@ def _layout_labels(ax, df, row, *, font=None, zorder: int = 9, fontsize: float =
         _SC.relayout_price_labels(ax, df, row, font=font)
     except Exception as e:
         print(f"  price label relayout skipped: {type(e).__name__} {e}", flush=True)
+
+
+# ---------------------------------------------------------------------------
+# T-45 / T-46（2026-12-17）：K线形态标注写进通知文案。只展示/辅助参考，
+# 不是通知门，不改任何状态、止损、止盈、RR_MIN、未回踩不追。
+NOTIFY_LINE_PREFIX = "K线形态标注（只作参考，不作通知门）："
+_NOTIFY_POINT_ORDER = ["p0", "L", "lt", "H", "rt", "R", "break_i"]
+_NOTIFY_POINT_CN_SHORT = {"p0": "起点", "L": "左肩", "lt": "左谷", "H": "头",
+                          "rt": "右谷", "R": "右肩", "break_i": "破位"}
+_NOTIFY_POINT_CN_LONG = {"p0": "起点", "L": "左肩", "lt": "左颈", "H": "头",
+                         "rt": "右颈", "R": "右肩", "break_i": "破位"}
+
+
+def _row_is_ihs_long(row: dict) -> bool:
+    return (row.get("side") == "long" or row.get("pattern") == "ihs"
+            or "倒" in str(row.get("pattern_cn") or "")
+            or str(row.get("signal_id") or "").startswith("ihs-long"))
+
+
+def candle_pattern_notify_line(row: dict) -> str:
+    """各点位 K 线形态一行文字；没有任何命中则返回空串（不写「无」）。"""
+    labs = row.get("candle_pattern_labels")
+    if not isinstance(labs, dict) or not labs:
+        return ""
+    cn = _NOTIFY_POINT_CN_LONG if _row_is_ihs_long(row) else _NOTIFY_POINT_CN_SHORT
+    items = []
+    for k in _NOTIFY_POINT_ORDER + [k for k in labs if k not in _NOTIFY_POINT_ORDER]:
+        v = labs.get(k)
+        if v:
+            items.append(f"{cn.get(k, k)}：{v}")
+    if not items:
+        return ""
+    return NOTIFY_LINE_PREFIX + "；".join(items)
+
+
+def append_candle_pattern_notify_text(row: dict, fields=("notify_body",)) -> dict:
+    """把形态标注行追加到指定文案字段（幂等）。异常只跳过，不影响通知。"""
+    try:
+        line = candle_pattern_notify_line(row)
+        if not line:
+            return row
+        row["candle_pattern_notify_line"] = line
+        for f in fields:
+            body = row.get(f)
+            if body is None and f != "notify_body":
+                continue
+            body = str(body or "")
+            if NOTIFY_LINE_PREFIX in body:
+                continue
+            row[f] = (body + ("\n" if body else "") + line).strip()
+    except Exception:
+        pass
+    return row
