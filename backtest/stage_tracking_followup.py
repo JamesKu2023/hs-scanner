@@ -2545,8 +2545,16 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         if int(_b[0]) + int(x["step"]) >= int(_rej_ms):
                             rej_i = _idx
                             break
-                if rej_i is None:
-                    rej_i = ri
+                # Rule (三栋 20:49): branch-B rebreak add-on only AFTER a real right-shoulder
+                # reject. Without a real RS reject, do not fall back to the reclaim bar ri.
+                _has_real_rs_reject = (
+                    ticket_state.get("branch_b_rs_reject_i") is not None or _rej_ms is not None
+                ) and not (
+                    str(x.get("event_id") or "") == DOGS_FALSE_RS_REJECT_EVENT
+                    and ticket_state.get("rs_reject_bar") == "12-18 23:45"
+                )
+                if not _has_real_rs_reject:
+                    rej_i = None
                 if rej_i is not None:
                     rb_hit = None
                     for _j in range(int(rej_i) + 1, len(bars)):
@@ -2905,6 +2913,17 @@ def _clear_false_dogs_rs_reject(x: dict, ticket_state: dict) -> None:
     if eid != DOGS_FALSE_RS_REJECT_EVENT:
         return
     if ticket_state.get("false_rs_reject_cleared"):
+        # 00:45 false rebreak (23:45 bar) was written after the first clear, without any real RS reject.
+        if (
+            not ticket_state.get("false_rebreak_cleared_v2")
+            and not ticket_state.get("branch_b_rs_reject_i")
+            and (ticket_state.get("branch_b_rebreak_vol_reference") or {}).get("bar") == "12-18 23:45"
+        ):
+            for f in ("branch_b_third_hinted", "third_entry_hinted", "branch_b_rebreak_i",
+                      "branch_b_rebreak_vol_reference"):
+                ticket_state.pop(f, None)
+            ticket_state["false_rebreak_cleared"] = True
+            ticket_state["false_rebreak_cleared_v2"] = True
         return
     if ticket_state.get("rs_reject_bar") != "12-18 23:45":
         return

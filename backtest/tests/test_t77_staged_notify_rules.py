@@ -407,10 +407,10 @@ def test_branch_b_30u_second_break_emits_without_prior_35u():
     assert not [c for c in cl if c.get("kind") == "stage_rs_reject_second_entry"]
     rb_s = [c for c in cs if c.get("kind") == "stage_rebreak_third_entry"]
     rb_l = [c for c in cl if c.get("kind") == "stage_rebreak_third_entry"]
-    assert rb_s and rb_s[0].get("_push") is True
-    assert rb_l and rb_l[0].get("_push") is True
-    assert rb_s[0]["text"].startswith("概要：回攻右肩失败后，第二次跌破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。")
-    assert rb_l[0]["text"].startswith("概要：回攻右肩失败后，第二次突破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。")
+    # Updated 2026-12-19 per 三栋 20:49 rule: branch-B rebreak add-on requires a prior REAL
+    # right-shoulder reject. Without it, no stage_rebreak_third_entry (short & long).
+    assert not rb_s
+    assert not rb_l
 
 
 def test_all_12_summary_lines_short_and_long():

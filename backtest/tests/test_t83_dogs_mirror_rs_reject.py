@@ -108,3 +108,88 @@ def test_clear_false_dogs_flags_and_merge_does_not_restore():
     other = {"branch_b_second_hinted": True}
     m2 = M.merge({"tickets": {"other": {}}}, {"tickets": {"other": other}})
     assert m2["tickets"]["other"].get("branch_b_second_hinted") is True
+
+
+def _dogs_state_after_0045():
+    st = copy.deepcopy(STATE_AFTER_REBREAK)
+    S._clear_false_dogs_rs_reject(dict(X, step=900000), st)
+    # production 00:45 wrote the false rebreak (23:45 bar) back
+    st.update(branch_b_third_hinted=True, third_entry_hinted=True, branch_b_rebreak_i=9,
+              branch_b_rebreak_vol_reference={"bar": "12-18 23:45"})
+    return st
+
+
+def test_v2_clears_0045_false_rebreak_and_merge_keeps_cleared():
+    x = dict(X, step=900000)
+    st = _dogs_state_after_0045()
+    S._clear_false_dogs_rs_reject(x, st)
+    for f in ("branch_b_third_hinted", "third_entry_hinted", "branch_b_rebreak_i"):
+        assert f not in st, f
+    assert st.get("false_rebreak_cleared_v2")
+    old = _dogs_state_after_0045()
+    mt = M.merge({"tickets": {X["event_id"]: st}}, {"tickets": {X["event_id"]: old}})["tickets"][X["event_id"]]
+    for f in ("branch_b_third_hinted", "third_entry_hinted", "branch_b_rebreak_i"):
+        assert not mt.get(f), f
+
+
+def test_dogs_no_rebreak_without_real_rs_reject():
+    x = dict(X, step=900000)
+    st = _dogs_state_after_0045()
+    bars = [list(b) for b in BARS if b[0] <= 1797609600000]  # through closed 00:00 bar
+    cands = S.evaluate_ticket(x, bars, 0, st)
+    assert "stage_rebreak_third_entry" not in _kinds(cands), _kinds(cands)
+    assert "stage_rs_reject_second_entry" not in _kinds(cands), _kinds(cands)
+    assert not st.get("branch_b_third_hinted")
+
+
+def test_rebreak_after_real_rs_reject_still_emits_short():
+    step = 900_000
+    tb = 1_700_000_000_000
+    def bar(t, o, h, l, c, v=100.0):
+        return [t, o, h, l, c, v]
+    pre = [bar(tb - (10 - i) * step, 101, 101.5, 100.5, 101) for i in range(5)]
+    bars = pre + [
+        bar(tb, 100, 100.1, 98.0, 98.5),
+        bar(tb + step, 98.5, 98.6, 97.5, 98.0),
+        bar(tb + 2 * step, 98.0, 100.8, 97.8, 100.4),
+        bar(tb + 3 * step, 100.4, 100.9, 100.1, 100.5),
+        bar(tb + 4 * step, 100.5, 100.8, 100.2, 100.6),
+        bar(tb + 5 * step, 100.6, 102.05, 100.3, 100.7),   # real RS reject
+        bar(tb + 6 * step, 100.7, 100.8, 98.5, 98.8, 300),  # rebreak below neck
+    ]
+    x = dict(event_id="evt-s2", signal_id="hs", exchange="binance", symbol="TESTUSDT", tf="15m",
+             step=step, t1=tb - 10 * step, y1=100.0, t2=tb - 2 * step, y2=100.0, tb=tb,
+             rs_t=tb - step, stop=103.0, entry=99.5, tp1=90.0, rs=102.0, delivered_ms=tb, fib_ext={})
+    st = {"first_entry_hinted": True}
+    cands = S.evaluate_ticket(x, bars, 0, st)
+    ks = _kinds(cands)
+    assert "stage_rs_reject_second_entry" in ks, ks
+    assert "stage_rebreak_third_entry" in ks, ks
+
+
+def test_rebreak_after_real_rs_reject_still_emits_long():
+    step = 900_000
+    tb = 1_700_000_000_000
+    piv = 200.0
+    def bar(t, o, h, l, c, v=100.0):
+        return [t, o, h, l, c, v]
+    def flip(b):
+        return [b[0], piv - b[1], piv - b[3], piv - b[2], piv - b[4], b[5]]
+    pre = [bar(tb - (10 - i) * step, 101, 101.5, 100.5, 101) for i in range(5)]
+    bars = pre + [
+        bar(tb, 100, 100.1, 98.0, 98.5),
+        bar(tb + step, 98.5, 98.6, 97.5, 98.0),
+        bar(tb + 2 * step, 98.0, 100.8, 97.8, 100.4),
+        bar(tb + 3 * step, 100.4, 100.9, 100.1, 100.5),
+        bar(tb + 4 * step, 100.5, 100.8, 100.2, 100.6),
+        bar(tb + 5 * step, 100.6, 102.05, 100.3, 100.7),
+        bar(tb + 6 * step, 100.7, 100.8, 98.5, 98.8, 300),
+    ]
+    x = dict(event_id="evt-l2", signal_id="ihs-long|x", exchange="binance", symbol="TESTUSDT", tf="15m",
+             step=step, side="long", pattern="ihs", t1=tb - 10 * step, y1=piv - 100.0, t2=tb - 2 * step,
+             y2=piv - 100.0, tb=tb, rs_t=tb - step, stop=piv - 103.0, entry=piv - 99.5,
+             tp1=piv - 90.0, rs=piv - 102.0, delivered_ms=tb, fib_ext={})
+    st = {"first_entry_hinted": True}
+    ks = _kinds(S.evaluate_ticket(x, [flip(b) for b in bars], 0, st))
+    assert "stage_rs_reject_second_entry" in ks, ks
+    assert "stage_rebreak_third_entry" in ks, ks

@@ -122,12 +122,16 @@ def _merge_ticket(local: dict, remote: dict) -> dict:
                 out.pop(f, None)
         if local.get("false_rebreak_cleared") or remote.get("false_rebreak_cleared"):
             out["false_rebreak_cleared"] = True
-            rb_side = local if local.get("false_rebreak_cleared") else remote
-            for f in ("branch_b_third_hinted", "third_entry_hinted", "branch_b_rebreak_i",
-                      "branch_b_rebreak_vol_reference"):
-                if f in rb_side:
-                    out[f] = rb_side[f]
-                else:
+            if local.get("false_rebreak_cleared_v2") or remote.get("false_rebreak_cleared_v2"):
+                out["false_rebreak_cleared_v2"] = True
+            def _real(side: dict) -> bool:
+                # DOGS 12-18 23:45 rs reject was a false positive; it does not count.
+                return bool(side.get("branch_b_rs_reject_i")) and side.get("rs_reject_bar") != "12-18 23:45"
+            real_reject = _real(local) or _real(remote) or _real(out)
+            if not real_reject:
+                # No real RS reject yet: any third/rebreak flags on this ticket are the false ones.
+                for f in ("branch_b_third_hinted", "third_entry_hinted", "branch_b_rebreak_i",
+                          "branch_b_rebreak_vol_reference"):
                     out.pop(f, None)
     if out.get("neck_reclaim_confirmed") and out.get("invalidated"):
         out.pop("invalidated", None)
