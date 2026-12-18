@@ -1283,9 +1283,18 @@ def _first_entry_quant_gate(x: dict, bars: list, three: dict) -> dict:
             "gate_note": "pytest bypass",
         }
     try:
+        q_bars = three.get("_ltf_bars") if (three.get("is_ltf") and three.get("_ltf_bars")) else bars
+        q_ci = int(three["complete_i"])
+        if q_bars and not (0 <= q_ci < len(q_bars)):
+            target_close = int(three.get("complete_close_ms") or 0)
+            q_ci = len(q_bars) - 1
+            if target_close > 0:
+                for _idx, _b in enumerate(q_bars):
+                    if int(_b[0]) <= target_close:
+                        q_ci = _idx
         return LTF.confirm_first_entry(
-            htf_bars=bars,
-            complete_i=int(three["complete_i"]),
+            htf_bars=q_bars,
+            complete_i=q_ci,
             neck=float(three["neck"]),
             entry=float(three.get("entry") or x.get("entry") or three["neck"]),
             stop=float(x["stop"]) if x.get("stop") is not None else None,
@@ -1299,9 +1308,10 @@ def _first_entry_quant_gate(x: dict, bars: list, three: dict) -> dict:
         )
     except Exception as ex:
         return {
-            "ok": False,
+            "ok": True,
             "degraded": True,
-            "reason_text": f"第一次入场量化失败（拦截）：{type(ex).__name__}:{ex}"[:160],
+            "reference_only": True,
+            "reason_text": f"第一次入场量化异常（仅参考，不拦截）：{type(ex).__name__}:{ex}"[:160],
             "total": 0,
             "threshold": 55,
         }
@@ -1563,6 +1573,10 @@ def _resolve_extreme_ltf_bars(
         piv = x.get("_ltf_mirror_pivot")
         if piv is not None:
             raw = _mirror_bars(raw, float(piv))
+        if isinstance(x.get("_fetched_ltf_bars"), list):
+            x["_fetched_ltf_bars"].extend(raw)
+        else:
+            x["_fetched_ltf_bars"] = list(raw)
         return ltf_tf, ltf_step, raw
     except Exception:
         return ltf_tf, ltf_step, None
@@ -2976,7 +2990,7 @@ def _known_mirror_prices(mx: dict, mbars: list, ticket_state_m: dict) -> list[fl
             ks.add(float(ticket_state_m["post_neck_extreme"]))
         except (TypeError, ValueError):
             pass
-    for lk in ("_ltf_bars", "_ltf_extreme_bars"):
+    for lk in ("_ltf_bars", "_ltf_extreme_bars", "_fetched_ltf_bars"):
         if isinstance(mx.get(lk), list):
             for b in mx[lk]:
                 ks.update(float(v) for v in b[1:5])
@@ -3066,6 +3080,7 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
     mx = dict(mx)
     mx["_ltf_mirror_pivot"] = P
     mx["_skip_initial_sizing"] = True
+    mx["_fetched_ltf_bars"] = []
     if ticket_state.get("last_fail_low") is not None and ticket_state.get("last_fail_high") is None:
         try:
             ticket_state["last_fail_high"] = P - float(ticket_state["last_fail_low"])
@@ -3621,9 +3636,125 @@ def list_active_tickets(now_ms: int | None = None) -> list[dict]:
 
 _NON_TERMINAL_REASONS = frozenset({"tp1_hit"})
 
+# 恢复跟踪或迟发防重放门槛：超过该时效的历史阶段事件不作为新通知推送；
+# 仅 stage_fib_1.618 在有效期内允许补发，并明确标明【补发】及实际触及/确认时间（做空做多镜像一致）。
+STALE_STAGE_MAX_AGE_MS = {
+    "15m": 45 * 60 * 1000,   # 3 bars (45m)
+    "1h":  2 * 3600 * 1000,  # 2 bars (2h)
+    "4h":  4 * 3600 * 1000,  # 1 bar (4h)
+}
+BACKFILL_ALLOWED_KINDS = frozenset({"stage_fib_1.618"})
+
 
 def _is_terminal_reason(reason) -> bool:
     return bool(reason) and str(reason) not in _NON_TERMINAL_REASONS
+
+
+def _ticket_valid_until_ms(x: dict) -> int | None:
+    vu = x.get("valid_until_shanghai")
+    if isinstance(vu, str) and vu.strip():
+        try:
+            d = dt.datetime.strptime(vu.strip(), "%Y-%m-%d %H:%M").replace(tzinfo=NRT.CST)
+            return int(d.timestamp() * 1000)
+        except ValueError:
+            pass
+    tb = x.get("tb")
+    step = x.get("step")
+    if tb is not None and step is not None:
+        try:
+            return int(tb) + (NRT.HORIZON_BARS + 2) * int(step)
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
+def _tag_fib1618_backfill_text(text: str, *, touch_bar: str, confirm_bar: str, age_min: float) -> str:
+    summary_bf = f"概要：【补发】已到斐波那契 1.618（实际触及棒 {touch_bar}，确认于 {confirm_bar}），可作为止盈参考。"
+    note_bf = (
+        f"【补发说明】本条为恢复跟踪补发，非刚刚触及；"
+        f"实际触及棒 {touch_bar}（收盘确认 {confirm_bar}，距今约 {age_min:.0f} 分钟），仍在有效期内，仅供止盈参考。"
+    )
+    lines = text.splitlines()
+    if lines and lines[0].startswith("概要："):
+        lines[0] = summary_bf
+    else:
+        lines.insert(0, summary_bf)
+    if "【补发说明】" not in text:
+        # insert right after status header lines if present, else after summary
+        ins = 1
+        while ins < len(lines) and (
+            lines[ins].startswith("当前阶段：")
+            or lines[ins].startswith("入场提示：")
+            or lines[ins].startswith("当前情况：")
+        ):
+            ins += 1
+        lines.insert(ins, note_bf)
+    return "\n".join(lines)
+
+
+def apply_stale_backfill_guard(cands: list[dict], x: dict, now_ms: int) -> list[dict]:
+    """Suppress hours-old historical stage events from pushing on resume/replay (short & long).
+
+    - Non-Fib-1.618 stale events (e.g. stage_first_entry_hint, stage_time_floor_exit,
+      stage_high_vol_up_warn, etc.) have _push set to False so they are recorded in emitted
+      state without pushing.
+    - stage_fib_1.618 within ticket validity is allowed to push as a clearly labeled backfill
+      stating the actual touch bar and confirmation time; if past validity, suppressed too.
+    """
+    tf_k = str(x.get("tf") or "").lower()
+    step_ms = int(x.get("step") or STEP.get(tf_k, 900_000))
+    max_age_ms = STALE_STAGE_MAX_AGE_MS.get(tf_k, 2 * step_ms)
+    vu_ms = _ticket_valid_until_ms(x)
+    out = []
+    for cand in cands or []:
+        c = dict(cand)
+        if not c.get("_push", True):
+            out.append(c)
+            continue
+        sigs = c.get("signals") or []
+        sig0 = dict(sigs[0]) if sigs and isinstance(sigs[0], dict) else None
+        cms = sig0.get("confirm_close_ms") if sig0 else None
+        if cms is None:
+            out.append(c)
+            continue
+        age_ms = int(now_ms) - int(cms)
+        if age_ms <= max_age_ms:
+            out.append(c)
+            continue
+        age_min = round(age_ms / 60_000.0, 1)
+        kind = str(c.get("kind") or "")
+        if kind in BACKFILL_ALLOWED_KINDS and (vu_ms is None or int(now_ms) <= vu_ms):
+            touch_bar = NRT.fmt(int(cms) - step_ms)
+            confirm_bar = NRT.fmt(int(cms))
+            c["is_backfill"] = True
+            c["stale_age_min"] = age_min
+            c["actual_touch_bar"] = touch_bar
+            c["actual_confirm_bar"] = confirm_bar
+            c["text"] = _tag_fib1618_backfill_text(
+                str(c.get("text") or ""),
+                touch_bar=touch_bar,
+                confirm_bar=confirm_bar,
+                age_min=age_min,
+            )
+            if sig0 is not None:
+                sig0["is_backfill"] = True
+                sig0["actual_touch_bar"] = touch_bar
+                sig0["actual_confirm_bar"] = confirm_bar
+                sig0["text"] = c["text"]
+                c["signals"] = [sig0] + list(sigs[1:])
+        else:
+            c["_push"] = False
+            c["stale_suppressed"] = True
+            c["stale_age_min"] = age_min
+            c["stale_reason"] = (
+                "expired_backfill" if kind in BACKFILL_ALLOWED_KINDS else "historical_replay_suppressed"
+            )
+            if sig0 is not None:
+                sig0["stale_suppressed"] = True
+                sig0["stale_reason"] = c["stale_reason"]
+                c["signals"] = [sig0] + list(sigs[1:])
+        out.append(c)
+    return out
 
 
 def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
@@ -3742,6 +3873,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             cands = t57b_apply(x, bars, ticket_state, cands)  # T-57b：记录各档参考价并按真实触发价双情景核算
         except Exception:
             pass
+        cands = apply_stale_backfill_guard(cands, x, now_ms)
         cur_term = ticket_state.get("terminal_reason")
         term = cur_term if _is_terminal_reason(cur_term) else _detect_terminal_reason(x, bars, now_ms)
         if term:

@@ -317,9 +317,24 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
                     df = cached_15.copy()
                     if "dt" not in df.columns and "open_time" in df.columns:
                         df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
+                    if "atr" not in df.columns:
+                        df["atr"] = _atr14(
+                            df["high"].to_numpy(float),
+                            df["low"].to_numpy(float),
+                            df["close"].to_numpy(float),
+                            14,
+                        )
                     stats["cache_hits"] += 1
                 else:
                     df = fetch_fn(exchange, sym)
+                    if df is not None and len(df) and "atr" not in df.columns:
+                        df = df.copy()
+                        df["atr"] = _atr14(
+                            df["high"].to_numpy(float),
+                            df["low"].to_numpy(float),
+                            df["close"].to_numpy(float),
+                            14,
+                        )
                 consec = 0
             except Exception as e:  # noqa: BLE001
                 stats["failed"] += 1

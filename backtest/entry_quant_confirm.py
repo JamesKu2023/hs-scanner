@@ -848,7 +848,7 @@ def score_first_entry(
 ) -> dict:
     """First-entry 0-100 score on HTF three-close quality + LTF veto/momentum."""
     thr = FIRST_ENTRY_MIN
-    if not htf_bars or complete_i is None or complete_i < 2:
+    if not htf_bars or complete_i is None or complete_i < 2 or complete_i >= len(htf_bars):
         return {
             "ok": False,
             "total": 0,

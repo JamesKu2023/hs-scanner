@@ -787,9 +787,10 @@ def confirm_first_entry(
         )
         score["degraded"] = True
         score["degrade_reason"] = f"{type(ex).__name__}:{ex}"[:120]
-        # fail-closed on degrade for first entry tip (防误报)
-        score["ok"] = False
-        score["reject_reasons"] = list(score.get("reject_reasons") or []) + ["低周期取数失败降级拦截"]
+        # 量化与低周期指标仅参考，降级不拦截第一次入场通知
+        score["ok"] = True
+        score["reference_only"] = True
+        score["reject_reasons"] = list(score.get("reject_reasons") or []) + ["低周期取数失败（仅参考，不拦截）"]
         score["reason_text"] = EQ.format_quant_block(score, title="第一次入场·")
         return score
     score = EQ.score_first_entry(
