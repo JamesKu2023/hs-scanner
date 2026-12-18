@@ -75,8 +75,9 @@ THREE_STAGE_PY = _resolve_three_stage_py()
 VENV_PY = Path("/workspace/venv/bin/python")
 
 
-def _ro_db(path: Path = PROD_DB):
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+def _ro_db(path: Path | None = None):
+    p = PROD_DB if path is None else path
+    return sqlite3.connect(f"file:{p}?mode=ro", uri=True)
 
 
 def _load_json(path: Path, default):
