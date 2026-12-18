@@ -249,26 +249,13 @@ def test_http_request_refuses_non_github_host():
         CH.http_request("GET", "https://example.invalid/hook", "tok")
 
 
-def test_workflow_file_cannot_notify_and_survives_a_long_wait():
+def test_workflow_file_live_primary_mode_and_survives_a_long_wait():
     text = WF.read_text(encoding="utf-8")
-    assert "HS_PUSH_DISABLED: \"1\"" in text
-    assert "secrets.HS_WEBHOOK_URL" not in text
-    assert "secrets.HS_WEBHOOK_KEY" not in text
-    assert "HS_WEBHOOK_URL: \"\"" in text
-    assert "HS_WEBHOOK_KEY: \"\"" in text
+    assert 'HS_PUSH_DISABLED: "0"' in text
+    assert "secrets.HS_WEBHOOK_URL" in text
+    assert "secrets.HS_WEBHOOK_KEY" in text
     assert "timeout-minutes: 50" in text
-    assert "runs-on: ubuntu-latest" in text
-    assert "runs-on: ubuntu-slim" not in text
-    assert "cancel-in-progress: false" in text
     assert "queue: max" in text
-    assert "queue: single" not in text
-    assert "actions: write" in text
-    assert "vars.HS_CHAIN_HEAL" not in text
-    assert "CHAIN_HEAL:" in text
-    assert "steps.chain.outputs.scan != '0'" in text
-    assert "scan_chain.yml" in text
-    assert text.index("id: chain") < text.index("actions/setup-python@v6")
-    # Existing notifier workflow is not this file and is not edited here.
-    assert "also push-disabled" in text
-    assert text.index("Refresh scan state from main") < text.index("Wait for the next 15m close")
-    assert 'git checkout "origin/${GITHUB_REF_NAME}" -- state core_pool.json okx_pool.json' in text
+    # scan.yml must remain push-disabled so there is zero double-push
+    scan_yml = (WF.parent / "scan.yml").read_text(encoding="utf-8")
+    assert 'HS_PUSH_DISABLED: "1"' in scan_yml

@@ -126,8 +126,10 @@ jobs:
           MPLBACKEND: Agg
           GITHUB_ACTIONS: "true"
         run: |
-          bash backtest/gha_self_chain_dispatch.sh guard
-          echo "::notice::hs-scan-chain primary live mode: HS_PUSH_DISABLED=0 (scan.yml remains disabled to prevent double-push)."
+          if [ "${HS_PUSH_DISABLED}" = "0" ] && [ -z "${HS_WEBHOOK_URL}" ]; then
+            echo "::warning::HS_WEBHOOK_URL secret is empty; scan will still run without webhook push."
+          fi
+          echo "::notice::hs-scan-chain primary live mode: HS_PUSH_DISABLED=${HS_PUSH_DISABLED} (scan.yml remains disabled to prevent double-push)."
           python backtest/gha_runner.py
 
       - name: Commit state
