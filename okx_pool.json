@@ -1,6 +1,6 @@
 {
-  "asof_utc": "2026-12-18T02:09:27Z",
-  "asof_shanghai": "2026-12-18 10:09",
+  "asof_utc": "2026-12-18T02:25:11Z",
+  "asof_shanghai": "2026-12-18 10:25",
   "rules": {
     "market": "OKX USDT-margined perpetual swap (instType=SWAP, *-USDT-SWAP)",
     "top_n_by_24h_quote_volume": 100,
@@ -13,7 +13,70 @@
     ],
     "min_list_days": 14,
     "max_abs_funding": 0.001,
-    "t505_note": "使用池子前按当前成交额重选；候选写 pools/okx_pool.json"
+    "t505_note": "使用池子前按当前成交额重选；候选写 pools/okx_pool.json",
+    "t513_anomaly_filter": "kick AEON-class/pump-dump/spike/flat inside top100; no backfill; funding also no backfill",
+    "no_backfill_past_top_n": true
+  },
+  "anomaly_excluded": {
+    "n_kicked": 7,
+    "kicked": [
+      {
+        "symbol": "O-USDT-SWAP",
+        "reasons": [
+          "aeon_class_idio x2 (q=4)",
+          "idio_spike12 x3>=3"
+        ],
+        "quote_volume_24h": 116120518.721
+      },
+      {
+        "symbol": "CAP-USDT-SWAP",
+        "reasons": [
+          "aeon_class_idio x3 (q=4)",
+          "idio_spike12 x6>=3",
+          "pump_dump x4>=3"
+        ],
+        "quote_volume_24h": 44494606.8
+      },
+      {
+        "symbol": "PROS-USDT-SWAP",
+        "reasons": [
+          "aeon_class_idio x6 (q=2)",
+          "idio_spike12 x7>=3",
+          "pump_dump x3>=3"
+        ],
+        "quote_volume_24h": 7907260.5342
+      },
+      {
+        "symbol": "CFX-USDT-SWAP",
+        "reasons": [
+          "aeon_class_idio x2 (q=2)"
+        ],
+        "quote_volume_24h": 6613974.2224
+      },
+      {
+        "symbol": "MEME-USDT-SWAP",
+        "reasons": [
+          "aeon_class_idio x1 (q=1)"
+        ],
+        "quote_volume_24h": 4041072.6338799996
+      },
+      {
+        "symbol": "FLOKI-USDT-SWAP",
+        "reasons": [
+          "aeon_class_idio x1 (q=1)",
+          "flat_or_zero x2>=2"
+        ],
+        "quote_volume_24h": 3978044.8400000003
+      },
+      {
+        "symbol": "SKY-USDT-SWAP",
+        "reasons": [
+          "aeon_class_idio x2 (q=1)"
+        ],
+        "quote_volume_24h": 3625078.12
+      }
+    ],
+    "no_backfill": true
   },
   "excluded_counts": {
     "not_usdt_swap": 15,
@@ -28,702 +91,611 @@
     {
       "instId": "BTC-USDT-SWAP",
       "base": "BTC",
-      "quote_volume_24h": 8131433004.62638,
-      "last": 44962.1,
-      "funding_rate": 3.92976851767e-05
+      "quote_volume_24h": 8222188446.59775,
+      "last": 44598.5,
+      "funding_rate": 4.13267130894e-05
     },
     {
       "instId": "ETH-USDT-SWAP",
       "base": "ETH",
-      "quote_volume_24h": 7630323230.53406,
-      "last": 1442.39,
-      "funding_rate": 5.24229930918e-05
+      "quote_volume_24h": 7755047339.99954,
+      "last": 1427.06,
+      "funding_rate": 5.26841320754e-05
     },
     {
       "instId": "ZEC-USDT-SWAP",
       "base": "ZEC",
-      "quote_volume_24h": 763252296.2263999,
-      "last": 655.31,
+      "quote_volume_24h": 762887356.3014,
+      "last": 649.43,
       "funding_rate": 0.0001
     },
     {
       "instId": "SOL-USDT-SWAP",
       "base": "SOL",
-      "quote_volume_24h": 653845559.0853,
-      "last": 55.87,
-      "funding_rate": 3.84852905467e-05
+      "quote_volume_24h": 657640544.8535999,
+      "last": 55.44,
+      "funding_rate": 3.94066578349e-05
     },
     {
       "instId": "XRP-USDT-SWAP",
       "base": "XRP",
-      "quote_volume_24h": 207132054.91,
-      "last": 0.7678,
+      "quote_volume_24h": 207703210.5699,
+      "last": 0.7629,
       "funding_rate": 0.0001
     },
     {
       "instId": "HYPE-USDT-SWAP",
       "base": "HYPE",
-      "quote_volume_24h": 205504274.2592,
-      "last": 62.872,
-      "funding_rate": -9.30687029787e-05
+      "quote_volume_24h": 203767248.966,
+      "last": 62.494,
+      "funding_rate": -9.80725702515e-05
     },
     {
       "instId": "PEPE-USDT-SWAP",
       "base": "PEPE",
-      "quote_volume_24h": 179737728.3198,
-      "last": 3.7863e-06,
-      "funding_rate": 6.65595875459e-05
+      "quote_volume_24h": 178964439.5312,
+      "last": 3.7567e-06,
+      "funding_rate": 5.59609212825e-05
     },
     {
       "instId": "DOGE-USDT-SWAP",
       "base": "DOGE",
-      "quote_volume_24h": 159184787.2035,
-      "last": 0.04603,
+      "quote_volume_24h": 159374990.34690002,
+      "last": 0.04569,
       "funding_rate": 0.0001
     },
     {
       "instId": "STRK-USDT-SWAP",
       "base": "STRK",
-      "quote_volume_24h": 136547241.26748002,
-      "last": 0.04197,
-      "funding_rate": -9.88884499536e-05
+      "quote_volume_24h": 135933896.96676,
+      "last": 0.04164,
+      "funding_rate": -0.0001150483232849
     },
     {
       "instId": "WLD-USDT-SWAP",
       "base": "WLD",
-      "quote_volume_24h": 119770476.763,
-      "last": 0.2282,
-      "funding_rate": -6.85350271731e-05
-    },
-    {
-      "instId": "O-USDT-SWAP",
-      "base": "O",
-      "quote_volume_24h": 112849892.48,
-      "last": 1.1392,
-      "funding_rate": 5e-05
+      "quote_volume_24h": 120430363.81120001,
+      "last": 0.2272,
+      "funding_rate": -6.3763459192e-05
     },
     {
       "instId": "INIT-USDT-SWAP",
       "base": "INIT",
-      "quote_volume_24h": 93070152.9655,
-      "last": 0.24065,
-      "funding_rate": -0.0001167748513337
+      "quote_volume_24h": 95110841.66399999,
+      "last": 0.2448,
+      "funding_rate": -9.64821811262e-05
     },
     {
       "instId": "TRUMP-USDT-SWAP",
       "base": "TRUMP",
-      "quote_volume_24h": 92400012.78378,
-      "last": 0.7653,
-      "funding_rate": -2.94475259427e-05
+      "quote_volume_24h": 92202729.92245,
+      "last": 0.7591,
+      "funding_rate": -2.92134746135e-05
     },
     {
       "instId": "RIVER-USDT-SWAP",
       "base": "RIVER",
-      "quote_volume_24h": 88148444.45276,
-      "last": 1.0243,
-      "funding_rate": 0.0002355300421397
-    },
-    {
-      "instId": "FIL-USDT-SWAP",
-      "base": "FIL",
-      "quote_volume_24h": 76380399.32417001,
-      "last": 0.4399,
-      "funding_rate": -8.18484456431e-05
+      "quote_volume_24h": 87631276.52656001,
+      "last": 1.0264,
+      "funding_rate": 0.000327685845188
     },
     {
       "instId": "ENA-USDT-SWAP",
       "base": "ENA",
-      "quote_volume_24h": 76371222.6866,
-      "last": 0.11873,
+      "quote_volume_24h": 77145738.41600001,
+      "last": 0.11644,
       "funding_rate": 0.0001
+    },
+    {
+      "instId": "FIL-USDT-SWAP",
+      "base": "FIL",
+      "quote_volume_24h": 75849869.4278,
+      "last": 0.4355,
+      "funding_rate": -7.30841459421e-05
     },
     {
       "instId": "NEAR-USDT-SWAP",
       "base": "NEAR",
-      "quote_volume_24h": 57336636.00800001,
-      "last": 2.248,
-      "funding_rate": 9.55980514089e-05
+      "quote_volume_24h": 56804386.754999995,
+      "last": 2.235,
+      "funding_rate": 0.0001
     },
     {
       "instId": "PIEVERSE-USDT-SWAP",
       "base": "PIEVERSE",
-      "quote_volume_24h": 52735773.4365,
-      "last": 3.9893,
+      "quote_volume_24h": 52176826.763000004,
+      "last": 3.9862,
       "funding_rate": 5e-05
     },
     {
       "instId": "LTC-USDT-SWAP",
       "base": "LTC",
-      "quote_volume_24h": 51101137.655,
-      "last": 41.05,
+      "quote_volume_24h": 50754726.800000004,
+      "last": 40.84,
       "funding_rate": 0.0001
     },
     {
       "instId": "PUMP-USDT-SWAP",
       "base": "PUMP",
-      "quote_volume_24h": 49778131.871999994,
-      "last": 0.002564,
+      "quote_volume_24h": 49493016.300000004,
+      "last": 0.00255,
       "funding_rate": 0.0001
     },
     {
       "instId": "SUI-USDT-SWAP",
       "base": "SUI",
-      "quote_volume_24h": 44393948.2184,
-      "last": 0.5672,
+      "quote_volume_24h": 44331772.769600004,
+      "last": 0.5624,
       "funding_rate": 0.0001
-    },
-    {
-      "instId": "CAP-USDT-SWAP",
-      "base": "CAP",
-      "quote_volume_24h": 44240496.698,
-      "last": 0.09419,
-      "funding_rate": 5e-05
     },
     {
       "instId": "LIT-USDT-SWAP",
       "base": "LIT",
-      "quote_volume_24h": 42406839.9728,
-      "last": 2.4152,
-      "funding_rate": -1.92361480567e-05
+      "quote_volume_24h": 42184055.457499996,
+      "last": 2.4145,
+      "funding_rate": -1.613332542e-07
     },
     {
       "instId": "LINK-USDT-SWAP",
       "base": "LINK",
-      "quote_volume_24h": 41501941.9904,
-      "last": 7.552,
+      "quote_volume_24h": 41333160.6444,
+      "last": 7.507,
       "funding_rate": 0.0001
     },
     {
       "instId": "UNI-USDT-SWAP",
       "base": "UNI",
-      "quote_volume_24h": 40139370.36,
-      "last": 4.02,
-      "funding_rate": 5.03006005952e-05
+      "quote_volume_24h": 40036461.237,
+      "last": 3.987,
+      "funding_rate": 4.32448222336e-05
     },
     {
       "instId": "ADA-USDT-SWAP",
       "base": "ADA",
-      "quote_volume_24h": 37964338.61799999,
-      "last": 0.1294,
+      "quote_volume_24h": 38287400.278,
+      "last": 0.1286,
       "funding_rate": 0.0001
     },
     {
       "instId": "BNB-USDT-SWAP",
       "base": "BNB",
-      "quote_volume_24h": 36462887.82,
-      "last": 436.5,
+      "quote_volume_24h": 36579086.4635,
+      "last": 433.43,
       "funding_rate": 0.0001
     },
     {
       "instId": "AAVE-USDT-SWAP",
       "base": "AAVE",
-      "quote_volume_24h": 30715275.5712,
-      "last": 92.16,
-      "funding_rate": 3.15583691882e-05
+      "quote_volume_24h": 30126149.200000003,
+      "last": 91.75,
+      "funding_rate": 4.60477375824e-05
     },
     {
       "instId": "AEON-USDT-SWAP",
       "base": "AEON",
-      "quote_volume_24h": 28378892.5944,
-      "last": 0.01524,
+      "quote_volume_24h": 28039375.3671,
+      "last": 0.01503,
       "funding_rate": 5e-05
     },
     {
       "instId": "AKE-USDT-SWAP",
       "base": "AKE",
-      "quote_volume_24h": 27217250.9042,
-      "last": 0.000587,
-      "funding_rate": 0.000119611036565
+      "quote_volume_24h": 27176921.002630003,
+      "last": 0.0005747,
+      "funding_rate": 0.0001363422643713
     },
     {
       "instId": "BCH-USDT-SWAP",
       "base": "BCH",
-      "quote_volume_24h": 23578574.9192,
-      "last": 180.04,
-      "funding_rate": -7.89110902763e-05
+      "quote_volume_24h": 23638065.8789,
+      "last": 178.97,
+      "funding_rate": -7.85379062538e-05
     },
     {
       "instId": "TAO-USDT-SWAP",
       "base": "TAO",
-      "quote_volume_24h": 20310100.14,
-      "last": 160.5,
+      "quote_volume_24h": 20177805.5795,
+      "last": 159.49,
       "funding_rate": 0.0001
     },
     {
       "instId": "OKB-USDT-SWAP",
       "base": "OKB",
-      "quote_volume_24h": 19719650.7486,
-      "last": 79.22,
+      "quote_volume_24h": 19467174.3024,
+      "last": 78.92,
       "funding_rate": 5e-05
     },
     {
       "instId": "ARB-USDT-SWAP",
       "base": "ARB",
-      "quote_volume_24h": 18891717.5181,
-      "last": 0.10605,
+      "quote_volume_24h": 18843531.76341,
+      "last": 0.10503,
       "funding_rate": 0.0001
     },
     {
       "instId": "AVAX-USDT-SWAP",
       "base": "AVAX",
-      "quote_volume_24h": 16253358.527999999,
-      "last": 5.952,
+      "quote_volume_24h": 16220698.514999999,
+      "last": 5.922,
       "funding_rate": 0.0001
-    },
-    {
-      "instId": "PONS-USDT-SWAP",
-      "base": "PONS",
-      "quote_volume_24h": 14031877.0494,
-      "last": 0.14126,
-      "funding_rate": 5e-05
-    },
-    {
-      "instId": "VVV-USDT-SWAP",
-      "base": "VVV",
-      "quote_volume_24h": 13900321.375200002,
-      "last": 26.728,
-      "funding_rate": 0.0002191672388003
     },
     {
       "instId": "MMT-USDT-SWAP",
       "base": "MMT",
-      "quote_volume_24h": 13788476.999999998,
-      "last": 0.1357,
-      "funding_rate": -2.74008845666e-05
+      "quote_volume_24h": 13866849.125,
+      "last": 0.1345,
+      "funding_rate": -1.21088888654e-05
+    },
+    {
+      "instId": "VVV-USDT-SWAP",
+      "base": "VVV",
+      "quote_volume_24h": 13746103.751,
+      "last": 26.57,
+      "funding_rate": 0.0002378006844128
+    },
+    {
+      "instId": "PONS-USDT-SWAP",
+      "base": "PONS",
+      "quote_volume_24h": 13746071.4296,
+      "last": 0.13864,
+      "funding_rate": 5e-05
     },
     {
       "instId": "XPL-USDT-SWAP",
       "base": "XPL",
-      "quote_volume_24h": 12950150.7637,
-      "last": 0.02489,
+      "quote_volume_24h": 12888769.657,
+      "last": 0.02465,
       "funding_rate": 5e-05
     },
     {
       "instId": "FARTCOIN-USDT-SWAP",
       "base": "FARTCOIN",
-      "quote_volume_24h": 12826606.42628,
-      "last": 0.06844,
-      "funding_rate": 5e-05
-    },
-    {
-      "instId": "BASED-USDT-SWAP",
-      "base": "BASED",
-      "quote_volume_24h": 12690618.679599999,
-      "last": 0.05492,
+      "quote_volume_24h": 12714544.72843,
+      "last": 0.06781,
       "funding_rate": 5e-05
     },
     {
       "instId": "JELLYJELLY-USDT-SWAP",
       "base": "JELLYJELLY",
-      "quote_volume_24h": 12595043.47,
-      "last": 0.06715,
-      "funding_rate": 0.0003075375613803
+      "quote_volume_24h": 12467922.24,
+      "last": 0.06665,
+      "funding_rate": 0.0002971930148719
+    },
+    {
+      "instId": "BASED-USDT-SWAP",
+      "base": "BASED",
+      "quote_volume_24h": 12356422.543399999,
+      "last": 0.05447,
+      "funding_rate": 5e-05
     },
     {
       "instId": "DOT-USDT-SWAP",
       "base": "DOT",
-      "quote_volume_24h": 12247464.828,
-      "last": 0.582,
-      "funding_rate": 1.91043493166e-05
+      "quote_volume_24h": 11970703.978,
+      "last": 0.5788,
+      "funding_rate": 2.38652757769e-05
     },
     {
       "instId": "GRVT-USDT-SWAP",
       "base": "GRVT",
-      "quote_volume_24h": 12002839.787999999,
-      "last": 0.13368,
-      "funding_rate": 0.0003751025922453
-    },
-    {
-      "instId": "MON-USDT-SWAP",
-      "base": "MON",
-      "quote_volume_24h": 10909480.877279999,
-      "last": 0.008136,
-      "funding_rate": 5e-05
+      "quote_volume_24h": 11903202.224,
+      "last": 0.13318,
+      "funding_rate": 0.0002689575783819
     },
     {
       "instId": "TRX-USDT-SWAP",
       "base": "TRX",
-      "quote_volume_24h": 10901826.589200001,
-      "last": 0.27922,
-      "funding_rate": 8.83078185513e-05
+      "quote_volume_24h": 10864382.760000002,
+      "last": 0.279,
+      "funding_rate": 8.59145896943e-05
+    },
+    {
+      "instId": "MON-USDT-SWAP",
+      "base": "MON",
+      "quote_volume_24h": 10751391.96363,
+      "last": 0.008007,
+      "funding_rate": 5e-05
     },
     {
       "instId": "XLM-USDT-SWAP",
       "base": "XLM",
-      "quote_volume_24h": 9783327.6906,
-      "last": 0.11918,
-      "funding_rate": 7.93223364678e-05
+      "quote_volume_24h": 9642125.2004,
+      "last": 0.11836,
+      "funding_rate": 6.88338863834e-05
     },
     {
       "instId": "ONDO-USDT-SWAP",
       "base": "ONDO",
-      "quote_volume_24h": 9641151.114,
-      "last": 0.2087,
+      "quote_volume_24h": 9576100.24,
+      "last": 0.2072,
       "funding_rate": 0.0001
     },
     {
       "instId": "USELESS-USDT-SWAP",
       "base": "USELESS",
-      "quote_volume_24h": 9015911.094,
-      "last": 0.09454,
+      "quote_volume_24h": 8881644.17,
+      "last": 0.0934,
       "funding_rate": 5e-05
     },
     {
       "instId": "ALGO-USDT-SWAP",
       "base": "ALGO",
-      "quote_volume_24h": 8554018.108000001,
-      "last": 0.10168,
+      "quote_volume_24h": 8536867.0536,
+      "last": 0.10086,
       "funding_rate": 0.0001
     },
     {
       "instId": "INJ-USDT-SWAP",
       "base": "INJ",
-      "quote_volume_24h": 7781804.7482,
-      "last": 4.802,
-      "funding_rate": -0.0001728701929997
+      "quote_volume_24h": 7765827.220799999,
+      "last": 4.752,
+      "funding_rate": -0.0001868329131298
     },
     {
       "instId": "GRAM-USDT-SWAP",
       "base": "GRAM",
-      "quote_volume_24h": 7182052.935,
-      "last": 0.7575,
+      "quote_volume_24h": 7160121.129,
+      "last": 0.753,
       "funding_rate": 5e-05
     },
     {
       "instId": "OP-USDT-SWAP",
       "base": "OP",
-      "quote_volume_24h": 7036896.71556,
-      "last": 0.06546,
+      "quote_volume_24h": 7046412.785099999,
+      "last": 0.06502,
       "funding_rate": 0.0001
     },
     {
       "instId": "ICP-USDT-SWAP",
       "base": "ICP",
-      "quote_volume_24h": 6931252.061799999,
-      "last": 1.468,
+      "quote_volume_24h": 6939461.04169,
+      "last": 1.457,
+      "funding_rate": 0.0001
+    },
+    {
+      "instId": "HBAR-USDT-SWAP",
+      "base": "HBAR",
+      "quote_volume_24h": 6910329.63,
+      "last": 0.047,
+      "funding_rate": 8.89616059452e-05
+    },
+    {
+      "instId": "SHIB-USDT-SWAP",
+      "base": "SHIB",
+      "quote_volume_24h": 6904944.2952000005,
+      "last": 3.192e-06,
       "funding_rate": 0.0001
     },
     {
       "instId": "WLFI-USDT-SWAP",
       "base": "WLFI",
-      "quote_volume_24h": 6922625.4594,
-      "last": 0.00642,
-      "funding_rate": 0.0003780522681369
-    },
-    {
-      "instId": "HBAR-USDT-SWAP",
-      "base": "HBAR",
-      "quote_volume_24h": 6879778.1325,
-      "last": 0.04725,
-      "funding_rate": 0.0001
-    },
-    {
-      "instId": "SHIB-USDT-SWAP",
-      "base": "SHIB",
-      "quote_volume_24h": 6866640.3421,
-      "last": 3.209e-06,
-      "funding_rate": 0.0001
+      "quote_volume_24h": 6878830.50411,
+      "last": 0.006427,
+      "funding_rate": 0.0001164134370677
     },
     {
       "instId": "APT-USDT-SWAP",
       "base": "APT",
-      "quote_volume_24h": 6775494.5706,
-      "last": 0.3494,
-      "funding_rate": 7.29922613464e-05
-    },
-    {
-      "instId": "CFX-USDT-SWAP",
-      "base": "CFX",
-      "quote_volume_24h": 6751124.716499999,
-      "last": 0.03249,
-      "funding_rate": -0.0004493742141748
+      "quote_volume_24h": 6731290.8712,
+      "last": 0.3464,
+      "funding_rate": 8.28714319826e-05
     },
     {
       "instId": "ETC-USDT-SWAP",
       "base": "ETC",
-      "quote_volume_24h": 6539578.635600001,
-      "last": 4.716,
-      "funding_rate": 2.5533714969e-05
+      "quote_volume_24h": 6500704.4863,
+      "last": 4.687,
+      "funding_rate": 3.37775393462e-05
     },
     {
       "instId": "PENGU-USDT-SWAP",
       "base": "PENGU",
-      "quote_volume_24h": 6293325.9468,
-      "last": 0.003292,
-      "funding_rate": 3.619062982e-07
-    },
-    {
-      "instId": "PROS-USDT-SWAP",
-      "base": "PROS",
-      "quote_volume_24h": 6255053.280499999,
-      "last": 0.6829,
-      "funding_rate": 5e-05
+      "quote_volume_24h": 6275811.644,
+      "last": 0.003268,
+      "funding_rate": -2.3280856562e-06
     },
     {
       "instId": "TIA-USDT-SWAP",
       "base": "TIA",
-      "quote_volume_24h": 6186350.7535,
-      "last": 0.2495,
-      "funding_rate": 3.31592378871e-05
+      "quote_volume_24h": 6159401.7081,
+      "last": 0.2469,
+      "funding_rate": 2.68076915831e-05
     },
     {
       "instId": "WIF-USDT-SWAP",
       "base": "WIF",
-      "quote_volume_24h": 6016806.5156,
-      "last": 0.1138,
+      "quote_volume_24h": 5981323.345,
+      "last": 0.113,
       "funding_rate": 5e-05
     },
     {
       "instId": "NMR-USDT-SWAP",
       "base": "NMR",
-      "quote_volume_24h": 5529309.7665,
-      "last": 9.237,
-      "funding_rate": -6.32574458587e-05
+      "quote_volume_24h": 5544451.858499999,
+      "last": 9.171,
+      "funding_rate": -9.34979369909e-05
     },
     {
       "instId": "ARX-USDT-SWAP",
       "base": "ARX",
-      "quote_volume_24h": 5473065.216,
-      "last": 0.1824,
-      "funding_rate": 0.0001797235632029
+      "quote_volume_24h": 5455525.184,
+      "last": 0.1814,
+      "funding_rate": 6.54331606338e-05
     },
     {
       "instId": "LDO-USDT-SWAP",
       "base": "LDO",
-      "quote_volume_24h": 5225597.846,
-      "last": 0.2066,
-      "funding_rate": 7.82874540464e-05
+      "quote_volume_24h": 5215656.7875,
+      "last": 0.2055,
+      "funding_rate": 8.57075393985e-05
     },
     {
       "instId": "CRV-USDT-SWAP",
       "base": "CRV",
-      "quote_volume_24h": 4954269.135199999,
-      "last": 0.1316,
+      "quote_volume_24h": 4976178.367500001,
+      "last": 0.1305,
       "funding_rate": 0.0001
     },
     {
       "instId": "ORDI-USDT-SWAP",
       "base": "ORDI",
-      "quote_volume_24h": 4836934.6024,
-      "last": 2.248,
+      "quote_volume_24h": 4858253.568000001,
+      "last": 2.24,
       "funding_rate": 5e-05
     },
     {
       "instId": "SENT-USDT-SWAP",
       "base": "SENT",
-      "quote_volume_24h": 4799558.285999999,
-      "last": 0.02754,
+      "quote_volume_24h": 4657950.13,
+      "last": 0.02755,
       "funding_rate": 5e-05
     },
     {
       "instId": "ZRO-USDT-SWAP",
       "base": "ZRO",
-      "quote_volume_24h": 4531440.4509000005,
-      "last": 0.6589,
+      "quote_volume_24h": 4493458.164,
+      "last": 0.652,
       "funding_rate": 5e-05
     },
     {
       "instId": "ALLO-USDT-SWAP",
       "base": "ALLO",
-      "quote_volume_24h": 4331643.5205,
-      "last": 0.15255,
+      "quote_volume_24h": 4291707.2451,
+      "last": 0.15081,
       "funding_rate": 5e-05
-    },
-    {
-      "instId": "MEME-USDT-SWAP",
-      "base": "MEME",
-      "quote_volume_24h": 4062689.08372,
-      "last": 0.0003527,
-      "funding_rate": -0.0008052967788955
     },
     {
       "instId": "EIGEN-USDT-SWAP",
       "base": "EIGEN",
-      "quote_volume_24h": 4046377.7612799997,
-      "last": 0.07418,
+      "quote_volume_24h": 4026378.2847599997,
+      "last": 0.07332,
       "funding_rate": 5e-05
     },
     {
       "instId": "ASTER-USDT-SWAP",
       "base": "ASTER",
-      "quote_volume_24h": 4011497.6622,
-      "last": 0.3962,
-      "funding_rate": 4.40793179896e-05
-    },
-    {
-      "instId": "FLOKI-USDT-SWAP",
-      "base": "FLOKI",
-      "quote_volume_24h": 4002191.4600000004,
-      "last": 1.548e-05,
-      "funding_rate": 0.0001
+      "quote_volume_24h": 4001756.0858,
+      "last": 0.3958,
+      "funding_rate": 3.24452733992e-05
     },
     {
       "instId": "CHIP-USDT-SWAP",
       "base": "CHIP",
-      "quote_volume_24h": 3820046.4879999994,
-      "last": 0.01741,
+      "quote_volume_24h": 3792888.96,
+      "last": 0.0172,
+      "funding_rate": 5e-05
+    },
+    {
+      "instId": "LAB-USDT-SWAP",
+      "base": "LAB",
+      "quote_volume_24h": 3789109.0351199997,
+      "last": 0.01996,
       "funding_rate": 5e-05
     },
     {
       "instId": "NES-USDT-SWAP",
       "base": "NES",
-      "quote_volume_24h": 3805666.7500000005,
-      "last": 0.0646,
-      "funding_rate": -0.0008772555175155
-    },
-    {
-      "instId": "LAB-USDT-SWAP",
-      "base": "LAB",
-      "quote_volume_24h": 3794257.06919,
-      "last": 0.02051,
-      "funding_rate": 5e-05
-    },
-    {
-      "instId": "SKY-USDT-SWAP",
-      "base": "SKY",
-      "quote_volume_24h": 3649342.136,
-      "last": 0.04664,
-      "funding_rate": 4.52007341787e-05
+      "quote_volume_24h": 3736325.3619999997,
+      "last": 0.0647,
+      "funding_rate": -0.0007455590302633
     },
     {
       "instId": "KAITO-USDT-SWAP",
       "base": "KAITO",
-      "quote_volume_24h": 3490620.3751999997,
-      "last": 0.1108,
+      "quote_volume_24h": 3467568.7382,
+      "last": 0.1102,
       "funding_rate": 5e-05
     },
     {
       "instId": "PI-USDT-SWAP",
       "base": "PI",
-      "quote_volume_24h": 3375281.4494999996,
-      "last": 0.05182,
-      "funding_rate": -5.43003602493e-05
-    },
-    {
-      "instId": "JUP-USDT-SWAP",
-      "base": "JUP",
-      "quote_volume_24h": 3338457.552,
-      "last": 0.1951,
-      "funding_rate": 5e-05
+      "quote_volume_24h": 3351291.1075,
+      "last": 0.05125,
+      "funding_rate": -5.96036669184e-05
     },
     {
       "instId": "JTO-USDT-SWAP",
       "base": "JTO",
-      "quote_volume_24h": 3323693.9699999997,
-      "last": 0.153,
+      "quote_volume_24h": 3328873.9188,
+      "last": 0.1509,
       "funding_rate": 5e-05
     },
     {
       "instId": "DGAI-USDT-SWAP",
       "base": "DGAI",
-      "quote_volume_24h": 3312886.023,
-      "last": 0.8213,
+      "quote_volume_24h": 3319501.02,
+      "last": 0.8187,
+      "funding_rate": 5e-05
+    },
+    {
+      "instId": "JUP-USDT-SWAP",
+      "base": "JUP",
+      "quote_volume_24h": 3297321.8529999997,
+      "last": 0.1939,
       "funding_rate": 5e-05
     },
     {
       "instId": "ETHFI-USDT-SWAP",
       "base": "ETHFI",
-      "quote_volume_24h": 3192628.2482000003,
-      "last": 0.3713,
+      "quote_volume_24h": 3174682.5031999997,
+      "last": 0.3686,
       "funding_rate": 5e-05
-    },
-    {
-      "instId": "AERO-USDT-SWAP",
-      "base": "AERO",
-      "quote_volume_24h": 2972818.4699999997,
-      "last": 0.3534,
-      "funding_rate": 4.56594652012e-05
     },
     {
       "instId": "ATOM-USDT-SWAP",
       "base": "ATOM",
-      "quote_volume_24h": 2929599.344,
-      "last": 0.934,
+      "quote_volume_24h": 2972179.4280000003,
+      "last": 0.929,
       "funding_rate": 0.0001
+    },
+    {
+      "instId": "AERO-USDT-SWAP",
+      "base": "AERO",
+      "quote_volume_24h": 2955129.516,
+      "last": 0.3519,
+      "funding_rate": 2.86668860341e-05
     },
     {
       "instId": "DASH-USDT-SWAP",
       "base": "DASH",
-      "quote_volume_24h": 2900266.3871999998,
-      "last": 28.08,
+      "quote_volume_24h": 2872756.8728,
+      "last": 27.88,
       "funding_rate": 5e-05
     },
     {
       "instId": "CASHCAT-USDT-SWAP",
       "base": "CASHCAT",
-      "quote_volume_24h": 2845527.756,
-      "last": 0.04838,
+      "quote_volume_24h": 2829502.836,
+      "last": 0.0478,
       "funding_rate": 5e-05
     },
     {
       "instId": "BEAT-USDT-SWAP",
       "base": "BEAT",
-      "quote_volume_24h": 2782679.2550000004,
-      "last": 0.0425,
-      "funding_rate": 0.0002881810690436
+      "quote_volume_24h": 2764839.98537,
+      "last": 0.04181,
+      "funding_rate": 0.0002689011691025
     },
     {
       "instId": "FET-USDT-SWAP",
       "base": "FET",
-      "quote_volume_24h": 2697163.7083,
-      "last": 0.09221,
+      "quote_volume_24h": 2689345.4502000003,
+      "last": 0.09123,
       "funding_rate": 5e-05
     },
     {
       "instId": "STX-USDT-SWAP",
       "base": "STX",
-      "quote_volume_24h": 2586122.385,
-      "last": 0.1835,
-      "funding_rate": 3.81004172372e-05
-    },
-    {
-      "instId": "GRASS-USDT-SWAP",
-      "base": "GRASS",
-      "quote_volume_24h": 2572962.942,
-      "last": 0.3036,
-      "funding_rate": 5e-05
-    },
-    {
-      "instId": "NIGHT-USDT-SWAP",
-      "base": "NIGHT",
-      "quote_volume_24h": 2553168.1005,
-      "last": 0.035505,
-      "funding_rate": -1.73905658222e-05
+      "quote_volume_24h": 2582517.426,
+      "last": 0.1814,
+      "funding_rate": 4.4804828707e-05
     },
     {
       "instId": "AVNT-USDT-SWAP",
       "base": "AVNT",
-      "quote_volume_24h": 2535416.92645,
-      "last": 0.05545,
-      "funding_rate": -0.0009109005867031
-    },
-    {
-      "instId": "ONE-USDT-SWAP",
-      "base": "ONE",
-      "quote_volume_24h": 2525321.439,
-      "last": 0.000895,
-      "funding_rate": 0.0002159506096258
-    },
-    {
-      "instId": "APE-USDT-SWAP",
-      "base": "APE",
-      "quote_volume_24h": 2518550.137391,
-      "last": 0.05171,
-      "funding_rate": -0.000303584898312
-    },
-    {
-      "instId": "CT-USDT-SWAP",
-      "base": "CT",
-      "quote_volume_24h": 2391724.917,
-      "last": 0.1467,
-      "funding_rate": 0.0001371032425928
-    },
-    {
-      "instId": "BOME-USDT-SWAP",
-      "base": "BOME",
-      "quote_volume_24h": 2357748.5794,
-      "last": 0.0004393,
-      "funding_rate": 5e-05
+      "quote_volume_24h": 2559442.0631399998,
+      "last": 0.05574,
+      "funding_rate": -0.0008510874627395
     }
   ]
 }
