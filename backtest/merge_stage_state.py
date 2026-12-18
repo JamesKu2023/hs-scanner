@@ -1,0 +1,108 @@
+#!/usr/bin/env python
+"""T-72: merge stage_tracking state with the latest copy on origin before a workflow commits.
+
+A chain run refreshes state at its start and may commit ~15-30 min later. Its
+`git pull --rebase -X theirs` then lets that stale copy overwrite newer
+stage-watch commits. On 12-18 13:35 this wiped `emitted` and the KAITO branch-B
+flags written by stage-watch at 13:32, and the 13:51 scan re-emitted and re-woke
+the same KAITO neck-reclaim notice.
+
+Merge rules (monotonic; never drops progress):
+- emitted: union by key. If both sides have a key, keep the record that was woken
+  (wake_attempted) if only one was; otherwise keep the earlier `at`.
+- tickets: union by event_id; per ticket union of fields. Local wins on conflict,
+  except terminal_reason / *_emitted / *_hinted / *_warned / *_confirmed flags are
+  kept if either side has them truthy. `invalidated` is dropped when the merged
+  ticket has neck_reclaim_confirmed (old 「破位失效」 marker must not stop branch B).
+- delivered_tickets: union by event_id, local wins on conflict.
+- other top-level keys: local wins, remote-only keys kept.
+
+Usage: merge_stage_state.py LOCAL REMOTE_COPY
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+STICKY_SUFFIXES = ("_emitted", "_hinted", "_warned", "_confirmed")
+
+
+def _load(p: Path) -> dict:
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _merge_emitted(local: dict, remote: dict) -> dict:
+    out = dict(remote)
+    for k, lv in local.items():
+        rv = out.get(k)
+        if not isinstance(rv, dict) or not isinstance(lv, dict):
+            out[k] = lv
+            continue
+        lw, rw = bool(lv.get("wake_attempted")), bool(rv.get("wake_attempted"))
+        if lw != rw:
+            out[k] = lv if lw else rv
+        elif str(rv.get("at") or "") and str(rv.get("at") or "") < str(lv.get("at") or ""):
+            out[k] = rv
+        else:
+            out[k] = lv
+    return out
+
+
+def _merge_ticket(local: dict, remote: dict) -> dict:
+    out = dict(remote)
+    out.update(local)
+    for src in (remote, local):
+        for f, v in src.items():
+            if (f == "terminal_reason" or f.endswith(STICKY_SUFFIXES)) and v and not out.get(f):
+                out[f] = v
+    if out.get("terminal_reason") and not out.get("terminal_at"):
+        for src in (remote, local):
+            if src.get("terminal_at"):
+                out["terminal_at"] = src["terminal_at"]
+    if out.get("neck_reclaim_confirmed") and out.get("invalidated"):
+        out.pop("invalidated", None)
+        out["invalidated_cleared_by_branch_b"] = True
+    return out
+
+
+def merge(local: dict, remote: dict) -> dict:
+    out = dict(remote)
+    out.update(local)
+    out["emitted"] = _merge_emitted(local.get("emitted") or {}, remote.get("emitted") or {})
+    lt, rt = local.get("tickets") or {}, remote.get("tickets") or {}
+    tickets = {}
+    for tid in list(rt) + [t for t in lt if t not in rt]:
+        a, b = lt.get(tid), rt.get(tid)
+        if isinstance(a, dict) and isinstance(b, dict):
+            tickets[tid] = _merge_ticket(a, b)
+        else:
+            tickets[tid] = a if isinstance(a, dict) else b
+    out["tickets"] = tickets
+    dd = dict(remote.get("delivered_tickets") or {})
+    dd.update(local.get("delivered_tickets") or {})
+    out["delivered_tickets"] = dd
+    return out
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 3:
+        print(__doc__)
+        return 2
+    local_p, remote_p = Path(argv[1]), Path(argv[2])
+    if not local_p.exists() or not remote_p.exists():
+        print(f"[merge-stage-state] skip: local={local_p.exists()} remote={remote_p.exists()}")
+        return 0
+    merged = merge(_load(local_p), _load(remote_p))
+    local_p.write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"[merge-stage-state] emitted={len(merged['emitted'])} tickets={len(merged['tickets'])} "
+          f"delivered={len(merged['delivered_tickets'])}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

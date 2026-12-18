@@ -134,6 +134,12 @@ jobs:
         run: |
           git config user.name "hs-scanner-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # T-72: keep stage-tracking progress committed by the other workflow meanwhile.
+          git fetch -q --no-tags origin "${GITHUB_REF_NAME}"
+          git show "origin/${GITHUB_REF_NAME}:state/stage_tracking/stage_tracking_followup_state.json" > /tmp/remote_stage_state.json 2>/dev/null || rm -f /tmp/remote_stage_state.json
+          if [ -f /tmp/remote_stage_state.json ]; then
+            python backtest/merge_stage_state.py state/stage_tracking/stage_tracking_followup_state.json /tmp/remote_stage_state.json || true
+          fi
           git add -- state/stage_tracking
           bad="$(git diff --cached --name-only | grep -Ev '^state/stage_tracking/' || true)"
           secretish="$(git diff --cached --name-only | grep -Ei 'webhook|secret|\.env|sqlite|box_push|notify_runtime' || true)"
@@ -147,7 +153,17 @@ jobs:
           if git diff --cached --quiet; then echo "stage_tracking state unchanged"; exit 0; fi
           git commit -q -m "stage-watch $(TZ=Asia/Shanghai date '+%m-%d %H:%M') Asia/Shanghai [skip ci]"
           for i in 1 2 3; do
-            git pull -q --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            if git pull -q --rebase -X theirs origin "${GITHUB_REF_NAME}"; then
+              git show "origin/${GITHUB_REF_NAME}:state/stage_tracking/stage_tracking_followup_state.json" > /tmp/remote_stage_state.json 2>/dev/null || rm -f /tmp/remote_stage_state.json
+              if [ -f /tmp/remote_stage_state.json ] && [ -f state/stage_tracking/stage_tracking_followup_state.json ]; then
+                python backtest/merge_stage_state.py state/stage_tracking/stage_tracking_followup_state.json /tmp/remote_stage_state.json || true
+                if ! git diff --quiet -- state/stage_tracking/stage_tracking_followup_state.json; then
+                  git add -- state/stage_tracking/stage_tracking_followup_state.json
+                  git commit -q --amend --no-edit
+                fi
+              fi
+              git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            fi
             sleep 5
           done
           echo "::warning::stage-watch state push failed after 3 tries"

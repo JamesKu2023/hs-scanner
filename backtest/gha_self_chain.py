@@ -311,8 +311,42 @@ def cmd_wait(env: dict | None = None, sleep=time.sleep, now: datetime | None = N
     print(f"[chain] chained={int(chained)} unscanned={int(unscanned)} "
           f"last_15m={last or '-'} sleep={sec}s", flush=True)
     if sec > 0:
-        sleep(sec)
+        if str(env.get("HS_CHAIN_STAGE_WATCH", "0")).strip() == "1":
+            _sleep_with_stage_watch(sec, sleep)
+        else:
+            sleep(sec)
     return 0
+
+
+STAGE_WATCH_EVERY_SEC = 300
+
+
+def _run_stage_watch_once() -> None:
+    """T-72: hs-stage-watch's */5 cron never fired (0 schedule runs), so the chain runs the
+    lightweight stage watch itself while it waits. Failures never break the chain."""
+    import subprocess
+    import sys as _sys
+    try:
+        rc = subprocess.run(
+            [_sys.executable, str(Path(__file__).resolve().parent / "gha_stage_watch.py")],
+            timeout=240,
+        ).returncode
+        print(f"[chain] stage-watch during wait rc={rc}", flush=True)
+    except Exception as ex:  # noqa: BLE001
+        print(f"[chain] stage-watch during wait failed: {type(ex).__name__}: {ex}", flush=True)
+
+
+def _sleep_with_stage_watch(sec: int, sleep=time.sleep, every: int = STAGE_WATCH_EVERY_SEC,
+                            watch=_run_stage_watch_once) -> None:
+    """Sleep `sec` seconds in total, running the stage watch about every `every` seconds."""
+    remaining = int(sec)
+    while remaining > 0:
+        chunk = min(every, remaining)
+        sleep(chunk)
+        remaining -= chunk
+        # Skip a watch right at the end; the post-scan stage watch covers that moment.
+        if remaining > 60:
+            watch()
 
 
 def cmd_guard(env: dict | None = None) -> int:

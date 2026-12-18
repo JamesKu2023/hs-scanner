@@ -111,6 +111,12 @@ jobs:
           # schedule/manual heal scans immediately. A run started by dispatch
           # (chain=1) waits until 45s after the next close if the bar is current.
           CHAINED: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.chain == '1' && '1' || '0' }}
+          # T-72: run the lightweight stage watch about every 5 min during the wait.
+          HS_CHAIN_STAGE_WATCH: "1"
+          HS_PUSH_DISABLED: "0"
+          HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
+          HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
+          MPLBACKEND: Agg
           TZ: Asia/Shanghai
         run: bash backtest/gha_self_chain_dispatch.sh wait
 
@@ -132,11 +138,29 @@ jobs:
           echo "::notice::hs-scan-chain primary live mode: HS_PUSH_DISABLED=${HS_PUSH_DISABLED} (scan.yml remains disabled to prevent double-push)."
           python backtest/gha_runner.py
 
+      - name: Lightweight stage watch after scan
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
+        continue-on-error: true
+        env:
+          HS_PUSH_DISABLED: "0"
+          HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
+          HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
+          TZ: Asia/Shanghai
+          MPLBACKEND: Agg
+          GITHUB_ACTIONS: "true"
+        run: python backtest/gha_stage_watch.py
+
       - name: Commit state
         if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         run: |
           git config user.name "hs-scanner-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # T-72: keep stage-tracking progress committed by the other workflow meanwhile.
+          git fetch -q --no-tags origin "${GITHUB_REF_NAME}"
+          git show "origin/${GITHUB_REF_NAME}:state/stage_tracking/stage_tracking_followup_state.json" > /tmp/remote_stage_state.json 2>/dev/null || rm -f /tmp/remote_stage_state.json
+          if [ -f /tmp/remote_stage_state.json ]; then
+            python backtest/merge_stage_state.py state/stage_tracking/stage_tracking_followup_state.json /tmp/remote_stage_state.json || true
+          fi
           git add -- state charts core_pool.json okx_pool.json
           bad="$(git diff --cached --name-only | grep -Ev '^(state/|charts/|core_pool.json$|okx_pool.json$)' || true)"
           secretish="$(git diff --cached --name-only | grep -Ei 'webhook|secret|\.env|sqlite|box_push|notify_runtime' || true)"
@@ -150,7 +174,17 @@ jobs:
           if git diff --cached --quiet; then echo "state unchanged"; exit 0; fi
           git commit -q -m "state $(TZ=Asia/Shanghai date '+%m-%d %H:%M') Asia/Shanghai [skip ci]"
           for i in 1 2 3; do
-            git pull -q --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            if git pull -q --rebase -X theirs origin "${GITHUB_REF_NAME}"; then
+              git show "origin/${GITHUB_REF_NAME}:state/stage_tracking/stage_tracking_followup_state.json" > /tmp/remote_stage_state.json 2>/dev/null || rm -f /tmp/remote_stage_state.json
+              if [ -f /tmp/remote_stage_state.json ] && [ -f state/stage_tracking/stage_tracking_followup_state.json ]; then
+                python backtest/merge_stage_state.py state/stage_tracking/stage_tracking_followup_state.json /tmp/remote_stage_state.json || true
+                if ! git diff --quiet -- state/stage_tracking/stage_tracking_followup_state.json; then
+                  git add -- state/stage_tracking/stage_tracking_followup_state.json
+                  git commit -q --amend --no-edit
+                fi
+              fi
+              git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            fi
             sleep 5
           done
           echo "::warning::state push failed after 3 tries"

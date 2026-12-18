@@ -1031,7 +1031,14 @@ def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
     cand = json.loads(path.read_text(encoding="utf-8"))
     payload = json.loads(json.dumps(cand, ensure_ascii=False))
     payload.pop("_key", None)
-    payload.pop("_push", None)
+    _had_push = "_push" in payload
+    _inner_push = payload.pop("_push", None)
+    # T-72: older candidate files were written with push=False even when _push was true.
+    # The emitted meta records the real decision; fall back to a leftover _push.
+    if "push" in entry:
+        _stamp_push(payload, bool(entry.get("push")))
+    elif _had_push:
+        _stamp_push(payload, bool(_inner_push))
     if entry.get("notification_id"):
         payload["notification_id"] = entry["notification_id"]
     payload.update(
@@ -1057,11 +1064,24 @@ def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
             "notification_id": payload.get("notification_id")}
 
 
+def _stamp_push(cand: dict, do_push: bool) -> dict:
+    """Mirror the internal _push decision onto top-level push and signals[].push."""
+    cand["push"] = bool(do_push)
+    for s in cand.get("signals") or []:
+        if isinstance(s, dict):
+            s["push"] = bool(do_push)
+    return cand
+
+
 def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None = None):
     key = cand.pop("_key")
-    do_push = cand.pop("_push", True)
+    do_push = bool(cand.pop("_push", True))
     if key in state["emitted"]:
         return None
+    # T-72: the written/woken candidate must carry the real push decision. It used to keep the
+    # hard-coded push=False from build_stage_candidate, so the notify routine silently dropped
+    # delivered-ticket stage notices (e.g. KAITO stage_neck_reclaim_warn 12-18 13:32).
+    _stamp_push(cand, do_push)
     out_path = OUT_DIR / (key.replace("|", "_") + ".json")
     _atomic_write(out_path, cand)
     meta = {
@@ -2103,6 +2123,13 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
         ticket_state["retest_success_open"] = True
 
     # --- T-67 分支 B（反攻颈线成功后：结局 B1 止损终结 / 结局 B2 35U → 30U → 20U） ---
+    # T-72: 「破位失效」is the old retest label for closes back on the far side of the neck. Once
+    # three closes confirm the neck reclaim (branch B) that label is expected and must not stop
+    # branch B tracking. Real endings stay terminal_reason (right shoulder/stop, TP1, expiry).
+    # invalidated is only ever written from the 「破位失效」 label, even if retest_final later changes.
+    if ticket_state.get("neck_reclaim_confirmed") and ticket_state.get("invalidated"):
+        ticket_state.pop("invalidated", None)
+        ticket_state["invalidated_cleared_by_branch_b"] = True
     if ticket_state.get("neck_reclaim_confirmed") and bars and not ticket_state.get("invalidated"):
         ticket_state["branch"] = "B"
         ri = ticket_state.get("neck_reclaim_complete_i")
@@ -2498,7 +2525,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         ))
                         ticket_state["time_exit_emitted"] = True
 
-    if r.get("final") and str(r["final"]).startswith("破位失效"):
+    if r.get("final") and str(r["final"]).startswith("破位失效") and not ticket_state.get("neck_reclaim_confirmed"):
         ticket_state["invalidated"] = True
 
     if not x.get("_skip_initial_sizing"):
