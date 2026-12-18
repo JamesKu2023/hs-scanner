@@ -25,9 +25,13 @@ scan_out/scan_cursor.json records the latest closed bar scanned per timeframe.
 A no-miss 30-minute incremental round only considers closed bars after that
 timestamp, and never earlier than the trailing 30-minute window
 (example: a 10:00 scan, then 10:30 only looks after 10:00; 15m still at most two bars).
-After a missed slot / long pause / clock jump, scan_mode is catchup_valid_window:
-inspect missed closed bars inside the existing validity window (15m: ENTRY_FRESH_BARS
-plus remainder of the break bar; 1H/4H: 1+valid_bars), not only the latest closed bar.
+After a missed slot / long pause / clock jump, or when a planned timeframe
+produced no last_bar, scan_mode is catchup_valid_window: inspect missed closed
+bars inside the existing validity window (15m: ENTRY_FRESH_BARS plus remainder
+of the break bar; 1H/4H: 1+valid_bars), not only the latest closed bar. A planned
+timeframe that wrote no last_bar keeps its previous cursor bar and is listed in
+incomplete_tfs until a later round records a last_bar. A timeframe that was not
+planned this round stays incomplete if it already was.
 A 20-minute in-process gap watchdog (from last scan completion) also forces this
 catchup after a stall or mid-scan pause, and writes a file+log event for the
 coordinator; it does not change the official :00/:30 slots, does not POST a
@@ -350,6 +354,18 @@ def ensure_core_pool() -> None:
         return
     except Exception as e:  # noqa: BLE001  (fapi blocked on GitHub runners)
         log(f"core pool rebuild via fapi failed: {type(e).__name__}; trying spot-ticker fallback")
+    # Keep a previously qualified USDT-M pool instead of replacing it with a spot-ranked pool.
+    # Spot ranking drops perp-only coins (including USELESS) and changes the scanned universe.
+    if not missing:
+        try:
+            prev_pool = json.loads(POOL_PATH.read_text(encoding="utf-8"))
+            prev_src = ((prev_pool.get("rules") or {}).get("source") or "")
+            prev_n = len(prev_pool.get("symbols") or [])
+            if prev_src != "spot_fallback" and prev_n >= 100:
+                log("keeping the previous qualified USDT-M core pool; not replacing it with spot-ticker fallback")
+                return
+        except (OSError, ValueError, TypeError):
+            pass
     try:
         import binance_data
         pool = binance_data.build_pool_from_spot(top_n=100)
@@ -764,25 +780,40 @@ def finish_round(plan: dict, next_slot_dt: datetime | None = None, now: datetime
     stats_fresh = 0
     stats_entry = 0
     stats_retest = 0
+    prev_cursor = read_cursor()
+    prev_incomplete = [tf for tf in (prev_cursor.get("incomplete_tfs") or []) if tf in ("15m", "1h", "4h")]
+    incomplete_tfs: list[str] = []
     for tf in ("15m", "1h", "4h"):
         st = ROUND_STATS.get(tf) or {}
+        planned = bool((plan.get("bars") or {}).get(tf))
         if st.get("last_bar"):
             last_bars[tf] = st["last_bar"]
         else:
-            # unchanged timeframe: keep previous cursor / signals last_bar
-            prev = cursor_last_bar(tf)
-            latest = latest_closed_bar(tf, now)
-            if prev is not None and prev >= latest:
-                last_bars[tf] = prev.strftime("%Y-%m-%d %H:%M")
-            elif plan.get("bars", {}).get(tf):
-                last_bars[tf] = plan["bars"][tf][-1]
+            prev = cursor_last_bar(tf, cursor=prev_cursor)
+            # A planned scan that left no last_bar timed out or failed.
+            # Do not advance to the planned end bar: the next incremental
+            # 30-minute window would otherwise skip those unscanned bars.
+            if planned:
+                if prev is not None:
+                    last_bars[tf] = prev.strftime("%Y-%m-%d %H:%M")
+                incomplete_tfs.append(tf)
+            elif tf in prev_incomplete:
+                if prev is not None:
+                    last_bars[tf] = prev.strftime("%Y-%m-%d %H:%M")
+                incomplete_tfs.append(tf)
             else:
-                last_bars[tf] = latest.strftime("%Y-%m-%d %H:%M")
+                # unchanged timeframe: keep previous cursor / signals last_bar
+                latest = latest_closed_bar(tf, now)
+                if prev is not None and prev >= latest:
+                    last_bars[tf] = prev.strftime("%Y-%m-%d %H:%M")
+                else:
+                    last_bars[tf] = latest.strftime("%Y-%m-%d %H:%M")
         stats_fresh += int(st.get("fresh") or 0)
         stats_entry += int(st.get("n_entry") or 0)
         stats_retest += int(st.get("n_retest") or 0)
     mode = plan.get("mode") or "incremental"
-    write_cursor(now, last_bars, mode, next_slot_dt=next_slot_dt)
+    write_cursor(now, last_bars, mode, next_slot_dt=next_slot_dt,
+                 incomplete_tfs=incomplete_tfs or None)
     brief = write_scan_brief({
         "scan_time": now.strftime("%Y-%m-%d %H:%M:%S"),
         "mode": mode,
@@ -1123,13 +1154,15 @@ def read_cursor(path: Path | None = None) -> dict:
 
 
 def write_cursor(now: datetime, last_bars: dict, mode: str, next_slot_dt: datetime | None = None,
-                 path: Path | None = None) -> None:
+                 path: Path | None = None, incomplete_tfs: list[str] | None = None) -> None:
     payload = {
         "updated_shanghai": now.astimezone(TZ).strftime("%Y-%m-%d %H:%M:%S") if now.tzinfo else now.strftime("%Y-%m-%d %H:%M:%S"),
         "mode": mode,
         "last_closed_bars": {tf: val for tf, val in last_bars.items() if val},
         "next_slot_shanghai": next_slot_dt.strftime("%Y-%m-%d %H:%M:%S") if next_slot_dt else None,
     }
+    if incomplete_tfs:
+        payload["incomplete_tfs"] = list(incomplete_tfs)
     dest = path or CURSOR_PATH
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -1211,7 +1244,7 @@ def increment_bars(tf: str, now: datetime | None = None, last: datetime | None =
 
 def scan_mode(now: datetime, late_sec: float = 0.0, jumps: list | None = None,
               cursor: dict | None = None) -> str:
-    """catchup_valid_window after a missed slot / long pause / clock jump / missing cursor; else incremental."""
+    """catchup_valid_window after a missed slot / long pause / clock jump / missing cursor / incomplete_tfs; else incremental."""
     # A missed slot (late beyond grace) must not stay incremental and thereby
     # rely on a 30-minute cap that can miss a still-valid already-closed break.
     if late_sec > MISSED_SLOT_GRACE_SEC:
@@ -1221,6 +1254,8 @@ def scan_mode(now: datetime, late_sec: float = 0.0, jumps: list | None = None,
         if wall >= INCREMENT_WINDOW.total_seconds() - 1:
             return "catchup_valid_window"
     data = cursor if cursor is not None else read_cursor()
+    if (data or {}).get("incomplete_tfs"):
+        return "catchup_valid_window"
     last_done = parse_bar_shanghai((data or {}).get("updated_shanghai") or "")
     if last_done is None:
         # Lost or never-written cursor: inspect the validity window, not only the latest bar.
