@@ -322,7 +322,8 @@ def test_reclaim_warn_and_third_notification_rebreak_both_sides():
     assert rb_s and rb_s[0].get("_push") is True
     assert rb_l and rb_l[0].get("_push") is True
     for txt in (rb_s[0]["text"], rb_l[0]["text"]):
-        assert "第三次通知" in txt
+        assert "第三次通知" not in txt
+        assert "第二次" in txt
         assert "可市价加仓" in txt
         assert "挂限价委托加仓" in txt
 
@@ -408,8 +409,8 @@ def test_branch_b_30u_second_break_emits_without_prior_35u():
     rb_l = [c for c in cl if c.get("kind") == "stage_rebreak_third_entry"]
     assert rb_s and rb_s[0].get("_push") is True
     assert rb_l and rb_l[0].get("_push") is True
-    assert rb_s[0]["text"].startswith("概要：回攻右肩失败后第二次跌破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。")
-    assert rb_l[0]["text"].startswith("概要：回攻右肩失败后第二次突破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。")
+    assert rb_s[0]["text"].startswith("概要：回攻右肩失败后，第二次跌破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。")
+    assert rb_l[0]["text"].startswith("概要：回攻右肩失败后，第二次突破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。")
 
 
 def test_all_12_summary_lines_short_and_long():
@@ -430,23 +431,23 @@ def test_all_12_summary_lines_short_and_long():
          "概要：回攻右肩成功，本笔持仓失败，建议止损离场。",
          "概要：回攻右肩成功，本笔持仓失败，建议止损离场。"),
         ("stage_rs_reject_second_entry",
-         "概要：回攻右肩失败，形态仍有效，提示加仓 35U。",
-         "概要：回攻右肩失败，形态仍有效，提示加仓 35U。"),
+         "概要：回攻颈线成功，但回攻右肩失败，处于观察阶段，暂不加仓。",
+         "概要：回攻颈线成功，但回攻右肩失败，处于观察阶段，暂不加仓。"),
         ("stage_rebreak_third_entry",
-         "概要：回攻右肩失败后第二次跌破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。",
-         "概要：回攻右肩失败后第二次突破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。"),
+         "概要：回攻右肩失败后，第二次跌破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。",
+         "概要：回攻右肩失败后，第二次突破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。"),
         ("stage_fourth_entry_hint",
          "概要：已跌破前低，提示加仓 20U。",
          "概要：已突破前高，提示加仓 20U。"),
         ("stage_fib_1.0",
-         "概要：已到第一指引位，斐波那契 1.0，已入场的可考虑部分止盈，未入场的不追。",
-         "概要：已到第一指引位，斐波那契 1.0，已入场的可考虑部分止盈，未入场的不追。"),
+         "概要：已到斐波那契 1.0，可作为止盈参考。",
+         "概要：已到斐波那契 1.0，可作为止盈参考。"),
         ("stage_fib_1.272",
-         "概要：已到第二指引位，斐波那契 1.272，未入场的不追。",
-         "概要：已到第二指引位，斐波那契 1.272，未入场的不追。"),
+         "概要：已到斐波那契 1.272，可作为止盈参考。",
+         "概要：已到斐波那契 1.272，可作为止盈参考。"),
         ("stage_fib_1.618",
-         "概要：已到第三指引位，斐波那契 1.618，形态目标达成。",
-         "概要：已到第三指引位，斐波那契 1.618，形态目标达成。"),
+         "概要：已到斐波那契 1.618，可作为止盈参考。",
+         "概要：已到斐波那契 1.618，可作为止盈参考。"),
     ]
     for kind, exp_s, exp_l in pairs:
         s = STF._summary_for_stage(kind, "阶段", "当前")

@@ -233,7 +233,7 @@ def test_branch_b_rebreak_volume_gate_both_sides():
         _bar(T0 + 3 * STEP, 100.6, 101.2, 100.5, 101.0, 1000.0),  # 3 closes above neck
         _bar(T0 + 4 * STEP, 101.0, 101.9, 100.8, 101.1, 1000.0),  # RS reject -> 35U
     ]
-    # 7a. Low-volume close back below neck (vol=700 < MA20=1000) -> MUST be blocked
+    # 7a. Low-volume close back below neck (vol=700 < MA20=1000) -> 2026-12-18 合并规则：量比仅作参考，照常推送
     bars_low_vol = bars_base + [
         _bar(T0 + 5 * STEP, 101.1, 101.2, 99.0, 99.2, 700.0),
     ]
@@ -242,12 +242,15 @@ def test_branch_b_rebreak_volume_gate_both_sides():
         ts_s={"first_entry_hinted": True},
         ts_l={"first_entry_hinted": True},
     )
-    assert "stage_rebreak_third_entry" not in [c["kind"] for c in cs_lv if c.get("_push")]
-    assert "stage_rebreak_third_entry" not in [c["kind"] for c in cl_lv if c.get("_push")]
-    assert ts_lv_s.get("branch_b_rebreak_vol_blocked", {}).get("vol_ratio") == pytest.approx(0.7)
-    assert ts_lv_l.get("branch_b_rebreak_vol_blocked", {}).get("vol_ratio") == pytest.approx(0.7)
+    rb_lv_s = [c for c in cs_lv if c["kind"] == "stage_rebreak_third_entry" and c.get("_push")]
+    rb_lv_l = [c for c in cl_lv if c["kind"] == "stage_rebreak_third_entry" and c.get("_push")]
+    assert rb_lv_s and rb_lv_l
+    assert "0.70×MA20，仅作参考" in rb_lv_s[0]["text"]
+    assert ts_lv_s.get("branch_b_rebreak_vol_reference", {}).get("vol_ratio") == pytest.approx(0.7)
+    assert ts_lv_l.get("branch_b_rebreak_vol_reference", {}).get("vol_ratio") == pytest.approx(0.7)
 
-    # 7b. Follow-up high-volume close below neck (vol=1400 >= MA20=950 -> ratio=1.47x) -> PASSES both sides
+    # 7b. Follow-up high-volume close below neck: the earlier low-volume close already triggered the
+    #     third notification (volume is reference only), so it is emitted once and not duplicated.
     bars_hi_vol = bars_low_vol + [
         _bar(T0 + 6 * STEP, 99.2, 99.4, 98.5, 98.7, 1400.0),
     ]
@@ -259,7 +262,13 @@ def test_branch_b_rebreak_volume_gate_both_sides():
     rb_s = [c for c in cs_hv if c["kind"] == "stage_rebreak_third_entry" and c.get("_push")]
     rb_l = [c for c in cl_hv if c["kind"] == "stage_rebreak_third_entry" and c.get("_push")]
     assert len(rb_s) == 1 and len(rb_l) == 1
-    assert "触发级别：主周期(15m)实体放量破颈" in rb_s[0]["text"]
-    assert "量比 1.47×MA20" in rb_s[0]["text"]
-    assert "触发级别：主周期(15m)实体放量破颈" in rb_l[0]["text"]
-    assert "量比 1.47×MA20" in rb_l[0]["text"]
+    assert "0.70×MA20，仅作参考" in rb_s[0]["text"]
+    assert "0.70×MA20，仅作参考" in rb_l[0]["text"]
+
+    # 7c. High-volume first close back below neck keeps the 放量 label, both sides
+    bars_hv_first = bars_base + [_bar(T0 + 5 * STEP, 101.1, 101.2, 99.0, 99.2, 1500.0)]
+    cs_h1, cl_h1, _, _ = _eval_both(bars_hv_first, ts_s={"first_entry_hinted": True}, ts_l={"first_entry_hinted": True})
+    h_s = [c for c in cs_h1 if c["kind"] == "stage_rebreak_third_entry" and c.get("_push")]
+    h_l = [c for c in cl_h1 if c["kind"] == "stage_rebreak_third_entry" and c.get("_push")]
+    assert h_s and h_l
+    assert "触发级别：主周期(15m)实体放量破颈" in h_s[0]["text"]

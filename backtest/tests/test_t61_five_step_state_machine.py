@@ -249,9 +249,10 @@ def test_step5_rs_reject_third_entry_with_ltf_and_sizing():
     c = next(x for x in cands if x["kind"] == "stage_rs_reject_second_entry")
     assert c.get("_push") is True
     assert "反攻右肩失败" in c["text"]
-    assert "第二次入场" in c["text"] and "可亏 35" in c["text"]
+    # 2026-12-18 20:49：回攻右肩失败改为观察阶段，暂不加仓，不再提示 35U
+    assert "处于观察阶段，暂不加仓" in c["text"]
+    assert "可亏 35" not in c["text"] and "35U" not in c["text"]
     assert "低周期共振理由" in c["text"]
-    assert "仓位核算（mock 50 双情景）" in c["text"]
     assert ts.get("branch_b_second_hinted") is True
     assert ts.get("branch_b_second_suggested_stop") is not None
 
@@ -262,12 +263,13 @@ def test_step5_blocked_when_ltf_not_ok():
     ts = {"first_entry_hinted": True}
     with mock.patch.object(S, "format_size_block", return_value="仓位核算（mock）"):
         cands = S.evaluate_ticket(x, bars, 0, ts)
-    # candidate may be recorded but must not push
+    # 2026-12-18 合并规则：低周期未共振仅作参考，35U 照常推送
     rej = [x for x in cands if x["kind"] == "stage_rs_reject_second_entry"]
     assert rej, _kinds(cands)
-    assert rej[0].get("_push") is False
-    assert "拦截不推送" in rej[0]["text"] or "低周期未共振" in rej[0]["text"]
-    assert ts.get("branch_b_second_hinted") is not True
+    assert rej[0].get("_push") is True
+    assert "低周期未共振" in rej[0]["text"]
+    assert "拦截不推送" not in rej[0]["text"]
+    assert ts.get("branch_b_second_hinted") is True
 
 
 def test_step5_no_false_third_without_reclaim():
@@ -304,8 +306,8 @@ def test_ihs_mirror_step4_warn_and_step5_third():
     assert "连续 3 根收盘站稳颈线下方" in w["text"] or "连续3根收盘站稳颈线下方" in w["text"]
     t = next(c for c in cands if c["kind"] == "stage_rs_reject_second_entry")
     assert t.get("_push") is True
-    assert "第二次入场" in t["text"]
-    assert "仓位核算（mock long 50）" in t["text"]
+    assert "处于观察阶段，暂不加仓" in t["text"]
+    assert "35U" not in t["text"]
     assert "追空" not in t["text"]
     assert ts.get("branch_b_second_hinted") is True
 

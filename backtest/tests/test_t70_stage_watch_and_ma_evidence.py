@@ -139,7 +139,7 @@ def test_compute_ma_and_ltf_evidence_mirror():
     ("stage_second_entry_hint", "30U"),
     ("stage_third_entry_hint", "50U"),
     ("stage_neck_reclaim_warn", ""),
-    ("stage_rs_reject_second_entry", "35U"),
+    ("stage_rs_reject_second_entry", "观察阶段，暂不加仓"),
     ("stage_rebreak_third_entry", "30U"),
     ("stage_fourth_entry_hint", "20U"),
     ("stage_rs_reclaim_exit", ""),

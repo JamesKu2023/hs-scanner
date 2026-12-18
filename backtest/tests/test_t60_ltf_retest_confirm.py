@@ -263,8 +263,10 @@ class TestTimeoutDegrade(unittest.TestCase):
         ltf = {"ok": False, "reason_text": "低周期未共振（拦截不推送）：测试"}
         cand = {"text": "body", "_push": True, "signals": [{"text": "body"}]}
         out = S._apply_ltf_to_candidate(cand, ltf)
-        self.assertFalse(out["_push"])
+        # 2026-12-18 合并规则：低周期结果仅作参考，不扣发
+        self.assertTrue(out["_push"])
         self.assertIn("低周期未共振", out["text"])
+        self.assertIn("仅作参考，不扣发", out["text"])
 
 
 class TestIntegrationEvaluateShortGates(unittest.TestCase):
@@ -296,7 +298,8 @@ class TestIntegrationEvaluateShortGates(unittest.TestCase):
                 body="test body", confirm_close_ms=1_700_000_000_000, push=True,
             )
             cand = S._apply_ltf_to_candidate(cand, ltf)
-            self.assertFalse(cand["_push"])
+            # 2026-12-18 合并规则：低周期结果仅作参考，不扣发
+            self.assertTrue(cand["_push"])
 
 
 if __name__ == "__main__":

@@ -147,12 +147,12 @@ def test_branch_b_outcome2_full_35_30_20_and_guards_both_sides():
         _bar(T0 + 7 * STEP, 99.2, 99.3, 96.5, 96.8),      # breaks post_neck_low=97.5; moved=3.2/10=32%<75%, RR=(96.8-90)/(102.5-96.8)=1.19>=1.0 -> 20U!
     ]
 
-    # 4a. Verify LTF 5-wave hard block stops 35U
+    # 4a. 2026-12-18 合并规则：LTF 五浪结果仅作参考，35U 照常推送
     ts_blk = {"first_entry_hinted": True}
     with mock.patch.object(STF, "_ltf_gate_retest", side_effect=_block_ltf_five_wave),          mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
         c_blk = STF.evaluate_ticket(_x_short(), bars_s[:5], T0 - STEP, ts_blk)
-    assert not [c for c in c_blk if c["kind"] == "stage_rs_reject_second_entry" and c.get("_push")]
-    assert ts_blk.get("branch_b_second_hinted") is not True
+    assert [c for c in c_blk if c["kind"] == "stage_rs_reject_second_entry" and c.get("_push")]
+    assert ts_blk.get("branch_b_second_hinted") is True
 
     # 4b. Verify single wick at bar 5 does NOT trigger 30U
     ts_wick = {"first_entry_hinted": True}
@@ -171,13 +171,12 @@ def test_branch_b_outcome2_full_35_30_20_and_guards_both_sides():
     for expected in ("stage_neck_reclaim_warn", "stage_rs_reject_second_entry", "stage_rebreak_third_entry", "stage_fourth_entry_hint"):
         assert expected in ks, ks
         assert expected in kl, kl
-    # Verify total risk = 15 + 35 + 30 + 20 = 100U
+    # 2026-12-18 20:49：右肩失败改为观察阶段不加仓；加仓档为 15 + 30 + 20
     assert (
         int(STF._STAGE_CASH_BY_KIND["stage_first_entry_hint"])
-        + int(STF._STAGE_CASH_BY_KIND["stage_rs_reject_second_entry"])
         + int(STF._STAGE_CASH_BY_KIND["stage_rebreak_third_entry"])
         + int(STF._STAGE_CASH_BY_KIND["stage_fourth_entry_hint"])
-    ) == 100
+    ) == 65
     # Verify mirror text on 4th entry
     t4_l = next(c["text"] for c in cl if c["kind"] == "stage_fourth_entry_hint")
     assert "分支B突破前高" in t4_l and "20 USDT" in t4_l

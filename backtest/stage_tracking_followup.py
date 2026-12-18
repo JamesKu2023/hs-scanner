@@ -917,7 +917,7 @@ _STAGE_ADD_NOTE = {
     "stage_first_entry_hint": "第1仓 15U（总可亏上限 15U）",
     "stage_second_entry_hint": "第2仓加仓至 30U（较第1仓加 15U，总可亏上限 30U）",
     "stage_third_entry_hint": "第3仓加仓至 50U（较前仓加 20U，总可亏上限 50U）",
-    "stage_rs_reject_second_entry": "分支B第2仓 35U（第1仓15U+本档35U，总可亏上限 50U）",
+    "stage_rs_reject_second_entry": "观察阶段，暂不加仓",
     "stage_rebreak_third_entry": "分支B第3仓 30U（总可亏上限按分支B控制，统一锁死官方止损）",
     "stage_fourth_entry_hint": "分支B第4仓 20U（总可亏上限按分支B控制，统一锁死官方止损）",
 }
@@ -1099,12 +1099,12 @@ _STAGE_SUMMARY_BY_KIND = {
     "stage_neck_reclaim_warn": "概要：连续三根收盘回到颈线内侧，回攻颈线成功，警示，暂不加仓，继续观察右肩。",
     "stage_retest_success_exit": "概要：回攻右肩成功，本笔持仓失败，建议止损离场。",
     "stage_rs_stop_exit": "概要：回攻右肩成功，本笔持仓失败，建议止损离场。",
-    "stage_rs_reject_second_entry": "概要：回攻右肩失败，形态仍有效，提示加仓 35U。",
-    "stage_rebreak_third_entry": "概要：回攻右肩失败后第二次跌破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。",
+    "stage_rs_reject_second_entry": "概要：回攻颈线成功，但回攻右肩失败，处于观察阶段，暂不加仓。",
+    "stage_rebreak_third_entry": "概要：回攻右肩失败后，第二次跌破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。",
     "stage_fourth_entry_hint": "概要：已跌破前低，提示加仓 20U。",
-    "stage_fib_1.0": "概要：已到第一指引位，斐波那契 1.0，已入场的可考虑部分止盈，未入场的不追。",
-    "stage_fib_1.272": "概要：已到第二指引位，斐波那契 1.272，未入场的不追。",
-    "stage_fib_1.618": "概要：已到第三指引位，斐波那契 1.618，形态目标达成。",
+    "stage_fib_1.0": "概要：已到斐波那契 1.0，可作为止盈参考。",
+    "stage_fib_1.272": "概要：已到斐波那契 1.272，可作为止盈参考。",
+    "stage_fib_1.618": "概要：已到斐波那契 1.618，可作为止盈参考。",
 }
 
 
@@ -1363,8 +1363,14 @@ def _ltf_gate_retest(
 
 
 def _apply_ltf_to_candidate(cand: dict, ltf: dict) -> dict:
-    """Append LTF reason; force record-only when not ok."""
+    """Append LTF reason as reference only.
+
+    三栋 2026-12-18：阶段通知不得漏发，技术/低周期佐证仅作参考，不得把 _push 置 False。
+    """
     note = (ltf or {}).get("reason_text") or ""
+    note = note.replace("（拦截不推送）", "（仅作参考，不扣发）")
+    if not (ltf or {}).get("ok", True) and note and "仅作参考，不扣发" not in note:
+        note = note.rstrip() + "（仅作参考，不扣发）"
     nl = chr(10)
     if note:
         if cand.get("text"):
@@ -1372,8 +1378,7 @@ def _apply_ltf_to_candidate(cand: dict, ltf: dict) -> dict:
         for s in cand.get("signals") or []:
             if s.get("text"):
                 s["text"] = s["text"].rstrip() + nl + note
-    if not (ltf or {}).get("ok"):
-        cand["_push"] = False
+    cand["ltf_reference_ok"] = bool((ltf or {}).get("ok", True))
     return cand
 
 
@@ -1912,7 +1917,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             f"收盘 {above['close']}，外延颈 {above['neck']:.8g}。"
             f"发出持仓风险警告：价格已回到颈线上方，尚未触及右肩/官方止损；"
             f"形态仍然有效，但有失效风险，暂不加仓，继续观察右肩；"
-            f"若后续反攻右肩失败将按分支B提示加仓35U，若二次破颈将按第三次通知提示加仓30U。本条不作新开单/加仓提示。只通知不下单。"
+            f"若后续反攻右肩失败，进入观察阶段，暂不加仓；之后若二次破颈，再提示加仓30U。本条不作新开单/加仓提示。只通知不下单。"
             + ((" " + impulse_note) if impulse_note else "")
         )
         _reclaim_entry_hint = (
@@ -1951,7 +1956,10 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
         body = (
             f"{x['exchange']} {x['symbol']} {x['tf']} 斐波那契 {hit['name']}："
             f"{hit['word']}。{hit['bar']} 最低 {hit['low']} 触及指引位 {hit['level']}。"
-            f"{partial}官方 TP1/TP2 不动。只通知不下单。"
+            f"斐波那契 {hit['name']} 可作为止盈参考。"
+            + (f"官方 TP1 {x.get('tp1')} 仍为第一大目标（用于核对盈亏比是否达到 1:1），可能与某一斐波那契位重合。"
+               if x.get("tp1") is not None else "官方 TP1 仍为第一大目标（用于核对盈亏比是否达到 1:1），可能与某一斐波那契位重合。")
+            + f"{partial}官方 TP1/TP2 数值不动。只通知不下单。"
         )
         out.append(build_stage_candidate(
             kind=f"stage_fib_{hit['name']}", x=x,
@@ -2352,10 +2360,9 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         f"（最高 {rej['high']}，右肩 {rej['rs']}），"
                         f"收盘未站上右肩、未触及官方止损 {rej['stop']}。"
                         f"{rej.get('rs_note') or ''}。"
-                        f"提示第二次入场（分支B）：单笔预算可亏 35 USDT（离官方止损最近，盈亏比最肥）。"
-                        f"官方止损仍为 {sug['official']}（公式未改）。"
-                        f"建议保护止损参考：{sug['suggested']}（{sug['basis']}）。"
-                        f"只通知不下单。"
+                        f"回攻颈线成功，但回攻右肩失败，处于观察阶段，暂不加仓；"
+                        f"之后若朝突破方向二次破颈，再提示加仓。"
+                        f"官方止损仍为 {sug['official']}（公式未改）。只通知不下单。"
                     )
                     x5 = dict(x, _entry_tier="second")
                     ltf5 = _ltf_gate_retest(
@@ -2367,11 +2374,11 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         ltf5["reason_text"] = ((ltf5.get("reason_text") or "").rstrip() + "\n" + rej["rs_note"]).strip()
                     cand_b21 = _apply_ltf_to_candidate(build_stage_candidate(
                         kind="stage_rs_reject_second_entry", x=x,
-                        stage="提示第二次入场（分支B·反攻右肩失败，可亏35）",
-                        entry_hint="分支B第二次入场（可亏35）",
-                        situation="反攻颈线成功后反攻右肩失败，提示分支B第2仓（35U）",
+                        stage="回攻颈线成功（继续跟踪）",
+                        entry_hint="观察阶段，暂不加仓",
+                        situation="回攻颈线成功但反攻右肩失败，处于观察阶段，暂不加仓",
                         body=body_b21, confirm_close_ms=rej["confirm_close_ms"],
-                        extra_key=f"rsrej35|{rej['complete_bar']}", push=True, stage_cash="35",
+                        extra_key=f"rsrej35|{rej['complete_bar']}", push=True,
                     ), ltf5)
                     out.append(cand_b21)
                     ticket_state["branch_b_suggested_stop"] = sug
@@ -2413,17 +2420,23 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                             _v = _vol(bars[_j])
                             _ma20 = _bar_vol_ma20(bars, _j)
                             _vr = (_v / _ma20) if (_v is not None and _ma20 is not None and _ma20 > 0) else None
-                            if _vr is None or _vr + 1e-12 < 1.0:
-                                ticket_state["branch_b_rebreak_vol_blocked"] = {
+                            # 量比仅作参考：低于 1.0×MA20 或量能缺失也照常触发二次破颈加仓通知（不跳过该棒）
+                            _low_vol = _vr is None or _vr + 1e-12 < 1.0
+                            if _low_vol:
+                                ticket_state["branch_b_rebreak_vol_reference"] = {
                                     "bar": NRT.fmt(_t), "close": float(_cl),
                                     "vol": _v, "ma20": _ma20, "vol_ratio": _vr,
                                 }
-                                continue
                             rb_hit = {
                                 "i": _j, "bar": NRT.fmt(_t), "cms": _cms,
                                 "close": float(_cl), "neck": float(_nk),
-                                "vol": _v, "ma20": _ma20, "vol_ratio": float(_vr),
-                                "trigger_label": f"主周期({x['tf']})实体放量破颈",
+                                "vol": _v, "ma20": _ma20,
+                                "vol_ratio": None if _vr is None else float(_vr),
+                                "trigger_label": (
+                                    f"主周期({x['tf']})收盘破颈（量比仅作参考"
+                                    + ("，未放量" if _low_vol else "") + "）"
+                                    if _low_vol else f"主周期({x['tf']})实体放量破颈"
+                                ),
                             }
                             break
                     if rb_hit is not None:
@@ -2431,7 +2444,9 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                             f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B收盘二次破颈（第3仓）："
                             f"反攻右肩失败后，对应周期于 {rb_hit['bar']} 再次收盘跌破颈线"
                             f"（收盘 {rb_hit['close']:.8g} < 外延颈 {rb_hit['neck']:.8g}，"
-                            f"触发级别：{rb_hit['trigger_label']}，量比 {rb_hit['vol_ratio']:.2f}×MA20）。"
+                            f"触发级别：{rb_hit['trigger_label']}，量比 "
+                            + (f"{rb_hit['vol_ratio']:.2f}×MA20" if rb_hit.get("vol_ratio") is not None else "暂无")
+                            + "，仅作参考）。"
                             f"提示第三次入场（分支B）：单笔预算可亏 30 USDT。"
                             f"官方止损仍为 {x['stop']}（公式未改）。只通知不下单。"
                         )
@@ -2444,8 +2459,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                             kind="stage_rebreak_third_entry", x=x,
                             stage="提示第三次入场（分支B·收盘二次破颈，可亏30）",
                             entry_hint="分支B第三次入场（可亏30）",
-                            situation="第三次通知：反攻右肩失败后对应周期放量收盘二次破颈，提示分支B第3仓（30U）",
-                            body=(body_b22.rstrip() + f" 第三次通知（反攻右肩失败后二次破颈）：可市价加仓，或在颈线价 {rb_hit['neck']:.8g} 处挂限价委托加仓。"), confirm_close_ms=rb_hit["cms"],
+                            situation="反攻右肩失败后对应周期收盘二次破颈，提示加仓30U",
+                            body=(body_b22.rstrip() + f" 回攻右肩失败后，第二次跌破颈线：提示加仓 30U，可市价加仓，或在颈线价 {rb_hit['neck']:.8g} 处挂限价委托加仓。"), confirm_close_ms=rb_hit["cms"],
                             extra_key=f"rebreak30|{rb_hit['bar']}", push=True, stage_cash="30",
                         ), ltf_rb)
                         out.append(cand_b22)
@@ -2882,7 +2897,8 @@ _LONG_PHRASES = [
     ("空头动能", "多头动能"),
     ("向下跌破", "向上突破"),
     ("反攻右肩失败后二次破颈", "回探右肩失败后二次突破颈线"),
-    ("回攻右肩失败后第二次跌破颈线", "回攻右肩失败后第二次突破颈线"),
+    ("回攻右肩失败后，第二次跌破颈线", "回攻右肩失败后，第二次突破颈线"),
+    ("第二次跌破颈线", "第二次突破颈线"),
     ("小周期连续三根收盘跌破颈线", "小周期连续三根收盘突破颈线"),
     ("大周期首次跌破颈线", "大周期首次突破颈线"),
     ("已跌破前低", "已突破前高"),
@@ -3779,7 +3795,6 @@ _STAGE_CASH_BY_KIND = {
     "stage_three_close_left": "15",
     "stage_second_entry_hint": "30",
     "stage_third_entry_hint": "50",
-    "stage_rs_reject_second_entry": "35",
     "stage_rebreak_third_entry": "30",
     "stage_fourth_entry_hint": "20",
     "stage_rs_reject_third_entry": "50",
