@@ -991,7 +991,17 @@
     "touch_neck": 0.6541081081081082,
     "settled": "close_other"
   },
-  "touch|binance|RENDERUSDT|15m|long|1797571800000": {},
+  "touch|binance|RENDERUSDT|15m|long|1797571800000": {
+    "touch_recorded": true,
+    "pattern_cull": true,
+    "pattern_cull_reasons": [
+      "图上右/头 3.300 超出 [0.25,1.5]（6:10:33）",
+      "图上左/右 0.182 超出 [0.5,2.0]（6:10:33）"
+    ],
+    "touch_i_open_ms": 1797604200000,
+    "touch_bar_shanghai": "2026-12-18 22:30",
+    "touch_neck": 1.0394
+  },
   "touch|binance|1000SHIBUSDT|15m|long|1797571800000": {
     "touch_recorded": true,
     "historical_closed_touch": true,
@@ -1055,7 +1065,14 @@
     "touch_neck": 0.20521428571428568,
     "settled": "close_confirmed"
   },
-  "touch|binance|DOTUSDT|15m|long|1797575400000": {},
+  "touch|binance|DOTUSDT|15m|long|1797575400000": {
+    "touch_recorded": true,
+    "std_angle_blocked": true,
+    "neck_standard_angle_deg": -11.5,
+    "touch_i_open_ms": 1797604200000,
+    "touch_bar_shanghai": "2026-12-18 22:30",
+    "touch_neck": 0.5707692307692307
+  },
   "touch|okx|DOT-USDT-SWAP|15m|long|1797570900000": {},
   "touch|okx|WIF-USDT-SWAP|15m|long|1797570900000": {},
   "touch|okx|MMT-USDT-SWAP|15m|short|1797574500000": {},
@@ -1341,8 +1358,29 @@
     "touch_neck": 0.14479333333333333,
     "settled": "close_confirmed"
   },
-  "touch|binance|RENDERUSDT|15m|long|1797589800000": {},
-  "touch|binance|DASHUSDT|15m|long|1797588900000": {},
+  "touch|binance|RENDERUSDT|15m|long|1797589800000": {
+    "touch_recorded": true,
+    "pattern_cull": true,
+    "pattern_cull_reasons": [
+      "图上左/头 0.176 超出 [0.25,1.5]（6:34:9）"
+    ],
+    "touch_i_open_ms": 1797604200000,
+    "touch_bar_shanghai": "2026-12-18 22:30",
+    "touch_neck": 1.0366176470588235
+  },
+  "touch|binance|DASHUSDT|15m|long|1797588900000": {
+    "touch_recorded": true,
+    "pattern_cull": true,
+    "pattern_cull_reasons": [
+      "图上左/头 0.113 超出 [0.25,1.5]（7:62:8）",
+      "图上右/头 0.129 超出 [0.25,1.5]（7:62:8）",
+      "左肩未低于右侧颈峰（ls=28.35 ≥ y2=27.96，ls_vs_right_neck=-0.39）",
+      "纵向肩差/高度 1.282 > 0.65"
+    ],
+    "touch_i_open_ms": 1797604200000,
+    "touch_bar_shanghai": "2026-12-18 22:30",
+    "touch_neck": 27.9312
+  },
   "touch|binance|币安人生USDT|15m|long|1797579900000": {},
   "touch|binance|DOGSUSDT|15m|long|1797588000000": {},
   "touch|binance|PLUMEUSDT|15m|long|1797588000000": {},
@@ -1378,5 +1416,13 @@
     "touch_neck": 77.65888888888888,
     "settled": "reclaimed"
   },
-  "touch|okx|GRVT-USDT-SWAP|15m|long|1797593400000": {}
+  "touch|okx|GRVT-USDT-SWAP|15m|long|1797593400000": {},
+  "touch|binance|SAPIENUSDT|15m|short|1797592500000": {
+    "touch_recorded": true,
+    "historical_closed_touch": true,
+    "touch_i_open_ms": 1797603300000,
+    "touch_bar_shanghai": "2026-12-18 22:15",
+    "touch_neck": 0.043776666666666665,
+    "settled": "close_other"
+  }
 }
