@@ -56,7 +56,7 @@ class T51(unittest.TestCase):
             self.assertIn(word, t)
             self.assertIn("建议数量：" + size, t)
             self.assertIn("锁定安全杠杆：21×", t)
-            self.assertIn("所需保证金：约 33.00 USDT", t)
+            self.assertNotIn("保证金", t)
             self.assertIn("预估强平价：0.1034", t)
             self.assertIn("只通知不下单", t)
 
@@ -68,7 +68,8 @@ class T51(unittest.TestCase):
             t = S.format_size_block(X, "30")
         self.assertIn("合并仓（轻仓＋加仓后", t)
         self.assertIn("累计 20656 张", t)
-        self.assertIn("建议追加逐仓保证金约 12.50 USDT", t)
+        self.assertIn("请注意强平风险", t)
+        self.assertNotIn("保证金", t)
         S._SIZE_CACHE.clear()
         with mock.patch.object(S.subprocess, "run", return_value=proc(fake_data(need_add=True))):
             t = S.format_size_block(X, "50")
@@ -81,7 +82,8 @@ class T51(unittest.TestCase):
         d.pop("combined")
         with mock.patch.object(S.subprocess, "run", return_value=proc(d)):
             t = S.format_size_block(X, "30")
-        self.assertNotIn("追加逐仓保证金约", t)
+        self.assertNotIn("请注意强平风险", t)
+        self.assertNotIn("保证金", t)
 
     def test_timeout_degrades(self):
         with mock.patch.object(S.subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 12)) as m:

@@ -347,6 +347,8 @@ def _margin_note(v, include_margin=True):
     else:
         base = f"强平距离为止损距离 {_fmt(v.get('liq_mult'))} 倍"
     if not include_margin:
+        if v.get("need_add_margin"):
+            return base + "，强平距离不足止损距离 2 倍，请注意强平风险"
         return base
     if v.get("need_add_margin"):
         return base + f"，需追加逐仓保证金约 {_fmt(v.get('suggested_add_margin'))} USDT"
@@ -652,19 +654,23 @@ def scenario_plan(market, exchange, side, stage_cash, price, stop, *, prior=None
     return out
 
 
-def _liq_line(v):
+def _liq_line(v, include_margin=True):
     if not v:
         return ""
     if v.get("liq_before_stop"):
         s = "止损已不在均价亏损方向外侧"
     else:
         s = f"强平距离为止损距离 {_fmt(v.get('liq_mult'))} 倍"
+    if not include_margin:
+        if v.get("need_add_margin"):
+            return s + "，强平距离不足止损距离 2 倍，请注意强平风险"
+        return s
     if v.get("need_add_margin"):
         return s + f"，需追加逐仓保证金约 {_fmt(v.get('suggested_add_margin'))} USDT"
     return s + "，不需追加逐仓保证金"
 
 
-def _scenario_block_text(b, stage_cash, side, price, label_stop):
+def _scenario_block_text(b, stage_cash, side, price, label_stop, include_margin=False):
     lines = []
     c2 = b.get("case2_not_entered") or {}
     c1 = b.get("case1_entered")
@@ -673,8 +679,8 @@ def _scenario_block_text(b, stage_cash, side, price, label_stop):
         h = (f"情况一（前面已入场）：已有 {c1['prior_size_display']}，均价 {_fp(c1['prior_avg'])}，"
              f"按{label_stop} {_fp(stop)} 可亏约 {_fmt(c1['prior_loss'])} USDT；")
         if c1.get("need_add"):
-            h += (f"需要加仓，按本次价 {_fp(price)} 还需加 {c1['add_size_display']}"
-                  f"（加仓保证金约 {_fmt(c1['add_margin'])} USDT），把总可亏补足到 {stage_cash} USDT")
+            m_add = f"（加仓保证金约 {_fmt(c1['add_margin'])} USDT）" if include_margin else ""
+            h += f"需要加仓，按本次价 {_fp(price)} 还需加 {c1['add_size_display']}{m_add}，把总可亏补足到 {stage_cash} USDT"
         elif c1.get("below_min_size"):
             h += "剩余额度不足最小下单量，不加仓"
         else:
@@ -682,17 +688,22 @@ def _scenario_block_text(b, stage_cash, side, price, label_stop):
         lines.append(h)
         c = c1.get("combined")
         if c:
+            cm_seg = f"保证金约 {_fmt(c['margin'])} USDT，" if include_margin else ""
             lines.append(f"  合并仓：{c['size_display']}，合并均价 {_fp(c['avg_entry'])}，杠杆 {c1.get('leverage')}×，"
-                         f"保证金约 {_fmt(c['margin'])} USDT，止损 {_fp(stop)}，预估强平价 {_fp(c['estimated_liq_price'])}，"
-                         + _liq_line(c))
+                         f"{cm_seg}止损 {_fp(stop)}，预估强平价 {_fp(c['estimated_liq_price'])}，"
+                         + _liq_line(c, include_margin=include_margin))
     if c2.get("ok"):
+        m2_seg = f"保证金约 {_fmt(c2['margin'])} USDT，" if include_margin else ""
         s = (f"情况二（前面未入场，本次首次单开）：入场 {_fp(price)}，单开 {c2['size_display']}（目标总可亏{stage_cash}），"
-             f"安全杠杆 {c2['leverage']}×，保证金约 {_fmt(c2['margin'])} USDT，止损 {_fp(stop)}，"
+             f"安全杠杆 {c2['leverage']}×，{m2_seg}止损 {_fp(stop)}，"
              f"预估强平价 {_fp(c2['estimated_liq_price'])}（强平距离为止损距离 {_fmt(c2['liq_mult'])} 倍）")
-        if c2.get("need_add_margin"):
-            s += f"，需追加逐仓保证金约 {_fmt(c2.get('suggested_add_margin'))} USDT"
-        else:
-            s += "，不需追保"
+        if include_margin:
+            if c2.get("need_add_margin"):
+                s += f"，需追加逐仓保证金约 {_fmt(c2.get('suggested_add_margin'))} USDT"
+            else:
+                s += "，不需追保"
+        elif c2.get("need_add_margin"):
+            s += "，强平距离不足止损距离 2 倍，请注意强平风险"
         if c2.get("leverage_note"):
             s += f"；{c2['leverage_note']}"
         lines.append(s)
@@ -701,7 +712,7 @@ def _scenario_block_text(b, stage_cash, side, price, label_stop):
     return lines
 
 
-def format_scenario_text(sp, exchange, symbol):
+def format_scenario_text(sp, exchange, symbol, include_margin=False):
     stage_cash = sp["stage_cash"]; side = sp["side"]; price = sp["price"]
     name = "第二档 加仓" if stage_cash == "30" else "第三档 二次加仓"
     side_cn = "做多" if side == "long" else "做空"
@@ -710,11 +721,11 @@ def format_scenario_text(sp, exchange, symbol):
     if sp.get("prior_basis_note"):
         lines.append(f"已有仓基准：{sp['prior_basis_note']}")
     lines.append(f"【按官方止损 {_fp(sp['stop'])}】")
-    lines += _scenario_block_text(sp["official"], stage_cash, side, price, "官方止损")
+    lines += _scenario_block_text(sp["official"], stage_cash, side, price, "官方止损", include_margin=include_margin)
     if stage_cash == "50":
         if sp.get("tight") :
             lines.append(f"【收紧保护止损参考（只紧不松）{_fp(sp['tight_stop'])}】")
-            lines += _scenario_block_text(sp["tight"], stage_cash, side, price, "收紧止损")
+            lines += _scenario_block_text(sp["tight"], stage_cash, side, price, "收紧止损", include_margin=include_margin)
             c1 = sp["tight"].get("case1_entered") or {}
             c = c1.get("combined")
             if c:
@@ -727,7 +738,10 @@ def format_scenario_text(sp, exchange, symbol):
     lines.append("纪律：逐仓同向合并持仓不拆分布止损，统一守同一止损线以锁死总可亏上限。"
                  + ("第一、二档沿用官方结构止损（右肩±0.5×ATR），不调动止损线。" if stage_cash == "30"
                     else "第三档以官方止损为底线；收紧保护止损只紧不松。"))
-    lines.append("估算，实时维持保证金档位与资金费以下单预览为准。只通知不下单。未回踩不追。")
+    if include_margin:
+        lines.append("估算，实时维持保证金档位与资金费以下单预览为准。只通知不下单。未回踩不追。")
+    else:
+        lines.append("估算，实时档位与资金费以下单预览为准。只通知不下单。未回踩不追。")
     return "\n".join(lines)
 
 

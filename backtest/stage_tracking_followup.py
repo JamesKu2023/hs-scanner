@@ -1015,7 +1015,7 @@ def format_size_block(x: dict, stage_cash: str) -> str:
         return f"仓位核算（{label}）：暂未取到（{type(exn).__name__}），入场前再核。只通知不下单。"
 
 
-def _format_size_block_legacy(x: dict, stage_cash: str, data: dict) -> str:
+def _format_size_block_legacy(x: dict, stage_cash: str, data: dict, include_margin: bool = False) -> str:
     label = STAGE_LABEL.get(str(stage_cash), f"可亏{stage_cash}")
     try:
         locked = data.get("locked_leverage")
@@ -1029,7 +1029,8 @@ def _format_size_block_legacy(x: dict, stage_cash: str, data: dict) -> str:
             mult = cur.get("liq_mult_at_locked")
             lines.append(f"建议数量：{size}")
             lines.append(f"锁定安全杠杆：{locked or '—'}×（三档安全杠杆中的较低者；后面不改杠杆，用数量控该档可亏）")
-            lines.append(f"所需保证金：约 {_f(margin)} USDT")
+            if include_margin:
+                lines.append(f"所需保证金：约 {_f(margin)} USDT")
             tail = f"预估强平价：{_fp(liq)}"
             if mult is not None:
                 tail += f"（强平距离为止损距离 {_f(mult)} 倍）"
@@ -1058,18 +1059,28 @@ def _format_size_block_legacy(x: dict, stage_cash: str, data: dict) -> str:
                 crow = c
         if crow is not None and str(stage_cash) != "15":
             unit = "张" if (data.get("exchange") == "okx") else "币"
+            cm_seg = f"保证金约 {_f(crow.get('cum_margin'))} USDT，" if include_margin else ""
             lines.append(
                 f"合并仓（{crow.get('label')}，按前序均已在同一入场价成交估算）：累计 {crow.get('cum_size')} {unit}，"
-                f"保证金约 {_f(crow.get('cum_margin'))} USDT，预估强平价 {_fp(crow.get('estimated_liq_price'))}，"
+                f"{cm_seg}预估强平价 {_fp(crow.get('estimated_liq_price'))}，"
                 f"强平距离为止损距离 {_f(crow.get('liq_mult'))} 倍"
             )
             if crow.get("need_add_margin"):
-                lines.append(f"提示：合并仓强平距离不足止损距离 2 倍，建议追加逐仓保证金约 {_f(crow.get('suggested_add_margin'))} USDT（不替你操作）。")
+                if include_margin:
+                    lines.append(f"提示：合并仓强平距离不足止损距离 2 倍，建议追加逐仓保证金约 {_f(crow.get('suggested_add_margin'))} USDT（不替你操作）。")
+                else:
+                    lines.append("提示：合并仓强平距离不足止损距离 2 倍，请注意强平风险（不替你操作）。")
             else:
-                lines.append("合并仓强平距离达到止损距离 2 倍，暂不需要追加逐仓保证金。")
+                lines.append("合并仓强平距离达到止损距离 2 倍，暂不需要追加逐仓保证金。" if include_margin else "合并仓强平距离达到止损距离 2 倍。")
         elif crow is not None and crow.get("need_add_margin"):
-            lines.append(f"提示：强平距离不足止损距离 2 倍，建议追加逐仓保证金约 {_f(crow.get('suggested_add_margin'))} USDT（不替你操作）。")
-        lines.append("估算，实时维持保证金档位与资金费以下单预览为准。只通知不下单。未回踩不追。")
+            if include_margin:
+                lines.append(f"提示：强平距离不足止损距离 2 倍，建议追加逐仓保证金约 {_f(crow.get('suggested_add_margin'))} USDT（不替你操作）。")
+            else:
+                lines.append("提示：强平距离不足止损距离 2 倍，请注意强平风险（不替你操作）。")
+        if include_margin:
+            lines.append("估算，实时维持保证金档位与资金费以下单预览为准。只通知不下单。未回踩不追。")
+        else:
+            lines.append("估算，实时档位与资金费以下单预览为准。只通知不下单。未回踩不追。")
         return "\n".join(lines)
     except Exception as exn:
         return f"仓位核算（{label}）：暂未取到（{type(exn).__name__}），入场前再核。只通知不下单。"
@@ -1093,7 +1104,8 @@ _STAGE_SUMMARY_BY_KIND = {
     "stage_first_entry_hint": "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓 15U，入场价参考 1 浪回调的 0.618。",
     "stage_three_close_left": "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓 15U，入场价参考 1 浪回调的 0.618。",
     "stage_second_entry_hint": "概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。",
-    "neckline_retest_failure": "概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。",
+    "neckline_retest_failure": "概要：回攻颈线失败，尚未提示第一次入场，暂不加仓，继续观察。",
+    "stage_retest_wick_only": "概要：影线回攻颈线失败，尚未提示第一次入场，暂不加仓，继续观察。",
     "stage_retest_fail_nonideal": "概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。",
     "stage_third_entry_hint": "概要：已跌破前低，确认往目标走，提示加仓 50U。",
     "stage_neck_reclaim_warn": "概要：连续三根收盘回到颈线内侧，回攻颈线成功，警示，暂不加仓，继续观察右肩。",
@@ -2107,16 +2119,16 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 ), ltf))
             else:
                 if is_wick_reject and not first_hinted:
-                    out.append(build_stage_candidate(
+                    out.append(_apply_ltf_to_candidate(build_stage_candidate(
                         kind="stage_retest_wick_only", x=x,
-                        stage="回攻颈线",
-                        entry_hint=_entry_hint_now(),
-                        situation="回攻触及后回落（尚未第一次入场，只记录）",
-                        body=(f"{x['exchange']} {x['symbol']} {x['tf']} 回攻触及后回落：{ep.get('detail')}。"
-                              f"量能{vstat['label']}。尚未第一次入场提示，不加仓。只记录。"),
+                        stage="回攻颈线失败",
+                        entry_hint="尚未提示第一次入场",
+                        situation="影线回攻颈线失败（尚未提示第一次入场，暂不加仓）",
+                        body=(f"{x['exchange']} {x['symbol']} {x['tf']} 影线回攻颈线失败（触及后回落）：{ep.get('detail')}。"
+                              f"量能{vstat['label']}。尚未提示第一次入场，暂不加仓，继续观察。只通知不下单。"),
                         confirm_close_ms=confirm_close_ms,
-                        extra_key=f"{ep.get('n')}|{ep.get('start_bar')}", push=False,
-                    ))
+                        extra_key=f"{ep.get('n')}|{ep.get('start_bar')}", push=True,
+                    ), ltf))
                 else:
                     body = (
                         f"{x['exchange']} {x['symbol']} {x['tf']} 回攻颈线失败："
@@ -2904,6 +2916,8 @@ _LONG_PHRASES = [
     ("已跌破前低", "已突破前高"),
     ("并二次破颈", "并二次突破颈线"),
     ("二次破颈", "二次突破颈线"),
+    ("影线回攻颈线失败（触及后回落）", "影线回攻颈线失败（触及后回升）"),
+    ("影线触及回落", "影线触及回升"),
 ]
 
 _NUM_RE = _re.compile(r"(?<![\d.:\-])-?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?![\d:])")
@@ -3595,7 +3609,7 @@ def list_active_tickets(now_ms: int | None = None) -> list[dict]:
     for x in tracked:
         tid = str(x.get("event_id") or "")
         st_rec = tickets_st.get(tid) or {}
-        if st_rec.get("terminal_reason"):
+        if _is_terminal_reason(st_rec.get("terminal_reason")):
             continue
         step = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
         tb = int(x.get("tb") or 0)
@@ -3603,6 +3617,13 @@ def list_active_tickets(now_ms: int | None = None) -> list[dict]:
             continue
         active.append(x)
     return active
+
+
+_NON_TERMINAL_REASONS = frozenset({"tp1_hit"})
+
+
+def _is_terminal_reason(reason) -> bool:
+    return bool(reason) and str(reason) not in _NON_TERMINAL_REASONS
 
 
 def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
@@ -3677,7 +3698,6 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     def _detect_terminal_reason(x_item: dict, b_list: list, now_t: int) -> str | None:
         side_t = _ticket_side(x_item)
         stop_v = x_item.get("stop")
-        tp1_v = x_item.get("tp1")
         tb_ms = int(x_item["tb"])
         for b in b_list or []:
             if int(b[0]) <= tb_ms:
@@ -3686,9 +3706,6 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             if stop_v is not None:
                 if (side_t == "short" and hi_v >= float(stop_v)) or (side_t == "long" and lo_v <= float(stop_v)):
                     return "stop_hit"
-            if tp1_v is not None:
-                if (side_t == "short" and lo_v <= float(tp1_v)) or (side_t == "long" and hi_v >= float(tp1_v)):
-                    return "tp1_hit"
         if now_t > tb_ms + (NRT.HORIZON_BARS + 2) * int(x_item["step"]):
             return "horizon_expired"
         return None
@@ -3697,7 +3714,11 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     for x in tracked:
         tid = x["event_id"]
         ticket_state = dict(state["tickets"].get(tid) or {})
-        if ticket_state.get("terminal_reason"):
+        if ticket_state.get("terminal_reason") in _NON_TERMINAL_REASONS:
+            ticket_state["tp1_hit_recorded"] = True
+            ticket_state.pop("terminal_reason", None)
+            ticket_state.pop("terminal_at", None)
+        if _is_terminal_reason(ticket_state.get("terminal_reason")):
             skipped_terminal += 1
             continue
         if now_ms > int(x["tb"]) + (NRT.HORIZON_BARS + 8) * int(x["step"]):
@@ -3721,7 +3742,8 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             cands = t57b_apply(x, bars, ticket_state, cands)  # T-57b：记录各档参考价并按真实触发价双情景核算
         except Exception:
             pass
-        term = ticket_state.get("terminal_reason") or _detect_terminal_reason(x, bars, now_ms)
+        cur_term = ticket_state.get("terminal_reason")
+        term = cur_term if _is_terminal_reason(cur_term) else _detect_terminal_reason(x, bars, now_ms)
         if term:
             ticket_state["terminal_reason"] = term
             ticket_state["terminal_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
@@ -3923,7 +3945,7 @@ def t57b_apply(x: dict, bars: list, ticket_state: dict, cands: list[dict]) -> li
             if sp is None:
                 block = f"仓位核算（{label}）：暂未取到（{why}），入场前再核。只通知不下单。"
             else:
-                block = _three_stage_ns()["format_scenario_text"](sp, sp.get("_exchange"), x.get("symbol"))
+                block = _three_stage_ns()["format_scenario_text"](sp, sp.get("_exchange"), x.get("symbol"), include_margin=False)
                 off = sp.get("official") or {}
                 ent = {"price": price, "confirm_close_ms": cms, "stop": x.get("stop"),
                        "locked": sp.get("locked_leverage")}

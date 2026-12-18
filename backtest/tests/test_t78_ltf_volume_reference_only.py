@@ -122,13 +122,11 @@ def test_branch_a_30u_retest_fail_pushed_when_ltf_fails_both_sides():
 def test_retest_failure_before_first_entry_pushed_when_ltf_fails_both_sides():
     cs, cl = _eval_both(RETEST_FAIL, {}, {})
     for cands in (cs, cl):
-        # stage_retest_wick_only before the first entry is record-only by design (not an LTF suppression)
-        retest = [c for c in cands if str(c.get("kind", "")).startswith(("neckline_retest", "stage_retest"))
-                  and c.get("kind") != "stage_retest_wick_only"]
+        # stage_retest_wick_only before first entry is now pushed (no-add notice)
+        retest = [c for c in cands if str(c.get("kind", "")).startswith(("neckline_retest", "stage_retest"))]
         assert all(c.get("_push") for c in retest), [(c["kind"], c.get("_push")) for c in retest]
-        # nothing other than the designed record-only wick is held back
         held = [c["kind"] for c in cands if not c.get("_push")]
-        assert set(held) <= {"stage_retest_wick_only"}, held
+        assert not held, held
 
 
 def test_branch_b_35u_and_rebreak_30u_pushed_when_ltf_fails_both_sides():
