@@ -149,6 +149,18 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_three_close_left|65298e224d5d5274ef4ca145": {
+   "at": "2026-12-18T23:18:56+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_three_close_left_65298e224d5d5274ef4ca145.json",
+   "kind": "stage_three_close_left",
+   "push": true,
+   "notification_id": "notification-c272d6e6c6352f07bea7992de9091c68",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-18T23:18:59+08:00",
+   "wake_http_status": 0,
+   "wake_style": "disabled",
+   "wake_status": "wake_failed"
   }
  },
  "tickets": {
@@ -196,8 +208,6 @@
     "1.618"
    ],
    "reached_fib10": true,
-   "terminal_reason": "tp1_hit",
-   "terminal_at": "2026-12-18T19:18:08+08:00",
    "tp1_hit_recorded": true,
    "wave1_fib618": {
     "rs_extreme": 1.4340000000000002,
@@ -215,9 +225,29 @@
    "retest_dip_observed": true
   },
   "intrabar|binance|DOGSUSDT|15m|long|1797588000000": {
-   "retest_final": "窗口内未离开颈线",
+   "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [],
-   "t57b_stages": {}
+   "t57b_stages": {
+    "15": {
+     "price": 2.152e-05,
+     "confirm_close_ms": 1797606000000,
+     "stop": 2.1026785714285712e-05,
+     "locked": "16",
+     "size": "28462350"
+    }
+   },
+   "wave1_fib618": {
+    "rs_extreme": 2.111000000004637e-05,
+    "wave1_extreme": 2.1779999999971267e-05,
+    "entry_618": 2.1365940000128703e-05,
+    "_unmirrored": true
+   },
+   "left_recorded": true,
+   "retest_started": true,
+   "retest_start_bar_ms": 1797606000000,
+   "retest_start_bar": "12-18 23:00",
+   "post_neck_extreme": 2.1779999999971267e-05,
+   "post_neck_extreme_bar": "12-18 22:45"
   }
  },
  "delivered_tickets": {
