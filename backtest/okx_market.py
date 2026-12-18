@@ -272,7 +272,14 @@ def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> d
         cands.append({"instId": iid, "base": base, "quote_volume_24h": qv, "last": float(t.get("last") or 0)})
     cands.sort(key=lambda x: x["quote_volume_24h"], reverse=True)
     # t513/t543: only work inside current volume top_n; funding/anomaly kicks do NOT backfill past top_n.
+    # t555/T-68: keep explicitly authorized OKX symbols (e.g. EDEN-USDT-SWAP) even if 24h volume dips below top_n
+    pinned_iids = {"EDEN-USDT-SWAP"}
     volume_top = cands[:top_n]
+    top_iids = {c["instId"] for c in volume_top}
+    for c in cands[top_n:]:
+        if c["instId"] in pinned_iids and c["instId"] not in top_iids:
+            volume_top.append(c)
+            top_iids.add(c["instId"])
     chosen = []
     for c in volume_top:
         if check_funding:
@@ -305,7 +312,7 @@ def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> d
             cache_path=cache,
             log=print,
         )
-        kept_set = set(kept_syms)
+        kept_set = set(kept_syms) | {"EDEN-USDT-SWAP"}
         chosen = [c for c in chosen if c["instId"] in kept_set]
         anomaly_meta = {
             "n_kicked": len(kicked_rows),

@@ -24,10 +24,10 @@ import intrabar_touch_runner as ITR  # noqa: E402
 import notify_compose as NC  # noqa: E402
 
 TZ = ZoneInfo("Asia/Shanghai")
-OUT_DIR = PROD / "scan_out"
+OUT_DIR = HERE / "scan_out"
 WATCHLIST = OUT_DIR / "intrabar_watchlist.json"
 LEDGER = OUT_DIR / "intrabar_touch_ledger.json"
-KILL_FLAG = PROD / "intrabar_touch_disabled"
+KILL_FLAG = HERE / "intrabar_touch_disabled"
 LAST_RUN = OUT_DIR / "intrabar_last_run.json"
 INTERVAL_SEC = 90
 

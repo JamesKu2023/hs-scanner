@@ -20,9 +20,9 @@ for _p in (HERE, PROD, Path("/workspace/trading/research")):
 import forming_bar_neck_touch as FT  # noqa: E402
 import intrabar_touch_runner as ITR  # noqa: E402
 
-OUT_DIR = PROD / "scan_out"
+OUT_DIR = HERE / "scan_out"
 WATCHLIST_PATH = OUT_DIR / "intrabar_watchlist.json"
-KILL_FLAG = PROD / "intrabar_touch_disabled"
+KILL_FLAG = HERE / "intrabar_touch_disabled"
 
 
 def enabled() -> bool:

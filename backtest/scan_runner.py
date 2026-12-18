@@ -881,6 +881,19 @@ def run_once(dry_run: bool = False, journal_paths: dict | None = None,
                 }
             except Exception:
                 log("ihs-long notify path error (short path unaffected):\n" + traceback.format_exc())
+        # 盘中首次触颈检查（T-68：确保云端单轮扫描也能触发盘中触颈与入池，衔接后续阶段跟踪）
+        if not dry_run and not skip_15m:
+            try:
+                import intrabar_touch_notify as ITN
+                if ITN.enabled():
+                    itn_summary = ITN.run_once(
+                        post_fn=post_webhook, log=log, quiet_fn=is_quiet_hours, force=IS_GITHUB,
+                    )
+                    ROUND_STATS["intrabar_touch"] = {
+                        k: itn_summary.get(k) for k in ("enabled", "n_touch", "n_events", "posted", "skipped")
+                    }
+            except Exception:
+                log("intrabar touch error (noncritical):\n" + traceback.format_exc())
         # 回攻颈线失败跟踪（T-523；独立步骤，不改扫描判定；异常只记日志）
         if not dry_run:
             try:

@@ -2594,11 +2594,43 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     cut = ensure_cutover()
     cut_ms = int(cut["cutover_start_ms"])
     now_ms = int(time.time() * 1000)
-    state = _load_json(STATE_PATH, {"emitted": {}, "tickets": {}})
+    state = _load_json(STATE_PATH, {"emitted": {}, "tickets": {}, "delivered_tickets": {}})
     state.setdefault("emitted", {})
     state.setdefault("tickets", {})
+    state.setdefault("delivered_tickets", {})
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     tracked, skipped = load_tracked(now_ms)
+    # T-68: 合并持久化在 state["delivered_tickets"] 中的主扫已送达票，防止云端无 delivery.sqlite 时跨轮丢失跟踪
+    seen_eids = {str(x.get("event_id")) for x in tracked}
+    saved_deliv = state.get("delivered_tickets") if isinstance(state.get("delivered_tickets"), dict) else {}
+    for eid, snap in list(saved_deliv.items()):
+        if not isinstance(snap, dict):
+            continue
+        d_ms = int(snap.get("delivered_ms") or 0)
+        if d_ms <= 0 or now_ms - d_ms > LOOKBACK_MS:
+            saved_deliv.pop(eid, None)
+            continue
+        if str(eid) not in seen_eids and snap.get("tf") in STEP:
+            tracked.append(dict(snap))
+            seen_eids.add(str(eid))
+    for x in tracked:
+        if x.get("source") != "intrabar_touch":
+            eid = str(x["event_id"])
+            saved_deliv[eid] = {
+                k: x.get(k) for k in (
+                    "event_id", "signal_id", "exchange", "symbol", "tf", "step",
+                    "side", "pattern", "t1", "y1", "t2", "y2", "tb", "rs_t", "L_ms",
+                    "stop", "entry", "tp1", "rs", "delivered_ms", "notification_id",
+                    "neck_note", "fib_ext",
+                ) if x.get(k) is not None
+            }
+            saved_deliv[eid]["row"] = {
+                k: (x.get("row") or {}).get(k) for k in (
+                    "exchange", "symbol", "side", "pattern", "direction", "stop",
+                    "official_entry", "target_1h", "fib_ext", "rs_high", "rs_low",
+                ) if isinstance(x.get("row"), dict) and (x.get("row") or {}).get(k) is not None
+            }
+    state["delivered_tickets"] = saved_deliv
     report = {
         "run_at": dt.datetime.now(NRT.CST).isoformat(timespec="seconds"),
         "cutover_start_shanghai": cut["cutover_start_shanghai"],

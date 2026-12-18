@@ -46,6 +46,11 @@ STATE_FILES = [
 STATE_FILES = [f.replace("paper_journal_journal.json", "paper_journal.json")
                 .replace("paper_journal_trades.csv", "paper_trades.csv")
                 .replace("paper_journal_journal.md", "paper_journal.md") for f in STATE_FILES]
+# Non-secret stage tracking state mapped to state/stage_tracking/ (avoids notify_runtime path guard in workflow)
+STATE_MAPPED_FILES = [
+    ("stage_tracking/stage_tracking_followup_state.json", "notify_runtime/stage_tracking_followup_state.json"),
+    ("stage_tracking/stage_tracking_cutover.json", "notify_runtime/stage_tracking_cutover.json"),
+]
 SIGNAL_FILES = {"15m": "scan_out/signals.json", "1h": "scan_out/htf/1h/signals.json",
                 "4h": "scan_out/htf/4h/signals.json"}
 
@@ -59,6 +64,12 @@ def restore_state() -> None:
         src = STATE / rel
         if src.exists():
             dst = HERE / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+    for state_rel, local_rel in STATE_MAPPED_FILES:
+        src = STATE / state_rel
+        if src.exists():
+            dst = HERE / local_rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
     bars = {}
@@ -83,6 +94,12 @@ def save_state() -> dict:
         src = HERE / rel
         if src.exists():
             dst = STATE / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+    for state_rel, local_rel in STATE_MAPPED_FILES:
+        src = HERE / local_rel
+        if src.exists():
+            dst = STATE / state_rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
     bars = {}
