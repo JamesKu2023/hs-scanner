@@ -586,6 +586,11 @@ def run_ihs_long_notify(*, dry_run: bool = False, log=None, post_fn=None,
         if 200 <= int(status) < 300:
             _mark(fresh, state, now)
             _write_json(STATE_PATH, state)
+            try:
+                import stage_tracking_followup as _STF
+                _STF.register_delivered_tickets(fresh, source="ihs_long_scan", log=log)
+            except Exception as _e:  # noqa: BLE001
+                log(f"stage-tracking register skip (ihs-long): {type(_e).__name__}: {_e}")
             summary["posted"] = True
             log(f"accepted_not_delivered {len(fresh)} new ihs-long (做多·倒头肩) signal(s) style={style}")
         else:

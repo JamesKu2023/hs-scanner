@@ -1,0 +1,153 @@
+name: hs-stage-watch
+
+# Lightweight high-frequency stage watcher for already-delivered active tickets.
+# Checks state/stage_tracking/ every 5 minutes:
+# - If there are no active (non-terminal, non-expired) tickets, exits in ~2s with
+#   zero exchange requests and zero commits.
+# - If active tickets exist, fetches only their TF + LTF klines and pushes any new
+#   stage transitions via the same HS_WEBHOOK_URL / HS_WEBHOOK_KEY secrets.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1=dry-run only (no webhook push, no state commit)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hs-stage-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 5
+
+      - name: Fast pre-check for active tickets (0 deps)
+        id: precheck
+        run: |
+          python3 - <<'PY'
+          import json, os, time
+          from pathlib import Path
+
+          now_ms = int(time.time() * 1000)
+          lookback_ms = 7 * 24 * 3600 * 1000
+          step_ms = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000}
+          horizon_bars = 24
+
+          st_path = Path("state/stage_tracking/stage_tracking_followup_state.json")
+          ib_path = Path("state/scan_out/intrabar_watch_tickets.json")
+          active = 0
+
+          tickets_st = {}
+          if st_path.exists():
+              try:
+                  st = json.loads(st_path.read_text(encoding="utf-8"))
+              except Exception:
+                  st = {}
+              tickets_st = st.get("tickets") if isinstance(st.get("tickets"), dict) else {}
+              deliv = st.get("delivered_tickets") if isinstance(st.get("delivered_tickets"), dict) else {}
+              for eid, snap in deliv.items():
+                  if not isinstance(snap, dict):
+                      continue
+                  if (tickets_st.get(str(eid)) or {}).get("terminal_reason"):
+                      continue
+                  d_ms = int(snap.get("delivered_ms") or 0)
+                  if d_ms <= 0 or now_ms - d_ms > lookback_ms:
+                      continue
+                  tf = str(snap.get("tf") or "").lower()
+                  if tf not in step_ms:
+                      continue
+                  tb = int(snap.get("tb") or 0)
+                  if tb > 0 and now_ms > tb + (horizon_bars + 8) * step_ms[tf]:
+                      continue
+                  active += 1
+
+          if ib_path.exists():
+              try:
+                  ib = json.loads(ib_path.read_text(encoding="utf-8"))
+              except Exception:
+                  ib = {}
+              for eid, tk in (ib.get("tickets") or {}).items():
+                  if not isinstance(tk, dict):
+                      continue
+                  if (tickets_st.get(str(eid)) or {}).get("terminal_reason"):
+                      continue
+                  tf = str(tk.get("tf") or "").lower()
+                  tb = int(tk.get("tb") or 0)
+                  if tf in step_ms and (tb <= 0 or now_ms <= tb + (horizon_bars + 8) * step_ms[tf]):
+                      active += 1
+
+          print(f"[precheck] active_tickets={active}")
+          out = os.environ.get("GITHUB_OUTPUT")
+          if out:
+              with open(out, "a", encoding="utf-8") as f:
+                  f.write(f"has_active={'1' if active > 0 else '0'}\n")
+          PY
+
+      - uses: actions/setup-python@v6
+        if: ${{ steps.precheck.outputs.has_active == '1' }}
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install
+        if: ${{ steps.precheck.outputs.has_active == '1' }}
+        run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+
+      - name: Refresh latest stage_tracking state from main
+        if: ${{ steps.precheck.outputs.has_active == '1' }}
+        run: |
+          git fetch --no-tags origin "${GITHUB_REF_NAME}"
+          git checkout "origin/${GITHUB_REF_NAME}" -- state/stage_tracking 2>/dev/null || true
+          git checkout "origin/${GITHUB_REF_NAME}" -- state/scan_out/intrabar_watch_tickets.json 2>/dev/null || true
+
+      - name: Run lightweight stage watch
+        if: ${{ steps.precheck.outputs.has_active == '1' }}
+        env:
+          HS_PUSH_DISABLED: "0"
+          HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
+          HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
+          HS_STAGE_WATCH_DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          TZ: Asia/Shanghai
+          MPLBACKEND: Agg
+          GITHUB_ACTIONS: "true"
+        run: |
+          if [ -z "${HS_WEBHOOK_URL}" ]; then
+            echo "::warning::HS_WEBHOOK_URL secret is empty; stage watch will evaluate without webhook push."
+          fi
+          python backtest/gha_stage_watch.py
+
+      - name: Commit stage_tracking state
+        if: ${{ steps.precheck.outputs.has_active == '1' && github.event.inputs.dry_run != '1' }}
+        run: |
+          git config user.name "hs-scanner-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- state/stage_tracking
+          bad="$(git diff --cached --name-only | grep -Ev '^state/stage_tracking/' || true)"
+          secretish="$(git diff --cached --name-only | grep -Ei 'webhook|secret|\.env|sqlite|box_push|notify_runtime' || true)"
+          if [ -n "$bad" ] || [ -n "$secretish" ]; then
+            echo "::error::refusing to commit unexpected paths"
+            echo "$bad"
+            echo "$secretish"
+            git reset -q
+            exit 0
+          fi
+          if git diff --cached --quiet; then echo "stage_tracking state unchanged"; exit 0; fi
+          git commit -q -m "stage-watch $(TZ=Asia/Shanghai date '+%m-%d %H:%M') Asia/Shanghai [skip ci]"
+          for i in 1 2 3; do
+            git pull -q --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep 5
+          done
+          echo "::warning::stage-watch state push failed after 3 tries"

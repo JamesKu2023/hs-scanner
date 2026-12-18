@@ -205,6 +205,7 @@ def _load_ihs_ticket(e: dict, r: dict, sid: str, now_ms: int, skipped: list):
         tf=tf, step=st, t1=int(t1), y1=y1, t2=int(t2), y2=y2, tb=int(tb), rs_t=int(rs_t),
         L_ms=int(L_ms) if L_ms is not None else None,
         stop=float(stop), entry=r.get("official_entry", r.get("entry")), tp1=r.get("target_1h"),
+        tp2=r.get("target_15h"),
         rs=float(rs_low) if rs_low is not None else float(stop),
         rs_low=float(rs_low) if rs_low is not None else None,
         delivered_ms=delivered_ms, notification_id=(e.get("receipt") or {}).get("notification_id"),
@@ -218,7 +219,8 @@ def load_tracked(now_ms: int):
     not_sent = set(ov.get("not_delivered_event_ids") or [])
     culled = set(ov.get("culled_event_ids") or [])
     out, skipped = [], []
-    with _ro_db() as c:
+    if PROD_DB.exists():
+      with _ro_db() as c:
         for (body,) in c.execute("select body from events"):
             e = json.loads(body)
             r = e.get("row") or {}
@@ -267,6 +269,7 @@ def load_tracked(now_ms: int):
                 tf=tf, step=STEP[tf], t1=t1, y1=y1, t2=t2, y2=y2, tb=idx["break_i"], rs_t=idx["R"],
                 L_ms=int(L_ms) if L_ms is not None else None,
                 stop=float(stop), entry=r.get("official_entry"), tp1=r.get("target_1h"),
+                tp2=r.get("target_15h"),
                 rs=float(rs_px) if rs_px is not None else float(stop),
                 delivered_ms=delivered_ms, notification_id=(e.get("receipt") or {}).get("notification_id"),
                 neck_note=neck_note, fib_ext=fib, row=r,
@@ -790,7 +793,21 @@ def between_fib10_1272(x: dict, bars: list) -> bool:
 SIZE_FETCH_TIMEOUT_S = 12  # T-51: bounded live fetch; on timeout degrade to a note
 _SIZE_CACHE: dict = {}
 _SIZE_CACHE_TTL_S = 600
-STAGE_LABEL = {"15": "轻仓（第一次入场，可亏15）", "30": "加仓（第二次入场，可亏30）", "50": "二次加仓（第三次入场，可亏50）"}
+STAGE_LABEL = {
+    "15": "轻仓（第一次入场，可亏15U）",
+    "30": "加仓（第二次入场，可亏30U）",
+    "50": "二次加仓（第三次入场，可亏50U）",
+    "35": "分支B第二仓（反攻右肩失败，可亏35U）",
+    "20": "分支B第四仓（确认突破，可亏20U）",
+}
+_STAGE_ADD_NOTE = {
+    "stage_first_entry_hint": "第1仓 15U（总可亏上限 15U）",
+    "stage_second_entry_hint": "第2仓加仓至 30U（较第1仓加 15U，总可亏上限 30U）",
+    "stage_third_entry_hint": "第3仓加仓至 50U（较前仓加 20U，总可亏上限 50U）",
+    "stage_rs_reject_second_entry": "分支B第2仓 35U（第1仓15U+本档35U，总可亏上限 50U）",
+    "stage_rebreak_third_entry": "分支B第3仓 30U（总可亏上限按分支B控制，统一锁死官方止损）",
+    "stage_fourth_entry_hint": "分支B第4仓 20U（总可亏上限按分支B控制，统一锁死官方止损）",
+}
 
 
 def _ticket_side(x: dict) -> str:
@@ -2219,6 +2236,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
     if r.get("final") and str(r["final"]).startswith("破位失效"):
         ticket_state["invalidated"] = True
 
+    if not x.get("_skip_initial_sizing"):
+        return enrich_stage_candidates(x, bars, out)
     return out
 
 
@@ -2532,7 +2551,7 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
         if cash:
             c = _replace_size_block(c, x, cash)
         out.append(c)
-    return out
+    return enrich_stage_candidates(x, bars, out)
 
 
 _TRAILING_SECTION_MARKS = (
@@ -2542,6 +2561,8 @@ _TRAILING_SECTION_MARKS = (
     "\n第一次入场量化",
     "\n【T-62",
     "\n【T-63",
+    "\n四价位参考",
+    "\n小级别(",
 )
 
 
@@ -2575,6 +2596,398 @@ def _replace_size_block(c: dict, x_real: dict, cash: str) -> dict:
     for s in c.get("signals") or []:
         s["text"] = fix(s.get("text") or "")
     return c
+
+
+# --------------------------------------------------------------------------- T-70
+MA_LTF_MAP = {"15m": "5m", "1h": "15m", "4h": "1h"}
+
+
+def _ema_series(values: list[float], period: int) -> float | None:
+    if len(values) < period or period <= 0:
+        return None
+    k = 2.0 / (period + 1)
+    ema = sum(values[:period]) / period
+    for v in values[period:]:
+        ema = v * k + ema * (1.0 - k)
+    return ema
+
+
+def compute_ma_indicators(bars: list) -> dict | None:
+    """Compute BB20 (20-SMA), EMA10, EMA5 from completed OHLCV bars [ts,o,h,l,c,vol]."""
+    if not bars or len(bars) < 5:
+        return None
+    closes: list[float] = []
+    for b in bars:
+        try:
+            closes.append(float(b[4]))
+        except (TypeError, ValueError, IndexError):
+            continue
+    if len(closes) < 5:
+        return None
+    price = closes[-1]
+    ema5 = _ema_series(closes, 5)
+    ema10 = _ema_series(closes, 10) if len(closes) >= 10 else None
+    bb20 = (sum(closes[-20:]) / 20.0) if len(closes) >= 20 else None
+    return {"price": price, "ema5": ema5, "ema10": ema10, "bb20": bb20, "n_bars": len(closes)}
+
+
+def format_ltf_ma_evidence(
+    x: dict,
+    *,
+    ltf_bars: list | None = None,
+    end_ms: int | None = None,
+    side: str | None = None,
+    fetch_fn=None,
+) -> str:
+    """Build one-line small-timeframe BB20/EMA10/EMA5 text evidence (no chart lines, no hard gate)."""
+    import os
+    tf = str(x.get("tf") or "15m").lower()
+    ltf = MA_LTF_MAP.get(tf, "5m")
+    sd = side or _ticket_side(x)
+    bars_use = ltf_bars if ltf_bars is not None else x.get("_ltf_ma_bars")
+    if bars_use is None:
+        if x.get("_disable_ltf_ma_fetch"):
+            return ""
+        if os.environ.get("PYTEST_CURRENT_TEST") and x.get("_ltf_ma_force") is not True and fetch_fn is None:
+            return ""
+        try:
+            fn = fetch_fn or LTF.fetch_ltf_bars
+            bars_use = fn(
+                x.get("exchange") or "binance",
+                x.get("symbol") or "",
+                ltf,
+                int(end_ms or time.time() * 1000),
+                limit=40,
+                timeout_s=4.0,
+            )
+        except Exception:
+            return ""
+    ind = compute_ma_indicators(bars_use or [])
+    if not ind:
+        return ""
+    px = ind["price"]
+    e5, e10, b20 = ind["ema5"], ind["ema10"], ind["bb20"]
+    vals = [v for v in (e5, e10, b20) if v is not None]
+    if sd == "long":
+        if vals and all(px >= v for v in vals):
+            note = "站上EMA5/EMA10/BB20均线共振"
+        elif vals and all(px < v for v in vals):
+            note = "位于均线下方（回踩/反攻承压测试中）"
+        else:
+            note = "测试EMA10/BB20中轨附近"
+    else:
+        if vals and all(px <= v for v in vals):
+            note = "位于EMA5/EMA10/BB20均线下方共振"
+        elif vals and all(px > v for v in vals):
+            note = "站上均线上方（反攻承压测试中）"
+        else:
+            note = "测试EMA10/BB20中轨附近"
+    return (
+        f"小级别({ltf})均线佐证：现价 {_fp(px)}｜EMA5 {_fp(e5)} / EMA10 {_fp(e10)} / "
+        f"BB20中轨 {_fp(b20)}（{note}，仅作入场/加仓/止盈止损参考，不改官方硬门）"
+    )
+
+
+def format_four_prices_block(
+    x: dict,
+    *,
+    ref_price: float | None = None,
+    kind: str = "",
+    side: str | None = None,
+) -> str:
+    """Ensure every stage notification explicitly lists 入场价 / 离场价 / 止损价 / 止盈价 (+加仓档位说明)."""
+    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+    entry = x.get("entry") if x.get("entry") is not None else row.get("official_entry", row.get("entry"))
+    stop = x.get("stop") if x.get("stop") is not None else row.get("stop")
+    tp1 = x.get("tp1") if x.get("tp1") is not None else row.get("target_1h")
+    tp2 = x.get("tp2") if x.get("tp2") is not None else row.get("target_15h")
+    if tp2 is None and entry is not None and tp1 is not None:
+        try:
+            tp2 = float(entry) + 1.5 * (float(tp1) - float(entry))
+        except (TypeError, ValueError):
+            tp2 = None
+    rs = x.get("rs")
+    if rs is None:
+        rs = row.get("rs_low") if (side or _ticket_side(x)) == "long" else row.get("rs_high")
+    if ref_price is not None and entry is not None and abs(float(ref_price) - float(entry)) > max(abs(float(entry)) * 1e-5, 1e-9):
+        entry_s = f"官方 {_fp(entry)} / 当前参考 {_fp(ref_price)}"
+    else:
+        entry_s = _fp(entry if entry is not None else ref_price)
+    if kind.endswith("_exit"):
+        exit_s = f"建议离场参考 {_fp(ref_price if ref_price is not None else rs)}（右肩防线 {_fp(rs)}）"
+    else:
+        exit_s = f"失效离场参考 右肩防线 {_fp(rs)} / 官方止损 {_fp(stop)}"
+    tp_s = f"TP1 {_fp(tp1)} / TP2 {_fp(tp2)}" if tp2 is not None else f"TP1 {_fp(tp1)}"
+    line = (
+        f"四价位参考：入场价 {entry_s}｜离场价 {exit_s}｜"
+        f"止损价 {_fp(stop)}（官方止损，不拆止损）｜止盈价 {tp_s}"
+    )
+    add_note = _STAGE_ADD_NOTE.get(kind)
+    if add_note:
+        line += f"｜仓位档位：{add_note}"
+    return line
+
+
+def enrich_stage_candidates(
+    x: dict,
+    bars: list,
+    cands: list[dict],
+    *,
+    fetch_ltf_fn=None,
+) -> list[dict]:
+    """Attach real-price 四价位参考 and 小级别(BB20/EMA10/EMA5) 佐证 to every stage candidate."""
+    if not cands:
+        return cands
+    side = _ticket_side(x)
+    step = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
+    ma_cache: dict[int, str] = {}
+    for c in cands:
+        kind = str(c.get("kind") or "")
+        sig = (c.get("signals") or [{}])[0]
+        cms = sig.get("confirm_close_ms")
+        ref_px = _bar_close_at(bars, cms, step) if (bars and cms is not None) else None
+        if ref_px is None and bars:
+            try:
+                ref_px = float(bars[-1][4])
+            except Exception:
+                ref_px = None
+        four_line = format_four_prices_block(x, ref_price=ref_px, kind=kind, side=side)
+        cms_key = int(cms) if cms is not None else 0
+        if cms_key not in ma_cache:
+            ma_cache[cms_key] = format_ltf_ma_evidence(
+                x, end_ms=cms_key or None, side=side, fetch_fn=fetch_ltf_fn,
+            )
+        ma_line = ma_cache[cms_key]
+        extra_lines = [ln for ln in (four_line, ma_line) if ln]
+        if not extra_lines:
+            continue
+        suffix = "\n" + "\n".join(extra_lines)
+        if "四价位参考：" not in (c.get("text") or ""):
+            c["text"] = (c.get("text") or "").rstrip() + suffix
+        for s in c.get("signals") or []:
+            if "四价位参考：" not in (s.get("text") or ""):
+                s["text"] = (s.get("text") or "").rstrip() + suffix
+    return cands
+
+
+def ticket_from_signal_row(
+    row: dict,
+    *,
+    event_id: str | None = None,
+    signal_id: str | None = None,
+    delivered_ms: int | None = None,
+    source: str = "main_scan",
+) -> dict | None:
+    """Convert any pushed main-scan break-neck signal row (short H&S or long IHS) into a
+    persistent delivered_tickets snapshot so cloud/GHA never loses track between runs."""
+    if not isinstance(row, dict):
+        return None
+    kind = str(row.get("kind") or "")
+    if kind == "touch" or kind.startswith("stage_"):
+        return None
+    if str(row.get("pattern_cull_status") or "").startswith("淘汰") or row.get("pattern_cull") is True:
+        return None
+    tf = str(row.get("timeframe") or row.get("tf") or "").lower()
+    if tf not in STEP:
+        return None
+    st = STEP[tf]
+    sid = str(signal_id or row.get("signal_id") or "")
+    is_long = sid.startswith("ihs-long") or row.get("pattern") == "ihs" or str(row.get("side") or "").lower() == "long"
+    d_ms = int(delivered_ms if delivered_ms is not None else time.time() * 1000)
+    exch = row.get("exchange") or "binance"
+    sym = row.get("symbol") or ""
+    if not sym:
+        return None
+
+    if is_long:
+        tb = _sh_ms(row.get("break_bar_shanghai"))
+        bi = row.get("break_i")
+        if tb is None or bi is None:
+            return None
+        bi = int(bi)
+
+        def _at(idx_v):
+            return None if idx_v is None else tb - (bi - int(idx_v)) * st
+
+        lt, rt = row.get("lt"), row.get("rt")
+        if lt is None or rt is None:
+            idx_g = (row.get("notify_structure_gate") or {}).get("indices") or {}
+            lt = lt if lt is not None else idx_g.get("lt")
+            rt = rt if rt is not None else idx_g.get("rt")
+        y1, y2 = row.get("y1"), row.get("y2")
+        if None in (lt, rt, y1, y2):
+            return None
+        t1, t2 = _at(lt), _at(rt)
+        if t1 is None or t2 is None or t2 == t1:
+            return None
+        y1, y2 = float(y1), float(y2)
+        slope = (y2 - y1) / (t2 - t1)
+        bl = row.get("break_level", row.get("neck"))
+        neck_note = "ihs_row"
+        if bl is not None:
+            bl = float(bl)
+            raw = y1 + slope * (tb - t1)
+            if abs(raw - bl) > max(abs(bl) * 5e-4, 1e-12):
+                y1 = bl - slope * (tb - t1)
+                y2 = y1 + slope * (t2 - t1)
+                neck_note = f"ihs_break_level_anchor|raw={raw:.10g}|bl={bl:.10g}"
+        stop = row.get("stop")
+        if stop is None:
+            return None
+        rs_t = _at(row.get("R")) if row.get("R") is not None else _sh_ms(row.get("R_time"))
+        L_ms = _at(row.get("L")) if row.get("L") is not None else _sh_ms(row.get("L_time"))
+        if rs_t is None:
+            return None
+        fib = row.get("fib_ext") if isinstance(row.get("fib_ext"), dict) else ihs_fib_ext(row)
+        rs_low = row.get("rs_low")
+        eid = event_id
+        if not eid:
+            try:
+                import notify_delivery as _nd
+                eid = _nd.eid(row)
+            except Exception:
+                eid = "ev-" + hashlib.sha256(f"{sid}|{exch}|{sym}|{tf}|{tb}".encode()).hexdigest()[:24]
+        return {
+            "event_id": str(eid), "signal_id": sid, "exchange": exch, "symbol": sym,
+            "tf": tf, "step": st, "side": "long", "pattern": "ihs", "source": source,
+            "t1": int(t1), "y1": y1, "t2": int(t2), "y2": y2, "tb": int(tb),
+            "rs_t": int(rs_t), "L_ms": int(L_ms) if L_ms is not None else None,
+            "stop": float(stop), "entry": row.get("official_entry", row.get("entry", bl)),
+            "tp1": row.get("target_1h"), "tp2": row.get("target_15h"),
+            "rs": float(rs_low) if rs_low is not None else float(stop),
+            "rs_low": float(rs_low) if rs_low is not None else None,
+            "head_low": row.get("head_low"),
+            "valid_until_shanghai": row.get("valid_until_shanghai"),
+            "delivered_ms": d_ms, "neck_note": neck_note, "fib_ext": fib,
+            "row": {
+                k: row.get(k) for k in (
+                    "exchange", "symbol", "side", "pattern", "direction", "stop",
+                    "official_entry", "entry", "target_1h", "target_15h", "fib_ext",
+                    "rs_low", "head_low", "y1", "y2", "valid_until_shanghai",
+                ) if row.get(k) is not None
+            },
+        }
+
+    # Short H&S
+    cs = row.get("chart_spec") or {}
+    idx = cs.get("idx_ms") or {}
+    if "break_i" not in idx or "R" not in idx:
+        return None
+    pts = _neck_points(row, idx)
+    if pts is None:
+        return None
+    t1, y1, t2, y2, neck_note = pts
+    stop = row.get("stop")
+    if stop is None:
+        return None
+    rs_px = row.get("rs_high") or row.get("right_shoulder_high") or row.get("R_high")
+    if rs_px is None and isinstance(cs.get("row"), dict):
+        rs_px = cs["row"].get("rs_high") or cs["row"].get("high_R") or cs["row"].get("R_px")
+    L_ms = idx.get("L")
+    tb = int(idx["break_i"])
+    eid = event_id
+    if not eid:
+        try:
+            import notify_delivery as _nd
+            eid = _nd.eid(row)
+        except Exception:
+            eid = "ev-" + hashlib.sha256(f"{sid}|{exch}|{sym}|{tf}|{tb}".encode()).hexdigest()[:24]
+    return {
+        "event_id": str(eid), "signal_id": sid, "exchange": exch, "symbol": sym,
+        "tf": tf, "step": st, "side": "short", "pattern": "hs", "source": source,
+        "t1": int(t1), "y1": float(y1), "t2": int(t2), "y2": float(y2), "tb": tb,
+        "rs_t": int(idx["R"]), "L_ms": int(L_ms) if L_ms is not None else None,
+        "stop": float(stop), "entry": row.get("official_entry", row.get("entry")),
+        "tp1": row.get("target_1h"), "tp2": row.get("target_15h"),
+        "rs": float(rs_px) if rs_px is not None else float(stop),
+        "rs_high": float(rs_px) if rs_px is not None else None,
+        "valid_until_shanghai": row.get("valid_until_shanghai"),
+        "delivered_ms": d_ms, "neck_note": neck_note,
+        "fib_ext": row.get("fib_ext") if isinstance(row.get("fib_ext"), dict) else None,
+        "row": {
+            k: row.get(k) for k in (
+                "exchange", "symbol", "side", "pattern", "direction", "stop",
+                "official_entry", "entry", "target_1h", "target_15h", "fib_ext",
+                "rs_high", "valid_until_shanghai",
+            ) if row.get(k) is not None
+        },
+    }
+
+
+def register_delivered_tickets(
+    rows: list[dict],
+    *,
+    delivered_ms: int | None = None,
+    source: str = "main_scan",
+    log=None,
+) -> int:
+    """Immediately persist pushed main-scan break-neck signals into STATE_PATH['delivered_tickets']."""
+    if not rows:
+        return 0
+    try:
+        state = _load_json(STATE_PATH, {"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+        state.setdefault("emitted", {})
+        state.setdefault("tickets", {})
+        deliv = state.setdefault("delivered_tickets", {})
+        if not isinstance(deliv, dict):
+            deliv = {}
+            state["delivered_tickets"] = deliv
+        added = 0
+        for r in rows:
+            tk = ticket_from_signal_row(r, delivered_ms=delivered_ms, source=source)
+            if tk is None:
+                continue
+            eid = str(tk["event_id"])
+            if eid not in deliv:
+                deliv[eid] = tk
+                added += 1
+            else:
+                # Merge any newly populated non-null fields without clobbering existing delivered_ms
+                cur = dict(deliv[eid])
+                for k, v in tk.items():
+                    if v is not None and (k not in cur or cur.get(k) is None):
+                        cur[k] = v
+                deliv[eid] = cur
+        if added or rows:
+            _atomic_write(STATE_PATH, state)
+        if log and added:
+            log(f"stage-tracking registered {added} delivered ticket(s) from {source}")
+        return added
+    except Exception as ex:
+        if log:
+            log(f"stage-tracking register_delivered_tickets skip: {type(ex).__name__}: {ex}")
+        return 0
+
+
+def list_active_tickets(now_ms: int | None = None) -> list[dict]:
+    """Return non-terminal, non-expired tickets across load_tracked() and persisted delivered_tickets."""
+    now_t = int(now_ms if now_ms is not None else time.time() * 1000)
+    state = _load_json(STATE_PATH, {"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+    tickets_st = state.get("tickets") if isinstance(state.get("tickets"), dict) else {}
+    tracked, _skipped = load_tracked(now_t)
+    seen = {str(x.get("event_id")) for x in tracked}
+    saved = state.get("delivered_tickets") if isinstance(state.get("delivered_tickets"), dict) else {}
+    for eid, snap in saved.items():
+        if not isinstance(snap, dict):
+            continue
+        d_ms = int(snap.get("delivered_ms") or 0)
+        if d_ms <= 0 or now_t - d_ms > LOOKBACK_MS:
+            continue
+        if str(eid) not in seen and snap.get("tf") in STEP:
+            tracked.append(dict(snap))
+            seen.add(str(eid))
+    active = []
+    for x in tracked:
+        tid = str(x.get("event_id") or "")
+        st_rec = tickets_st.get(tid) or {}
+        if st_rec.get("terminal_reason"):
+            continue
+        step = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
+        tb = int(x.get("tb") or 0)
+        if tb > 0 and now_t > tb + (NRT.HORIZON_BARS + 8) * step:
+            continue
+        active.append(x)
+    return active
 
 
 def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
@@ -2619,15 +3032,17 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             saved_deliv[eid] = {
                 k: x.get(k) for k in (
                     "event_id", "signal_id", "exchange", "symbol", "tf", "step",
-                    "side", "pattern", "t1", "y1", "t2", "y2", "tb", "rs_t", "L_ms",
-                    "stop", "entry", "tp1", "rs", "delivered_ms", "notification_id",
+                    "side", "pattern", "source", "t1", "y1", "t2", "y2", "tb", "rs_t", "L_ms",
+                    "stop", "entry", "tp1", "tp2", "rs", "rs_low", "rs_high", "head_low",
+                    "valid_until_shanghai", "delivered_ms", "notification_id",
                     "neck_note", "fib_ext",
                 ) if x.get(k) is not None
             }
             saved_deliv[eid]["row"] = {
                 k: (x.get("row") or {}).get(k) for k in (
                     "exchange", "symbol", "side", "pattern", "direction", "stop",
-                    "official_entry", "target_1h", "fib_ext", "rs_high", "rs_low",
+                    "official_entry", "entry", "target_1h", "target_15h", "fib_ext",
+                    "rs_high", "rs_low", "head_low", "y1", "y2", "valid_until_shanghai",
                 ) if isinstance(x.get("row"), dict) and (x.get("row") or {}).get(k) is not None
             }
     state["delivered_tickets"] = saved_deliv

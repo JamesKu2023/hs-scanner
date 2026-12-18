@@ -71,6 +71,8 @@ def restore_state() -> None:
         if src.exists():
             dst = HERE / local_rel
             dst.parent.mkdir(parents=True, exist_ok=True)
+            if dst.parent.name == "notify_runtime":
+                os.chmod(dst.parent, 0o700)
             shutil.copy2(src, dst)
     bars = {}
     lb = STATE / "last_bars.json"
