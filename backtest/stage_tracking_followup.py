@@ -49,6 +49,7 @@ except ImportError:  # pragma: no cover
     from coordination.notify_status_line import prepend_status, status_header  # type: ignore
 
 PROD_DB = HERE / "notify_runtime" / "delivery.sqlite"
+INTRABAR_WATCH_TICKETS_PATH = HERE / "scan_out" / "intrabar_watch_tickets.json"
 STATE_PATH = HERE / "notify_runtime" / "stage_tracking_followup_state.json"
 # keep legacy retest state path readable for migration notes only
 LEGACY_RETEST_STATE = HERE / "notify_runtime" / "neckline_retest_followup_state.json"
@@ -270,6 +271,53 @@ def load_tracked(now_ms: int):
                 delivered_ms=delivered_ms, notification_id=(e.get("receipt") or {}).get("notification_id"),
                 neck_note=neck_note, fib_ext=fib, row=r,
             ))
+    # T-66 Item 3: 同时读取盘中首次触颈自动入池的观察票（做空/做多对称），与主扫已送达票去重防双推
+    if INTRABAR_WATCH_TICKETS_PATH.exists():
+        ib_data = _load_json(INTRABAR_WATCH_TICKETS_PATH, {"tickets": {}})
+        ib_tickets = ib_data.get("tickets") if isinstance(ib_data, dict) else {}
+        if isinstance(ib_tickets, dict):
+            for eid, tk in ib_tickets.items():
+                if not isinstance(tk, dict):
+                    continue
+                tf = str(tk.get("tf") or "15m").lower()
+                if tf not in STEP:
+                    continue
+                step = STEP[tf]
+                d_ms = int(tk.get("delivered_ms") or 0)
+                if d_ms <= 0 or now_ms - d_ms > LOOKBACK_MS:
+                    skipped.append((eid, "intrabar_older_than_lookback"))
+                    continue
+                side = str(tk.get("side") or "short").lower()
+                exch = tk.get("exchange")
+                sym = tk.get("symbol")
+                t1, t2 = tk.get("t1"), tk.get("t2")
+                if None in (exch, sym, t1, t2, tk.get("y1"), tk.get("y2"), tk.get("tb"), tk.get("stop")):
+                    skipped.append((eid, "intrabar_incomplete"))
+                    continue
+                dup = False
+                for existing in out:
+                    ex_side = _ticket_side(existing)
+                    if existing.get("exchange") == exch and existing.get("symbol") == sym and existing.get("tf") == tf and ex_side == side:
+                        if abs(int(existing["t1"]) - int(t1)) <= step * 4 and abs(int(existing["t2"]) - int(t2)) <= step * 4:
+                            dup = True
+                            break
+                if dup:
+                    skipped.append((eid, "intrabar_deduped_by_delivered"))
+                    continue
+                out.append(dict(
+                    event_id=str(tk.get("event_id") or eid),
+                    signal_id=str(tk.get("signal_id") or eid),
+                    exchange=exch, symbol=sym, tf=tf, step=step,
+                    side=side, pattern=tk.get("pattern") or ("ihs" if side == "long" else "hs"),
+                    t1=int(t1), y1=float(tk["y1"]), t2=int(t2), y2=float(tk["y2"]),
+                    tb=int(tk["tb"]), rs_t=int(tk.get("rs_t") or tk["t2"]),
+                    L_ms=int(tk["L_ms"]) if tk.get("L_ms") is not None else None,
+                    stop=float(tk["stop"]), entry=tk.get("entry"), tp1=tk.get("tp1"),
+                    rs=float(tk.get("rs") if tk.get("rs") is not None else tk["stop"]),
+                    delivered_ms=d_ms, notification_id=None,
+                    neck_note="intrabar_touch_watch", fib_ext=tk.get("fib_ext"),
+                    source="intrabar_touch", row=dict(tk),
+                ))
     return out, skipped
 
 
@@ -1150,7 +1198,85 @@ def _apply_ltf_to_candidate(cand: dict, ltf: dict) -> dict:
     return cand
 
 
+def _ensure_fib_ext(x: dict) -> dict:
+    """T-66 Item 5: 缺 fib_ext 时优先用 ihs_fib_ext(row)，否则按 entry/neck 与 tp1 现算，绝不因缺字段跳过迟到拦截。"""
+    fib = x.get("fib_ext")
+    if isinstance(fib, dict) and fib.get("1.0") is not None and fib.get("1.272") is not None:
+        return x
+    if is_ihs_long(x):
+        f_ihs = ihs_fib_ext(x.get("row") or x)
+        if isinstance(f_ihs, dict) and f_ihs.get("1.0") is not None:
+            x = dict(x)
+            x["fib_ext"] = f_ihs
+            return x
+    tp1 = x.get("tp1")
+    ent = x.get("entry")
+    if ent is None and x.get("tb") is not None:
+        try:
+            ent = neck_at(x, int(x["tb"]))
+        except Exception:
+            ent = None
+    if tp1 is not None and ent is not None:
+        try:
+            tp1_f, ent_f = float(tp1), float(ent)
+            hgt = abs(tp1_f - ent_f)
+            if hgt > 0:
+                sgn = 1.0 if tp1_f > ent_f else -1.0
+                x = dict(x)
+                x["fib_ext"] = {
+                    "1.0": ent_f + sgn * 1.0 * hgt,
+                    "1.272": ent_f + sgn * 1.272 * hgt,
+                    "1.618": ent_f + sgn * 1.618 * hgt,
+                }
+        except (TypeError, ValueError):
+            pass
+    return x
+
+
+def find_post_neck_extreme_break(x: dict, bars: list, bi: int, cut_ms: int) -> dict | None:
+    """T-66 Item 4 (short canon; long auto-mirrored via evaluate_ihs_long_ticket):
+    记录破颈后离开颈线的第一波最低点 post_neck_low（做多镜像为最高点 post_neck_high），
+    在出现回抽/回踩后，后续 K 线再次跌破该前低（收盘 < post_neck_low 或最低 < post_neck_low 且收盘 < 颈线）
+    且尚未到达 1.0×H 时，返回三仓（50U）触发事件。
+    """
+    if bi < 0 or bi >= len(bars) - 2:
+        return None
+    post_low = None
+    post_low_i = None
+    pulled_back = False
+    for j in range(bi, len(bars)):
+        t, o, h, l, cl = _ohlc(bars[j])
+        nk = neck_at(x, t)
+        cms = t + x["step"]
+        if not pulled_back:
+            if cl < nk:
+                if post_low is None or l < post_low:
+                    post_low = l
+                    post_low_i = j
+            if post_low is not None and j > post_low_i:
+                if h > post_low * 1.0015 and cl > post_low:
+                    pulled_back = True
+        else:
+            if cms <= cut_ms:
+                continue
+            if cl < post_low or (l < post_low and cl < nk):
+                if path_reached_fib10(x, bars, cms):
+                    return None
+                return {
+                    "post_neck_extreme": float(post_low),
+                    "extreme_bar": NRT.fmt(bars[post_low_i][0]),
+                    "break_i": j,
+                    "break_bar": NRT.fmt(t),
+                    "confirm_close_ms": cms,
+                    "close": float(cl),
+                    "low": float(l),
+                    "neck": float(nk),
+                }
+    return None
+
+
 def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
+    x = _ensure_fib_ext(x)
     """Return stage candidate dicts (may include push=False record-only)."""
     # resolve RS high from bars at rs_t if needed
     rs = x.get("rs")
@@ -1803,6 +1929,33 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         third_hinted = True
                         ticket_state["third_entry_hinted"] = True
 
+
+    # --- T-66 Item 4: third entry via breaking post-neck first-wave extreme (做空跌破前低 / 做多镜像突破前高) ---
+    if (first_hinted or second_hinted) and not third_hinted and not no_more_entry and bars and bi >= 0:
+        pnb = find_post_neck_extreme_break(x, bars, bi, cut_ms)
+        if pnb is not None:
+            body = (
+                f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 跌破离开颈线后的第一波前低："
+                f"此前离开颈线创前低 {pnb['post_neck_extreme']:.8g}（{pnb['extreme_bar']}），"
+                f"回抽后于 {pnb['break_bar']} 跌破该前低（收盘 {pnb['close']:.8g}，外延颈 {pnb['neck']:.8g}），"
+                f"且尚未到达 1.0×H 目标。"
+                f"提示第三次入场：二次加仓，可亏 50 USDT。官方止损仍为 {x['stop']}（公式未改）。"
+                f"仍优先控制风险，未回踩不盲追。只通知不下单。"
+            )
+            cand_pnb = build_stage_candidate(
+                kind="stage_third_entry_hint", x=x,
+                stage="提示第三次入场（二次加仓，可亏50）",
+                entry_hint="第三次入场（二次加仓，可亏50）",
+                situation="跌破离开颈线后的第一波前低且未达1.0×H，提示第三次入场",
+                body=body, confirm_close_ms=pnb["confirm_close_ms"],
+                extra_key=f"pnb|{pnb['break_bar']}", push=True, stage_cash="50",
+            )
+            out.append(cand_pnb)
+            ticket_state["post_neck_extreme_break"] = pnb
+            if cand_pnb.get("_push"):
+                third_hinted = True
+                ticket_state["third_entry_hinted"] = True
+
     # --- high-volume rising warning (any bar after break toward/above neck) ---
     if bars and bi >= 0 and vbase and not ticket_state.get("invalidated"):
         warned = set(ticket_state.get("hv_warn_bars") or [])
@@ -2123,7 +2276,17 @@ _LONG_MAP = {a: b for a, b in _LONG_PHRASES if a}
 _LONG_RE = _re.compile("|".join(_re.escape(a) for a in sorted(_LONG_MAP, key=len, reverse=True)))
 
 
+_T66_LONG_PHRASES = (
+    ("跌破离开颈线后的第一波前低", "突破离开颈线后的第一波前高"),
+    ("跌破离开颈线前低", "突破离开颈线前高"),
+    ("此前离开颈线创前低", "此前离开颈线创前高"),
+    ("跌破该前低", "突破该前高"),
+    ("回抽后于", "回踩后于"),
+)
+
 def _long_text(text: str) -> str:
+    for a, b in _T66_LONG_PHRASES:
+        text = text.replace(a, b)
     """Single left-to-right pass so mirrored words are not flipped back."""
     return _LONG_RE.sub(lambda m: _LONG_MAP[m.group(0)], text)
 
@@ -2145,6 +2308,7 @@ def ihs_fib_ext(x_or_row: dict) -> dict | None:
 
 
 def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
+    x = _ensure_fib_ext(x)
     """Mirror-evaluate a 倒头肩做多 ticket with the short-side stage logic."""
     x = dict(x)
     if not x.get("fib_ext"):

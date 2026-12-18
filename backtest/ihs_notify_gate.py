@@ -207,7 +207,31 @@ def evaluate_ihs_row(row, df) -> dict:
     if audit["angle_rounded"] is not None:
         audit["angle_passes"] = bool(standard_angle_in_band(audit["angle_rounded"]))
 
-    rsg = head_span_gate_audit(row.get("v6_spans") or row.get("spans"))
+    # T-66: 统一用颈线延伸交点计算左肩起点与横向跨度，并校验左峰回调不得升破左肩起点（做多镜像）
+    ls_neck = None
+    ls_neck_meta = {}
+    if ix.get("L") is not None and ix.get("lt") is not None and ix.get("rt") is not None:
+        try:
+            import symmetry_select_and_score100 as _S100
+            _lt_i, _rt_i = int(ix["lt"]), int(ix["rt"])
+            _y1 = float(row.get("y1")) if row.get("y1") is not None else float(high[_lt_i])
+            _y2 = float(row.get("y2")) if row.get("y2") is not None else float(high[_rt_i])
+            ls_neck, ls_neck_meta = _S100.neck_left_intersection(
+                high, low, int(ix["L"]), _lt_i, _y1, _rt_i, _y2, side="long",
+            )
+            audit["ls_start_neck"] = ls_neck
+            audit["ls_neck_meta"] = ls_neck_meta
+        except Exception:
+            ls_neck = None
+            ls_neck_meta = {}
+    _spans_in = row.get("v6_spans") or row.get("spans")
+    if ls_neck is not None and ix.get("lt") is not None and ix.get("rt") is not None and ix.get("t") is not None:
+        _spans_in = {
+            "ls": float(int(ix["lt"]) - int(ls_neck)),
+            "head": float(int(ix["rt"]) - int(ix["lt"])),
+            "rs": float(int(ix["t"]) - int(ix["rt"])),
+        }
+    rsg = head_span_gate_audit(_spans_in)
     audit["row_span_gate"] = rsg
 
     # t543：五浪起点优先整段下降起跌高点（resolve_falling_start = 翻转后 resolve_rising_start）
@@ -272,6 +296,13 @@ def evaluate_ihs_row(row, df) -> dict:
     row_blocks = []
     if not audit["angle_passes"]:
         row_blocks.append(f"夹角超出 [{NECK_STANDARD_ANGLE_BAND[0]:+.1f}°, {NECK_STANDARD_ANGLE_BAND[1]:+.1f}°]")
+    if ls_neck_meta.get("neck_left_no_intersect"):
+        audit["neck_left_no_intersect"] = True
+        row_blocks.append("neck_left_no_intersect: 颈线向左延伸超窗未与价格相交")
+    if ls_neck_meta.get("ls_callback_broke_start"):
+        audit["ls_callback_broke_start"] = True
+        audit["wave_case"] = CASE_UNKNOWN
+        row_blocks.append("ls_callback_broke_start: 左肩回调（左峰）升破左肩起点，左肩无效")
     audit["row_blocks"] = row_blocks
     audit["row_span_note"] = (
         "头跨度超过左右较大者的 2 倍（仅展示，不否决）"

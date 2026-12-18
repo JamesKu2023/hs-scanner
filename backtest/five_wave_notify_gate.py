@@ -353,7 +353,31 @@ def evaluate_row(row, df) -> dict:
         lo, hi = NSP.standard_angle_band()
         audit["angle_passes"] = bool(lo <= theta <= hi)
 
-    rsg = head_span_gate(row.get("v6_spans"))
+    # T-66: 统一用颈线延伸交点计算左肩起点与横向跨度，并校验左谷回调不得跌破左肩起点（做空镜像）
+    ls_neck = None
+    ls_neck_meta = {}
+    if ix.get("L") is not None and ix.get("lt") is not None and ix.get("rt") is not None:
+        try:
+            import symmetry_select_and_score100 as _S100
+            _lt_i, _rt_i = int(ix["lt"]), int(ix["rt"])
+            _y1 = float(row.get("y1")) if row.get("y1") is not None else float(low[_lt_i])
+            _y2 = float(row.get("y2")) if row.get("y2") is not None else float(low[_rt_i])
+            ls_neck, ls_neck_meta = _S100.neck_left_intersection(
+                high, low, int(ix["L"]), _lt_i, _y1, _rt_i, _y2, side="short",
+            )
+            audit["ls_start_neck"] = ls_neck
+            audit["ls_neck_meta"] = ls_neck_meta
+        except Exception:
+            ls_neck = None
+            ls_neck_meta = {}
+    _spans_in = row.get("v6_spans")
+    if ls_neck is not None and ix.get("lt") is not None and ix.get("rt") is not None and ix.get("t") is not None:
+        _spans_in = {
+            "ls": float(int(ix["lt"]) - int(ls_neck)),
+            "head": float(int(ix["rt"]) - int(ix["lt"])),
+            "rs": float(int(ix["t"]) - int(ix["rt"])),
+        }
+    rsg = head_span_gate(_spans_in)
     audit["row_span_gate"] = rsg
 
     # t516：五浪起点优先整段上升起涨低点（leg_origin），保留 local 供审计
@@ -420,6 +444,13 @@ def evaluate_row(row, df) -> dict:
     if not audit["angle_passes"]:
         lo, hi = NSP.standard_angle_band()
         row_blocks.append(f"夹角超出 [{lo}°, {hi}°]")
+    if ls_neck_meta.get("neck_left_no_intersect"):
+        audit["neck_left_no_intersect"] = True
+        row_blocks.append("neck_left_no_intersect: 颈线向左延伸超窗未与价格相交")
+    if ls_neck_meta.get("ls_callback_broke_start"):
+        audit["ls_callback_broke_start"] = True
+        audit["wave_case"] = CASE_UNKNOWN
+        row_blocks.append("ls_callback_broke_start: 左肩回调（左谷）跌破左肩起点，左肩无效")
     audit["row_blocks"] = row_blocks
     audit["row_span_note"] = (
         "头跨度超过左右较大者的 2 倍（仅展示，不否决）"

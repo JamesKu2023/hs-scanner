@@ -114,12 +114,12 @@ jobs:
           TZ: Asia/Shanghai
         run: bash backtest/gha_self_chain_dispatch.sh wait
 
-      - name: Scan (push disabled, no webhook)
+      - name: Scan (primary live notifier via hs-scan-chain)
         if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         env:
-          HS_PUSH_DISABLED: "1"
-          HS_WEBHOOK_URL: ""
-          HS_WEBHOOK_KEY: ""
+          HS_PUSH_DISABLED: "0"
+          HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
+          HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
           HS_FORCE_15M: ${{ github.event.inputs.force_15m || '0' }}
           HS_BINANCE_SOURCE: auto
           TZ: Asia/Shanghai
@@ -127,7 +127,7 @@ jobs:
           GITHUB_ACTIONS: "true"
         run: |
           bash backtest/gha_self_chain_dispatch.sh guard
-          echo "::notice::hs-scan-chain proving mode: HS_PUSH_DISABLED=1, webhook env empty. Box daemon remains the notifier."
+          echo "::notice::hs-scan-chain primary live mode: HS_PUSH_DISABLED=0 (scan.yml remains disabled to prevent double-push)."
           python backtest/gha_runner.py
 
       - name: Commit state

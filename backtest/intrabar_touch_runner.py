@@ -39,6 +39,7 @@ OUT_DIR = HERE.parent / "scan_out_candidate"
 WATCHLIST = OUT_DIR / "intrabar_watchlist.json"
 LEDGER = OUT_DIR / "intrabar_touch_ledger.json"
 DRY_PAYLOAD = OUT_DIR / "intrabar_touch_dry_run_payload.json"
+WATCH_TICKETS = HERE / "scan_out" / "intrabar_watch_tickets.json"
 
 STATUS_TOUCH = FT.STATUS_TOUCH                    # 盘中触线·未收盘
 STATUS_RECLAIMED = FT.STATUS_TOUCH_RECLAIMED      # 触线后收回
@@ -378,7 +379,37 @@ def _short_structure_gate_blocks(entry: dict, df: pd.DataFrame, ix: dict) -> tup
     返回 (blocked, audit_summary)。缺高周期数据 → 阻断（缺失不当成支持）。
     """
     if (entry.get("side") or "short") != "short":
-        return False, dict(skipped=True, reason="ihs_long_unchanged")
+        # T-66: 补齐倒头肩做多侧结构门校验（严格镜像做空侧）
+        try:
+            import ihs_notify_gate as _IHG
+            row = dict(
+                side="long", pattern=entry.get("pattern") or "ihs",
+                exchange=entry.get("exchange"), symbol=entry.get("symbol"),
+                L=ix.get("L"), H=ix.get("H"), R=ix.get("R"),
+                lt=ix.get("lt"), rt=ix.get("rt"),
+                y1=entry.get("y1"), y2=entry.get("y2"),
+                break_i=len(df) - 1, first_break_t=len(df) - 1,
+                head_low=float(df["low"].iloc[int(ix["H"])]),
+                neck_standard_angle_deg=entry.get("neck_standard_angle_deg"),
+            )
+            df_htf = None
+            try:
+                import htf_board_fill_candidate as _HBF
+                df_htf = _HBF.fetch_up_frame_cached(entry.get("exchange"), entry.get("symbol"), "15m")
+            except Exception:
+                df_htf = None
+            _IHG.attach_ihs_structure_gate(
+                row, df, df_htf=df_htf, require_htf=(df_htf is not None),
+            )
+            g = row.get("notify_structure_gate") or {}
+            if g.get("evaluated") and not g.get("passes"):
+                return True, dict(
+                    skipped=False, side="long", blocks=list(g.get("blocks") or []),
+                    wave_case=g.get("wave_case"),
+                )
+            return False, dict(skipped=False, side="long", passes=True, wave_case=g.get("wave_case"))
+        except Exception as _exc:
+            return False, dict(skipped=True, side="long", reason=f"ihs_gate_err:{type(_exc).__name__}")
     try:
         import pandas as pd
         import five_wave_notify_gate as FWG
@@ -456,6 +487,78 @@ def _short_structure_gate_blocks(entry: dict, df: pd.DataFrame, ix: dict) -> tup
 
 
 
+
+def record_intrabar_watch_ticket(
+    entry: dict, df: pd.DataFrame, ix: dict, *,
+    touch_i: int, touch_neck: float, ev: dict | None = None,
+    tickets_path: Path | None = None,
+) -> dict:
+    """T-66 Item 3: 首次盘中触颈自动写入内部观察/跟踪池，供 stage_tracking_followup 无缝跟踪。"""
+    path = Path(tickets_path) if tickets_path is not None else WATCH_TICKETS
+    side = (entry.get("side") or "short").lower()
+    lt, rt, H, R, L = int(ix["lt"]), int(ix["rt"]), int(ix["H"]), int(ix["R"]), int(ix["L"])
+    y1, y2 = float(entry["y1"]), float(entry["y2"])
+    t1 = int(df["open_time"].iloc[lt])
+    t2 = int(df["open_time"].iloc[rt])
+    tb = int(df["open_time"].iloc[int(touch_i)])
+    rs_t = int(df["open_time"].iloc[R])
+    L_ms = int(df["open_time"].iloc[L])
+    H_ms = int(df["open_time"].iloc[H])
+    nk_h = _neck_at(y1, y2, lt, rt, H)
+    if side == "long":
+        hgt = max(0.0, float(nk_h - float(df["low"].iloc[H])))
+        rs_px = float(df["low"].iloc[R])
+        tp1 = float(touch_neck + hgt) if hgt > 0 else None
+        sgn = 1.0
+    else:
+        hgt = max(0.0, float(float(df["high"].iloc[H]) - nk_h))
+        rs_px = float(df["high"].iloc[R])
+        tp1 = float(touch_neck - hgt) if hgt > 0 else None
+        sgn = -1.0
+    stop = official_stop_from_entry(dict(entry, **ix), df)
+    if stop is None:
+        stop = rs_px
+    fib_ext = None
+    if hgt > 0:
+        fib_ext = {
+            "1.0": float(touch_neck + sgn * 1.0 * hgt),
+            "1.272": float(touch_neck + sgn * 1.272 * hgt),
+            "1.618": float(touch_neck + sgn * 1.618 * hgt),
+        }
+    eid = f"intrabar|{entry['exchange']}|{entry['symbol']}|15m|{side}|{H_ms}"
+    ticket = {
+        "event_id": eid,
+        "signal_id": f"intrabar-watch|{entry['exchange']}|{entry['symbol']}|15m|{side}|{_sh_ms(H_ms)}",
+        "exchange": entry["exchange"],
+        "symbol": entry["symbol"],
+        "tf": "15m",
+        "side": side,
+        "pattern": entry.get("pattern") or ("ihs" if side == "long" else "hs"),
+        "t1": t1, "y1": y1, "t2": t2, "y2": y2,
+        "tb": tb, "rs_t": rs_t, "L_ms": L_ms, "H_ms": H_ms,
+        "stop": float(stop), "entry": float(touch_neck), "tp1": tp1,
+        "rs": float(rs_px),
+        "fib_ext": fib_ext,
+        "delivered_ms": int(time.time() * 1000),
+        "source": "intrabar_touch",
+        "structure_key": entry.get("structure_key"),
+    }
+    data = _read_json(path, {"tickets": {}})
+    if not isinstance(data, dict) or not isinstance(data.get("tickets"), dict):
+        data = {"tickets": {}}
+    # Keep first delivered_ms if already recorded
+    if eid in data["tickets"]:
+        ticket["delivered_ms"] = data["tickets"][eid].get("delivered_ms", ticket["delivered_ms"])
+    data["tickets"][eid] = ticket
+    # Prune tickets older than 7 days
+    cutoff = int(time.time() * 1000) - 7 * 86400 * 1000
+    data["tickets"] = {
+        k: v for k, v in data["tickets"].items()
+        if int(v.get("delivered_ms") or 0) >= cutoff
+    }
+    _write_json(path, data)
+    return ticket
+
 def check_structure(entry: dict, df: pd.DataFrame, ledger: dict) -> list[dict]:
     """Return events for one structure (touch / reclaimed / close-confirmed). Updates ledger in place."""
     events = []
@@ -532,6 +635,10 @@ def check_structure(entry: dict, df: pd.DataFrame, ledger: dict) -> list[dict]:
                     # 不写 touch_recorded：POST 失败会清 touch_sent，形成中仍可重试；
                     # 若重试时该根已收盘，走上面 historical 分支，不再 POST。
                     rec.update(touch_sent=True, **meta)
+                    try:
+                        record_intrabar_watch_ticket(entry, df, ix, touch_i=ti, touch_neck=float(touch["neck"]), ev=ev)
+                    except Exception:
+                        pass
                     events.append(ev)
 
     # --- settle the touched bar once it has closed (internal; reclaimed/close_confirmed 不另发盘中触线)

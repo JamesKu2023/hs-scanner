@@ -198,6 +198,15 @@ def attach_cull_and_score100(row: dict, df=None, *, df_htf=None, htf_ts=None,
             except Exception:
                 times = None
         Ls = expand_L_indices(row, high, low, H, u, side=side, R=R)
+        # T-66: 若五浪门已锁定有效左肩（第一浪/第三浪），仅允许在五浪认可的 w1/w3 间优选，禁止用非五浪微波动替代被淘汰的主左肩
+        _nsg = row.get("notify_structure_gate") if isinstance(row.get("notify_structure_gate"), dict) else {}
+        _wv = _nsg.get("waves") if isinstance(_nsg.get("waves"), dict) else {}
+        if _nsg.get("row_ls_wave") in ("第一浪", "第三浪"):
+            _allowed = {int(L)}
+            for _wk in ("w1", "w3"):
+                if _wv.get(_wk) is not None:
+                    _allowed.add(int(_wv[_wk]))
+            Ls = [int(x) for x in Ls if int(x) in _allowed] or [int(L)]
         open_ = df["open"].to_numpy(dtype=float) if "open" in df.columns else None
         if side == "long":
             result = prefer_with_primary_sticky(

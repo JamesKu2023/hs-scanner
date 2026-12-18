@@ -194,6 +194,60 @@ def p0_index(high, low, L: int, H: int, *, side: str = "short") -> int:
         return int(mp)
 
 
+def neck_left_intersection(
+    high, low, L: int, lt: int, y1: float, rt: int, y2: float,
+    *, side: str = "short", max_lookback: int | None = None,
+) -> tuple[int | None, dict]:
+    """T-66: 左肩起点 = 颈线向左延伸与价格曲线的最近交点（头肩顶/倒头肩严格镜像）。
+
+    做空（头肩顶）：L 左侧最近一根 low[i] <= neck(i) 的棒；
+    做多（倒头肩）：L 左侧最近一根 high[i] >= neck(i) 的棒；
+    最大回溯 max(3 * H_width, 120) 根，超窗仍未相交 → 返回 (None, {"neck_left_no_intersect": True, ...})。
+    同时校验左肩回调是否越过左肩起点（做空 low[lt] < low[ls_start]；做多 high[lt] > high[ls_start]）。
+    """
+    high = np.asarray(high, float)
+    low = np.asarray(low, float)
+    n = len(high)
+    L_i, lt_i, rt_i = int(L), int(lt), int(rt)
+    h_width = max(1, rt_i - lt_i)
+    cap = int(max_lookback) if max_lookback is not None else max(3 * h_width, 120)
+    lo_bound = max(0, L_i - cap)
+    ls_start = None
+    for i in range(min(L_i - 1, n - 1), lo_bound - 1, -1):
+        nk = neck_at(lt_i, y1, rt_i, y2, i)
+        if side == "long":
+            if np.isfinite(high[i]) and float(high[i]) >= nk - 1e-12:
+                ls_start = int(i)
+                break
+        else:
+            if np.isfinite(low[i]) and float(low[i]) <= nk + 1e-12:
+                ls_start = int(i)
+                break
+    if ls_start is None:
+        return None, {
+            "neck_left_no_intersect": True,
+            "ls_start_max_lookback": cap,
+            "ls_callback_broke_start": False,
+        }
+    # T-66 Item 2: 校验左峰/左谷回调是否越过左肩起点（双边镜像）
+    broke = False
+    if 0 <= lt_i < n:
+        if side == "long":
+            # 做多：左峰高点高于左肩起点高点 → 回调深度破起点
+            if np.isfinite(high[lt_i]) and np.isfinite(high[ls_start]) and float(high[lt_i]) > float(high[ls_start]) + 1e-12:
+                broke = True
+        else:
+            # 做空：左谷低点低于左肩起点低点 → 回调深度破起点
+            if np.isfinite(low[lt_i]) and np.isfinite(low[ls_start]) and float(low[lt_i]) < float(low[ls_start]) - 1e-12:
+                broke = True
+    return ls_start, {
+        "neck_left_no_intersect": False,
+        "ls_start_max_lookback": cap,
+        "ls_start_px": float(high[ls_start]) if side == "long" else float(low[ls_start]),
+        "ls_callback_broke_start": broke,
+    }
+
+
 def first_close_break_index(close, lt, y1, rt, y2, *, side: str = "short",
                             start=None, last=None) -> int | None:
     close = np.asarray(close, float)
@@ -420,14 +474,21 @@ def build_ls_candidate(high, low, L, H, R, *, side: str = "short", times=None,
         ls_protrusion=ls_prot, rs_protrusion=rs_prot, y2=geo["y2"],
     )
     pr = peak_ratio(int(L), int(H), int(R))
-    p0 = p0_index(high, low, int(L), int(H), side=side)
+    p0, ls_neck_meta = neck_left_intersection(
+        high, low, int(L), geo["lt"], geo["y1"], geo["rt"], geo["y2"], side=side,
+    )
     bi = break_i
     if bi is None and close is not None:
         bi = first_close_break_index(
             close, geo["lt"], geo["y1"], geo["rt"], geo["y2"],
             side=side, start=geo["rt"], last=last_i,
         )
+    if bi is None:
+        bi = first_neck_touch_index(
+            high, low, geo["lt"], geo["y1"], geo["rt"], geo["y2"], int(R), side=side,
+        )
     span = chart_time_span(p0, geo["lt"], geo["rt"], bi)
+    span.update(ls_neck_meta)
     c = dict(
         L=int(L), H=int(H), R=int(R), side=side, peak_ratio=pr,
         peak_left_bars=int(H - L), peak_right_bars=int(R - H),
@@ -517,10 +578,16 @@ def cull_decision(c: dict, *, side: str = "short") -> dict:
         reasons.append("形态高度无效")
     n_pre_horiz = len(reasons)
 
-    # ---- 横向：图上时间跨度（峰距比不参与）----
+    # ---- 横向：颈线延伸交点时间跨度（T-66 双边镜像统一口径）----
+    if c.get("neck_left_no_intersect"):
+        reasons.append("neck_left_no_intersect: 颈线向左延伸超窗未与价格相交，淘汰")
+        horiz_reasons.append(reasons[-1])
+    if c.get("ls_callback_broke_start"):
+        reasons.append("ls_callback_broke_start: 左肩回调（左峰/左谷）越过左肩起点，左肩无效")
+        horiz_reasons.append(reasons[-1])
     left, head, right = c.get("span_left"), c.get("span_head"), c.get("span_right")
     lh, rh, lr = c.get("span_lh"), c.get("span_rh"), c.get("span_lr")
-    if None in (left, head) or head is None or head <= 0 or left is None or left < 0:
+    if not c.get("neck_left_no_intersect") and (None in (left, head) or head is None or head <= 0 or left is None or left < 0):
         reasons.append("图上横向跨度无效（缺 left/head）")
     else:
         if lh is not None and np.isfinite(lh):
@@ -535,11 +602,11 @@ def cull_decision(c: dict, *, side: str = "short") -> dict:
         else:
             if rh is not None and np.isfinite(rh):
                 if rh < SPAN_VS_HEAD_LO:
-                    # 先记下，最后按 LIT 口径决定是否单独豁免
-                    rh_low_reason = (
+                    reasons.append(
                         f"图上右/头 {rh:.3f} 超出 [{SPAN_VS_HEAD_LO},{SPAN_VS_HEAD_HI}]"
                         f"（{left}:{head}:{right}）"
                     )
+                    horiz_reasons.append(reasons[-1])
                 elif rh > SPAN_VS_HEAD_HI:
                     reasons.append(
                         f"图上右/头 {rh:.3f} 超出 [{SPAN_VS_HEAD_LO},{SPAN_VS_HEAD_HI}]"
@@ -1842,9 +1909,29 @@ def late_target_inputs_fallback(row: dict, preferred: dict | None = None, *, sid
         else:
             info["late_target_inputs_fallback_missing"] = "右肩后尚无触线/收盘破颈，破位后极值无从起算"
     if not has_fib:
-        # 颈线锚口径 fib 由 measured_move_targets 统一计算；不再把补全值写进副本的 fib_ext
-        # （fib_ext 只作展示对照）。这里只标明是否缺失。
+        # T-66 Item 5: 缺 fib_ext 时按 H / 颈线 / 破位点强制现算，绝不因缺字段跳过迟到拦截
         tg2 = measured_move_targets(work, preferred, side=side, df=df)
+        if tg2.get("fib_1.0") is None:
+            H_idx = pref.get("H", row.get("H"))
+            if H_idx is not None and 0 <= int(H_idx) < len(high):
+                h_i = int(H_idx)
+                nk_h = neck_at(lt, y1, rt, y2, h_i)
+                h_px = float(low[h_i]) if side == "long" else float(high[h_i])
+                hgt_calc = (nk_h - h_px) if side == "long" else (h_px - nk_h)
+                anc_i = int(start) if start is not None else int(R)
+                nk_anc = neck_at(lt, y1, rt, y2, anc_i)
+                if hgt_calc > 0 and np.isfinite(nk_anc):
+                    sgn = 1.0 if side == "long" else -1.0
+                    work["head_height"] = hgt_calc
+                    work["neck"] = nk_anc
+                    work["target_1h"] = nk_anc + sgn * hgt_calc
+                    work["fib_ext"] = {
+                        "1.0": nk_anc + sgn * 1.0 * hgt_calc,
+                        "1.272": nk_anc + sgn * 1.272 * hgt_calc,
+                        "1.618": nk_anc + sgn * 1.618 * hgt_calc,
+                    }
+                    info["late_target_fib_computed_fallback"] = True
+            tg2 = measured_move_targets(work, preferred, side=side, df=df)
         if tg2.get("fib_1.0") is None:
             info["late_target_fib_missing"] = True
             info.setdefault("late_target_inputs_fallback_missing", "fib1.0 无法计算（缺颈线锚或形态高度）")
