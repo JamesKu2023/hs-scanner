@@ -812,10 +812,13 @@ def find_rs_reject_after_reclaim(
         # hard exit — not a reject tip
         if h >= stop or cl >= rs:
             continue
-        note = LTF.rs_micro_touch_note(h, rs, stop)
+        _piv = x.get("_ltf_mirror_pivot")
+        note = LTF.rs_micro_touch_note(h, rs, stop, mirror_pivot=_piv)
         if not note:
-            # attack zone: within ~0.3% below RS
-            if rs <= 0 or h < rs * 0.997:
+            # attack zone: within ~0.3% below RS, measured on the REAL RS price
+            # (long mirror: real RS = P - rs'). Short side (no pivot) unchanged.
+            rs_real = rs if _piv is None else float(_piv) - rs
+            if rs <= 0 or rs_real <= 0 or (rs - h) > 0.003 * rs_real:
                 continue
             note = "接近右肩区域受阻（最高贴近右肩，收盘未站上右肩且未触止损）"
         body = abs(cl - o)
@@ -1462,6 +1465,7 @@ def _ltf_gate_retest(
             ep_high if ep_high is not None else None,
             float(rs) if rs is not None else None,
             float(stop) if stop is not None else None,
+            mirror_pivot=x.get("_ltf_mirror_pivot"),
         )
         use_node = LTF.NODE_SECOND_BREAK if is_second_break else node
         tier = "third" if (is_second_break or use_node == LTF.NODE_SECOND_BREAK) else "second"
@@ -1917,8 +1921,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 ticket_state["wave1_fib618"] = dict(w1)
             tf_lbl = f"小周期({three.get('tf_used')})" if three.get("is_ltf") else f"{x['tf']}"
             w1_txt = (
-                f"建议入场价（1浪回调0.618）：{w1['entry_618']:.8g}"
-                f"（1浪 {w1['rs_extreme']:.8g}→{w1['wave1_extreme']:.8g}），"
+                f"建议入场价（1浪回调0.618）：{w1['entry_618']:.12g}"
+                f"（1浪 {w1['rs_extreme']:.12g}→{w1['wave1_extreme']:.12g}），"
                 if w1 else ""
             )
             tp_txt = (
@@ -1931,7 +1935,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             body = (
                 f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 第二次通知（{tf_lbl}连续3根收盘确认）。"
                 f"破颈后{tf_lbl}连续 3 根收盘在颈下，完成于 {three['complete_bar']}，"
-                f"收盘 {three['close']}，外延颈 {three['neck']:.8g}，距颈约 {three['dist_pct']}%。"
+                f"收盘 {three['close']}，外延颈 {three['neck']:.12g}，距颈约 {three['dist_pct']}%。"
                 f"收盘仍不低于官方入场 {three['entry']}，属离颈线不远。"
                 f"{w1_txt}{tp_txt}"
                 f"提示第一次入场：轻仓，可亏 15 USDT。仍优先等回踩，未回踩不追空。只通知不下单。"
@@ -1962,8 +1966,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 ticket_state["wave1_fib618"] = dict(w1)
             tf_lbl = f"小周期({three.get('tf_used')})" if three.get("is_ltf") else f"{x['tf']}"
             w1_txt = (
-                f"建议入场价（1浪回调0.618）：{w1['entry_618']:.8g}"
-                f"（1浪 {w1['rs_extreme']:.8g}→{w1['wave1_extreme']:.8g}），"
+                f"建议入场价（1浪回调0.618）：{w1['entry_618']:.12g}"
+                f"（1浪 {w1['rs_extreme']:.12g}→{w1['wave1_extreme']:.12g}），"
                 if w1 else ""
             )
             tp_txt = (
@@ -1976,7 +1980,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             body = (
                 f"{x['exchange']} {x['symbol']} {x['tf']} · 第二次通知（{tf_lbl}连续3根收盘确认）："
                 f"{tf_lbl}连续3根收盘在颈下完成于 {three['complete_bar']}，收盘 {three['close']} < 官方入场 {three['entry']}，"
-                f"外延颈 {three['neck']:.8g}。"
+                f"外延颈 {three['neck']:.12g}。"
                 f"连续三根收盘已在颈线外侧确认。{w1_txt}{tp_txt}"
                 f"收盘已离开颈线，不提示追价。未回踩不追空。"
                 f"下方仓位数据仅供参考。只通知不下单。"
@@ -2050,7 +2054,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
         body = (
             f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 回攻颈线成功："
             f"连续 3 根收盘站稳颈线上方，完成于 {above['complete_bar']}，"
-            f"收盘 {above['close']}，外延颈 {above['neck']:.8g}。"
+            f"收盘 {above['close']}，外延颈 {above['neck']:.12g}。"
             f"发出持仓风险警告：价格已回到颈线上方，尚未触及右肩/官方止损；"
             f"形态仍然有效，但有失效风险，暂不加仓，继续观察右肩；"
             f"若后续反攻右肩失败，进入观察阶段，暂不加仓；之后若二次破颈，再提示加仓30U。本条不作新开单/加仓提示。只通知不下单。"
@@ -2211,7 +2215,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         f"回攻 {ep.get('start_bar')} 起，{ep.get('result_bar')} 确认。"
                         f"量能{vstat['label']}；{path_word}。{attention}"
                         f"{candle_note}回落确认：{pull.get('reason')}。{ep.get('detail')}。"
-                        f"回攻颈线本身失败，突破方向更强，更建议加仓：可在颈线价 {neck_at(x, conf_bars[0][0]):.8g} 处挂限价委托加仓。"
+                        f"回攻颈线本身失败，突破方向更强，更建议加仓：可在颈线价 {neck_at(x, conf_bars[0][0]):.12g} 处挂限价委托加仓。"
                         f"提示第二次入场：加仓，可亏 30 USDT。仍优先等回踩，未回踩不追空。只通知不下单。"
                     )
                     cand_sec = _apply_ltf_to_candidate(build_stage_candidate(
@@ -2470,8 +2474,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 why_b1 = "触及官方止损" if b1_hit["hit_stop"] else "对应周期收盘站破右肩"
                 body_b1 = (
                     f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 本笔持仓反攻右肩失败/止损离场："
-                    f"反攻颈线成功后于 {b1_hit['bar']} {why_b1}（最高 {b1_hit['high']:.8g}，收盘 {b1_hit['close']:.8g}，"
-                    f"右肩 {rs_val:.8g}，官方止损 {stop_val:.8g}）。"
+                    f"反攻颈线成功后于 {b1_hit['bar']} {why_b1}（最高 {b1_hit['high']:.12g}，收盘 {b1_hit['close']:.12g}，"
+                    f"右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}）。"
                     f"建议止损离场，本轮票据跟踪终结；不否决后续新形态重组。只通知，不替他平仓。"
                 )
                 out.append(build_stage_candidate(
@@ -2579,7 +2583,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         body_b22 = (
                             f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B收盘二次破颈（第3仓）："
                             f"反攻右肩失败后，对应周期于 {rb_hit['bar']} 再次收盘跌破颈线"
-                            f"（收盘 {rb_hit['close']:.8g} < 外延颈 {rb_hit['neck']:.8g}，"
+                            f"（收盘 {rb_hit['close']:.12g} < 外延颈 {rb_hit['neck']:.12g}，"
                             f"触发级别：{rb_hit['trigger_label']}，量比 "
                             + (f"{rb_hit['vol_ratio']:.2f}×MA20" if rb_hit.get("vol_ratio") is not None else "暂无")
                             + "，仅作参考）。"
@@ -2596,7 +2600,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                             stage="提示第三次入场（分支B·收盘二次破颈，可亏30）",
                             entry_hint="分支B第三次入场（可亏30）",
                             situation="反攻右肩失败后对应周期收盘二次破颈，提示加仓30U",
-                            body=(body_b22.rstrip() + f" 回攻右肩失败后，第二次跌破颈线：提示加仓 30U，可市价加仓，或在颈线价 {rb_hit['neck']:.8g} 处挂限价委托加仓。"), confirm_close_ms=rb_hit["cms"],
+                            body=(body_b22.rstrip() + f" 回攻右肩失败后，第二次跌破颈线：提示加仓 30U，可市价加仓，或在颈线价 {rb_hit['neck']:.12g} 处挂限价委托加仓。"), confirm_close_ms=rb_hit["cms"],
                             extra_key=f"rebreak30|{rb_hit['bar']}", push=True, stage_cash="30",
                         ), ltf_rb)
                         out.append(cand_b22)
@@ -2637,8 +2641,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                     if b4_hit is not None:
                         body_b23 = (
                             f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B跌破前低（第4仓）："
-                            f"二次破颈后于 {b4_hit['break_bar']} 跌破离开颈线后的第一波前低 {float(pne_val):.8g}"
-                            f"（收盘 {b4_hit['close']:.8g}，触发级别：{b4_hit['trigger_label']}，"
+                            f"二次破颈后于 {b4_hit['break_bar']} 跌破离开颈线后的第一波前低 {float(pne_val):.12g}"
+                            f"（收盘 {b4_hit['close']:.12g}，触发级别：{b4_hit['trigger_label']}，"
                             f"量比 {b4_hit['vol_ratio']:.2f}×MA20，反向影线 {b4_hit['wick_ratio']*100:.1f}%，"
                             f"已走测幅 {b4_hit['moved_ratio']*100:.1f}% < 75%，本笔单独 RR={b4_hit['rr_inc']:.2f} ≥ 1.0）。"
                             f"提示第四次入场（分支B）：单笔预算可亏 20 USDT（四仓合计总风险上限 100 USDT）。"
@@ -2731,8 +2735,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
         if pnb is not None:
             body = (
                 f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 跌破离开颈线后的第一波前低："
-                f"此前离开颈线创前低 {pnb['post_neck_extreme']:.8g}（{pnb['extreme_bar']}），"
-                f"回抽后于 {pnb['break_bar']} 跌破该前低（收盘 {pnb['close']:.8g}，外延颈 {pnb['neck']:.8g}，"
+                f"此前离开颈线创前低 {pnb['post_neck_extreme']:.12g}（{pnb['extreme_bar']}），"
+                f"回抽后于 {pnb['break_bar']} 跌破该前低（收盘 {pnb['close']:.12g}，外延颈 {pnb['neck']:.12g}，"
                 f"触发级别：{pnb['trigger_label']}，量比 {pnb['vol_ratio']:.2f}×MA20，"
                 f"反向影线 {pnb['wick_ratio']*100:.1f}%，已走测幅 {pnb['moved_ratio']*100:.1f}% < 75%，"
                 f"本笔单独 RR={pnb['rr_inc']:.2f} ≥ 1.0）。"
@@ -2777,7 +2781,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             body = (
                 f"{x['exchange']} {x['symbol']} {x['tf']} 一般重视：{bar_k} 上升且成交量特别大"
                 f"（{v/vbase:.2f}×近{VOL_BASE_N}根均量，对照非硬门）。"
-                f"收盘 {cl}，外延颈 {nk:.8g}。这不是「未到fib1.0就打到右肩」那种唯一特别警示。"
+                f"收盘 {cl}，外延颈 {nk:.12g}。这不是「未到fib1.0就打到右肩」那种唯一特别警示。"
                 f"继续跟踪，反攻过程中不加仓。只通知不下单。"
             )
             out.append(build_stage_candidate(
@@ -2887,6 +2891,36 @@ import re as _re
 
 def is_ihs_long(x: dict) -> bool:
     return _ticket_side(x) == "long" or str((x.get("row") or {}).get("pattern") or "") == "ihs"
+
+
+
+# DOGS 15m IHS long: 12-18 23:45 was falsely marked as right-shoulder reject because the
+# near-RS ratio used mirrored prices (~1). Clear only those false flags so a real later
+# RS reject can still notify. The false notice key stays in emitted, so it is not re-sent.
+DOGS_FALSE_RS_REJECT_EVENT = "intrabar|binance|DOGSUSDT|15m|long|1797588000000"
+
+
+def _clear_false_dogs_rs_reject(x: dict, ticket_state: dict) -> None:
+    eid = str(x.get("event_id") or x.get("source_event_id") or "")
+    if eid != DOGS_FALSE_RS_REJECT_EVENT:
+        return
+    if ticket_state.get("false_rs_reject_cleared"):
+        return
+    if ticket_state.get("rs_reject_bar") != "12-18 23:45":
+        return
+    for f in ("rs_reject_bar", "branch_b_second_hinted", "branch_b_rs_reject_i",
+              "branch_b_rs_reject_close_ms", "second_entry_hinted",
+              "branch_b_suggested_stop", "branch_b_second_suggested_stop"):
+        ticket_state.pop(f, None)
+    # The 00:18 rebreak (12-19 00:00) was judged from the false reject index; clear it too so a
+    # real later rebreak can still notify. Emitted keys stay, so neither false notice is re-sent.
+    if (ticket_state.get("branch_b_rebreak_vol_reference") or {}).get("bar") == "12-19 00:00" \
+            or ticket_state.get("branch_b_rebreak_i") is not None:
+        for f in ("branch_b_third_hinted", "third_entry_hinted", "branch_b_rebreak_i",
+                  "branch_b_rebreak_vol_reference"):
+            ticket_state.pop(f, None)
+        ticket_state["false_rebreak_cleared"] = True
+    ticket_state["false_rs_reject_cleared"] = True
 
 
 def _mirror_bars(bars: list, P: float) -> list:
@@ -3059,14 +3093,21 @@ def _unmirror_numbers(text: str, P: float, known: list[float]) -> str:
         except ValueError:
             return tok
         # tolerance from printed precision
-        if "." in tok:
-            dec = len(tok.split(".")[1].split("e")[0])
+        mant, _, exp = tok.lower().partition("e")
+        if "." in mant:
+            dec = len(mant.split(".")[1])
             tol = 0.5 * 10 ** (-dec) + 1e-12
         else:
-            tol = 1e-9
+            tol = 0.5 + 1e-12 if exp else 1e-9
+        if exp:
+            # scientific notation (tiny prices like 2.139e-05): scale tolerance by exponent,
+            # otherwise tol (~5e-4) swallows every known price and the first one wins.
+            tol = 0.5 * 10 ** (-dec if "." in mant else 0) * 10 ** int(exp) + 1e-18
         for kv in known:
-            if abs(v - kv) <= max(tol, abs(kv) * 1e-7):
-                return f"{float(f'{P - kv:.10g}'):.10g}"
+            # Relative tolerance on the REAL price |P-kv|: mirrored kv is about 1,
+            # so abs(kv)*1e-7 (~1e-7) spans many ticks of tiny prices (DOGS ~2e-5).
+            if abs(v - kv) <= max(tol, abs(P - kv) * 1e-7):
+                return f"{float(f'{P - v:.10g}'):.10g}"
         return tok
     return _NUM_RE.sub(rep, text)
 
@@ -3183,6 +3224,7 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
                 break
     if x.get("rs") is None:
         x["rs"] = float(x["stop"])
+    _clear_false_dogs_rs_reject(x, ticket_state)
     P = _pivot_for(x, bars)
     mbars = _mirror_bars(bars, P)
     mx = _mirror_x(x, P)
@@ -3796,7 +3838,7 @@ def _distance_note(x: dict, bars: list | None) -> str:
     beyond = (cl > nk) if long_side else (cl < nk)
     away_word = "上方" if long_side else "下方"
     chase = "不追多" if long_side else "不追空"
-    base = f"最新收盘 {cl:.8g}，外延颈 {nk:.8g}"
+    base = f"最新收盘 {cl:.12g}，外延颈 {nk:.12g}"
     if beyond:
         return f"当前已在颈线{away_word}（{base}），已破位、{chase}，入场仍等回踩"
     return f"当前已回到颈线内侧（{base}），不按本条追价"

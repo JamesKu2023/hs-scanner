@@ -110,6 +110,25 @@ def _merge_ticket(local: dict, remote: dict) -> dict:
         for src in (remote, local):
             if src.get("terminal_at"):
                 out["terminal_at"] = src["terminal_at"]
+    # A ticket whose false RS-reject flags were cleared must not get them back from the other copy.
+    if local.get("false_rs_reject_cleared") or remote.get("false_rs_reject_cleared"):
+        out["false_rs_reject_cleared"] = True
+        cleared_side = local if local.get("false_rs_reject_cleared") else remote
+        for f in ("rs_reject_bar", "branch_b_second_hinted", "branch_b_rs_reject_i",
+                  "branch_b_rs_reject_close_ms", "second_entry_hinted"):
+            if f in cleared_side:
+                out[f] = cleared_side[f]
+            else:
+                out.pop(f, None)
+        if local.get("false_rebreak_cleared") or remote.get("false_rebreak_cleared"):
+            out["false_rebreak_cleared"] = True
+            rb_side = local if local.get("false_rebreak_cleared") else remote
+            for f in ("branch_b_third_hinted", "third_entry_hinted", "branch_b_rebreak_i",
+                      "branch_b_rebreak_vol_reference"):
+                if f in rb_side:
+                    out[f] = rb_side[f]
+                else:
+                    out.pop(f, None)
     if out.get("neck_reclaim_confirmed") and out.get("invalidated"):
         out.pop("invalidated", None)
         out["invalidated_cleared_by_branch_b"] = True

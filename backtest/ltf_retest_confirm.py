@@ -75,7 +75,8 @@ def classify_node(
     return NODE_ABOVE_NECK_BELOW_RS
 
 
-def rs_micro_touch_note(ep_high: float | None, rs: float | None, stop: float | None = None) -> str:
+def rs_micro_touch_note(ep_high: float | None, rs: float | None, stop: float | None = None,
+                       mirror_pivot: float | None = None) -> str:
     """Annotate 触及/微刺右肩边受阻 when high grazes RS but stop not hit."""
     if ep_high is None or rs is None:
         return ""
@@ -86,7 +87,12 @@ def rs_micro_touch_note(ep_high: float | None, rs: float | None, stop: float | N
     if r <= 0:
         return ""
     # within 0.15% of RS or absolute few ticks relative to price
-    near = abs(h - r) / r <= 0.0015 or h >= r
+    # Ratio must use the REAL right-shoulder price. Under the long mirror y'=P-y,
+    # |h'-r'| = |h-r| but r' is about 1, so divide by the real RS = P - r'.
+    denom = r if mirror_pivot is None else abs(float(mirror_pivot) - r)
+    if denom <= 0:
+        return ""
+    near = abs(h - r) / denom <= 0.0015 or h >= r
     stop_hit = False
     if stop is not None:
         try:
