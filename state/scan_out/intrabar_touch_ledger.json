@@ -127,7 +127,19 @@
     "touch_neck": 0.017366666666666666,
     "settled": "close_confirmed"
   },
-  "touch|binance|TIAUSDT|15m|short|1797528600000": {},
+  "touch|binance|TIAUSDT|15m|short|1797528600000": {
+    "touch_recorded": true,
+    "pattern_cull": true,
+    "pattern_cull_reasons": [
+      "图上左/头 0.013 超出 [0.25,1.5]（1:77:38）",
+      "图上左/右 0.026 超出 [0.5,2.0]（1:77:38）",
+      "左肩未高出右侧颈谷（ls=0.2384 ≤ y2=0.2417，ls_vs_right_neck=-0.0033）",
+      "纵向肩差/高度 0.699 > 0.65"
+    ],
+    "touch_i_open_ms": 1797584400000,
+    "touch_bar_shanghai": "2026-12-18 17:00",
+    "touch_neck": 0.24367307692307694
+  },
   "touch|binance|POLUSDT|15m|short|1797538500000": {
     "touch_recorded": true,
     "historical_closed_touch": true,
@@ -454,6 +466,13 @@
     "touch_neck": 0.062906,
     "settled": "close_confirmed"
   },
-  "touch|binance|BEAMXUSDT|15m|long|1797573600000": {},
+  "touch|binance|BEAMXUSDT|15m|long|1797573600000": {
+    "touch_recorded": true,
+    "std_angle_blocked": true,
+    "neck_standard_angle_deg": 7.1,
+    "touch_i_open_ms": 1797584400000,
+    "touch_bar_shanghai": "2026-12-18 17:00",
+    "touch_neck": 0.0034240000000000004
+  },
   "touch|okx|INJ-USDT-SWAP|15m|long|1797571800000": {}
 }
