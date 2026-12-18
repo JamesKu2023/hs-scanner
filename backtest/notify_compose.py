@@ -118,7 +118,7 @@ def compose_short_body(row: dict) -> str:
     if row.get("notify_tag"):
         body = f"【{row['notify_tag']}】触线棒 {row.get('touch_bar_shanghai') or '—'}\n" + body
     # t534u/t539u: break notices open with three status lines; never「持仓未知」
-    if prepend_status is not None and not (body or "").startswith("阶段：") and row.get("notify_tag") not in (TOUCH, RECLAIMED):
+    if prepend_status is not None and not (body or "").startswith(("概要：", "阶段：")) and row.get("notify_tag") not in (TOUCH, RECLAIMED):
         try:
             st = str(row.get("status") or "")
             situation = "已破位，开始跟踪"
@@ -126,11 +126,18 @@ def compose_short_body(row: dict) -> str:
                 situation = "已破位等回踩，开始跟踪"
             elif TOUCH in st:
                 situation = "盘中触线，未收盘"
+            is_long_row = str(row.get("side") or "").lower() == "long" or str(row.get("pattern") or "").lower() == "ihs"
+            summary = (
+                "概要：大周期首次突破颈线，已开始用小周期跟踪。先等待，暂不入场。"
+                if is_long_row else
+                "概要：大周期首次跌破颈线，已开始用小周期跟踪。先等待，暂不入场。"
+            )
             body = prepend_status(
                 body,
                 stage="第一次通知（跌破颈线）",
                 entry_hint="尚未提示第一次入场",
                 situation=situation,
+                summary=summary,
             )
         except Exception:
             pass

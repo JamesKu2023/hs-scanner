@@ -275,7 +275,7 @@ def format_notify_line(s: dict) -> str:
         "未回踩不追多（入场纪律，不扣发）",
         "未验证，建议风险 0.5%，只通知不下单",
     ]
-    return "｜".join(parts)
+    return "概要：大周期首次突破颈线，已开始用小周期跟踪。先等待，暂不入场。\n" + "｜".join(parts)
 
 
 def eligible_ihs_rows(rows: list[dict]) -> list[dict]:

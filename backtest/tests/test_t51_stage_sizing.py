@@ -117,9 +117,10 @@ class T51(unittest.TestCase):
                                         entry_hint="第一次入场（轻仓，可亏15）", situation="连续 3 根收盘在颈下",
                                         body="正文", confirm_close_ms=1797400000000, stage_cash="15")
         lines = c["text"].split("\n")
-        self.assertTrue(lines[0].startswith("阶段："))
-        self.assertTrue(lines[1].startswith("入场提示："))
-        self.assertTrue(lines[2].startswith("当前："))
+        self.assertTrue(lines[0].startswith("概要："))
+        self.assertTrue(lines[1].startswith("阶段："))
+        self.assertTrue(lines[2].startswith("入场提示："))
+        self.assertTrue(lines[3].startswith("当前："))
         self.assertNotIn("持仓未知", c["text"])
         self.assertIn("建议数量：6885 张", c["text"])
         self.assertFalse(c["signals"][0]["chase_allowed"])

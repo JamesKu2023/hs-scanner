@@ -649,6 +649,116 @@ def find_three_close_below(x: dict, bars: list) -> dict | None:
     return None
 
 
+def compute_wave1_fib618(
+    x: dict,
+    bars: list,
+    end_ms: int | None = None,
+    *,
+    ltf_bars: list | None = None,
+) -> dict | None:
+    """Wave-1 Fibonacci 0.618 retracement entry in canonical short coordinates.
+
+    Short: wave 1 runs from right-shoulder high (rs) to lowest low so far -> low + 0.618*(rs - low).
+    Mirror reflection P - y maps this identically to long (rs_low to highest high -> high - 0.618*(high - rs_low)).
+    """
+    try:
+        rs = float(x["rs"])
+        stop = float(x["stop"])
+    except (TypeError, ValueError, KeyError):
+        return None
+    start_ms = int(x.get("rs_t") or x.get("tb") or 0)
+    src = ltf_bars if ltf_bars else bars
+    if not src:
+        return None
+    step_ms = int(x.get("step") or 0)
+    if ltf_bars:
+        tf_s = str(x.get("tf") or "").lower()
+        pair = EXTREME_LTF_MAP.get(tf_s)
+        if pair:
+            step_ms = int(pair[1])
+    lows = []
+    for b in src:
+        t, _o, _h, l, _cl = _ohlc(b)
+        if t < start_ms:
+            continue
+        if end_ms is not None and (t + step_ms) > int(end_ms):
+            continue
+        lows.append(float(l))
+    if not lows and bars:
+        for b in bars:
+            t, _o, _h, l, _cl = _ohlc(b)
+            if t < start_ms:
+                continue
+            if end_ms is not None and (t + int(x.get("step") or 0)) > int(end_ms):
+                continue
+            lows.append(float(l))
+    if not lows:
+        return None
+    w1_low = min(lows)
+    if w1_low >= rs:
+        return None
+    entry_618 = w1_low + 0.618 * (rs - w1_low)
+    if entry_618 >= stop:
+        return None
+    return {
+        "rs_extreme": rs,
+        "wave1_extreme": w1_low,
+        "entry_618": entry_618,
+    }
+
+
+def find_three_close_below_ltf(x: dict, bars: list) -> dict | None:
+    """Prefer small-timeframe (15m->5m, 1h->15m, 4h->1h) 3 consecutive closes beyond neckline.
+
+    Falls back cleanly to HTF find_three_close_below(x, bars) when small-TF bars are unavailable.
+    """
+    ltf_tf, ltf_step, ltf_bars = _resolve_extreme_ltf_bars(x, bars)
+    if ltf_tf and ltf_step and ltf_bars:
+        tb = int(x.get("tb") or 0)
+        entry = x.get("entry")
+        if entry is None:
+            entry = neck_at(x, tb)
+        entry = float(entry)
+        run = []
+        for i, b in enumerate(ltf_bars):
+            t, _o, h, l, cl = _ohlc(b)
+            if t < tb:
+                continue
+            nk = neck_at(x, t)
+            if cl < nk:
+                run.append(i)
+                if len(run) >= 3:
+                    j = run[-1]
+                    t3, _, h3, l3, c3 = _ohlc(ltf_bars[j])
+                    nk3 = neck_at(x, t3)
+                    dist_pct = abs(nk3 - c3) / nk3 * 100.0 if nk3 else None
+                    near = c3 >= entry
+                    return dict(
+                        complete_i=j,
+                        complete_bar=NRT.fmt(t3),
+                        complete_close_ms=t3 + int(ltf_step),
+                        close=c3, neck=nk3, entry=entry, high=h3, low=l3,
+                        dist_pct=None if dist_pct is None else round(dist_pct, 6),
+                        near=near,
+                        tf_used=ltf_tf,
+                        is_ltf=True,
+                        _ltf_bars=ltf_bars,
+                        stage=("提示第一次入场（轻仓，可亏15）" if near
+                               else "第一次入场条件成立但已离开颈线，不追"),
+                    )
+            else:
+                run = []
+        # Small-TF bars were present; if no 3 consecutive closes on LTF yet, check HTF fallback only if LTF data didn't cover post-break
+        post_ltf = [b for b in ltf_bars if int(b[0]) >= tb]
+        if len(post_ltf) >= 3:
+            return None
+    res = find_three_close_below(x, bars)
+    if res is not None:
+        res.setdefault("tf_used", str(x.get("tf") or ""))
+        res.setdefault("is_ltf", False)
+    return res
+
+
 
 def find_three_close_above(x: dict, bars: list) -> dict | None:
     """First time after break bar with 3 consecutive closes >= neck (short reclaim warn / T-61 step 4)."""
@@ -897,7 +1007,7 @@ def format_size_block(x: dict, stage_cash: str) -> str:
             return f"仓位核算（{label}）：暂未取到（{why}），入场前再核。只通知不下单。"
         if data.get("cumulative_plan"):
             try:
-                return _three_stage_ns()["format_cumulative_text"](data, stage_cash=str(stage_cash))
+                return _three_stage_ns()["format_cumulative_text"](data, stage_cash=str(stage_cash), include_margin=False)
             except Exception as exn:
                 return f"仓位核算（{label}）：暂未取到（{type(exn).__name__}），入场前再核。只通知不下单。"
         return _format_size_block_legacy(x, stage_cash, data)
@@ -979,6 +1089,32 @@ def stage_key(kind: str, event_id: str, extra: str = "") -> str:
     return f"stage|{kind}|" + hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
+_STAGE_SUMMARY_BY_KIND = {
+    "stage_first_entry_hint": "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓 15U，入场价参考 1 浪回调的 0.618。",
+    "stage_three_close_left": "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓 15U，入场价参考 1 浪回调的 0.618。",
+    "stage_second_entry_hint": "概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。",
+    "neckline_retest_failure": "概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。",
+    "stage_retest_fail_nonideal": "概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。",
+    "stage_third_entry_hint": "概要：已跌破前低，确认往目标走，提示加仓 50U。",
+    "stage_neck_reclaim_warn": "概要：连续三根收盘回到颈线内侧，回攻颈线成功，警示，暂不加仓，继续观察右肩。",
+    "stage_retest_success_exit": "概要：回攻右肩成功，本笔持仓失败，建议止损离场。",
+    "stage_rs_stop_exit": "概要：回攻右肩成功，本笔持仓失败，建议止损离场。",
+    "stage_rs_reject_second_entry": "概要：回攻右肩失败，形态仍有效，提示加仓 35U。",
+    "stage_rebreak_third_entry": "概要：回攻右肩失败后第二次跌破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。",
+    "stage_fourth_entry_hint": "概要：已跌破前低，提示加仓 20U。",
+    "stage_fib_1.0": "概要：已到第一指引位，斐波那契 1.0，已入场的可考虑部分止盈，未入场的不追。",
+    "stage_fib_1.272": "概要：已到第二指引位，斐波那契 1.272，未入场的不追。",
+    "stage_fib_1.618": "概要：已到第三指引位，斐波那契 1.618，形态目标达成。",
+}
+
+
+def _summary_for_stage(kind: str, stage: str, situation: str) -> str:
+    s = _STAGE_SUMMARY_BY_KIND.get(kind)
+    if s:
+        return s
+    return f"概要：{stage}，{situation}。"
+
+
 def build_stage_candidate(
     *, kind: str, x: dict, stage: str, entry_hint: str, situation: str,
     body: str, confirm_close_ms: int, extra_key: str = "",
@@ -993,7 +1129,8 @@ def build_stage_candidate(
             text_body = text_body.rstrip() + "\n仓位核算（待按真实价格核算）"
         else:
             text_body = text_body.rstrip() + "\n" + format_size_block(x, stage_cash)
-    text = prepend_status(text_body, stage=stage, entry_hint=entry_hint, situation=situation)
+    summary = _summary_for_stage(kind, stage, situation)
+    text = prepend_status(text_body, stage=stage, entry_hint=entry_hint, situation=situation, summary=summary)
     sig = dict(
         kind=kind, status=stage, signal_id=f"{kind}|{x['signal_id']}|{extra_key}",
         source_event_id=x["event_id"],
@@ -1580,7 +1717,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
     x = dict(x, rs=float(rs if rs is not None else x["stop"]))
 
     out = []
-    three = find_three_close_below(x, bars)
+    three = find_three_close_below_ltf(x, bars)
     first_hinted = bool(ticket_state.get("first_entry_hinted"))
     second_hinted = bool(ticket_state.get("second_entry_hinted"))
     third_hinted = bool(ticket_state.get("third_entry_hinted"))
@@ -1634,50 +1771,80 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
         elif three["near"] and not first_hinted and not no_more_entry and not reached_fib and not in_band:
             # T-62: first-entry quant gate (HTF 3-close quality + LTF no strong reverse)
             q1 = _first_entry_quant_gate(x, bars, three)
+            w1 = compute_wave1_fib618(x, bars, end_ms=three["complete_close_ms"], ltf_bars=three.get("_ltf_bars"))
+            if w1:
+                ticket_state["wave1_fib618"] = dict(w1)
+            tf_lbl = f"小周期({three.get('tf_used')})" if three.get("is_ltf") else f"{x['tf']}"
+            w1_txt = (
+                f"建议入场价（1浪回调0.618）：{w1['entry_618']:.8g}"
+                f"（1浪 {w1['rs_extreme']:.8g}→{w1['wave1_extreme']:.8g}），"
+                if w1 else ""
+            )
+            tp_txt = (
+                f"止盈 TP1 {x.get('tp1')}"
+                + (f" / TP2 {x.get('tp2')}" if x.get("tp2") is not None else "")
+                + f"，官方止损 {x['stop']}。"
+                if x.get("tp1") is not None else f"官方止损 {x['stop']}。"
+            )
+            x_sz1 = dict(x, entry=w1["entry_618"]) if w1 else x
             body = (
-                f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空。"
-                f"破颈后连续 3 根收盘在颈下，完成于 {three['complete_bar']}，"
+                f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 第二次通知（{tf_lbl}连续3根收盘确认）。"
+                f"破颈后{tf_lbl}连续 3 根收盘在颈下，完成于 {three['complete_bar']}，"
                 f"收盘 {three['close']}，外延颈 {three['neck']:.8g}，距颈约 {three['dist_pct']}%。"
                 f"收盘仍不低于官方入场 {three['entry']}，属离颈线不远。"
+                f"{w1_txt}{tp_txt}"
                 f"提示第一次入场：轻仓，可亏 15 USDT。仍优先等回踩，未回踩不追空。只通知不下单。"
             )
             cand1 = build_stage_candidate(
-                kind="stage_first_entry_hint", x=x,
+                kind="stage_first_entry_hint", x=x_sz1,
                 stage="提示第一次入场（轻仓，可亏15）",
                 entry_hint="第一次入场（轻仓，可亏15）",
-                situation="连续3根收盘在颈下，离颈线不远",
+                situation=f"{tf_lbl}连续3根收盘在颈下，离颈线不远",
                 body=body, confirm_close_ms=three["complete_close_ms"],
                 extra_key=three["complete_bar"], push=True, stage_cash="15",
             )
-            cand1 = _apply_ltf_to_candidate(cand1, q1)
+            # Combined rule: technical/quant evidence is reference only; never suppress 15U second notification
+            q1_ref = dict(q1) if isinstance(q1, dict) else {}
+            q1_ref["ok"] = True
+            cand1 = _apply_ltf_to_candidate(cand1, q1_ref)
+            cand1["_push"] = True
             out.append(cand1)
-            # Only mark hinted when actually pushable; otherwise retry next scan
-            if cand1.get("_push"):
-                first_hinted = True
-                ticket_state["first_entry_hinted"] = True
-                ticket_state["first_entry_bar"] = three["complete_bar"]
-                ticket_state["first_entry_close_ms"] = three["complete_close_ms"]
-            else:
-                ticket_state["first_entry_quant_blocked"] = {
-                    "bar": three["complete_bar"],
-                    "total": q1.get("total"),
-                    "reason": (q1.get("reject_reasons") or q1.get("block_reason")),
-                }
+            first_hinted = True
+            ticket_state["first_entry_hinted"] = True
+            ticket_state["first_entry_bar"] = three["complete_bar"]
+            ticket_state["first_entry_close_ms"] = three["complete_close_ms"]
         elif not three["near"] and not ticket_state.get("left_recorded"):
             # T-76: 三栋 2026-12-18 17:51 要求连续三根收盘站上颈线外侧时另发一次通知；
             # 19:02 指出跟踪期间漏了这次通知。已离开颈线只说明不追，不能只记录不推送。
+            w1 = compute_wave1_fib618(x, bars, end_ms=three["complete_close_ms"], ltf_bars=three.get("_ltf_bars"))
+            if w1:
+                ticket_state["wave1_fib618"] = dict(w1)
+            tf_lbl = f"小周期({three.get('tf_used')})" if three.get("is_ltf") else f"{x['tf']}"
+            w1_txt = (
+                f"建议入场价（1浪回调0.618）：{w1['entry_618']:.8g}"
+                f"（1浪 {w1['rs_extreme']:.8g}→{w1['wave1_extreme']:.8g}），"
+                if w1 else ""
+            )
+            tp_txt = (
+                f"止盈 TP1 {x.get('tp1')}"
+                + (f" / TP2 {x.get('tp2')}" if x.get("tp2") is not None else "")
+                + f"，官方止损 {x['stop']}。"
+                if x.get("tp1") is not None else f"官方止损 {x['stop']}。"
+            )
+            x_sz_l = dict(x, entry=w1["entry_618"]) if w1 else x
             body = (
-                f"{x['exchange']} {x['symbol']} {x['tf']}："
-                f"连续3根收盘在颈下完成于 {three['complete_bar']}，收盘 {three['close']} < 官方入场 {three['entry']}，"
+                f"{x['exchange']} {x['symbol']} {x['tf']} · 第二次通知（{tf_lbl}连续3根收盘确认）："
+                f"{tf_lbl}连续3根收盘在颈下完成于 {three['complete_bar']}，收盘 {three['close']} < 官方入场 {three['entry']}，"
                 f"外延颈 {three['neck']:.8g}。"
-                f"连续三根收盘已在颈线外侧确认。收盘已离开颈线，不提示追价。未回踩不追空。"
+                f"连续三根收盘已在颈线外侧确认。{w1_txt}{tp_txt}"
+                f"收盘已离开颈线，不提示追价。未回踩不追空。"
                 f"下方仓位数据仅供参考。只通知不下单。"
             )
             out.append(build_stage_candidate(
-                kind="stage_three_close_left", x=x,
+                kind="stage_three_close_left", x=x_sz_l,
                 stage="第一次入场条件成立但已离开颈线，不追",
                 entry_hint="尚未提示第一次入场",
-                situation="连续3根收盘在颈下，但已离开颈线，不追",
+                situation=f"{tf_lbl}连续3根收盘在颈下，但已离开颈线，不追",
                 body=body, confirm_close_ms=three["complete_close_ms"],
                 extra_key=three["complete_bar"], push=True, stage_cash="15",
             ))
@@ -1744,7 +1911,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             f"连续 3 根收盘站稳颈线上方，完成于 {above['complete_bar']}，"
             f"收盘 {above['close']}，外延颈 {above['neck']:.8g}。"
             f"发出持仓风险警告：价格已回到颈线上方，尚未触及右肩/官方止损；"
-            f"继续盯紧右肩与低周期动能。本条不作新开单/加仓提示。只通知不下单。"
+            f"形态仍然有效，但有失效风险，暂不加仓，继续观察右肩；"
+            f"若后续反攻右肩失败将按分支B提示加仓35U，若二次破颈将按第三次通知提示加仓30U。本条不作新开单/加仓提示。只通知不下单。"
             + ((" " + impulse_note) if impulse_note else "")
         )
         _reclaim_entry_hint = (
@@ -1874,6 +2042,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
 
             # in-progress never tips here — only confirmed results reach this branch
 
+            if second_hinted and ep.get("n") == ticket_state.get("second_entry_ep"):
+                continue
             if first_hinted and not no_more_entry and not second_hinted and not ticket_state.get("neck_reclaim_confirmed"):
                 if not pull.get("ok"):
                     # failure classified but confirm bar still rising → no second entry tip
@@ -1889,19 +2059,22 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         extra_key=f"{ep.get('n')}|{ep.get('start_bar')}", push=True,
                     ), ltf))
                     ticket_state["last_fail_high"] = ep.get("high")
-                elif ideal:
+                else:  # is_fail or is_wick_reject with pull.ok -> 30U add regardless of volume
+                    # Combined rule: Branch A neckline retest failure suggests 30U add at neckline limit regardless of volume
+                    vol_tag = "理想回攻失败" if ideal else "回攻颈线失败"
                     body = (
-                        f"{x['exchange']} {x['symbol']} {x['tf']} 理想回攻失败（失败已确定，非反攻过程中）："
+                        f"{x['exchange']} {x['symbol']} {x['tf']} {vol_tag}（失败已确定，非反攻过程中）："
                         f"回攻 {ep.get('start_bar')} 起，{ep.get('result_bar')} 确认。"
-                        f"量能{vstat['label']}；{path_word}。"
+                        f"量能{vstat['label']}；{path_word}。{attention}"
                         f"{candle_note}回落确认：{pull.get('reason')}。{ep.get('detail')}。"
+                        f"回攻颈线本身失败，突破方向更强，更建议加仓：可在颈线价 {neck_at(x, conf_bars[0][0]):.8g} 处挂限价委托加仓。"
                         f"提示第二次入场：加仓，可亏 30 USDT。仍优先等回踩，未回踩不追空。只通知不下单。"
                     )
                     cand_sec = _apply_ltf_to_candidate(build_stage_candidate(
                         kind="stage_second_entry_hint", x=x,
                         stage="回攻颈线失败（提示第二次入场，加仓，可亏30）",
                         entry_hint="第二次入场（加仓，可亏30）",
-                        situation=f"理想回攻失败（{path_word}），提示第二次入场",
+                        situation=f"{vol_tag}（{path_word}），提示第二次入场",
                         body=body, confirm_close_ms=confirm_close_ms,
                         extra_key=f"{ep.get('n')}|{ep.get('start_bar')}", push=True, stage_cash="30",
                     ), ltf)
@@ -1911,37 +2084,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         second_hinted = True
                         ticket_state["second_entry_hinted"] = True
                         ticket_state["second_entry_ep"] = ep.get("n")
-                else:
-                    if is_wick_reject:
-                        # non-ideal wick: record only (old behavior for non-low vol)
-                        out.append(build_stage_candidate(
-                            kind="stage_retest_wick_only", x=x,
-                            stage="回攻颈线",
-                            entry_hint=_entry_hint_now(),
-                            situation="回攻触及后回落（量非比较小，只记录）",
-                            body=(f"{x['exchange']} {x['symbol']} {x['tf']} 回攻触及后回落：{ep.get('detail')}。"
-                                  f"量能{vstat['label']}。非理想低量，不提示第二次入场。只记录。"),
-                            confirm_close_ms=confirm_close_ms,
-                            extra_key=f"{ep.get('n')}|{ep.get('start_bar')}", push=False,
-                        ))
-                    else:
-                        body = (
-                            f"{x['exchange']} {x['symbol']} {x['tf']} 回攻颈线失败（失败已确定）："
-                            f"回攻 {ep.get('start_bar')} 起，{ep.get('result_bar')} 确认。"
-                            f"量能{vstat['label']}（非理想低量）。{attention}{candle_note}"
-                            f"{ep.get('detail')}。不按理想第二次加仓措辞。未回踩不追空。只通知不下单。"
-                        )
-                        out.append(_apply_ltf_to_candidate(build_stage_candidate(
-                            kind="stage_retest_fail_nonideal", x=x,
-                            stage="回攻颈线失败",
-                            entry_hint=_entry_hint_now(),
-                            situation=("回攻失败，量特别大，提醒重视" if vstat.get("is_high")
-                                       else "回攻失败，非理想低量，不加仓措辞"),
-                            body=body, confirm_close_ms=confirm_close_ms,
-                            extra_key=f"{ep.get('n')}|{ep.get('start_bar')}", push=True,
-                        ), ltf))
-                    ticket_state["last_fail_high"] = ep.get("high")
-            elif first_hinted and second_hinted and not third_hinted and not no_more_entry:
+
+            elif first_hinted and second_hinted and not third_hinted and not no_more_entry and ep.get("n") != ticket_state.get("second_entry_ep"):
                 ticket_state["last_fail_high"] = ep.get("high")
                 out.append(_apply_ltf_to_candidate(build_stage_candidate(
                     kind="stage_retest_fail_after_second", x=x,
@@ -2241,8 +2385,9 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         ticket_state["second_entry_hinted"] = True
 
             # 结局 B2-2：第 3 仓（30U）— 对应周期收盘重新站回颈线外侧（二次破颈；单根影线不触发）+ 放量(>=MA20) + LTF 防假突破核验
+            # Combined rule: do NOT require branch_b_second_hinted (35U) to have fired first.
             if (
-                ticket_state.get("branch_b_second_hinted")
+                ticket_state.get("neck_reclaim_confirmed")
                 and not ticket_state.get("branch_b_third_hinted")
                 and not no_more_entry
             ):
@@ -2253,6 +2398,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         if int(_b[0]) + int(x["step"]) >= int(_rej_ms):
                             rej_i = _idx
                             break
+                if rej_i is None:
+                    rej_i = ri
                 if rej_i is not None:
                     rb_hit = None
                     for _j in range(int(rej_i) + 1, len(bars)):
@@ -2297,8 +2444,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                             kind="stage_rebreak_third_entry", x=x,
                             stage="提示第三次入场（分支B·收盘二次破颈，可亏30）",
                             entry_hint="分支B第三次入场（可亏30）",
-                            situation="反攻右肩失败后对应周期放量收盘二次破颈，提示分支B第3仓（30U）",
-                            body=body_b22, confirm_close_ms=rb_hit["cms"],
+                            situation="第三次通知：反攻右肩失败后对应周期放量收盘二次破颈，提示分支B第3仓（30U）",
+                            body=(body_b22.rstrip() + f" 第三次通知（反攻右肩失败后二次破颈）：可市价加仓，或在颈线价 {rb_hit['neck']:.8g} 处挂限价委托加仓。"), confirm_close_ms=rb_hit["cms"],
                             extra_key=f"rebreak30|{rb_hit['bar']}", push=True, stage_cash="30",
                         ), ltf_rb)
                         out.append(cand_b22)
@@ -2569,7 +2716,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 for b in bars
             )
         if _dip_after_fe:
-            ticket_state["invalidated"] = True
+            # Rule 7: already-tracking tickets must not be arbitrarily cancelled/suppressed by invalidated
+            ticket_state["retest_dip_observed"] = True
 
     if not x.get("_skip_initial_sizing"):
         return enrich_stage_candidates(x, bars, out)
@@ -2733,6 +2881,13 @@ _LONG_PHRASES = [
     ("转弱放量", "转强放量"),
     ("空头动能", "多头动能"),
     ("向下跌破", "向上突破"),
+    ("反攻右肩失败后二次破颈", "回探右肩失败后二次突破颈线"),
+    ("回攻右肩失败后第二次跌破颈线", "回攻右肩失败后第二次突破颈线"),
+    ("小周期连续三根收盘跌破颈线", "小周期连续三根收盘突破颈线"),
+    ("大周期首次跌破颈线", "大周期首次突破颈线"),
+    ("已跌破前低", "已突破前高"),
+    ("并二次破颈", "并二次突破颈线"),
+    ("二次破颈", "二次突破颈线"),
 ]
 
 _NUM_RE = _re.compile(r"(?<![\d.:\-])-?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?![\d:])")
@@ -2805,6 +2960,14 @@ def _known_mirror_prices(mx: dict, mbars: list, ticket_state_m: dict) -> list[fl
                         ks.add(float(bd[pk]))
                     except (TypeError, ValueError):
                         pass
+    w1m = ticket_state_m.get("wave1_fib618")
+    if isinstance(w1m, dict):
+        for pk in ("rs_extreme", "wave1_extreme", "entry_618"):
+            if w1m.get(pk) is not None:
+                try:
+                    ks.add(float(w1m[pk]))
+                except (TypeError, ValueError):
+                    pass
     return sorted(ks)
 
 
@@ -2901,6 +3064,17 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
             ticket_state["post_neck_extreme"] = P - float(ticket_state["post_neck_extreme"])
         except (TypeError, ValueError):
             pass
+    _w1 = ticket_state.get("wave1_fib618")
+    if isinstance(_w1, dict) and not _w1.get("_unmirrored"):
+        _uw1 = dict(_w1)
+        for _pk in ("rs_extreme", "wave1_extreme", "entry_618"):
+            if _uw1.get(_pk) is not None:
+                try:
+                    _uw1[_pk] = P - float(_uw1[_pk])
+                except (TypeError, ValueError):
+                    pass
+        _uw1["_unmirrored"] = True
+        ticket_state["wave1_fib618"] = _uw1
     for _bk in ("post_neck_extreme_break", "branch_b_fourth_break"):
         _bd = ticket_state.get(_bk)
         if isinstance(_bd, dict) and _bd is not _pre_dicts.get(_bk):
@@ -2937,7 +3111,12 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
         c["text"] = _long_text(_unmirror_numbers(c.get("text") or "", P, known))
         cash = _STAGE_CASH_BY_KIND.get(c.get("kind"))
         if cash:
-            c = _replace_size_block(c, x, cash)
+            x_real_sz = x
+            if c.get("kind") in ("stage_first_entry_hint", "stage_three_close_left"):
+                _uw1_sz = ticket_state.get("wave1_fib618")
+                if isinstance(_uw1_sz, dict) and _uw1_sz.get("entry_618") is not None:
+                    x_real_sz = dict(x, entry=float(_uw1_sz["entry_618"]))
+            c = _replace_size_block(c, x_real_sz, cash)
         out.append(c)
     return enrich_stage_candidates(x, bars, out)
 
@@ -3070,9 +3249,33 @@ def format_ltf_ma_evidence(
             note = "站上均线上方（反攻承压测试中）"
         else:
             note = "测试EMA10/BB20中轨附近"
+    candle_tag = ""
+    try:
+        if bars_use and len(bars_use) >= 2:
+            _t, _o, _h, _l, _cl = _ohlc(bars_use[-1])
+            _rng = max(_h - _l, 1e-12)
+            _body = abs(_cl - _o)
+            _upper = _h - max(_o, _cl)
+            _lower = min(_o, _cl) - _l
+            if side == "long":
+                if _cl > _o and _body >= _rng * 0.5:
+                    candle_tag = "｜小级别K线：实体阳线走强"
+                elif _lower >= _rng * 0.45:
+                    candle_tag = "｜小级别K线：下影承接"
+                elif _upper >= _rng * 0.45:
+                    candle_tag = "｜小级别K线：上影承压"
+            else:
+                if _cl < _o and _body >= _rng * 0.5:
+                    candle_tag = "｜小级别K线：实体阴线走弱"
+                elif _upper >= _rng * 0.45:
+                    candle_tag = "｜小级别K线：上影受阻"
+                elif _lower >= _rng * 0.45:
+                    candle_tag = "｜小级别K线：下影承接"
+    except Exception:
+        candle_tag = ""
     return (
         f"小级别({ltf})均线佐证：现价 {_fp(px)}｜EMA5 {_fp(e5)} / EMA10 {_fp(e10)} / "
-        f"BB20中轨 {_fp(b20)}（{note}，仅作入场/加仓/止盈止损参考，不改官方硬门）"
+        f"BB20中轨 {_fp(b20)}（{note}{candle_tag}，仅作入场/加仓/止盈止损参考，不改官方硬门）"
     )
 
 

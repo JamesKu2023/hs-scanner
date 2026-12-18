@@ -128,7 +128,7 @@ def test_compose_touch_payload_header_score_and_presentation_preserve():
     )
     payload = ITN.compose_touch_payload([ev], quiet=True)
     sig = payload["signals"][0]
-    assert sig["notify_line"].startswith("阶段：第一次通知（跌破颈线）\n入场提示：")
+    assert sig["notify_line"].startswith("概要：大周期首次突破颈线，已开始用小周期跟踪。先等待，暂不入场。\n阶段：第一次通知（跌破颈线）\n入场提示：")
     assert "未回踩不追多" in sig["notify_line"]
     assert "100分评分：形态52/100" in sig["notify_line"]
     assert "夹角 -5.1°" in sig["notify_line"]

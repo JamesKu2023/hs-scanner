@@ -39,25 +39,31 @@ STAGES = {
 }
 
 
-def status_header(*, stage: str, entry_hint: str, situation: str) -> str:
+def status_header(*, stage: str, entry_hint: str, situation: str, summary: str | None = None) -> str:
     stage = (stage or "").strip()
     entry_hint = (entry_hint or "").strip()
     situation = (situation or "").strip()
+    summary = (summary or "").strip()
     if stage not in STAGES:
         raise ValueError(f"stage must be one of {sorted(STAGES)}")
     if not entry_hint or not situation:
         raise ValueError("entry_hint and situation required")
-    return (
+    head = (
         f"阶段：{stage}\n"
         f"入场提示：{entry_hint}\n"
         f"当前：{situation}"
     )
+    if summary:
+        if not summary.startswith("概要："):
+            summary = "概要：" + summary
+        return summary + "\n" + head
+    return head
 
 
 def prepend_status(body: str, **kwargs) -> str:
     header = status_header(**kwargs)
     body = body or ""
-    if body.startswith("阶段："):
+    if body.startswith(("概要：", "阶段：")):
         return body
     return header + "\n" + body
 

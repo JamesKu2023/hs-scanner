@@ -64,7 +64,7 @@ def test_first_entry_three_closes_above_neck():
     assert "stage_first_entry_hint" in _kinds(cl), _kinds(cl)
     c = next(k for k in cl if k["kind"] == "stage_first_entry_hint")
     t = c["text"]
-    assert t.startswith("阶段：") and "入场提示：" in t and "当前：" in t and "持仓未知" not in t
+    assert t.startswith("概要：") and "\n阶段：" in t and "入场提示：" in t and "当前：" in t and "持仓未知" not in t
     assert "倒头肩做多" in t and "收盘在颈上" in t and "未回踩不追多" in t
     assert "追空" not in t and "颈下" not in t
     assert "仓位核算（mock long）" in t
@@ -82,7 +82,7 @@ def test_first_entry_sizing_uses_long_side():
         return "仓位核算 mock"
     with mock.patch.object(S, "format_size_block", side_effect=fake):
         S.evaluate_ticket(_long_x(), [_flip_bar(b) for b in bars], 0, {})
-    assert seen == dict(side="long", entry=100.5, stop=97.0, cash="15"), seen
+    assert seen["side"] == "long" and seen["stop"] == 97.0 and seen["cash"] == "15" and abs(seen["entry"] - 100.0224) < 1e-4, seen
 
 
 def test_second_entry_below_neck_bounce_fail_low_vol():
@@ -121,7 +121,7 @@ def test_high_vol_fail_not_ideal_second():
                      _bar(TB + 2 * STEP, 97.5, 100.5, 97.2, 100.2, 300), _bar(TB + 3 * STEP, 100.2, 100.3, 98.0, 98.5, 280),
                      _bar(TB + 4 * STEP, 98.5, 98.8, 97.5, 98.0, 250)]
     cs, cl, _, _ = _run_pair(bars, {"first_entry_hinted": True})
-    assert "stage_second_entry_hint" not in _kinds(cl), _kinds(cl)
+    assert "stage_second_entry_hint" in _kinds(cl), _kinds(cl)  # combined rule: 30U add regardless of volume
     assert set(_kinds(cs)) == set(_kinds(cl))
 
 

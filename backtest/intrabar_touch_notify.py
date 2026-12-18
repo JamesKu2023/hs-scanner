@@ -85,11 +85,17 @@ def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
         )
         if ev.get("score100_summary_line"):
             body_core = body_core + "\n" + str(ev["score100_summary_line"])
+        touch_summary = (
+            "概要：大周期首次突破颈线，已开始用小周期跟踪。先等待，暂不入场。"
+            if is_long else
+            "概要：大周期首次跌破颈线，已开始用小周期跟踪。先等待，暂不入场。"
+        )
         line = NSL.prepend_status(
             body_core,
             stage="第一次通知（跌破颈线）",
-            entry_hint=f"尚未提示第一次入场（盘中触线未收盘，{disc}）",
-            situation=f"盘中首次{'上破' if is_long else '跌破'}颈线（形成中未收盘），开始跟踪",
+            entry_hint=f"尚未提示第一次入场（盘中触线未收盘，已开启小周期跟踪，{disc}）",
+            situation=f"盘中首次{'上破' if is_long else '跌破'}颈线（形成中未收盘），已开启小周期跟踪",
+            summary=touch_summary,
         )
         lines.append(line)
         signals.append(dict(
@@ -102,6 +108,7 @@ def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
             **{k: ev.get(k) for k in (
                 "touch_bar_shanghai", "neck", "open", "high", "low", "close", "structure_key",
                 "official_entry", "official_stop", "official_rr",
+                "rs_low", "rs_high", "right_shoulder_low", "right_shoulder_high",
                 "neck_standard_angle_deg", "score100", "score100_summary_line", "sym_span_label",
             ) if ev.get(k) is not None}
         ))

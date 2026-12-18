@@ -339,19 +339,21 @@ def _fp(v):
     return s.rstrip("0").rstrip(".") if "." in s else s
 
 
-def _margin_note(v):
+def _margin_note(v, include_margin=True):
     if not v:
         return ""
     if v.get("liq_before_stop"):
         base = "止损已不在均价的亏损方向外侧"
     else:
         base = f"强平距离为止损距离 {_fmt(v.get('liq_mult'))} 倍"
+    if not include_margin:
+        return base
     if v.get("need_add_margin"):
         return base + f"，需追加逐仓保证金约 {_fmt(v.get('suggested_add_margin'))} USDT"
     return base + "，不需追加逐仓保证金"
 
 
-def format_cumulative_text(data, stage_cash=None, include_formula=True):
+def format_cumulative_text(data, stage_cash=None, include_formula=True, include_margin=True):
     """Compact Chinese text of the T-57 plan. stage_cash None -> all three stages."""
     plan = data.get("cumulative_plan") or []
     if not plan:
@@ -369,7 +371,8 @@ def format_cumulative_text(data, stage_cash=None, include_formula=True):
         st = p["standalone"]
         if cash == "15":
             if st.get("ok"):
-                lines.append(f"第一档 轻仓（目标总可亏15）：单开 {st['size_display']}，保证金约 {_fmt(st['margin'])} USDT，"
+                m_seg = f"，保证金约 {_fmt(st['margin'])} USDT" if include_margin else ""
+                lines.append(f"第一档 轻仓（目标总可亏15）：单开 {st['size_display']}{m_seg}，"
                              f"预估强平价 {_fp(st['estimated_liq_price'])}（强平距离为止损距离 {_fmt(st['liq_mult'])} 倍）")
             else:
                 lines.append(f"第一档 轻仓（目标总可亏15）：未算出（{st.get('error')}）")
@@ -377,7 +380,8 @@ def format_cumulative_text(data, stage_cash=None, include_formula=True):
         name = "第二档 加仓" if cash == "30" else "第三档 二次加仓"
         prior_cn = "前序未成交" if cash == "30" else "前序均未成交"
         if st.get("ok"):
-            lines.append(f"{name}（目标总可亏{cash}）① {prior_cn}：单开 {st['size_display']}，保证金约 {_fmt(st['margin'])} USDT，"
+            m_seg = f"，保证金约 {_fmt(st['margin'])} USDT" if include_margin else ""
+            lines.append(f"{name}（目标总可亏{cash}）① {prior_cn}：单开 {st['size_display']}{m_seg}，"
                          f"预估强平价 {_fp(st['estimated_liq_price'])}（{_fmt(st['liq_mult'])} 倍）")
         else:
             lines.append(f"{name}（目标总可亏{cash}）① {prior_cn}：未算出（{st.get('error')}）")
@@ -386,7 +390,7 @@ def format_cumulative_text(data, stage_cash=None, include_formula=True):
         head = (f"  ② {prior_short}：已有 {t.get('prior_size_display')}，按当前止损可亏约 {_fmt(t.get('prior_loss'))} USDT；")
         if t.get("need_add"):
             head += f"需要加仓，还需加 {t.get('add_size_display')}，把总可亏补足到 {cash} USDT"
-            if t.get("add_margin"):
+            if include_margin and t.get("add_margin"):
                 head += f"（加仓保证金约 {_fmt(t.get('add_margin'))} USDT）"
         elif t.get("below_min_size"):
             head += f"剩余额度不足最小下单量，不加仓"
@@ -395,8 +399,9 @@ def format_cumulative_text(data, stage_cash=None, include_formula=True):
         lines.append(head)
         c = t.get("combined")
         if c:
-            lines.append(f"     合并仓：{c['size_display']}，均价 {_fp(c['avg_entry'])}，保证金约 {_fmt(c['margin'])} USDT，"
-                         f"预估强平价 {_fp(c['estimated_liq_price'])}，{_margin_note(c)}")
+            cm_seg = f"，保证金约 {_fmt(c['margin'])} USDT" if include_margin else ""
+            lines.append(f"     合并仓：{c['size_display']}，均价 {_fp(c['avg_entry'])}{cm_seg}，"
+                         f"预估强平价 {_fp(c['estimated_liq_price'])}，{_margin_note(c, include_margin=include_margin)}")
     ex = data.get("existing_plan")
     if ex:
         lines.append(f"按真实已有持仓核算：已有 {ex.get('qty')} {'张' if data.get('exchange') == 'okx' else '币'}，开仓价 {_fp(ex.get('entry'))}")
@@ -412,12 +417,19 @@ def format_cumulative_text(data, stage_cash=None, include_formula=True):
             c = t.get("combined")
             if c:
                 s += (f"；合并仓 {c['size_display']}，均价 {_fp(c['avg_entry'])}，预估强平价 {_fp(c['estimated_liq_price'])}，"
-                      f"{_margin_note(c)}")
+                      f"{_margin_note(c, include_margin=include_margin)}")
             lines.append(s)
     if include_formula:
-        lines.append("手动核算公式：")
-        lines.extend("  " + f for f in data.get("manual_formula") or [])
-    lines.append("估算，实时维持保证金档位与资金费以下单预览为准。只通知不下单。")
+        f_lines = data.get("manual_formula") or []
+        if not include_margin:
+            f_lines = [f for f in f_lines if "保证金" not in str(f)]
+        if f_lines:
+            lines.append("手动核算公式：")
+            lines.extend("  " + f for f in f_lines)
+    if include_margin:
+        lines.append("估算，实时维持保证金档位与资金费以下单预览为准。只通知不下单。")
+    else:
+        lines.append("估算，实时档位与资金费以下单预览为准。只通知不下单。")
     return "\n".join(lines)
 
 

@@ -49,7 +49,7 @@ def test_touch_notice_has_three_tier_sizing_under_binance_451_both_sides(monkeyp
         for f in ("notify_body", "notify_line", "note"):
             txt = sig[f]
             assert "三档综合加仓核算（按目标总可亏 15/30/50" in txt, (side, f)
-            assert "锁定安全杠杆" in txt and "第一档" in txt and "保证金约" in txt and "预估强平价" in txt
+            assert "锁定安全杠杆" in txt and "第一档" in txt and "保证金" not in txt and "预估强平价" in txt
             assert "核算失败" not in txt
         assert sig["t57_sizing_status"] == "ok"
         assert body["notify_lines"] == [sig["notify_line"]]

@@ -68,7 +68,7 @@ def test_register_delivered_tickets_short_and_ihs_long(tmp_path, monkeypatch):
         "timeframe": "15m",
         "side": "long",
         "pattern": "ihs",
-        "break_bar_shanghai": "2026-12-18 12:00",
+        "break_bar_shanghai": __import__("datetime").datetime.fromtimestamp((now_ms - 2 * STEP) / 1000, __import__("zoneinfo").ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M"),
         "break_i": 50,
         "lt": 22,
         "rt": 41,
