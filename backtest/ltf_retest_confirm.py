@@ -472,17 +472,16 @@ def fetch_ltf_bars(
         return cached
     rows: list = []
     if exchange == "binance":
-        u = (
-            f"https://fapi.binance.com/fapi/v1/klines?symbol={symbol}"
-            f"&interval={tf}&startTime={start_ms}&endTime={end_ms}&limit={min(limit, 500)}"
+        import binance_data
+        df = binance_data.fetch(
+            symbol, tf, min(limit, 500),
+            start_ms=start_ms, end_ms=end_ms, allow_okx_in_pool=True,
         )
-        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-        data = json.load(urllib.request.urlopen(req, timeout=timeout_s))
-        for k in data:
-            # only completed: close time < now handled by caller end_ms; binance k[6]=close_time
-            ts = int(k[0])
-            if ts + step <= end_ms + 1:  # completed by end_ms
-                rows.append([ts, float(k[1]), float(k[2]), float(k[3]), float(k[4]), float(k[5])])
+        if df is not None and len(df):
+            for rec in df.itertuples(index=False):
+                ts = int(rec.open_time)
+                if ts + step <= end_ms + 1:  # completed by end_ms
+                    rows.append([ts, float(rec.open), float(rec.high), float(rec.low), float(rec.close), float(rec.volume)])
     else:
         # OKX history-candles: after = newer-than cursor going backward
         bar = OKX_BAR.get(tf, tf)

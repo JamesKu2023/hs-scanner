@@ -331,13 +331,15 @@ def fetch_bars(x: dict, now_ms: int):
     end = x["tb"] + (NRT.HORIZON_BARS + 2) * st
     rows = []
     if x["exchange"] == "binance":
-        u = (f"https://fapi.binance.com/fapi/v1/klines?symbol={x['symbol']}"
-             f"&interval={x['tf']}&startTime={start}&endTime={end}&limit=500")
-        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-        data = json.load(urllib.request.urlopen(req, timeout=20))
-        for k in data:
-            if int(k[6]) < now_ms:
-                rows.append([int(k[0]), float(k[1]), float(k[2]), float(k[3]), float(k[4]), float(k[5])])
+        import binance_data
+        df = binance_data.fetch(
+            x["symbol"], x["tf"], 500,
+            start_ms=start, end_ms=end, allow_okx_in_pool=True,
+        )
+        if df is not None and len(df):
+            for rec in df.itertuples(index=False):
+                if int(rec.close_time) < now_ms:
+                    rows.append([int(rec.open_time), float(rec.open), float(rec.high), float(rec.low), float(rec.close), float(rec.volume)])
     else:
         after = end + st
         while True:
@@ -994,7 +996,9 @@ def build_stage_candidate(
     text = prepend_status(text_body, stage=stage, entry_hint=entry_hint, situation=situation)
     sig = dict(
         kind=kind, status=stage, signal_id=f"{kind}|{x['signal_id']}|{extra_key}",
-        source_event_id=x["event_id"], source_notification_id=x.get("notification_id"),
+        source_event_id=x["event_id"],
+        source_notification_id=(x.get("notification_id") or x.get("source_notification_id")
+                                or ("notification-" + hashlib.sha256(str(x["event_id"]).encode()).hexdigest()[:32])),
         event_id=key, exchange=x["exchange"], symbol=x["symbol"], timeframe=x["tf"],
         night_signal=night, text=text, push=False, new_entry=False, chase_allowed=False,
         not_a_break_neck_reissue=True, unverified=True,
@@ -1739,10 +1743,14 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             f"继续盯紧右肩与低周期动能。本条不作新开单/加仓提示。只通知不下单。"
             + ((" " + impulse_note) if impulse_note else "")
         )
+        _reclaim_entry_hint = (
+            _entry_hint_now() if (first_hinted or second_hinted or third_hinted)
+            else "已发破颈主信号（尚未触发三根站稳提示；若有首仓请守官方止损）"
+        )
         out.append(build_stage_candidate(
             kind="stage_neck_reclaim_warn", x=x,
             stage="回攻颈线成功（持仓风险警告）",
-            entry_hint=_entry_hint_now(),
+            entry_hint=_reclaim_entry_hint,
             situation=(
                 "连续3根收盘站稳颈线上方，警告持仓，不作新开单"
                 + ("；低周期五浪推动反攻" if impulse_note else "")
@@ -2138,6 +2146,12 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 if NRT.fmt(_b[0]) == ticket_state.get("neck_reclaim_bar"):
                     ri = _i
                     break
+        _rc_ms = ticket_state.get("neck_reclaim_close_ms")
+        if _rc_ms is not None and bars:
+            for _idx, _b in enumerate(bars):
+                if int(_b[0]) + int(x["step"]) >= int(_rc_ms):
+                    ri = _idx
+                    break
         # 结局 B1：反攻右肩成功（触及官方止损或对应周期收盘站破右肩）→ 终止本轮票据跟踪
         rs_val = float(x["rs"]) if x.get("rs") is not None else float(x["stop"])
         stop_val = float(x["stop"])
@@ -2212,6 +2226,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                     if cand_b21.get("_push"):
                         ticket_state["branch_b_second_hinted"] = True
                         ticket_state["branch_b_rs_reject_i"] = int(rej["complete_i"])
+                        ticket_state["branch_b_rs_reject_close_ms"] = int(rej["confirm_close_ms"])
                         second_hinted = True
                         ticket_state["second_entry_hinted"] = True
 
@@ -2222,6 +2237,12 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 and not no_more_entry
             ):
                 rej_i = ticket_state.get("branch_b_rs_reject_i")
+                _rej_ms = ticket_state.get("branch_b_rs_reject_close_ms")
+                if _rej_ms is not None and bars:
+                    for _idx, _b in enumerate(bars):
+                        if int(_b[0]) + int(x["step"]) >= int(_rej_ms):
+                            rej_i = _idx
+                            break
                 if rej_i is not None:
                     rb_hit = None
                     for _j in range(int(rej_i) + 1, len(bars)):
@@ -2559,7 +2580,7 @@ def _mirror_bars(bars: list, P: float) -> list:
 
 def _mirror_x(x: dict, P: float) -> dict:
     m = dict(x)
-    for k in ("y1", "y2", "stop", "entry", "tp1", "rs"):
+    for k in ("y1", "y2", "stop", "entry", "tp1", "tp2", "rs"):
         if m.get(k) is not None:
             m[k] = P - float(m[k])
     fib = m.get("fib_ext")
@@ -2575,7 +2596,7 @@ def _pivot_for(x: dict, bars: list) -> float:
     vals = []
     for b in bars or []:
         vals.extend(float(v) for v in b[1:5])
-    for k in ("y1", "y2", "stop", "entry", "tp1", "rs"):
+    for k in ("y1", "y2", "stop", "entry", "tp1", "tp2", "rs"):
         if x.get(k) is not None:
             vals.append(float(x[k]))
     hi = max(vals) if vals else 1.0
@@ -2723,7 +2744,7 @@ def _known_mirror_prices(mx: dict, mbars: list, ticket_state_m: dict) -> list[fl
     ks = set()
     for b in mbars or []:
         ks.update(float(v) for v in b[1:5])
-    for k in ("y1", "y2", "stop", "entry", "tp1", "rs"):
+    for k in ("y1", "y2", "stop", "entry", "tp1", "tp2", "rs"):
         if mx.get(k) is not None:
             ks.add(float(mx[k]))
     for b in mbars or []:
@@ -2732,11 +2753,12 @@ def _known_mirror_prices(mx: dict, mbars: list, ticket_state_m: dict) -> list[fl
     for v in fib.values():
         if v is not None:
             ks.add(float(v))
-    sug = ticket_state_m.get("third_suggested_stop")
-    if isinstance(sug, dict):
-        for k in ("suggested", "official", "retest_high"):
-            if sug.get(k) is not None:
-                ks.add(float(sug[k]))
+    for _sk in ("third_suggested_stop", "branch_b_suggested_stop", "branch_b_second_suggested_stop"):
+        sug = ticket_state_m.get(_sk)
+        if isinstance(sug, dict):
+            for k in ("suggested", "official", "retest_high"):
+                if sug.get(k) is not None:
+                    ks.add(float(sug[k]))
     if ticket_state_m.get("last_fail_high") is not None:
         try:
             ks.add(float(ticket_state_m["last_fail_high"]))
@@ -2777,6 +2799,8 @@ _T66_LONG_PHRASES = (
     ("分支B跌破前低", "分支B突破前高"),
     ("跌破离开颈线前低", "突破离开颈线前高"),
     ("对应周期收盘站破右肩", "对应周期收盘跌破右肩"),
+    ("反攻颈线成功", "回探颈线成功"),
+    ("反攻颈线失败", "回探颈线失败"),
 )
 
 def _long_text(text: str) -> str:
@@ -2837,9 +2861,14 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
             ticket_state["post_neck_extreme"] = P - float(ticket_state["post_neck_extreme"])
         except (TypeError, ValueError):
             pass
+    _pre_dicts = {
+        k: ticket_state.get(k)
+        for k in ("post_neck_extreme_break", "branch_b_fourth_break",
+                  "third_suggested_stop", "branch_b_suggested_stop", "branch_b_second_suggested_stop")
+    }
     cands = _evaluate_ticket_short(mx, mbars, cut_ms, ticket_state)
     known = _known_mirror_prices(mx, mbars, ticket_state)
-    # unmirror persisted price fields
+    # unmirror persisted price fields (idempotent across repeated evaluations)
     if ticket_state.get("last_fail_high") is not None:
         try:
             ticket_state["last_fail_low"] = P - float(ticket_state.pop("last_fail_high"))
@@ -2852,7 +2881,7 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
             pass
     for _bk in ("post_neck_extreme_break", "branch_b_fourth_break"):
         _bd = ticket_state.get(_bk)
-        if isinstance(_bd, dict):
+        if isinstance(_bd, dict) and _bd is not _pre_dicts.get(_bk):
             _ubd = dict(_bd)
             for _pk in ("post_neck_extreme", "close", "low", "neck"):
                 if _ubd.get(_pk) is not None:
@@ -2861,14 +2890,16 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
                     except (TypeError, ValueError):
                         pass
             ticket_state[_bk] = _ubd
-    sug = ticket_state.get("third_suggested_stop")
-    if isinstance(sug, dict):
-        ticket_state["third_suggested_stop"] = {
-            k: (P - float(v) if k in ("suggested", "official", "retest_high") and v is not None else v)
-            for k, v in sug.items()
-        }
-        if "retest_high" in ticket_state["third_suggested_stop"]:
-            ticket_state["third_suggested_stop"]["retest_low"] = ticket_state["third_suggested_stop"].pop("retest_high")
+    for _sk in ("third_suggested_stop", "branch_b_suggested_stop", "branch_b_second_suggested_stop"):
+        sug = ticket_state.get(_sk)
+        if isinstance(sug, dict) and sug is not _pre_dicts.get(_sk):
+            _usug = {
+                k: (P - float(v) if k in ("suggested", "official", "retest_high") and v is not None else v)
+                for k, v in sug.items()
+            }
+            if "retest_high" in _usug:
+                _usug["retest_low"] = _usug.pop("retest_high")
+            ticket_state[_sk] = _usug
     out = []
     for c in cands:
         c = dict(c)
@@ -3112,6 +3143,7 @@ def ticket_from_signal_row(
     signal_id: str | None = None,
     delivered_ms: int | None = None,
     source: str = "main_scan",
+    notification_id: str | None = None,
 ) -> dict | None:
     """Convert any pushed main-scan break-neck signal row (short H&S or long IHS) into a
     persistent delivered_tickets snapshot so cloud/GHA never loses track between runs."""
@@ -3182,8 +3214,11 @@ def ticket_from_signal_row(
                 eid = _nd.eid(row)
             except Exception:
                 eid = "ev-" + hashlib.sha256(f"{sid}|{exch}|{sym}|{tf}|{tb}".encode()).hexdigest()[:24]
+        nid = (notification_id or row.get("notification_id") or row.get("source_notification_id")
+               or ("notification-" + hashlib.sha256(str(eid).encode()).hexdigest()[:32]))
         return {
-            "event_id": str(eid), "signal_id": sid, "exchange": exch, "symbol": sym,
+            "event_id": str(eid), "signal_id": sid, "notification_id": str(nid),
+            "exchange": exch, "symbol": sym,
             "tf": tf, "step": st, "side": "long", "pattern": "ihs", "source": source,
             "t1": int(t1), "y1": y1, "t2": int(t2), "y2": y2, "tb": int(tb),
             "rs_t": int(rs_t), "L_ms": int(L_ms) if L_ms is not None else None,
@@ -3227,8 +3262,11 @@ def ticket_from_signal_row(
             eid = _nd.eid(row)
         except Exception:
             eid = "ev-" + hashlib.sha256(f"{sid}|{exch}|{sym}|{tf}|{tb}".encode()).hexdigest()[:24]
+    nid = (notification_id or row.get("notification_id") or row.get("source_notification_id")
+           or ("notification-" + hashlib.sha256(str(eid).encode()).hexdigest()[:32]))
     return {
-        "event_id": str(eid), "signal_id": sid, "exchange": exch, "symbol": sym,
+        "event_id": str(eid), "signal_id": sid, "notification_id": str(nid),
+        "exchange": exch, "symbol": sym,
         "tf": tf, "step": st, "side": "short", "pattern": "hs", "source": source,
         "t1": int(t1), "y1": float(y1), "t2": int(t2), "y2": float(y2), "tb": tb,
         "rs_t": int(idx["R"]), "L_ms": int(L_ms) if L_ms is not None else None,
@@ -3254,6 +3292,7 @@ def register_delivered_tickets(
     *,
     delivered_ms: int | None = None,
     source: str = "main_scan",
+    notification_id: str | None = None,
     log=None,
 ) -> int:
     """Immediately persist pushed main-scan break-neck signals into STATE_PATH['delivered_tickets']."""
@@ -3269,7 +3308,7 @@ def register_delivered_tickets(
             state["delivered_tickets"] = deliv
         added = 0
         for r in rows:
-            tk = ticket_from_signal_row(r, delivered_ms=delivered_ms, source=source)
+            tk = ticket_from_signal_row(r, delivered_ms=delivered_ms, source=source, notification_id=notification_id)
             if tk is None:
                 continue
             eid = str(tk["event_id"])

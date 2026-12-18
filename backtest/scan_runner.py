@@ -2402,7 +2402,7 @@ def post_webhook(payload, styles=None):
     if 200 <= int(status or 0) < 300 and payload.get("signals"):
         try:
             import stage_tracking_followup as _STF
-            _STF.register_delivered_tickets(payload["signals"], source="main_scan", log=log)
+            _STF.register_delivered_tickets(payload["signals"], source="main_scan", notification_id=batch["id"], log=log)
         except Exception as _e:
             log(f"stage-tracking register skip: {type(_e).__name__}: {_e}")
     log(f"notification_id={batch['id']} transport_status={status}; accepted is NOT delivered")

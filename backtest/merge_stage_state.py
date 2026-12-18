@@ -56,10 +56,38 @@ def _merge_emitted(local: dict, remote: dict) -> dict:
 def _merge_ticket(local: dict, remote: dict) -> dict:
     out = dict(remote)
     out.update(local)
+    # Deep-merge nested stage sizing dict so neither side wipes the other.
+    r_t57 = remote.get("t57b_stages") if isinstance(remote.get("t57b_stages"), dict) else {}
+    l_t57 = local.get("t57b_stages") if isinstance(local.get("t57b_stages"), dict) else {}
+    if r_t57 or l_t57:
+        merged_t57 = dict(r_t57)
+        merged_t57.update(l_t57)
+        out["t57b_stages"] = merged_t57
+    # Union monotonic list fields.
+    for lf in ("hv_warn_bars", "fib_emitted"):
+        rl = remote.get(lf) if isinstance(remote.get(lf), list) else []
+        ll = local.get(lf) if isinstance(local.get(lf), list) else []
+        if rl or ll:
+            seen = []
+            for item in rl + ll:
+                if item not in seen:
+                    seen.append(item)
+            out[lf] = seen
+    # Monotonic branch B retention.
+    if remote.get("branch") == "B" or local.get("branch") == "B":
+        out["branch"] = "B"
     for src in (remote, local):
         for f, v in src.items():
             if (f == "terminal_reason" or f.endswith(STICKY_SUFFIXES)) and v and not out.get(f):
                 out[f] = v
+    for bf in ("neck_reclaim_bar", "neck_reclaim_complete_i", "neck_reclaim_close_ms",
+               "retest_success_open", "invalidated_cleared_by_branch_b",
+               "branch_b_rs_reject_i", "branch_b_rs_reject_close_ms"):
+        if not out.get(bf):
+            for src in (remote, local):
+                if src.get(bf):
+                    out[bf] = src[bf]
+                    break
     if out.get("terminal_reason") and not out.get("terminal_at"):
         for src in (remote, local):
             if src.get("terminal_at"):

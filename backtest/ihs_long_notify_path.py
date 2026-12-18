@@ -494,9 +494,13 @@ def _json_default(v):
 # --------------------------------------------------------------------------- payload
 def build_ihs_long_payload(rows: list[dict], *, scan_time: str, last_bar: str,
                            quiet: bool, stats: dict | None = None) -> dict:
+    import hashlib as _hl
+    _sids = ",".join(sorted(str(s.get("signal_id") or "") for s in rows))
+    _nid = "notification-" + _hl.sha256(f"ihs-long|{last_bar}|{_sids}".encode("utf-8")).hexdigest()[:32]
     return {
         "test": False,
         "kind": "signals",
+        "notification_id": _nid,
         "side": "long",
         "side_cn": SIDE_CN,
         "pattern": "ihs",
@@ -588,7 +592,7 @@ def run_ihs_long_notify(*, dry_run: bool = False, log=None, post_fn=None,
             _write_json(STATE_PATH, state)
             try:
                 import stage_tracking_followup as _STF
-                _STF.register_delivered_tickets(fresh, source="ihs_long_scan", log=log)
+                _STF.register_delivered_tickets(fresh, source="ihs_long_scan", notification_id=payload.get("notification_id"), log=log)
             except Exception as _e:  # noqa: BLE001
                 log(f"stage-tracking register skip (ihs-long): {type(_e).__name__}: {_e}")
             summary["posted"] = True

@@ -35,6 +35,7 @@ FONT = None
 for p in (
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
 ):
     if Path(p).exists():
         FONT = font_manager.FontProperties(fname=p)

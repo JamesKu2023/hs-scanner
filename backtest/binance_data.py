@@ -42,8 +42,8 @@ COLS = [
     "open_time", "open", "high", "low", "close", "volume", "close_time",
     "quote_volume", "count", "taker_buy_volume", "taker_buy_quote_volume", "ignore",
 ]
-OKX_BAR = {"15m": "15m", "1h": "1H", "4h": "4H", "1d": "1Dutc"}
-INTERVAL_MS = {"15m": 15 * 60_000, "1h": 3_600_000, "4h": 4 * 3_600_000, "1d": 86_400_000}
+OKX_BAR = {"5m": "5m", "15m": "15m", "1h": "1H", "4h": "4H", "1d": "1Dutc"}
+INTERVAL_MS = {"5m": 5 * 60_000, "15m": 15 * 60_000, "1h": 3_600_000, "4h": 4 * 3_600_000, "1d": 86_400_000}
 
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "hs-scan-15m/1.0"})
@@ -136,25 +136,31 @@ def okx_pool_set() -> set[str]:
     return _OKX_POOL_CACHE["set"]
 
 
-def _okx_proxy(symbol: str, interval: str, limit: int, start_ms: int | None) -> pd.DataFrame:
+def _okx_proxy(symbol: str, interval: str, limit: int, start_ms: int | None,
+               end_ms: int | None = None, allow_okx_in_pool: bool = False) -> pd.DataFrame:
     import okx_market
     bar = OKX_BAR.get(interval)
-    if okx_inst(symbol) in okx_pool_set():
+    if not allow_okx_in_pool and okx_inst(symbol) in okx_pool_set():
         raise SourceUnavailable(f"okx proxy: {okx_inst(symbol)} already scanned in the OKX pool")
     if bar is None:
         raise SourceUnavailable(f"okx proxy: unsupported interval {interval}")
     df = okx_market.fetch_okx_klines(okx_inst(symbol), bar, limit, start_ms=start_ms)
+    if df is not None and len(df) and end_ms is not None:
+        df = df[df["open_time"] <= int(end_ms)].reset_index(drop=True)
     if df is None or not len(df):
         raise SourceUnavailable(f"okx proxy: no data for {okx_inst(symbol)}")
     return df
 
 
-def fetch(symbol: str, interval: str, limit: int, start_ms: int | None = None) -> pd.DataFrame:
+def fetch(symbol: str, interval: str, limit: int, start_ms: int | None = None,
+          end_ms: int | None = None, allow_okx_in_pool: bool = False) -> pd.DataFrame:
     """Raw klines (open bar included for Binance sources) as a DataFrame in the fapi column layout."""
     m = mode()
     params: dict = {"interval": interval, "limit": limit}
     if start_ms is not None:
         params["startTime"] = int(start_ms)
+    if end_ms is not None:
+        params["endTime"] = int(end_ms)
     errors = []
     if m == "fapi" or (m == "auto" and not STATE["fapi_blocked"]):
         try:
@@ -172,7 +178,7 @@ def fetch(symbol: str, interval: str, limit: int, start_ms: int | None = None) -
     except (SourceUnavailable, requests.RequestException) as e:
         errors.append(f"spot: {type(e).__name__} {e}")
     try:
-        df = _okx_proxy(symbol, interval, limit, start_ms)
+        df = _okx_proxy(symbol, interval, limit, start_ms, end_ms=end_ms, allow_okx_in_pool=allow_okx_in_pool)
         SOURCE_BY_SYMBOL[symbol] = SRC_OKX_PROXY
         return df
     except Exception as e:  # noqa: BLE001
