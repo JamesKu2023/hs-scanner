@@ -1664,10 +1664,14 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                     "reason": (q1.get("reject_reasons") or q1.get("block_reason")),
                 }
         elif not three["near"] and not ticket_state.get("left_recorded"):
+            # T-76: 三栋 2026-12-18 17:51 要求连续三根收盘站上颈线外侧时另发一次通知；
+            # 19:02 指出跟踪期间漏了这次通知。已离开颈线只说明不追，不能只记录不推送。
             body = (
                 f"{x['exchange']} {x['symbol']} {x['tf']}："
                 f"连续3根收盘在颈下完成于 {three['complete_bar']}，收盘 {three['close']} < 官方入场 {three['entry']}，"
-                f"已离开颈线，不提示追价。未回踩不追空。只记录不推送。"
+                f"外延颈 {three['neck']:.8g}。"
+                f"连续三根收盘已在颈线外侧确认。收盘已离开颈线，不提示追价。未回踩不追空。"
+                f"下方仓位数据仅供参考。只通知不下单。"
             )
             out.append(build_stage_candidate(
                 kind="stage_three_close_left", x=x,
@@ -1675,7 +1679,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 entry_hint="尚未提示第一次入场",
                 situation="连续3根收盘在颈下，但已离开颈线，不追",
                 body=body, confirm_close_ms=three["complete_close_ms"],
-                extra_key=three["complete_bar"], push=False,
+                extra_key=three["complete_bar"], push=True, stage_cash="15",
             ))
             ticket_state["left_recorded"] = True
 
@@ -3569,6 +3573,7 @@ if __name__ == "__main__":
 # --------------------------------------------------------------------------- T-57b
 _STAGE_CASH_BY_KIND = {
     "stage_first_entry_hint": "15",
+    "stage_three_close_left": "15",
     "stage_second_entry_hint": "30",
     "stage_third_entry_hint": "50",
     "stage_rs_reject_second_entry": "35",
