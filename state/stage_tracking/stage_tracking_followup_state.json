@@ -173,6 +173,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_neck_reclaim_warn|d6086042d8c3d3429cf73773": {
+   "at": "2026-12-18T23:50:38+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_neck_reclaim_warn_d6086042d8c3d3429cf73773.json",
+   "kind": "stage_neck_reclaim_warn",
+   "push": true,
+   "source_event_id": "intrabar|binance|DOGSUSDT|15m|long|1797588000000",
+   "notification_id": "notification-cb3d919575da473587751feee3ab3e8c",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-18T23:50:39+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -234,7 +247,9 @@
    "retest_start_bar_ms": 1797586200000,
    "retest_start_bar": "12-18 17:30",
    "time_exit_emitted": true,
-   "retest_dip_observed": true
+   "retest_dip_observed": true,
+   "terminal_reason": "horizon_expired",
+   "terminal_at": "2026-12-18T23:50:39+08:00"
   },
   "intrabar|binance|DOGSUSDT|15m|long|1797588000000": {
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
@@ -261,7 +276,14 @@
    "retest_start_bar_ms": 1797606000000,
    "retest_start_bar": "12-18 23:00",
    "post_neck_extreme": 2.1779999999971267e-05,
-   "post_neck_extreme_bar": "12-18 22:45"
+   "post_neck_extreme_bar": "12-18 22:45",
+   "neck_reclaim_warned": true,
+   "neck_reclaim_confirmed": true,
+   "branch": "B",
+   "neck_reclaim_bar": "12-18 23:30",
+   "neck_reclaim_complete_i": 8,
+   "neck_reclaim_close_ms": 1797608700000,
+   "retest_success_open": true
   }
  },
  "delivered_tickets": {
