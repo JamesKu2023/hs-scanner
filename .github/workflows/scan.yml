@@ -22,7 +22,7 @@ concurrency:
 jobs:
   scan:
     # 1 vCPU runner: $0.002/min (about 1/3 of ubuntu-latest) for private repos; 15 min job cap.
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v5

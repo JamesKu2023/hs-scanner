@@ -72,6 +72,7 @@ finally:
 
 TZ = ZoneInfo("Asia/Shanghai")
 BAR_15 = pd.Timedelta(minutes=15)
+BAR_1H = pd.Timedelta(hours=1)
 KLINE_LIMIT_15M = 800           # same as scan_15m.KLINE_LIMIT_15M
 ENTRY_FRESH_BARS = SIL.ENTRY_FRESH_BARS  # 24
 # t505 隔离：读本候选 pools/；不写生产池
@@ -252,6 +253,9 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         "score100_summary_line": row.get("score100_summary_line"),
         "chart": None,
         "chart_note": None,  # filled after plot_ihs_long; None means not yet drawn
+        # T-45/T-46 2026-12-17：倒头肩峰谷 K 线形态标注带进通知（只展示）
+        "candle_pattern_labels": row.get("candle_pattern_labels"),
+        "p0": row.get("p0"),
     }
     out["notify_title"] = f"【{SIDE_CN}·倒头肩】{EXCHANGE_CN.get(exchange, exchange)} {symbol} 15m {status}"
     out["notify_line"] = format_notify_line(out)
@@ -337,6 +341,27 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
                     IWE.merge_write(ents)
             except Exception:
                 pass
+            # t543：通知前接高周期支持做多门（15m→1H 已收盘）；缺失不放行
+            df_htf = None
+            htf_ts = None
+            try:
+                import htf_board_fill_candidate as HBF
+                df_htf = HBF.fetch_up_frame_cached(exchange, sym, "15m")
+                if "dt" in df.columns and len(df):
+                    htf_ts = pd.Timestamp(df["dt"].iloc[-1]) + BAR_15  # last 15m close
+            except Exception as e:  # noqa: BLE001
+                log(f"ihs-long HTF fetch skip {exchange}:{sym}: {type(e).__name__}: {e}")
+                df_htf = None
+            for r in rows:
+                try:
+                    IG.attach_ihs_structure_gate(
+                        r, df, df_htf=df_htf, htf_ts=htf_ts, htf_bar_delta=BAR_1H,
+                        require_htf=True,
+                    )
+                    r["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(r)
+                except Exception as e:  # noqa: BLE001
+                    log(f"ihs-long HTF gate skip {sym}: {type(e).__name__}: {e}")
+                    r["may_enter_notify_review"] = False
             for r in eligible_ihs_rows(rows):
                 try:
                     import candle_pattern_labels as CPL
@@ -369,11 +394,15 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
                     plot_row.update({k: sig.get(k) for k in (
                         "entry", "official_entry", "break_level", "neck", "stop",
                         "target_1h", "target_15h", "rr", "neck_standard_angle_deg",
-                        "status", "exchange", "symbol", "wave_case") if sig.get(k) is not None})
+                        "status", "exchange", "symbol", "wave_case",
+                        "intra_leg_legs", "four_layer_intra_leg_short_label") if sig.get(k) is not None})
                     for need in ("lt", "rt", "y1", "y2", "L", "H", "R"):
                         if plot_row.get(need) is None and r.get(need) is not None:
                             plot_row[need] = r.get(need)
                     cpath = plot_ihs_long(df, plot_row, chart_dir / f"{exchange}_{sym}_15m_ihs.png")
+                    # 图上标注在 plot_row 上算出；同步回通知信号
+                    if plot_row.get("candle_pattern_labels"):
+                        sig["candle_pattern_labels"] = plot_row.get("candle_pattern_labels")
                     sig["chart"] = str(cpath)
                     sig["chart_note"] = "倒头肩做多图（左肩/头/右肩/颈线）"
                     if sig.get("score100_summary_line"):
@@ -386,6 +415,13 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
                     sig["chart"] = None
                     sig["chart_note"] = f"出图失败 {type(e).__name__}: {e}"
                     log(f"ihs-long annotate/chart skip {sym}: {type(e).__name__}: {e}")
+                try:
+                    import candle_pattern_labels as _CPL
+                    if not sig.get("candle_pattern_labels"):
+                        _CPL.annotate_row_candle_patterns(sig, df)
+                    _CPL.append_candle_pattern_notify_text(sig, fields=("notify_body", "notify_line"))
+                except Exception as e:  # noqa: BLE001  annotation only
+                    log(f"ihs-long candle text skip {sym}: {type(e).__name__}: {e}")
                 signals.append(sig)
         stats["by_exchange"][exchange] = ex_stat
     stats["eligible"] = len(signals)
@@ -483,7 +519,7 @@ def build_ihs_long_payload(rows: list[dict], *, scan_time: str, last_bar: str,
         "notify_lines": [s.get("notify_line") for s in rows],
         "scan_stats": stats or {},
         "rule": "倒头肩做多（T-33 镜像短边）：开盘≤外延颈且收盘>颈且首次；止损=右肩低−0.5ATR；"
-                "TP1=颈+1H；RR_MIN=1.0；夹角[-6,+9]；远离/超24根不发；情形甲错套拦（完整改写后补）",
+                "TP1=颈+1H；RR_MIN=1.0；夹角[-9,+6]（做空[-6,+9]镜像）；高周期支持做多（缺失不放行）；下降五浪；远离/超24根不发；情形甲错套拦（完整改写后补）",
         "disclaimer": "倒头肩做多（未验证）：建议风险 0.5%，独立去重账本 ihs_long_notify_state，"
                       "不计入也不受 15m 熔断影响。只通知，不下单。测试通过不是盈利验证。",
     }
@@ -540,6 +576,12 @@ def run_ihs_long_notify(*, dry_run: bool = False, log=None, post_fn=None,
         payload = build_ihs_long_payload(fresh, scan_time=scan_time,
                                          last_bar=stats.get("last_bar_shanghai", ""),
                                          quiet=quiet, stats=stats)
+        # T-57：倒头肩做多破颈通知附三档综合加仓核算（短超时，失败降级跳过，不阻塞通知）
+        try:
+            import break_sizing_notify as _BSN
+            _BSN.attach_to_payload(payload, log=log)
+        except Exception as _e:  # noqa: BLE001
+            log(f"t57 break sizing skip (ihs-long): {type(_e).__name__}: {_e}")
         status, style, _ = post_fn(payload)
         if 200 <= int(status) < 300:
             _mark(fresh, state, now)

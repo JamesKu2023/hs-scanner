@@ -116,6 +116,14 @@ RH_SMALL_EXEMPT_HORIZ_SCORE = 0.0
 HEAD_REL_LO = 0.30
 PROTRUSION_RATIO_SOFT = 0.45
 PROTRUSION_RATIO_CULL = 0.30      # JUP≈0.48 须保留；见回归报告案例值
+# T-63（2026-12-17 ALGO）：尖峰头 + 两肩相对头过弱 → 淘汰（文献：Bulkowski 比例协调；StockCharts 肩大致等高）
+# avg(ls_prot,rs_prot)/hgt 过小且头出肩余量过大时，量度目标虚胖、右肩止损极窄，易被回抽扫损。
+SPIKE_HEAD_WIDTH_MAX = 2
+SPIKE_HEAD_WICK_MIN = 0.45
+SPIKE_WEAK_SHOULDER_AVG_MAX = 0.50   # avg protrusion / hgt
+SPIKE_HEAD_CLEAR_MIN = 0.40          # (head - max(shoulders)) / hgt
+EXTREME_WEAK_SHOULDER_AVG_MAX = 0.32  # no spike required
+EXTREME_HEAD_CLEAR_MIN = 0.55
 ANGLE_LO, ANGLE_HI = -6.0, 9.0
 
 # 迟到目标：fib 1.0 起算（含 1.272 及更远）
@@ -317,8 +325,95 @@ def prefer_key_chart_span(cand: dict) -> tuple:
     return (time_s, vs_head_s, bal_s, int(L))
 
 
+def spike_head_metrics(high, low, H: int, hgt: float, *, side: str = "short",
+                       open_=None, close=None) -> dict:
+    """T-63: detect climax/spike head (narrow unique extreme; optional wick ratio)."""
+    out = {
+        "spike_width": None, "spike_wick": None, "spike_unique": None,
+        "is_spike_head": False, "head_clear_ratio": None, "shoulder_avg_ratio": None,
+    }
+    try:
+        high = np.asarray(high, float)
+        low = np.asarray(low, float)
+        H = int(H)
+        hgt = float(hgt)
+        if hgt <= 0 or not (0 <= H < len(high)):
+            return out
+        head = float(high[H]) if side != "long" else float(low[H])
+        thr = head - 0.10 * hgt if side != "long" else head + 0.10 * hgt
+        lo_i = max(0, H - 2)
+        hi_i = min(len(high) - 1, H + 2)
+        if side == "long":
+            width = int(sum(1 for i in range(lo_i, hi_i + 1) if float(low[i]) <= thr))
+            w = range(max(0, H - 3), min(len(low), H + 4))
+            unique = all(float(low[i]) > head for i in w if i != H)
+            rng = float(high[H]) - float(low[H])
+            wick = None
+            if open_ is not None and close is not None and rng > 0:
+                body_ext = min(float(open_[H]), float(close[H]))
+                wick = (body_ext - float(low[H])) / rng
+        else:
+            width = int(sum(1 for i in range(lo_i, hi_i + 1) if float(high[i]) >= thr))
+            w = range(max(0, H - 3), min(len(high), H + 4))
+            unique = all(float(high[i]) < head for i in w if i != H)
+            rng = float(high[H]) - float(low[H])
+            wick = None
+            if open_ is not None and close is not None and rng > 0:
+                body_ext = max(float(open_[H]), float(close[H]))
+                wick = (float(high[H]) - body_ext) / rng
+        out["spike_width"] = width
+        out["spike_wick"] = None if wick is None else float(wick)
+        out["spike_unique"] = bool(unique)
+        if wick is None:
+            is_spike = bool(unique) and width <= SPIKE_HEAD_WIDTH_MAX
+        else:
+            is_spike = width <= SPIKE_HEAD_WIDTH_MAX and (unique or width == 1) and wick >= SPIKE_HEAD_WICK_MIN
+        out["is_spike_head"] = bool(is_spike)
+    except Exception:
+        return out
+    return out
+
+
+def tall_spike_head_cull_reason(c: dict, *, side: str = "short") -> str | None:
+    """Return cull reason if T-63 tall/spike-weak-shoulder gate fires."""
+    hgt = _finite(c.get("hgt"))
+    lp = _finite(c.get("ls_protrusion"))
+    rp = _finite(c.get("rs_protrusion"))
+    if hgt is None or hgt <= 0 or lp is None or rp is None:
+        return None
+    avg_r = (abs(lp) + abs(rp)) / (2.0 * hgt)
+    clear = _finite(c.get("rs_clear_of_neck_proxy"))
+    if clear is None:
+        ls_px, rs_px, head_px = _finite(c.get("ls_px")), _finite(c.get("rs_px")), _finite(c.get("head_px"))
+        if None not in (ls_px, rs_px, head_px):
+            if side == "long":
+                clear = (min(ls_px, rs_px) - head_px) / hgt
+            else:
+                clear = (head_px - max(ls_px, rs_px)) / hgt
+    if clear is None or not np.isfinite(clear):
+        return None
+    c["shoulder_avg_ratio"] = float(avg_r)
+    c["head_clear_ratio"] = float(clear)
+    # Extreme weak shoulders vs towering head (no spike required)
+    if avg_r < EXTREME_WEAK_SHOULDER_AVG_MAX and clear >= EXTREME_HEAD_CLEAR_MIN:
+        return (
+            f"头肩高度极端失衡 avg肩/头={avg_r:.3f}<{EXTREME_WEAK_SHOULDER_AVG_MAX}"
+            f" 且头出肩={clear:.3f}>={EXTREME_HEAD_CLEAR_MIN}（T-63）"
+        )
+    is_spike = bool(c.get("is_spike_head"))
+    if is_spike and avg_r < SPIKE_WEAK_SHOULDER_AVG_MAX and clear >= SPIKE_HEAD_CLEAR_MIN:
+        wick = c.get("spike_wick")
+        width = c.get("spike_width")
+        return (
+            f"尖峰头+弱肩淘汰 width={width} wick={wick if wick is not None else '—'} "
+            f"avg肩/头={avg_r:.3f}<{SPIKE_WEAK_SHOULDER_AVG_MAX} "
+            f"头出肩={clear:.3f}>={SPIKE_HEAD_CLEAR_MIN}（T-63 ALGO口径）"
+        )
+    return None
+
+
 def build_ls_candidate(high, low, L, H, R, *, side: str = "short", times=None,
-                       close=None, break_i=None, last_i=None) -> dict:
+                       close=None, open_=None, break_i=None, last_i=None) -> dict:
     geo, ls_prot, rs_prot = trough_geometry(high, low, int(L), int(H), int(R), side=side)
     vert = vertical_metrics(
         geo["ls_px"], geo["rs_px"], geo["head_px"], geo["hgt"], side=side,
@@ -344,6 +439,16 @@ def build_ls_candidate(high, low, L, H, R, *, side: str = "short", times=None,
         )},
         **span,
     )
+    sp = spike_head_metrics(
+        high, low, int(H), geo["hgt"], side=side, open_=open_, close=close,
+    )
+    c.update(sp)
+    if c.get("ls_protrusion") is not None and c.get("rs_protrusion") is not None and geo["hgt"]:
+        c["shoulder_avg_ratio"] = (abs(float(c["ls_protrusion"])) + abs(float(c["rs_protrusion"]))) / (2.0 * float(geo["hgt"]))
+        if side == "long":
+            c["head_clear_ratio"] = (min(float(c["ls_px"]), float(c["rs_px"])) - float(c["head_px"])) / float(geo["hgt"])
+        else:
+            c["head_clear_ratio"] = (float(c["head_px"]) - max(float(c["ls_px"]), float(c["rs_px"]))) / float(geo["hgt"])
     if times is not None:
         try:
             c["L_time"] = str(times[int(L)])
@@ -355,12 +460,12 @@ def build_ls_candidate(high, low, L, H, R, *, side: str = "short", times=None,
 
 
 def enumerate_and_prefer(high, low, Ls, H, R, *, side: str = "short", times=None,
-                         close=None, break_i=None, last_i=None) -> dict:
+                         close=None, open_=None, break_i=None, last_i=None) -> dict:
     """Prefer best chart-span symmetry among non-culled; if all cull → cull."""
     cands = [
         build_ls_candidate(
             high, low, L, H, R, side=side, times=times,
-            close=close, break_i=break_i, last_i=last_i,
+            close=close, open_=open_, break_i=break_i, last_i=last_i,
         )
         for L in Ls
     ]
@@ -494,6 +599,10 @@ def cull_decision(c: dict, *, side: str = "short") -> dict:
             excess = float(head_px) - max(float(ls_px), float(rs))
         if excess < 0.2 * hgt:
             reasons.append(f"头相对两肩余量不足 {excess:.6g} < 0.2×hgt")
+    # ---- T-63：尖峰头 + 弱肩 / 极端头高比 ----
+    tall_reason = tall_spike_head_cull_reason(c, side=side)
+    if tall_reason:
+        reasons.append(tall_reason)
     # ---- LIT 口径：右/头 < 0.25 是否单独豁免 ----
     rh_exempt = False
     rh_notes: list[str] = []
@@ -615,13 +724,16 @@ def score_vertical_parts(shoulder_bal: float | None, head_rel: float | None,
     return out
 
 
-def score_angle(theta) -> float:
-    """0–5 整数：颈线夹角。硬门外 0。分档边界沿用原三档角度区间，夹角门 [-6.0°, +9.0°] 不改。
-    最好档 [-2.0°, +4.0°] → 5；边缘档 [-6.0°, -5.0°) 或 (8.0°, 9.0°] → 1；其余门内 → 3。
+def score_angle(theta, *, side: str = "short") -> float:
+    """0–5 整数：颈线夹角。硬门外 0。
+    做空：夹角门 [-6.0°, +9.0°]，最好档 [-2.0°, +4.0°] → 5；边缘档 [-6.0°, -5.0°) 或 (8.0°, 9.0°] → 1；其余门内 → 3。
+    做多（倒头肩镜像，T-64）：垂直镜像 t -> -t，夹角门 [-9.0°, +6.0°]，最好档 [-4.0°, +2.0°] → 5；边缘档 [-9.0°, -8.0°) 或 (5.0°, 6.0°] → 1；其余门内 → 3。
     """
     t = _finite(theta)
     if t is None:
         return 0.0
+    if side == "long":
+        t = -t
     if not (ANGLE_LO <= t <= ANGLE_HI):
         return 0.0
     if (0.0 <= t <= 4.0) or abs(t) <= 2.0:
@@ -1409,7 +1521,7 @@ def score_100(row: dict, preferred: dict, *, df=None, side: str = "short",
     )
     v = float(v_parts.get("total") or 0.0)
     rr_tier, rr_val, rr_miss = classify_rr_plan(row, side=side)
-    a = score_angle(row.get("neck_standard_angle_deg"))
+    a = score_angle(row.get("neck_standard_angle_deg"), side=side)
     ns = score_neck_shoulder_harmony(preferred, side=side)
     neck = min(float(W_NECK), a + ns)
     htf_tier, htf_miss = classify_htf_state(row, side=side)
@@ -1431,8 +1543,9 @@ def score_100(row: dict, preferred: dict, *, df=None, side: str = "short",
     miss_txt = ("；" + "；".join(miss_bits)) if miss_bits else ""
 
     rr_lab = rr_tier if rr_tier else ("缺失" if rr_miss else "—")
-    # t516：做空通知/图面一律不写高周期 A/B/C，只写支持做空/不支持/缺失；倒头肩仍用原 ABC
+    # t516/t543：做空写支持做空/不支持/缺失；做多写支持做多/不支持/缺失；不再回退 A/B/C
     htf_sup = row.get("htf_short_support") if isinstance(row, dict) else None
+    htf_long = row.get("htf_long_support") if isinstance(row, dict) else None
     if side == "short":
         if isinstance(htf_sup, dict) and htf_sup:
             if htf_sup.get("supports_short"):
@@ -1445,7 +1558,15 @@ def score_100(row: dict, preferred: dict, *, df=None, side: str = "short",
             # 做空行没有 htf_short_support：记缺失，禁止回退 A/B/C
             htf_lab = "缺失"
     else:
-        htf_lab = htf_tier if htf_tier else ("缺失" if htf_miss else "—")
+        if isinstance(htf_long, dict) and htf_long:
+            if htf_long.get("supports_long"):
+                htf_lab = "支持做多"
+            elif not htf_long.get("evaluated"):
+                htf_lab = "缺失"
+            else:
+                htf_lab = "不支持"
+        else:
+            htf_lab = "缺失"
 
     inter_pts = float(vol_detail.get("inter_pts") or 0.0)
     intra_pts = float(vol_detail.get("intra_pts") or 0.0)
@@ -1946,10 +2067,12 @@ def apply_notify_gates_after_cull(row: dict, preferred: dict | None = None,
 
 
 def apply_to_row(row: dict, high, low, Ls, H, R, *, side: str = "short",
-                 times=None, df=None, close=None, break_i=None) -> dict:
+                 times=None, df=None, close=None, open_=None, break_i=None) -> dict:
     """Attach preference, cull, and score100 onto row. Blocks notify when culled."""
     if close is None and df is not None and "close" in getattr(df, "columns", []):
         close = df["close"].to_numpy(dtype=float)
+    if open_ is None and df is not None and "open" in getattr(df, "columns", []):
+        open_ = df["open"].to_numpy(dtype=float)
     if break_i is None and isinstance(row, dict):
         break_i = row.get("break_i")
         if break_i is None:
@@ -1958,7 +2081,7 @@ def apply_to_row(row: dict, high, low, Ls, H, R, *, side: str = "short",
                 break_i = adv.get("break_i")
     result = enumerate_and_prefer(
         high, low, Ls, H, R, side=side, times=times,
-        close=close, break_i=break_i,
+        close=close, open_=open_, break_i=break_i,
     )
     pref = result.get("preferred")
     row["sym_ls_candidates"] = [
@@ -1992,6 +2115,11 @@ def apply_to_row(row: dict, high, low, Ls, H, R, *, side: str = "short",
         row["sym_protrusion_ratio"] = pref.get("protrusion_ratio")
         row["sym_ls_vs_right_neck"] = pref.get("ls_vs_right_neck")
         row["sym_ls_clears_right_neck"] = pref.get("ls_clears_right_neck")
+        row["sym_is_spike_head"] = pref.get("is_spike_head")
+        row["sym_spike_width"] = pref.get("spike_width")
+        row["sym_spike_wick"] = pref.get("spike_wick")
+        row["sym_shoulder_avg_ratio"] = pref.get("shoulder_avg_ratio")
+        row["sym_head_clear_ratio"] = pref.get("head_clear_ratio")
         row["sym_metrics"] = pref
         sc = score_100(row, pref, df=df, side=side, passed=not bool(row.get("pattern_cull")))
         row.update(sc)

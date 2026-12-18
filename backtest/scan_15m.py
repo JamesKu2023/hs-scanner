@@ -2899,8 +2899,11 @@ def main() -> int:
 
     n_same = tag_same_coin(rows)
 
-    demo_msg = make_demo_chart()
-    print(demo_msg, flush=True)
+    try:
+        demo_msg = make_demo_chart()
+        print(demo_msg, flush=True)
+    except Exception as _demo_exc:
+        print(f"demo skipped (error: {type(_demo_exc).__name__}: {_demo_exc})", flush=True)
 
     meta = {
         "asof_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),

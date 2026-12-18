@@ -271,10 +271,10 @@ def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> d
             qv = 0.0
         cands.append({"instId": iid, "base": base, "quote_volume_24h": qv, "last": float(t.get("last") or 0)})
     cands.sort(key=lambda x: x["quote_volume_24h"], reverse=True)
+    # t513/t543: only work inside current volume top_n; funding/anomaly kicks do NOT backfill past top_n.
+    volume_top = cands[:top_n]
     chosen = []
-    for c in cands:
-        if len(chosen) >= top_n:
-            break
+    for c in volume_top:
         if check_funding:
             try:
                 fr = _get("/api/v5/public/funding-rate", {"instId": c["instId"]}, LIMIT_PUBLIC)
@@ -286,6 +286,42 @@ def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> d
             except Exception:  # funding is a soft filter; never block the pool on it
                 c["funding_rate"] = None
         chosen.append(c)
+    anomaly_meta = {"n_kicked": 0, "kicked": []}
+    try:
+        from pool_anomaly_filter import apply_anomaly_to_top_n
+        cache = Path(__file__).resolve().parent / "scan_out" / "anomaly_cache_okx.json"
+
+        def _fetch(inst_id: str):
+            # reuse public kline helper; 700 bars ~7d
+            return fetch_okx_klines(inst_id, "15m", 700)
+
+        vols = {c["instId"]: float(c["quote_volume_24h"]) for c in chosen}
+        ordered = [c["instId"] for c in chosen]
+        kept_syms, kicked_rows, _payload = apply_anomaly_to_top_n(
+            exchange="okx",
+            ordered_symbols=ordered,
+            volumes=vols,
+            fetch_fn=_fetch,
+            cache_path=cache,
+            log=print,
+        )
+        kept_set = set(kept_syms)
+        chosen = [c for c in chosen if c["instId"] in kept_set]
+        anomaly_meta = {
+            "n_kicked": len(kicked_rows),
+            "kicked": [
+                {
+                    "symbol": k["symbol"],
+                    "reasons": k.get("reasons"),
+                    "quote_volume_24h": k.get("quote_volume_24h"),
+                }
+                for k in kicked_rows
+            ],
+            "no_backfill": True,
+        }
+        print(f"anomaly filter okx: kept={len(chosen)} kicked={len(kicked_rows)}")
+    except Exception as e:  # noqa: BLE001
+        print(f"anomaly filter okx skipped: {type(e).__name__}: {e}")
     now = pd.Timestamp.now(tz="UTC")
     return {
         "asof_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -300,7 +336,10 @@ def build_okx_pool(top_n: int = OKX_POOL_TOP_N, check_funding: bool = True) -> d
             "min_list_days": MIN_LIST_DAYS,
             "max_abs_funding": MAX_ABS_FUNDING,
             "t505_note": "使用池子前按当前成交额重选；候选写 pools/okx_pool.json",
+            "t513_anomaly_filter": "kick AEON-class/pump-dump/spike/flat inside top100; no backfill; funding also no backfill",
+            "no_backfill_past_top_n": True,
         },
+        "anomaly_excluded": anomaly_meta,
         "excluded_counts": excluded,
         "symbols": chosen,
     }

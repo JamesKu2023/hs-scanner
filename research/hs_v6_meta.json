@@ -1,0 +1,63 @@
+{
+ "locked_before_results": true,
+ "locked_at_shanghai": "2026-11-14T09:15:44+08:00",
+ "purpose": "三栋 2026-11-14 09:09 在币安 LINKUSDT 15m 推送图上批注认肩错误（NEAR 同）：左肩 15:00 对，但左肩跨度按 12:00 起涨到 16:00 后回落的整段量；右肩应是头后反弹段最高点（11-14 03:00–04:00 约 10.05），不是 00:00 约 9.956 的小点；右肩跨度为头后约 00:00 到 06:00 的整段弧；头跨度为整段大弧。认肩法 v6。",
+ "diagnosis_before_lock": "现行 15m BASE（hs_opt_strategy.scan_line）用 find_peaks 峰，左肩从最老、右肩从最近开始枚举，第一组通过全部门槛的 (L,R) 就用。LINK：右肩候选 00:00(9.956) 和 03:00(10.056) 都是峰；00:00 全部通过先被选中；03:00 本身也过不了右肩 MACD 减弱和高质量门槛（两肩对称 1.27ATR > 0.75）。NEAR：00:15 先过；04:00 过不了右肩 MACD 和颈线平（1.08ATR > 0.75）。1H/4H 和嵌套用的 v3 选肩器（右肩=头后反弹幅度最大的摆动高）在这两例上已选对：LINK 15:00/03:15，NEAR 15:15/04:00。",
+ "honesty_note": "v6 的选肩规则是看过 LINK/NEAR 两例几何（没看任何盈亏）后定的；左肩若按『最高』取，NEAR 会选到 19:30 的 3.570（属于头部上冲段），与三栋判断不符，所以左肩沿用『独立回撤最深』（即最显著）。两例吻合不算证据，只看 orig30 样本外和币安新 50 币。",
+ "prior_knowledge_disclosed": "11-11 hs_shoulder_sidemax：肩=两侧 80 根窗口里最高的峰（含破位之后的峰，无上升段/独立回撤要求，不回退），样本外 −0.57~−0.81R。11-12 v3 S1（v3 选肩+BASE 门槛）样本外 5 笔；S3（v3+按头高几何）样本外 15 笔 −0.22R。v4 比例带 15m 不过；v5 在币安新 50 币不过。",
+ "picker_v6": {
+  "swing_high": "同 v3：high[p] >= 前 3 根最高 且 > 后 2 根最高。头 H 必须是摆动高。u = 头前 96 根 ATR14 中位数，k = 1.5。",
+  "leg_origin_A": "同 v3：头前 80 根内、最后一根高于头的 K 线之后的最低 low。",
+  "LS": "左侧上升段（A 之后、头前至少 4 根）的摆动高中，独立回撤 d(p)=high[p]-min(low[p..e])（e=之后第一根超过 high[p] 的棒，最晚到 H）>= k*u 的候选里，取 d 最大者（最显著；并列取离头近）。须过拼凑过滤（A 到 LS 之间无更高高点，LS-low[A] >= k*u）。",
+  "LS_start": "从 LS 往左回看，跟踪最低 low；第一次出现 high - 该最低 >= k*u 时停，起涨点 = 该最低所在棒；最远到 A。",
+  "lt": "左颈线点 = [LS, H] 内最低 low（即左肩回落低点/头部起涨点）。",
+  "right_trough_first": "头后逐根走：跟踪 H 之后的最低 low m（反弹幅度只从更早棒的最低量起，本棒不得当自己的谷）。首次满足 high[t]-m >= k*u 且 high[H]-m >= k*u 时：若 low[t] < m，视为头部回落尚未结束，禁止锁定 rt0/RS，令 m,mp=low[t],t，继续走；否则 rt0 = mp，临时 RS = t。",
+  "RS": "锁定后反弹段为开区间 (rt0, 破位棒 t)，不含 rt0 本棒 high；RS = 该段内 high 最大的已收盘棒（并列取更晚），更高高点更新 RS。只用 t 之前的已收盘棒（无前视）。t-RS <= 24，RS-H <= 80。保留现行 MIN_SEP 外寻：((RS-H)<=MIN_SEP 且自该峰回落 k*u) 则清空外寻。已干净锁定（触发棒当时没有创新低）的右肩，不得仅因破位前再创更低低点就无条件清空。",
+  "rt": "右颈线点 = [H, RS] 内最低 low。",
+  "RS_end": "右肩回落终点 = 破位棒 t。",
+  "time_symmetry": "(RS-H)/(H-LS) ∈ [1/3, 3]（同 v3）。",
+  "spans": "左肩跨度 = lt - LS_start；头跨度 = rt - lt；右肩跨度 = t - rt。",
+  "amplitudes": "左肩幅度 = (high[LS]-low[LS_start] + high[LS]-low[lt])/2；头幅度 = (high[H]-low[lt] + high[H]-low[rt])/2；右肩幅度 = (high[RS]-low[rt] + high[RS]-low[t])/2。比例 = 肩/头。"
+ },
+ "variants": {
+  "BASE": "现行 15m（hs_pivot_confirm BASE），对照；orig30 须复现样本外 44 笔 / +0.190R。",
+  "V6A": "v6 选肩 + BASE 全部形态门槛（跨度 12–80、头突出 >= max(0.5ATR,0.3%)、两肩差 <= 1.5ATR、两谷间隔 >= 3、右肩缩量、右肩 MACD 三选一、高质量三门槛）+ BASE 破位条件。",
+  "V6B": "v6 选肩 + 按头高几何：跨度 12–80、两谷间隔 >= 3、|high[RS]-high[LS]| <= 0.5*hgt、high[H]-max(两肩) >= 0.2*hgt（hgt = 头 - 颈线在 H 处）；去掉缩量、右肩 MACD、ATR 三门槛 + BASE 破位条件。",
+  "V6C": "V6B + v6 比例协调：两肩跨度/头跨度 ∈ [0.25, 1.5]，两肩幅度/头幅度 ∈ [0.30, 1.0]。"
+ },
+ "break_conditions_BASE": "阴线收破 break_lvl、RSI<50、MACD 破位条件、量比 > 1.5、头高 > 0、1H 偏多禁空、R:R >= 1.5（measured_ok）；离场 60%@1.0H 余 40%@1.5H、TP1 后保本；费用滑点同既往；每头最多 1 笔。",
+ "data": {
+  "orig30": "backtest/data/universe.json，分割 2025-09-06 23:49:30 UTC，历史到 2026-10-31 23:45 UTC",
+  "fresh50": "research/v5/fresh_universe_binance.json，backtest/data_fresh，全期到 2026-11-01 UTC（对所有变体都是新数据）"
+ },
+ "promotion_gates": {
+  "orig30_oos_and_fresh50_each": {
+   "min_n": 40,
+   "mean_R_gt_0": true,
+   "profit_factor_gt_1": true,
+   "mean_R_after_drop_top2_gt_0": true
+  },
+  "replace_base": "另须 orig30 样本外均R >= BASE + 0.05R；即使通过也只提议，不上线。"
+ },
+ "not_chosen": "不调 k、窗口、阈值；只测这 3 个变体。",
+ "amendment_1": {
+  "at_shanghai": "2026-11-14T09:24+08:00",
+  "before_any_results": true,
+  "why": "两例核对时发现：①左肩起涨点用 k*u 回看阈值会停在 LINK 13:45（三栋画的是约 12:00 起涨）；②头后第一次回落低点的判定把同一根 K 线的低点当成自己的谷，LINK 在 21:45 就误触发。",
+  "LS_start": "回看停止条件改为 high - 最低 >= max(k*u, 0.5*(high[LS]-最低))，即出现超过左肩涨幅一半的反向上冲才停；最远到 A。",
+  "right_trough_first": "反弹幅度只从之前各棒的最低 low 量起（当前棒不能当自己的谷）。"
+ },
+ "amendment_2": {
+  "at_shanghai": "2026-11-14T09:55+08:00",
+  "note": "三栋 09:31 决定 15m 上线 v6（0.5% 未验证）。上线版 V6L = V6B，但破位改为阴线收盘跌破 v6 斜颈线本身（不加带宽、不用水平平台价）。V6L 是在看过 V6A–C 结果之后补测的，只作上线版本的事后描述，不算锁定检验。"
+ },
+ "amendment_3": {
+  "at_shanghai": "2026-12-05T15:14+08:00",
+  "candidate": "head_pullback_rs_selection_20261205",
+  "authority": "统筹交办（三栋认可规则）；隔离候选，未切产",
+  "why": "MYX 1H 紧凑套：14:00 足深反弹但同棒创新低，现行器仍锁为右肩；应对齐 16:00 右谷 / 18:00 右肩。",
+  "right_trough_first": "首次足深且触发棒创新低 → 不锁，延长 m/mp。",
+  "RS": "反弹段写明开区间 (rt0,t) 不含 rt0；锁后更深低点不清空（保护 AAVE 14:00@90.58）。",
+  "notify_head_span": "同交办：取消 may_enter 等通知入口的头跨度硬门 span_H<=2*max(L,R)；展示数字可保留。不放宽时间对称/MAX_SPAN/夹角/RR/左侧同棒等。"
+ }
+}

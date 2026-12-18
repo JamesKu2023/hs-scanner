@@ -13,6 +13,9 @@ Locks (must match short current production):
     case-乙 neck break (五浪只用来认准肩)
 
 观望 never enters review. Notify-only; never places orders.
+
+
+t543：高周期支持做多镜像 + 信号周期下降五浪硬门（缺失/不支持不放行）。
 """
 from __future__ import annotations
 
@@ -36,7 +39,8 @@ import ihs_v6_core as I6  # noqa: E402
 import ihs_same_hr_ls as IHLS  # noqa: E402
 
 S2_NOTIFY_GATE_ENABLED = False  # lock: must stay False on long side too
-NECK_STANDARD_ANGLE_BAND = NSP.NECK_STANDARD_ANGLE_BAND  # (-6.0, 6.0)
+# T-64: 倒头肩做多夹角硬门严格镜像做空 [-6.0, +9.0] -> [-9.0, +6.0]（下斜容许至 -9°、上斜至 +6°）
+NECK_STANDARD_ANGLE_BAND = (-float(NSP.NECK_STANDARD_ANGLE_BAND[1]), -float(NSP.NECK_STANDARD_ANGLE_BAND[0]))
 NECK_BREAK_NOTIFY_STATUSES = NSP.NECK_BREAK_NOTIFY_STATUSES
 
 CASE_YI = FWG.CASE_YI
@@ -103,7 +107,7 @@ def rounded_standard_neck_angle_deg_ihs(lt, y1, rt, y2, head_low, params=None):
 
 
 def standard_angle_in_band(theta, band=None) -> bool:
-    lo, hi = NSP.standard_angle_band(band)
+    lo, hi = NECK_STANDARD_ANGLE_BAND if band is None else (float(band[0]), float(band[1]))
     rounded = NSP.round_to_tenth_deg(theta)
     if rounded is None:
         return True
@@ -119,6 +123,15 @@ def five_wave_points_ihs(high, low, unit, p0, end=None, k=None) -> dict:
     """Five-wave points on IHS (lows) via flip → short five_wave_points."""
     fh, fl = I6.flip_hl(high, low)
     return FWG.five_wave_points(fh, fl, unit, p0, end=end, k=k)
+
+def resolve_falling_start(high, low, L, H, local_p0=None) -> dict:
+    """五浪起点 = 形成该倒头肩的下降腿真正起跌高点（镜像 resolve_rising_start）。
+
+    翻转高低后走短边 resolve_rising_start；不新发明深度门槛。
+    """
+    fh, fl = I6.flip_hl(high, low)
+    return FWG.resolve_rising_start(fh, fl, L, H, local_p0=local_p0)
+
 
 
 def case_yi_rs_is_w5_low(waves: dict) -> bool:
@@ -157,7 +170,7 @@ def evaluate_ihs_row(row, df) -> dict:
     import hs_shoulder_v3_core as V
 
     audit = dict(
-        spec="T-33 IHS mirror of 20261204 five-wave notify gate; case-甲=拦错套 MVP",
+        spec="t543 IHS: declining five-wave + HTF long-support mirror of t516",
         evaluated=False,
         angle_rounded=None,
         angle_passes=True,
@@ -197,26 +210,53 @@ def evaluate_ihs_row(row, df) -> dict:
     rsg = head_span_gate_audit(row.get("v6_spans") or row.get("spans"))
     audit["row_span_gate"] = rsg
 
-    p0 = ix.get("p0")
+    # t543：五浪起点优先整段下降起跌高点（resolve_falling_start = 翻转后 resolve_rising_start）
+    local_p0 = ix.get("p0")
+    p0 = local_p0
+    p0_meta = None
+    if ix.get("H") is not None:
+        try:
+            p0_meta = resolve_falling_start(high, low, ix.get("L"), ix.get("H"), local_p0)
+            if p0_meta.get("p0") is not None:
+                p0 = int(p0_meta["p0"])
+            audit["falling_start"] = p0_meta
+        except Exception as exc:  # noqa: BLE001
+            audit["falling_start_error"] = f"{type(exc).__name__}: {exc}"
     waves = None
-    # T-33 顾问复验 R3：五浪结构门截到破位棒 t（含）。破位之后的 K 线不得改判
-    # 情形甲/乙/未完成。优先用 five_wave_points 的 end 参数（不改短边文件）。
     t_break = ix.get("t")
     wave_end = None
     if t_break is not None and 0 <= int(t_break) <= len(high) - 1:
         wave_end = int(t_break)
     audit["wave_eval_end"] = wave_end
-    audit["wave_eval_asof"] = "break_bar_inclusive" if wave_end is not None else "frame_last_bar"
-    if p0 is None:
-        audit["note"] = "缺 p0：五浪情形不判定，不发明否决"
+    audit["wave_eval_asof"] = "break_bar_inclusive" if wave_end is not None else None
+    if wave_end is None:
+        audit["note"] = "缺破位棒：五浪不按帧末判定，不放行（t543）"
+        waves = None
+        audit["wave_case"] = CASE_UNKNOWN
+        audit["missing_break_bar"] = True
+    elif p0 is None:
+        audit["note"] = "缺 p0：五浪情形记未判定，不放行（t543）"
+        waves = None
+        audit["wave_case"] = CASE_UNKNOWN
     else:
         try:
             waves = five_wave_points_ihs(high, low, unit, int(p0), end=wave_end)
             audit["waves"] = waves
             audit["wave_case"] = waves.get("case", CASE_UNKNOWN) if waves else CASE_UNKNOWN
+            # 镜像短边：1 浪回调（翻转后）不得跌破起点 → 原序列 1 浪反弹不得升破起点高点
+            w1 = waves.get("w1") if waves else None
+            w1pb = waves.get("w1_pullback_low") if waves else None
+            if w1 is not None and w1pb is not None:
+                fh, fl = I6.flip_hl(high, low)
+                if float(fl[int(w1pb)]) < float(fl[int(p0)]) - 1e-15:
+                    waves["case"] = CASE_UNKNOWN
+                    waves["invalid_reason"] = "1浪反弹升破起点（非有效下降五浪）"
+                    audit["wave_case"] = CASE_UNKNOWN
+                    audit["w1_pullback_broke_start"] = True
         except Exception as exc:
             audit["note"] = f"五浪点失败: {type(exc).__name__}: {exc}"
             waves = None
+            audit["wave_case"] = CASE_UNKNOWN
     audit["evaluated"] = True
 
     L = ix.get("L")
@@ -231,7 +271,7 @@ def evaluate_ihs_row(row, df) -> dict:
 
     row_blocks = []
     if not audit["angle_passes"]:
-        row_blocks.append("夹角超出 [-6.0°, +9.0°]")
+        row_blocks.append(f"夹角超出 [{NECK_STANDARD_ANGLE_BAND[0]:+.1f}°, {NECK_STANDARD_ANGLE_BAND[1]:+.1f}°]")
     audit["row_blocks"] = row_blocks
     audit["row_span_note"] = (
         "头跨度超过左右较大者的 2 倍（仅展示，不否决）"
@@ -240,6 +280,9 @@ def evaluate_ihs_row(row, df) -> dict:
 
     blocks = list(row_blocks)
     wave_blocks = []
+    if audit.get("missing_break_bar"):
+        wave_blocks.append("缺破位棒：不通知")
+
     case = audit["wave_case"]
     L_row = ix.get("L")
 
@@ -250,8 +293,6 @@ def evaluate_ihs_row(row, df) -> dict:
     audit["jia_match"] = bool(jia_match)
 
     if case == CASE_JIA and not jia_match:
-        # 情形甲镜像：通知结构 = 左肩第三浪、头部第五浪、右肩五浪之后回落。
-        # MVP：本行不是这套 → 拦错套（不退回第一浪左肩凑通知）。完整改写留待后续。
         audit["notify_structure"] = None
         audit["jia_structure"] = dict(
             L=waves.get("w3") if waves else None,
@@ -265,40 +306,112 @@ def evaluate_ihs_row(row, df) -> dict:
             "情形甲（五浪已低于三浪）：本行不是第三浪左肩套，不作通知结构；"
             "不改用另一种浪型硬套，不退回第一浪左肩"
         )
-    elif case == CASE_INCOMPLETE and audit["row_ls_wave"] == "第一浪" and waves is not None \
-            and waves.get("w3") is not None and H_row is not None \
-            and int(H_row) == int(waves["w3"]):
+    elif audit.get("row_ls_wave") == "其他":
         audit["notify_structure"] = None
-        wave_blocks.append(
-            "五浪未完成：不得提前按情形乙把第一浪定为左肩、第三浪定为头部通知"
-        )
-    elif case == CASE_JIA and jia_match:
-        audit["notify_structure"] = "row"  # already the third-wave suite
+        wave_blocks.append("左肩不是第一浪或情形甲第三浪（中间反弹）：不通知")
+        if case == CASE_INCOMPLETE:
+            wave_blocks.append("五浪未完成：不得放行")
+        elif case == CASE_UNKNOWN:
+            wave_blocks.append("五浪未判定：不得放行")
+    elif case == CASE_INCOMPLETE:
+        audit["notify_structure"] = None
+        wave_blocks.append("五浪未完成：不得放行")
+    elif case == CASE_UNKNOWN:
+        audit["notify_structure"] = None
+        reason = None
+        if isinstance(waves, dict):
+            reason = waves.get("invalid_reason")
+        wave_blocks.append(reason or "五浪未判定：不得放行")
     elif case == CASE_YI:
+        if audit.get("row_ls_wave") != "第一浪":
+            audit["notify_structure"] = None
+            wave_blocks.append("情形乙：左肩须为第一浪，否则不通知")
+        else:
+            audit["notify_structure"] = "row"
+    elif case == CASE_JIA and jia_match:
         audit["notify_structure"] = "row"
+
+    # t543 高周期支持做多：行上已有审计则未评估/不支持 → 不通知
+    htf_audit = row.get("htf_long_support")
+    if isinstance(htf_audit, dict):
+        audit["htf_long_support"] = htf_audit
+        if not htf_audit.get("evaluated"):
+            wave_blocks.append("高周期缺失或不支持做多：不通知")
+        elif not htf_audit.get("supports_long"):
+            wave_blocks.append(htf_audit.get("reason") or "高周期不支持做多：不通知")
+        else:
+            audit["htf_support_ok"] = True
 
     audit["wave_blocks"] = wave_blocks
     audit["blocks"] = blocks + wave_blocks
     audit["passes"] = not audit["blocks"]
+    if waves is not None:
+        audit["wave_plot"] = dict(
+            p0=waves.get("p0"),
+            w1=waves.get("w1"),
+            w2=waves.get("w1_pullback_low"),
+            w3=waves.get("w3"),
+            w4=waves.get("w3_pullback_low"),
+            w5=waves.get("w5"),
+            case=audit.get("wave_case"),
+            ls_wave=audit.get("row_ls_wave"),
+        )
     return audit
 
 
-def attach_ihs_structure_gate(row, df) -> dict:
-    """Attach notify_structure_gate audit onto an IHS detect row. Never raises."""
+def attach_ihs_structure_gate(row, df, df_htf=None, htf_ts=None, htf_bar_delta=None,
+                              *, require_htf=False) -> dict:
+    """Attach notify_structure_gate audit onto an IHS detect row. Never raises.
+
+    t543：传入高周期已收盘数据；require_htf=True 时缺失记不支持并不放行。
+    扫描/通知入口传 True；单测默认 False。
+    """
     if not isinstance(row, dict):
         return row
     try:
+        try:
+            import htf_long_support as HLS
+            if df_htf is not None:
+                HLS.attach_htf_long_support(row, df_htf, htf_ts=htf_ts, htf_bar_delta=htf_bar_delta)
+            elif require_htf and "htf_long_support" not in row:
+                row["htf_long_support"] = dict(
+                    evaluated=False, supports_long=False, reason="高周期数据缺失",
+                )
+                row["htf_supports_long"] = False
+                row["htf_support_reason"] = "高周期数据缺失"
+        except Exception as htf_exc:  # noqa: BLE001
+            if require_htf:
+                row["htf_long_support"] = dict(
+                    evaluated=False, supports_long=False, reason="高周期数据缺失",
+                    error=f"{type(htf_exc).__name__}: {htf_exc}",
+                )
+                row["htf_supports_long"] = False
         audit = evaluate_ihs_row(row, df)
         row[AUDIT_KEY] = audit
         if audit.get("row_ls_wave") is not None:
             row["row_ls_wave"] = audit["row_ls_wave"]
     except Exception as exc:
+        # t543：异常/未评估一律不放行做多通知（镜像短边）
         row[AUDIT_KEY] = dict(
-            evaluated=False, passes=True, blocks=[],
+            evaluated=False, passes=False, blocks=["结构门异常：不通知"],
             error=f"{type(exc).__name__}: {exc}",
             side="long", pattern="ihs",
         )
     return row
+
+
+def ihs_structure_gate_passes(row) -> bool:
+    """做多通知入口：审计缺失、未评估、异常或 passes=False → 不放行。"""
+    if not isinstance(row, dict):
+        return False
+    a = row.get(AUDIT_KEY)
+    if not isinstance(a, dict):
+        return False
+    if a.get("error"):
+        return False
+    if not a.get("evaluated"):
+        return False
+    return bool(a.get("passes", False))
 
 
 def row_age_bars(row):
@@ -340,8 +453,8 @@ def may_enter_ihs_neck_break_notify_review(row, band=None) -> bool:
     """Whether an IHS long row may enter neck-break notify review.
 
     Gates: status not 观望; rounded standard angle in [-6,+9];
-    case-乙 unfinished-five-wave must NOT block when w5 low is confirmed and not
-    below w3. Case-甲 wrong suite blocks. Head-span hard gate is NOT applied
+    t543 declining five-wave + HTF long-support structure gate (缺失/未评估不放行);
+    case-甲 wrong suite blocks. Head-span hard gate is NOT applied
     (display only). S2 never gates. Volume/RSI/MACD never gate here.
     """
     if not isinstance(row, dict):
@@ -394,6 +507,9 @@ def may_enter_ihs_neck_break_notify_review(row, band=None) -> bool:
     if waves and case_yi_rs_is_w5_low(waves):
         pass
 
+    # t543：审计缺失/未评估/异常/不通过一律不放行（含高周期不支持做多）
+    if not ihs_structure_gate_passes(row):
+        return False
     blocks = list(gate.get("blocks") or [])
     # Strip any residual head-span veto wording if a future copy reintroduces it.
     blocks = [b for b in blocks if "头跨度" not in str(b)]

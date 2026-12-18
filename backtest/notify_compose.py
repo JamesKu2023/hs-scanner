@@ -16,6 +16,10 @@ for _p in (HERE, Path("/workspace/trading/backtest"), Path("/workspace/trading/r
         sys.path.append(str(_p))
 
 import notify_wave_score_text as NWT  # noqa: E402
+try:
+    from notify_status_line import prepend_status
+except ImportError:  # pragma: no cover
+    prepend_status = None  # type: ignore
 
 TOUCH = "盘中触线·未收盘"
 RECLAIMED = "触线后收回"
@@ -113,6 +117,23 @@ def compose_short_body(row: dict) -> str:
         body = (body + "\n" + _gate_note("short")).strip()
     if row.get("notify_tag"):
         body = f"【{row['notify_tag']}】触线棒 {row.get('touch_bar_shanghai') or '—'}\n" + body
+    # t534u/t539u: break notices open with three status lines; never「持仓未知」
+    if prepend_status is not None and not (body or "").startswith("阶段：") and row.get("notify_tag") not in (TOUCH, RECLAIMED):
+        try:
+            st = str(row.get("status") or "")
+            situation = "已破位，开始跟踪"
+            if "等回踩" in st:
+                situation = "已破位等回踩，开始跟踪"
+            elif TOUCH in st:
+                situation = "盘中触线，未收盘"
+            body = prepend_status(
+                body,
+                stage="第一次通知（跌破颈线）",
+                entry_hint="尚未提示第一次入场",
+                situation=situation,
+            )
+        except Exception:
+            pass
     return body
 
 

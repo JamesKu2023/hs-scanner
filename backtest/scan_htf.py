@@ -543,6 +543,16 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
                             print(f"  htf score board skipped {tf} {exchange}:{sym}: {type(e).__name__} {e}", flush=True)
                             plot_r = r
                         SC.plot_setup(dfi, plot_r, cp, title_extra=title_extra(r), tf_label=TF_CFG[tf]["label"])
+                        # T-45/T-46 2026-12-17：出图副本上算出的 K 线形态标注同步回信号行，供通知文案展示（只展示）
+                        if isinstance(plot_r, dict) and plot_r is not r and plot_r.get("candle_pattern_labels") \
+                                and not r.get("candle_pattern_labels"):
+                            r["candle_pattern_labels"] = plot_r.get("candle_pattern_labels")
+                        if not r.get("candle_pattern_labels"):
+                            try:
+                                import candle_pattern_labels as _CPL
+                                _CPL.annotate_row_candle_patterns(r, dfi)
+                            except Exception as e:  # noqa: BLE001
+                                print(f"  htf candle labels skipped {tf} {exchange}:{sym}: {type(e).__name__} {e}", flush=True)
                         r["chart"] = str(cp)
                         r["data_source"] = binance_data.source_of(sym, exchange)
                         try:

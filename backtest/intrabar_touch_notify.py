@@ -62,28 +62,48 @@ def signal_id_for_touch(ev: dict) -> str:
 
 
 def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
+    import notify_status_line as NSL
     lines = []
     signals = []
     for ev in events:
         if ev.get("kind") != "touch":
             continue
         side = ev.get("side")
-        disc = "未回踩不追多" if side == "long" else "未回踩不追空"
-        line = (
-            f"{'【做多·倒头肩】' if side=='long' else '【做空·头肩顶】'}"
+        is_long = (side == "long")
+        disc = "未回踩不追多" if is_long else "未回踩不追空"
+        ang_txt = f"｜夹角 {float(ev.get('neck_standard_angle_deg')):+.1f}°" if ev.get("neck_standard_angle_deg") is not None else ""
+        rr_txt = f"｜RR {float(ev.get('official_rr')):.2f}" if ev.get("official_rr") is not None else ""
+        stop_txt = f"｜止损 {ev.get('official_stop')}" if ev.get("official_stop") is not None else ""
+        span_txt = f"｜跨度 {ev.get('sym_span_label')}" if ev.get("sym_span_label") else ""
+        body_core = (
+            f"{'【夜间信号】' if quiet else ''}"
+            f"{'【做多·倒头肩】' if is_long else '【做空·头肩顶】'}"
             f"{ev.get('exchange')} {ev.get('symbol')} 15m 盘中触线·未收盘｜"
-            f"触线棒 {ev.get('touch_bar_shanghai')}｜颈 {ev.get('neck')}｜"
+            f"触线棒 {ev.get('touch_bar_shanghai')}｜颈 {ev.get('neck')}{stop_txt}{rr_txt}{ang_txt}{span_txt}｜"
             f"O/H/L/C {ev.get('open')}/{ev.get('high')}/{ev.get('low')}/{ev.get('close')}｜"
             f"{disc}｜触线通知≠入场｜未验证建议风险0.5%｜只通知不下单"
+        )
+        if ev.get("score100_summary_line"):
+            body_core = body_core + "\n" + str(ev["score100_summary_line"])
+        line = NSL.prepend_status(
+            body_core,
+            stage="第一次通知（跌破颈线）",
+            entry_hint=f"尚未提示第一次入场（盘中触线未收盘，{disc}）",
+            situation=f"盘中首次{'上破' if is_long else '跌破'}颈线（形成中未收盘），开始跟踪",
         )
         lines.append(line)
         signals.append(dict(
             signal_id=signal_id_for_touch(ev),
             status=FT.STATUS_TOUCH,
             exchange=ev.get("exchange"), symbol=ev.get("symbol"),
-            side=side, timeframe="15m", kind="touch",
-            notify_line=line, **{k: ev.get(k) for k in (
-                "touch_bar_shanghai", "neck", "open", "high", "low", "close", "structure_key")}
+            side=side, pattern=ev.get("pattern") or ("ihs" if is_long else "hs"),
+            timeframe="15m", kind="touch",
+            notify_line=line, notify_body=line, note=line,
+            **{k: ev.get(k) for k in (
+                "touch_bar_shanghai", "neck", "open", "high", "low", "close", "structure_key",
+                "official_entry", "official_stop", "official_rr",
+                "neck_standard_angle_deg", "score100", "score100_summary_line", "sym_span_label",
+            ) if ev.get(k) is not None}
         ))
     return dict(
         schema="intrabar_touch_v1",
