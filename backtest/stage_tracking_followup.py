@@ -1387,6 +1387,29 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             ))
             ticket_state["left_recorded"] = True
 
+    # --- T-67: 共同前段：一仓成立后记录第一波极值 + 单根触颈静默置 retest_started=True（不发推送） ---
+    if (first_hinted or (three and three.get("complete_close_ms"))) and bars and bi >= 0:
+        _anchor_ms = ticket_state.get("first_entry_close_ms") or (three.get("complete_close_ms") if three else None)
+        _pne = ticket_state.get("post_neck_extreme")
+        _pne_bar = ticket_state.get("post_neck_extreme_bar")
+        for _j in range(bi, len(bars)):
+            _t, _o, _h, _l, _cl = _ohlc(bars[_j])
+            _nk = neck_at(x, _t)
+            _cms = _t + x["step"]
+            if not ticket_state.get("retest_started"):
+                if _j > bi and (_anchor_ms is None or _cms > _anchor_ms) and _h >= _nk:
+                    ticket_state["retest_started"] = True
+                    ticket_state["retest_start_bar_ms"] = int(_t)
+                    ticket_state["retest_start_bar"] = NRT.fmt(_t)
+            if not ticket_state.get("retest_started") and _cl < _nk:
+                if _pne is None or _l < _pne:
+                    _pne = float(_l)
+                    _pne_bar = NRT.fmt(_t)
+        if _pne is not None:
+            ticket_state["post_neck_extreme"] = float(_pne)
+            if _pne_bar:
+                ticket_state["post_neck_extreme_bar"] = _pne_bar
+
     # --- T-61 step 4: three closes above neck → reclaim warning (push=True, no new entry) ---
     above = find_three_close_above(x, bars)
     if above and above["complete_close_ms"] > cut_ms and not ticket_state.get("neck_reclaim_warned"):
@@ -1440,7 +1463,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             extra_key=above["complete_bar"], push=True,
         ))
         ticket_state["neck_reclaim_warned"] = True
-        ticket_state["neck_reclaim_confirmed"] = True
+        ticket_state["neck_reclaim_confirmed"] = True; ticket_state["branch"] = "B"
         ticket_state["neck_reclaim_bar"] = above["complete_bar"]
         ticket_state["neck_reclaim_complete_i"] = above["complete_i"]
         ticket_state["neck_reclaim_close_ms"] = above["complete_close_ms"]
@@ -1811,62 +1834,198 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
         ticket_state["soft_reclaim_emitted"] = sk
         ticket_state["retest_success_open"] = True
 
-    # --- T-61 step 5: after neck reclaim, RS attack reject + LTF → third entry (50U) ---
-    if (
-        ticket_state.get("neck_reclaim_confirmed")
-        and not third_hinted
-        and not no_more_entry
-        and bars
-        and not ticket_state.get("invalidated")
-    ):
+    # --- T-67 分支 B（反攻颈线成功后：结局 B1 止损终结 / 结局 B2 35U → 30U → 20U） ---
+    if ticket_state.get("neck_reclaim_confirmed") and bars and not ticket_state.get("invalidated"):
+        ticket_state["branch"] = "B"
         ri = ticket_state.get("neck_reclaim_complete_i")
         if ri is None and ticket_state.get("neck_reclaim_bar"):
-            # recover index from bar label if state was reloaded
-            for i, b in enumerate(bars):
-                if NRT.fmt(b[0]) == ticket_state.get("neck_reclaim_bar"):
-                    ri = i
+            for _i, _b in enumerate(bars):
+                if NRT.fmt(_b[0]) == ticket_state.get("neck_reclaim_bar"):
+                    ri = _i
                     break
-        rej = find_rs_reject_after_reclaim(x, bars, ri, cut_ms) if ri is not None else None
-        if rej is not None:
-            ep_like = {"high": rej["high"], "n": "rs_reject", "result_bar": rej["complete_bar"]}
-            sug = third_entry_suggested_stop(ep_like, float(x["stop"]), atr=bar_atr(bars, rej["complete_i"]))
-            body = (
-                f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 反攻右肩失败："
-                f"此前已连续多根收盘站稳颈线上方，随后反攻右肩区域"
-                f"（最高 {rej['high']}，右肩 {rej['rs']}），"
-                f"收盘未站上右肩、未触及官方止损 {rej['stop']}。"
-                f"{rej.get('rs_note') or ''}。"
-                f"提示第三次入场：二次加仓，可亏 50 USDT。"
-                f"官方止损仍为 {sug['official']}（公式未改）。"
-                f"第三次建议止损：{sug['suggested']}（{sug['basis']}）。"
-                f"仍优先等回踩，未回踩不追空。只通知不下单。"
-            )
-            x5 = dict(x, _entry_tier="third")
-            ltf5 = _ltf_gate_retest(
-                x5, node=LTF.NODE_ABOVE_NECK_BELOW_RS,
-                confirm_close_ms=rej["confirm_close_ms"], ep=ep_like,
-            )
-            if rej.get("rs_note") and ltf5.get("ok") and "右肩" not in (ltf5.get("reason_text") or ""):
-                # ensure rs note surfaces even if LTF reason omitted it
-                ltf5 = dict(ltf5)
-                ltf5["reason_text"] = ((ltf5.get("reason_text") or "").rstrip() + "\n" + rej["rs_note"]).strip()
-            cand5 = _apply_ltf_to_candidate(build_stage_candidate(
-                kind="stage_rs_reject_third_entry", x=x,
-                stage="提示第三次入场（反攻右肩失败，二次加仓可亏50）",
-                entry_hint="第三次入场（二次加仓，可亏50）",
-                situation="反攻颈线成功后反攻右肩失败，提示第三次入场",
-                body=body, confirm_close_ms=rej["confirm_close_ms"],
-                extra_key=f"rsrej|{rej['complete_bar']}", push=True, stage_cash="50",
-            ), ltf5)
-            out.append(cand5)
-            ticket_state["third_suggested_stop"] = sug
-            ticket_state["rs_reject_bar"] = rej["complete_bar"]
-            if cand5.get("_push"):
-                third_hinted = True
-                ticket_state["third_entry_hinted"] = True
+        # 结局 B1：反攻右肩成功（触及官方止损或对应周期收盘站破右肩）→ 终止本轮票据跟踪
+        rs_val = float(x["rs"]) if x.get("rs") is not None else float(x["stop"])
+        stop_val = float(x["stop"])
+        b1_hit = None
+        if ri is not None:
+            for _j in range(int(ri), len(bars)):
+                _t, _o, _h, _l, _cl = _ohlc(bars[_j])
+                _cms = _t + x["step"]
+                if _h >= stop_val or _cl >= rs_val:
+                    b1_hit = {"bar": NRT.fmt(_t), "cms": _cms, "high": float(_h), "close": float(_cl),
+                              "hit_stop": bool(_h >= stop_val), "broke_rs": bool(_cl >= rs_val)}
+                    break
+        if b1_hit is not None:
+            ticket_state["terminal_reason"] = "rs_reclaim_failed"
+            ticket_state["no_more_entry"] = True
+            no_more_entry = True
+            if b1_hit["cms"] > cut_ms and not ticket_state.get("rs_reclaim_exit_emitted"):
+                why_b1 = "触及官方止损" if b1_hit["hit_stop"] else "对应周期收盘站破右肩"
+                body_b1 = (
+                    f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 本笔持仓反攻右肩失败/止损离场："
+                    f"反攻颈线成功后于 {b1_hit['bar']} {why_b1}（最高 {b1_hit['high']:.8g}，收盘 {b1_hit['close']:.8g}，"
+                    f"右肩 {rs_val:.8g}，官方止损 {stop_val:.8g}）。"
+                    f"建议止损离场，本轮票据跟踪终结；不否决后续新形态重组。只通知，不替他平仓。"
+                )
+                out.append(build_stage_candidate(
+                    kind="stage_rs_reclaim_exit", x=x,
+                    stage="建议离场（反攻右肩失败/止损）",
+                    entry_hint="不再入场",
+                    situation=f"反攻右肩成功（{why_b1}），本笔持仓止损离场并终结跟踪",
+                    body=body_b1, confirm_close_ms=b1_hit["cms"],
+                    extra_key=f"rs_exit|{b1_hit['bar']}", push=True,
+                ))
+                ticket_state["rs_reclaim_exit_emitted"] = True
+        else:
+            # 结局 B2-1：第 2 仓（35U）— 反攻右肩失败 + LTF 量化确认（含低周期五浪推动反攻硬拦截）
+            if not ticket_state.get("branch_b_second_hinted") and not no_more_entry and ri is not None:
+                rej = find_rs_reject_after_reclaim(x, bars, ri, cut_ms)
+                if rej is not None:
+                    ep_like = {"high": rej["high"], "n": "rs_reject", "result_bar": rej["complete_bar"]}
+                    sug = third_entry_suggested_stop(ep_like, float(x["stop"]), atr=bar_atr(bars, rej["complete_i"]))
+                    body_b21 = (
+                        f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B反攻右肩失败（第2仓）："
+                        f"此前已连续3根收盘站稳颈线上方，随后反攻右肩区域"
+                        f"（最高 {rej['high']}，右肩 {rej['rs']}），"
+                        f"收盘未站上右肩、未触及官方止损 {rej['stop']}。"
+                        f"{rej.get('rs_note') or ''}。"
+                        f"提示第二次入场（分支B）：单笔预算可亏 35 USDT（离官方止损最近，盈亏比最肥）。"
+                        f"官方止损仍为 {sug['official']}（公式未改）。"
+                        f"建议保护止损参考：{sug['suggested']}（{sug['basis']}）。"
+                        f"只通知不下单。"
+                    )
+                    x5 = dict(x, _entry_tier="second")
+                    ltf5 = _ltf_gate_retest(
+                        x5, node=LTF.NODE_ABOVE_NECK_BELOW_RS,
+                        confirm_close_ms=rej["confirm_close_ms"], ep=ep_like,
+                    )
+                    if rej.get("rs_note") and ltf5.get("ok") and "右肩" not in (ltf5.get("reason_text") or ""):
+                        ltf5 = dict(ltf5)
+                        ltf5["reason_text"] = ((ltf5.get("reason_text") or "").rstrip() + "\n" + rej["rs_note"]).strip()
+                    cand_b21 = _apply_ltf_to_candidate(build_stage_candidate(
+                        kind="stage_rs_reject_second_entry", x=x,
+                        stage="提示第二次入场（分支B·反攻右肩失败，可亏35）",
+                        entry_hint="分支B第二次入场（可亏35）",
+                        situation="反攻颈线成功后反攻右肩失败，提示分支B第2仓（35U）",
+                        body=body_b21, confirm_close_ms=rej["confirm_close_ms"],
+                        extra_key=f"rsrej35|{rej['complete_bar']}", push=True, stage_cash="35",
+                    ), ltf5)
+                    out.append(cand_b21)
+                    ticket_state["branch_b_suggested_stop"] = sug
+                    ticket_state["branch_b_second_suggested_stop"] = sug
+                    ticket_state["rs_reject_bar"] = rej["complete_bar"]
+                    if cand_b21.get("_push"):
+                        ticket_state["branch_b_second_hinted"] = True
+                        ticket_state["branch_b_rs_reject_i"] = int(rej["complete_i"])
+                        second_hinted = True
+                        ticket_state["second_entry_hinted"] = True
+
+            # 结局 B2-2：第 3 仓（30U）— 对应周期收盘重新站回颈线外侧（二次破颈；单根影线不触发）+ LTF 防假突破核验
+            if (
+                ticket_state.get("branch_b_second_hinted")
+                and not ticket_state.get("branch_b_third_hinted")
+                and not no_more_entry
+            ):
+                rej_i = ticket_state.get("branch_b_rs_reject_i")
+                if rej_i is not None:
+                    rb_hit = None
+                    for _j in range(int(rej_i) + 1, len(bars)):
+                        _t, _o, _h, _l, _cl = _ohlc(bars[_j])
+                        _nk = neck_at(x, _t)
+                        _cms = _t + x["step"]
+                        if _cms <= cut_ms:
+                            continue
+                        # 必须对应周期收盘站回颈线外侧（单根影线刺破不算）
+                        if _cl < _nk:
+                            rb_hit = {"i": _j, "bar": NRT.fmt(_t), "cms": _cms, "close": float(_cl), "neck": float(_nk)}
+                            break
+                    if rb_hit is not None:
+                        body_b22 = (
+                            f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B收盘二次破颈（第3仓）："
+                            f"反攻右肩失败后，对应周期于 {rb_hit['bar']} 再次收盘跌破颈线"
+                            f"（收盘 {rb_hit['close']:.8g} < 外延颈 {rb_hit['neck']:.8g}）。"
+                            f"提示第三次入场（分支B）：单笔预算可亏 30 USDT。"
+                            f"官方止损仍为 {x['stop']}（公式未改）。只通知不下单。"
+                        )
+                        x_rb = dict(x, _entry_tier="third")
+                        ltf_rb = _ltf_gate_retest(
+                            x_rb, node=LTF.NODE_SECOND_BREAK,
+                            confirm_close_ms=rb_hit["cms"], ep={"n": "branch_b_rebreak", "result_bar": rb_hit["bar"]},
+                        )
+                        cand_b22 = _apply_ltf_to_candidate(build_stage_candidate(
+                            kind="stage_rebreak_third_entry", x=x,
+                            stage="提示第三次入场（分支B·收盘二次破颈，可亏30）",
+                            entry_hint="分支B第三次入场（可亏30）",
+                            situation="反攻右肩失败后对应周期收盘二次破颈，提示分支B第3仓（30U）",
+                            body=body_b22, confirm_close_ms=rb_hit["cms"],
+                            extra_key=f"rebreak30|{rb_hit['bar']}", push=True, stage_cash="30",
+                        ), ltf_rb)
+                        out.append(cand_b22)
+                        if cand_b22.get("_push"):
+                            ticket_state["branch_b_third_hinted"] = True
+                            ticket_state["branch_b_rebreak_i"] = int(rb_hit["i"])
+                            third_hinted = True
+                            ticket_state["third_entry_hinted"] = True
+
+            # 结局 B2-3：第 4 仓（20U）— 跌破离开颈线后的第一波前低（做多镜像突破前高），须同时过 <0.75×H 与 新增RR>=1.0
+            if (
+                ticket_state.get("branch_b_third_hinted")
+                and not ticket_state.get("branch_b_fourth_hinted")
+                and not no_more_entry
+            ):
+                rb_i = ticket_state.get("branch_b_rebreak_i")
+                pne_val = ticket_state.get("post_neck_extreme")
+                if pne_val is None and bi >= 0 and ri is not None:
+                    _lows = [float(bars[_k][3]) for _k in range(bi, min(int(ri) + 1, len(bars))) if float(bars[_k][4]) < neck_at(x, bars[_k][0])]
+                    if _lows:
+                        pne_val = min(_lows)
+                if rb_i is not None and pne_val is not None:
+                    ent_ref = float(x["entry"]) if x.get("entry") is not None else float(neck_at(x, int(x["tb"])))
+                    tp1_ref = float(x["tp1"]) if x.get("tp1") is not None else None
+                    h_hgt = abs(ent_ref - tp1_ref) if tp1_ref is not None else None
+                    for _j in range(int(rb_i) + 1, len(bars)):
+                        _t, _o, _h, _l, _cl = _ohlc(bars[_j])
+                        _nk = neck_at(x, _t)
+                        _cms = _t + x["step"]
+                        if _cms <= cut_ms:
+                            continue
+                        if _cl < float(pne_val) or (_l < float(pne_val) and _cl < _nk):
+                            moved_ratio = ((ent_ref - _cl) / h_hgt) if (h_hgt and h_hgt > 0) else None
+                            risk_inc = float(x["stop"]) - _cl
+                            rew_inc = (_cl - tp1_ref) if tp1_ref is not None else None
+                            rr_inc = (rew_inc / risk_inc) if (rew_inc is not None and risk_inc > 0) else None
+                            ok_75 = (moved_ratio is not None) and (moved_ratio < 0.75)
+                            ok_rr = (rr_inc is not None) and (rr_inc >= 1.0)
+                            if ok_75 and ok_rr:
+                                body_b23 = (
+                                    f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B跌破前低（第4仓）："
+                                    f"二次破颈后于 {NRT.fmt(_t)} 跌破离开颈线后的第一波前低 {float(pne_val):.8g}"
+                                    f"（收盘 {_cl:.8g}，已走测幅 {moved_ratio*100:.1f}% < 75%，本笔单独 RR={rr_inc:.2f} ≥ 1.0）。"
+                                    f"提示第四次入场（分支B）：单笔预算可亏 20 USDT（四仓合计总风险上限 100 USDT）。"
+                                    f"官方止损仍为 {x['stop']}（公式未改）。只通知不下单。"
+                                )
+                                cand_b23 = build_stage_candidate(
+                                    kind="stage_fourth_entry_hint", x=x,
+                                    stage="提示第四次入场（分支B·破前极值，可亏20）",
+                                    entry_hint="分支B第四次入场（可亏20）",
+                                    situation="跌破离开颈线前低且满足<0.75×H与RR≥1.0，提示分支B第4仓（20U）",
+                                    body=body_b23, confirm_close_ms=_cms,
+                                    extra_key=f"fourth20|{NRT.fmt(_t)}", push=True, stage_cash="20",
+                                )
+                                out.append(cand_b23)
+                                if cand_b23.get("_push"):
+                                    ticket_state["branch_b_fourth_hinted"] = True
+                                    ticket_state["fourth_entry_hinted"] = True
+                            else:
+                                ticket_state["branch_b_fourth_blocked"] = {
+                                    "bar": NRT.fmt(_t), "close": float(_cl),
+                                    "moved_ratio": moved_ratio, "rr_inc": rr_inc,
+                                    "ok_75": ok_75, "ok_rr": ok_rr,
+                                }
+                            break
 
     # --- third entry: after second hint, secondary close back below neck, or confirm toward target ---
-    if second_hinted and not third_hinted and not no_more_entry and bars and bi >= 0:
+    if second_hinted and not third_hinted and not no_more_entry and ticket_state.get("branch") != "B" and bars and bi >= 0:
         # find last 回攻失败 episode index
         fail_eps = [e for e in (r.get("episodes") or []) if e.get("result") == "回攻失败"]
         if fail_eps:
@@ -1931,7 +2090,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
 
 
     # --- T-66 Item 4: third entry via breaking post-neck first-wave extreme (做空跌破前低 / 做多镜像突破前高) ---
-    if (first_hinted or second_hinted) and not third_hinted and not no_more_entry and bars and bi >= 0:
+    if (first_hinted or second_hinted) and not third_hinted and not no_more_entry and ticket_state.get("branch") != "B" and bars and bi >= 0:
         pnb = find_post_neck_extreme_break(x, bars, bi, cut_ms)
         if pnb is not None:
             body = (
@@ -2282,6 +2441,9 @@ _T66_LONG_PHRASES = (
     ("此前离开颈线创前低", "此前离开颈线创前高"),
     ("跌破该前低", "突破该前高"),
     ("回抽后于", "回踩后于"),
+    ("分支B跌破前低", "分支B突破前高"),
+    ("跌破离开颈线前低", "突破离开颈线前高"),
+    ("对应周期收盘站破右肩", "对应周期收盘跌破右肩"),
 )
 
 def _long_text(text: str) -> str:
@@ -2366,9 +2528,7 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
             sigs.append(s)
         c["signals"] = sigs
         c["text"] = _long_text(_unmirror_numbers(c.get("text") or "", P, known))
-        cash = {"stage_first_entry_hint": "15", "stage_second_entry_hint": "30",
-                "stage_third_entry_hint": "50",
-                "stage_rs_reject_third_entry": "50"}.get(c.get("kind"))
+        cash = _STAGE_CASH_BY_KIND.get(c.get("kind"))
         if cash:
             c = _replace_size_block(c, x, cash)
         out.append(c)
@@ -2499,7 +2659,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             cands = t57b_apply(x, bars, ticket_state, cands)  # T-57b：记录各档参考价并按真实触发价双情景核算
         except Exception:
             pass
-        term = _detect_terminal_reason(x, bars, now_ms)
+        term = ticket_state.get("terminal_reason") or _detect_terminal_reason(x, bars, now_ms)
         if term:
             ticket_state["terminal_reason"] = term
             ticket_state["terminal_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
@@ -2568,9 +2728,15 @@ if __name__ == "__main__":
 
 
 # --------------------------------------------------------------------------- T-57b
-_STAGE_CASH_BY_KIND = {"stage_first_entry_hint": "15", "stage_second_entry_hint": "30",
-                       "stage_third_entry_hint": "50",
-                       "stage_rs_reject_third_entry": "50"}
+_STAGE_CASH_BY_KIND = {
+    "stage_first_entry_hint": "15",
+    "stage_second_entry_hint": "30",
+    "stage_third_entry_hint": "50",
+    "stage_rs_reject_second_entry": "35",
+    "stage_rebreak_third_entry": "30",
+    "stage_fourth_entry_hint": "20",
+    "stage_rs_reject_third_entry": "50",
+}
 _BLOCK_MARKS = ("\n三档综合加仓核算", "\n仓位核算")
 
 

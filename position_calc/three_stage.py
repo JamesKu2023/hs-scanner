@@ -74,7 +74,7 @@ def enrich_locked_and_combined(out, market, side, entry, stop, fee):
         locked = Decimal(str(locked_s))
         cum_qty = Decimal(0); cum_notional = Decimal(0); cum_size = Decimal(0)
         combined = []
-        names = {"15": "轻仓后", "30": "轻仓＋加仓后", "50": "三笔合并后"}
+        names = {"15": "轻仓后", "30": "加仓后", "35": "分支B右肩反攻失败二仓后", "20": "分支B四仓后", "50": "三笔合并后"}
         for r in out.get("stages") or []:
             if not r.get("ok"):
                 continue
