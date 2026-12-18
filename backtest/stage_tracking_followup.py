@@ -1251,46 +1251,296 @@ def _ensure_fib_ext(x: dict) -> dict:
     return x
 
 
-def find_post_neck_extreme_break(x: dict, bars: list, bi: int, cut_ms: int) -> dict | None:
-    """T-66 Item 4 (short canon; long auto-mirrored via evaluate_ihs_long_ticket):
-    记录破颈后离开颈线的第一波最低点 post_neck_low（做多镜像为最高点 post_neck_high），
-    在出现回抽/回踩后，后续 K 线再次跌破该前低（收盘 < post_neck_low 或最低 < post_neck_low 且收盘 < 颈线）
-    且尚未到达 1.0×H 时，返回三仓（50U）触发事件。
+EXTREME_LTF_MAP = {
+    "15m": ("5m", 300_000),
+    "1h": ("15m", 900_000),
+    "4h": ("1h", 3_600_000),
+}
+EXTREME_ATR_BUF = 0.10
+EXTREME_WICK_MAX = 0.40
+
+
+def _bar_vol_ma20(bars: list, idx: int, n: int = VOL_BASE_N) -> float | None:
+    """Mean volume of up to n preceding bars (bars[max(0, idx-n):idx])."""
+    vols = []
+    for b in bars[max(0, idx - n):idx]:
+        v = _vol(b)
+        if v is not None and v >= 0:
+            vols.append(v)
+    if not vols:
+        return None
+    return sum(vols) / len(vols)
+
+
+def _atr14_or_mean_range(bars: list, end_i: int, period: int = 14) -> float:
+    """14-period ATR up to end_i, falling back to mean bar range (mirror-invariant)."""
+    atr = bar_atr(bars, end_i=end_i, period=period)
+    if atr is not None and atr > 0:
+        return float(atr)
+    rngs = [
+        float(b[2]) - float(b[3])
+        for b in bars[max(0, end_i - period + 1):end_i + 1]
+        if float(b[2]) > float(b[3])
+    ]
+    return (sum(rngs) / len(rngs)) if rngs else 0.0
+
+
+def _check_valid_extreme_break_bar(bars: list, idx: int, post_low: float) -> dict:
+    """T-71 Hard Standards 1 & 2 (short canon; exact mirror for long under y'=P-y):
+    1) Body close beyond extreme by >= 0.1*ATR: cl <= post_low - 0.1*atr (no wick-only trigger).
+    2) Reverse wick <= 40% of bar range ((cl - l)/(h - l) <= 0.40) AND vol >= MA20.
     """
-    if bi < 0 or bi >= len(bars) - 2:
+    _t, _o, h, l, cl = _ohlc(bars[idx])
+    atr = _atr14_or_mean_range(bars, idx, period=14)
+    thresh = float(post_low) - EXTREME_ATR_BUF * atr
+    # Standard 1: body close beyond extreme + 0.1*ATR
+    if atr > 0:
+        ok_close = cl <= thresh + 1e-12
+    else:
+        ok_close = cl < float(post_low)
+    rng = h - l
+    wick_ratio = ((cl - l) / rng) if rng > 0 else 1.0
+    ok_wick = (rng > 0) and (wick_ratio <= EXTREME_WICK_MAX + 1e-12)
+    vol = _vol(bars[idx])
+    ma20 = _bar_vol_ma20(bars, idx)
+    vol_ratio = (vol / ma20) if (vol is not None and ma20 is not None and ma20 > 0) else None
+    ok_vol = (vol_ratio is not None) and (vol_ratio + 1e-12 >= 1.0)
+    reason = "ok"
+    if not ok_close:
+        reason = "close_below_atr_buf"
+    elif not ok_wick:
+        reason = "reverse_wick_gt_40pct"
+    elif not ok_vol:
+        reason = "vol_below_ma20"
+    return {
+        "ok": ok_close and ok_wick and ok_vol,
+        "reason": reason,
+        "ok_close": ok_close,
+        "ok_wick": ok_wick,
+        "ok_vol": ok_vol,
+        "atr": float(atr),
+        "threshold": float(thresh),
+        "wick_ratio": float(wick_ratio),
+        "vol": vol,
+        "ma20": ma20,
+        "vol_ratio": vol_ratio,
+    }
+
+
+def _check_extreme_space_guard(x: dict, close_px: float) -> dict:
+    """T-71 Hard Standard 3 (unified for Branch A 3rd entry & Branch B 4th entry):
+    moved_ratio < 0.75 * H AND incremental RR to TP1 (using official stop) >= 1.0.
+    """
+    ent_ref = float(x["entry"]) if x.get("entry") is not None else float(neck_at(x, int(x["tb"])))
+    tp1_ref = float(x["tp1"]) if x.get("tp1") is not None else None
+    stop_ref = float(x["stop"]) if x.get("stop") is not None else None
+    h_hgt = abs(ent_ref - tp1_ref) if tp1_ref is not None else None
+    moved_ratio = ((ent_ref - float(close_px)) / h_hgt) if (h_hgt and h_hgt > 0) else None
+    risk_inc = (stop_ref - float(close_px)) if stop_ref is not None else None
+    rew_inc = (float(close_px) - tp1_ref) if tp1_ref is not None else None
+    rr_inc = (rew_inc / risk_inc) if (rew_inc is not None and risk_inc is not None and risk_inc > 0) else None
+    ok_75 = (moved_ratio is not None) and (moved_ratio < 0.75)
+    ok_rr = (rr_inc is not None) and (rr_inc + 1e-12 >= 1.0)
+    return {
+        "ok": ok_75 and ok_rr,
+        "ok_75": ok_75,
+        "ok_rr": ok_rr,
+        "moved_ratio": moved_ratio,
+        "rr_inc": rr_inc,
+    }
+
+
+def _resolve_extreme_ltf_bars(
+    x: dict,
+    htf_bars: list,
+    *,
+    ltf_bars: list | None = None,
+) -> tuple[str | None, int | None, list | None]:
+    """Return (ltf_tf, ltf_step_ms, ltf_bars_in_short_canon) or (None, None, None)."""
+    import os
+    tf = str(x.get("tf") or "").lower()
+    pair = EXTREME_LTF_MAP.get(tf)
+    if not pair:
+        return None, None, None
+    ltf_tf, ltf_step = pair
+    injected = ltf_bars if ltf_bars is not None else (x.get("_ltf_extreme_bars") if x.get("_ltf_extreme_bars") is not None else x.get("_ltf_bars"))
+    if injected is not None:
+        return ltf_tf, ltf_step, list(injected)
+    if x.get("_disable_ltf_extreme_fetch"):
+        return ltf_tf, ltf_step, None
+    if os.environ.get("PYTEST_CURRENT_TEST") and x.get("_ltf_extreme_force") is not True:
+        return ltf_tf, ltf_step, None
+    try:
+        end_ms = int(htf_bars[-1][0] + int(x["step"])) if htf_bars else int(time.time() * 1000)
+        raw = LTF.fetch_ltf_bars(
+            x.get("exchange") or "binance",
+            x.get("symbol") or "",
+            ltf_tf,
+            end_ms,
+            limit=120,
+            timeout_s=5.0,
+        )
+        if not raw:
+            return ltf_tf, ltf_step, None
+        piv = x.get("_ltf_mirror_pivot")
+        if piv is not None:
+            raw = _mirror_bars(raw, float(piv))
+        return ltf_tf, ltf_step, raw
+    except Exception:
+        return ltf_tf, ltf_step, None
+
+
+def _scan_extreme_break_candidates(
+    x: dict,
+    htf_bars: list,
+    post_low: float,
+    *,
+    htf_start_i: int,
+    ltf_start_ms: int,
+    ltf_min_close_ms: int,
+    cut_ms: int,
+    extreme_bar_label: str = "",
+    ltf_bars: list | None = None,
+    blocked_out: dict | None = None,
+    check_fib10: bool = False,
+) -> dict | None:
+    """Priority-scan LTF then HTF for a valid post-neck extreme breakout passing all 3 hard standards."""
+    ltf_tf, ltf_step, lb = _resolve_extreme_ltf_bars(x, htf_bars, ltf_bars=ltf_bars)
+    if lb and ltf_tf and ltf_step:
+        for k in range(len(lb)):
+            lt, _lo, _lh, ll, lcl = _ohlc(lb[k])
+            lcms = int(lt) + int(ltf_step)
+            if lt < ltf_start_ms or lcms <= cut_ms or lcms < ltf_min_close_ms:
+                continue
+            chk = _check_valid_extreme_break_bar(lb, k, post_low)
+            if not chk["ok"]:
+                continue
+            if check_fib10 and path_reached_fib10(x, htf_bars, lcms):
+                return None
+            sp = _check_extreme_space_guard(x, lcl)
+            if not sp["ok"]:
+                if blocked_out is not None:
+                    blocked_out.update({
+                        "bar": NRT.fmt(lt), "close": float(lcl),
+                        "moved_ratio": sp["moved_ratio"], "rr_inc": sp["rr_inc"],
+                        "ok_75": sp["ok_75"], "ok_rr": sp["ok_rr"],
+                        "trigger_level": "ltf", "trigger_tf": ltf_tf,
+                    })
+                return None
+            return {
+                "post_neck_extreme": float(post_low),
+                "extreme_bar": extreme_bar_label,
+                "break_i": k,
+                "break_bar": NRT.fmt(lt),
+                "confirm_close_ms": lcms,
+                "close": float(lcl),
+                "low": float(ll),
+                "neck": float(neck_at(x, lt)),
+                "trigger_level": "ltf",
+                "trigger_tf": ltf_tf,
+                "trigger_label": f"小级别({ltf_tf})实体放量突破",
+                "atr": chk["atr"],
+                "wick_ratio": chk["wick_ratio"],
+                "vol_ratio": chk["vol_ratio"],
+                "moved_ratio": sp["moved_ratio"],
+                "rr_inc": sp["rr_inc"],
+            }
+
+    htf_tf = str(x.get("tf") or "")
+    for j in range(htf_start_i, len(htf_bars)):
+        t, _o, _h, l, cl = _ohlc(htf_bars[j])
+        cms = int(t) + int(x["step"])
+        if cms <= cut_ms:
+            continue
+        chk = _check_valid_extreme_break_bar(htf_bars, j, post_low)
+        if not chk["ok"]:
+            continue
+        if check_fib10 and path_reached_fib10(x, htf_bars, cms):
+            return None
+        sp = _check_extreme_space_guard(x, cl)
+        if not sp["ok"]:
+            if blocked_out is not None:
+                blocked_out.update({
+                    "bar": NRT.fmt(t), "close": float(cl),
+                    "moved_ratio": sp["moved_ratio"], "rr_inc": sp["rr_inc"],
+                    "ok_75": sp["ok_75"], "ok_rr": sp["ok_rr"],
+                    "trigger_level": "htf", "trigger_tf": htf_tf,
+                })
+            return None
+        return {
+            "post_neck_extreme": float(post_low),
+            "extreme_bar": extreme_bar_label,
+            "break_i": j,
+            "break_bar": NRT.fmt(t),
+            "confirm_close_ms": cms,
+            "close": float(cl),
+            "low": float(l),
+            "neck": float(neck_at(x, t)),
+            "trigger_level": "htf",
+            "trigger_tf": htf_tf,
+            "trigger_label": f"主周期({htf_tf})实体放量突破",
+            "atr": chk["atr"],
+            "wick_ratio": chk["wick_ratio"],
+            "vol_ratio": chk["vol_ratio"],
+            "moved_ratio": sp["moved_ratio"],
+            "rr_inc": sp["rr_inc"],
+        }
+    return None
+
+
+def find_post_neck_extreme_break(
+    x: dict,
+    bars: list,
+    bi: int,
+    cut_ms: int,
+    *,
+    ltf_bars: list | None = None,
+    ticket_state: dict | None = None,
+) -> dict | None:
+    """T-71 (short canon; long auto-mirrored via evaluate_ihs_long_ticket):
+    主周期记录破颈后第一波极值 post_neck_low（做多镜像为 post_neck_high）并确认回抽/回踩后，
+    优先检查低一级别(LTF)已收盘K线，未触发或无数据时回退主周期(HTF)，严格满足 3 条硬标准：
+      1) 实体收盘超出极值 >= 0.1×ATR（移除影线刺破）；
+      2) 反向影线 <= 40% 且 成交量 >= MA20；
+      3) 走幅 < 0.75×H 且 独立 RR >= 1.0（且未达 1.0×H）。
+    """
+    if bi < 0 or bi >= len(bars) - 1:
         return None
     post_low = None
     post_low_i = None
-    pulled_back = False
+    pb_i = None
     for j in range(bi, len(bars)):
-        t, o, h, l, cl = _ohlc(bars[j])
+        t, _o, h, l, cl = _ohlc(bars[j])
         nk = neck_at(x, t)
-        cms = t + x["step"]
-        if not pulled_back:
-            if cl < nk:
-                if post_low is None or l < post_low:
-                    post_low = l
-                    post_low_i = j
-            if post_low is not None and j > post_low_i:
-                if h > post_low * 1.0015 and cl > post_low:
-                    pulled_back = True
-        else:
-            if cms <= cut_ms:
-                continue
-            if cl < post_low or (l < post_low and cl < nk):
-                if path_reached_fib10(x, bars, cms):
-                    return None
-                return {
-                    "post_neck_extreme": float(post_low),
-                    "extreme_bar": NRT.fmt(bars[post_low_i][0]),
-                    "break_i": j,
-                    "break_bar": NRT.fmt(t),
-                    "confirm_close_ms": cms,
-                    "close": float(cl),
-                    "low": float(l),
-                    "neck": float(nk),
-                }
-    return None
+        if cl < nk:
+            if post_low is None or l < post_low:
+                post_low = l
+                post_low_i = j
+        if post_low is not None and j > post_low_i:
+            if h > post_low * 1.0015 and cl > post_low:
+                pb_i = j
+                break
+    if pb_i is None or post_low is None or post_low_i is None:
+        return None
+    pb_open_ms = int(bars[pb_i][0])
+    pb_close_ms = pb_open_ms + int(x["step"])
+    blocked: dict = {}
+    hit = _scan_extreme_break_candidates(
+        x,
+        bars,
+        float(post_low),
+        htf_start_i=pb_i + 1,
+        ltf_start_ms=pb_open_ms,
+        ltf_min_close_ms=pb_close_ms,
+        cut_ms=cut_ms,
+        extreme_bar_label=NRT.fmt(bars[post_low_i][0]),
+        ltf_bars=ltf_bars,
+        blocked_out=blocked,
+        check_fib10=True,
+    )
+    if hit is None and blocked and ticket_state is not None:
+        ticket_state["post_neck_extreme_blocked"] = blocked
+    return hit
 
 
 def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
@@ -1938,7 +2188,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         second_hinted = True
                         ticket_state["second_entry_hinted"] = True
 
-            # 结局 B2-2：第 3 仓（30U）— 对应周期收盘重新站回颈线外侧（二次破颈；单根影线不触发）+ LTF 防假突破核验
+            # 结局 B2-2：第 3 仓（30U）— 对应周期收盘重新站回颈线外侧（二次破颈；单根影线不触发）+ 放量(>=MA20) + LTF 防假突破核验
             if (
                 ticket_state.get("branch_b_second_hinted")
                 and not ticket_state.get("branch_b_third_hinted")
@@ -1955,13 +2205,28 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                             continue
                         # 必须对应周期收盘站回颈线外侧（单根影线刺破不算）
                         if _cl < _nk:
-                            rb_hit = {"i": _j, "bar": NRT.fmt(_t), "cms": _cms, "close": float(_cl), "neck": float(_nk)}
+                            _v = _vol(bars[_j])
+                            _ma20 = _bar_vol_ma20(bars, _j)
+                            _vr = (_v / _ma20) if (_v is not None and _ma20 is not None and _ma20 > 0) else None
+                            if _vr is None or _vr + 1e-12 < 1.0:
+                                ticket_state["branch_b_rebreak_vol_blocked"] = {
+                                    "bar": NRT.fmt(_t), "close": float(_cl),
+                                    "vol": _v, "ma20": _ma20, "vol_ratio": _vr,
+                                }
+                                continue
+                            rb_hit = {
+                                "i": _j, "bar": NRT.fmt(_t), "cms": _cms,
+                                "close": float(_cl), "neck": float(_nk),
+                                "vol": _v, "ma20": _ma20, "vol_ratio": float(_vr),
+                                "trigger_label": f"主周期({x['tf']})实体放量破颈",
+                            }
                             break
                     if rb_hit is not None:
                         body_b22 = (
                             f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B收盘二次破颈（第3仓）："
                             f"反攻右肩失败后，对应周期于 {rb_hit['bar']} 再次收盘跌破颈线"
-                            f"（收盘 {rb_hit['close']:.8g} < 外延颈 {rb_hit['neck']:.8g}）。"
+                            f"（收盘 {rb_hit['close']:.8g} < 外延颈 {rb_hit['neck']:.8g}，"
+                            f"触发级别：{rb_hit['trigger_label']}，量比 {rb_hit['vol_ratio']:.2f}×MA20）。"
                             f"提示第三次入场（分支B）：单笔预算可亏 30 USDT。"
                             f"官方止损仍为 {x['stop']}（公式未改）。只通知不下单。"
                         )
@@ -1974,7 +2239,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                             kind="stage_rebreak_third_entry", x=x,
                             stage="提示第三次入场（分支B·收盘二次破颈，可亏30）",
                             entry_hint="分支B第三次入场（可亏30）",
-                            situation="反攻右肩失败后对应周期收盘二次破颈，提示分支B第3仓（30U）",
+                            situation="反攻右肩失败后对应周期放量收盘二次破颈，提示分支B第3仓（30U）",
                             body=body_b22, confirm_close_ms=rb_hit["cms"],
                             extra_key=f"rebreak30|{rb_hit['bar']}", push=True, stage_cash="30",
                         ), ltf_rb)
@@ -1985,7 +2250,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                             third_hinted = True
                             ticket_state["third_entry_hinted"] = True
 
-            # 结局 B2-3：第 4 仓（20U）— 跌破离开颈线后的第一波前低（做多镜像突破前高），须同时过 <0.75×H 与 新增RR>=1.0
+            # 结局 B2-3：第 4 仓（20U）— T-71 三条硬标准 + 大小级别协同破前低（做多镜像破前高）
             if (
                 ticket_state.get("branch_b_third_hinted")
                 and not ticket_state.get("branch_b_fourth_hinted")
@@ -1998,49 +2263,46 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                     if _lows:
                         pne_val = min(_lows)
                 if rb_i is not None and pne_val is not None:
-                    ent_ref = float(x["entry"]) if x.get("entry") is not None else float(neck_at(x, int(x["tb"])))
-                    tp1_ref = float(x["tp1"]) if x.get("tp1") is not None else None
-                    h_hgt = abs(ent_ref - tp1_ref) if tp1_ref is not None else None
-                    for _j in range(int(rb_i) + 1, len(bars)):
-                        _t, _o, _h, _l, _cl = _ohlc(bars[_j])
-                        _nk = neck_at(x, _t)
-                        _cms = _t + x["step"]
-                        if _cms <= cut_ms:
-                            continue
-                        if _cl < float(pne_val) or (_l < float(pne_val) and _cl < _nk):
-                            moved_ratio = ((ent_ref - _cl) / h_hgt) if (h_hgt and h_hgt > 0) else None
-                            risk_inc = float(x["stop"]) - _cl
-                            rew_inc = (_cl - tp1_ref) if tp1_ref is not None else None
-                            rr_inc = (rew_inc / risk_inc) if (rew_inc is not None and risk_inc > 0) else None
-                            ok_75 = (moved_ratio is not None) and (moved_ratio < 0.75)
-                            ok_rr = (rr_inc is not None) and (rr_inc >= 1.0)
-                            if ok_75 and ok_rr:
-                                body_b23 = (
-                                    f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B跌破前低（第4仓）："
-                                    f"二次破颈后于 {NRT.fmt(_t)} 跌破离开颈线后的第一波前低 {float(pne_val):.8g}"
-                                    f"（收盘 {_cl:.8g}，已走测幅 {moved_ratio*100:.1f}% < 75%，本笔单独 RR={rr_inc:.2f} ≥ 1.0）。"
-                                    f"提示第四次入场（分支B）：单笔预算可亏 20 USDT（四仓合计总风险上限 100 USDT）。"
-                                    f"官方止损仍为 {x['stop']}（公式未改）。只通知不下单。"
-                                )
-                                cand_b23 = build_stage_candidate(
-                                    kind="stage_fourth_entry_hint", x=x,
-                                    stage="提示第四次入场（分支B·破前极值，可亏20）",
-                                    entry_hint="分支B第四次入场（可亏20）",
-                                    situation="跌破离开颈线前低且满足<0.75×H与RR≥1.0，提示分支B第4仓（20U）",
-                                    body=body_b23, confirm_close_ms=_cms,
-                                    extra_key=f"fourth20|{NRT.fmt(_t)}", push=True, stage_cash="20",
-                                )
-                                out.append(cand_b23)
-                                if cand_b23.get("_push"):
-                                    ticket_state["branch_b_fourth_hinted"] = True
-                                    ticket_state["fourth_entry_hinted"] = True
-                            else:
-                                ticket_state["branch_b_fourth_blocked"] = {
-                                    "bar": NRT.fmt(_t), "close": float(_cl),
-                                    "moved_ratio": moved_ratio, "rr_inc": rr_inc,
-                                    "ok_75": ok_75, "ok_rr": ok_rr,
-                                }
-                            break
+                    rb_open_ms = int(bars[int(rb_i)][0])
+                    rb_close_ms = rb_open_ms + int(x["step"])
+                    b4_blocked: dict = {}
+                    b4_hit = _scan_extreme_break_candidates(
+                        x,
+                        bars,
+                        float(pne_val),
+                        htf_start_i=int(rb_i) + 1,
+                        ltf_start_ms=rb_open_ms,
+                        ltf_min_close_ms=rb_close_ms,
+                        cut_ms=cut_ms,
+                        extreme_bar_label=str(ticket_state.get("post_neck_extreme_bar") or ""),
+                        blocked_out=b4_blocked,
+                        check_fib10=False,
+                    )
+                    if b4_hit is not None:
+                        body_b23 = (
+                            f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B跌破前低（第4仓）："
+                            f"二次破颈后于 {b4_hit['break_bar']} 跌破离开颈线后的第一波前低 {float(pne_val):.8g}"
+                            f"（收盘 {b4_hit['close']:.8g}，触发级别：{b4_hit['trigger_label']}，"
+                            f"量比 {b4_hit['vol_ratio']:.2f}×MA20，反向影线 {b4_hit['wick_ratio']*100:.1f}%，"
+                            f"已走测幅 {b4_hit['moved_ratio']*100:.1f}% < 75%，本笔单独 RR={b4_hit['rr_inc']:.2f} ≥ 1.0）。"
+                            f"提示第四次入场（分支B）：单笔预算可亏 20 USDT（四仓合计总风险上限 100 USDT）。"
+                            f"官方止损仍为 {x['stop']}（公式未改）。只通知不下单。"
+                        )
+                        cand_b23 = build_stage_candidate(
+                            kind="stage_fourth_entry_hint", x=x,
+                            stage="提示第四次入场（分支B·破前极值，可亏20）",
+                            entry_hint="分支B第四次入场（可亏20）",
+                            situation="跌破离开颈线前低且满足3条硬标准(<0.75×H、RR≥1.0、实体放量无长影)，提示分支B第4仓（20U）",
+                            body=body_b23, confirm_close_ms=b4_hit["confirm_close_ms"],
+                            extra_key=f"fourth20|{b4_hit['break_bar']}", push=True, stage_cash="20",
+                        )
+                        out.append(cand_b23)
+                        ticket_state["branch_b_fourth_break"] = b4_hit
+                        if cand_b23.get("_push"):
+                            ticket_state["branch_b_fourth_hinted"] = True
+                            ticket_state["fourth_entry_hinted"] = True
+                    elif b4_blocked:
+                        ticket_state["branch_b_fourth_blocked"] = b4_blocked
 
     # --- third entry: after second hint, secondary close back below neck, or confirm toward target ---
     if second_hinted and not third_hinted and not no_more_entry and ticket_state.get("branch") != "B" and bars and bi >= 0:
@@ -2107,15 +2369,17 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         ticket_state["third_entry_hinted"] = True
 
 
-    # --- T-66 Item 4: third entry via breaking post-neck first-wave extreme (做空跌破前低 / 做多镜像突破前高) ---
+    # --- T-66 Item 4 / T-71: third entry via valid post-neck extreme break (3 hard standards + HTF/LTF) ---
     if (first_hinted or second_hinted) and not third_hinted and not no_more_entry and ticket_state.get("branch") != "B" and bars and bi >= 0:
-        pnb = find_post_neck_extreme_break(x, bars, bi, cut_ms)
+        pnb = find_post_neck_extreme_break(x, bars, bi, cut_ms, ticket_state=ticket_state)
         if pnb is not None:
             body = (
                 f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 跌破离开颈线后的第一波前低："
                 f"此前离开颈线创前低 {pnb['post_neck_extreme']:.8g}（{pnb['extreme_bar']}），"
-                f"回抽后于 {pnb['break_bar']} 跌破该前低（收盘 {pnb['close']:.8g}，外延颈 {pnb['neck']:.8g}），"
-                f"且尚未到达 1.0×H 目标。"
+                f"回抽后于 {pnb['break_bar']} 跌破该前低（收盘 {pnb['close']:.8g}，外延颈 {pnb['neck']:.8g}，"
+                f"触发级别：{pnb['trigger_label']}，量比 {pnb['vol_ratio']:.2f}×MA20，"
+                f"反向影线 {pnb['wick_ratio']*100:.1f}%，已走测幅 {pnb['moved_ratio']*100:.1f}% < 75%，"
+                f"本笔单独 RR={pnb['rr_inc']:.2f} ≥ 1.0）。"
                 f"提示第三次入场：二次加仓，可亏 50 USDT。官方止损仍为 {x['stop']}（公式未改）。"
                 f"仍优先控制风险，未回踩不盲追。只通知不下单。"
             )
@@ -2123,7 +2387,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 kind="stage_third_entry_hint", x=x,
                 stage="提示第三次入场（二次加仓，可亏50）",
                 entry_hint="第三次入场（二次加仓，可亏50）",
-                situation="跌破离开颈线后的第一波前低且未达1.0×H，提示第三次入场",
+                situation="跌破离开颈线后的第一波前低且满足3条硬标准(<0.75×H、RR≥1.0、实体放量无长影)，提示第三次入场",
                 body=body, confirm_close_ms=pnb["confirm_close_ms"],
                 extra_key=f"pnb|{pnb['break_bar']}", push=True, stage_cash="50",
             )
@@ -2274,6 +2538,9 @@ def _mirror_x(x: dict, P: float) -> dict:
     fib = m.get("fib_ext")
     if isinstance(fib, dict):
         m["fib_ext"] = {k: (P - float(v) if v is not None else None) for k, v in fib.items()}
+    for lk in ("_ltf_bars", "_ltf_extreme_bars"):
+        if isinstance(m.get(lk), list):
+            m[lk] = _mirror_bars(m[lk], P)
     return m
 
 
@@ -2448,6 +2715,25 @@ def _known_mirror_prices(mx: dict, mbars: list, ticket_state_m: dict) -> list[fl
             ks.add(float(ticket_state_m["last_fail_high"]))
         except (TypeError, ValueError):
             pass
+    if ticket_state_m.get("post_neck_extreme") is not None:
+        try:
+            ks.add(float(ticket_state_m["post_neck_extreme"]))
+        except (TypeError, ValueError):
+            pass
+    for lk in ("_ltf_bars", "_ltf_extreme_bars"):
+        if isinstance(mx.get(lk), list):
+            for b in mx[lk]:
+                ks.update(float(v) for v in b[1:5])
+                ks.add(neck_at(mx, b[0]))
+    for bk in ("post_neck_extreme_break", "branch_b_fourth_break"):
+        bd = ticket_state_m.get(bk)
+        if isinstance(bd, dict):
+            for pk in ("post_neck_extreme", "close", "low", "neck"):
+                if bd.get(pk) is not None:
+                    try:
+                        ks.add(float(bd[pk]))
+                    except (TypeError, ValueError):
+                        pass
     return sorted(ks)
 
 
@@ -2519,6 +2805,11 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
             ticket_state["last_fail_high"] = P - float(ticket_state["last_fail_low"])
         except (TypeError, ValueError):
             pass
+    if ticket_state.get("post_neck_extreme") is not None:
+        try:
+            ticket_state["post_neck_extreme"] = P - float(ticket_state["post_neck_extreme"])
+        except (TypeError, ValueError):
+            pass
     cands = _evaluate_ticket_short(mx, mbars, cut_ms, ticket_state)
     known = _known_mirror_prices(mx, mbars, ticket_state)
     # unmirror persisted price fields
@@ -2527,6 +2818,22 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
             ticket_state["last_fail_low"] = P - float(ticket_state.pop("last_fail_high"))
         except (TypeError, ValueError):
             pass
+    if ticket_state.get("post_neck_extreme") is not None:
+        try:
+            ticket_state["post_neck_extreme"] = P - float(ticket_state["post_neck_extreme"])
+        except (TypeError, ValueError):
+            pass
+    for _bk in ("post_neck_extreme_break", "branch_b_fourth_break"):
+        _bd = ticket_state.get(_bk)
+        if isinstance(_bd, dict):
+            _ubd = dict(_bd)
+            for _pk in ("post_neck_extreme", "close", "low", "neck"):
+                if _ubd.get(_pk) is not None:
+                    try:
+                        _ubd[_pk] = P - float(_ubd[_pk])
+                    except (TypeError, ValueError):
+                        pass
+            ticket_state[_bk] = _ubd
     sug = ticket_state.get("third_suggested_stop")
     if isinstance(sug, dict):
         ticket_state["third_suggested_stop"] = {

@@ -210,7 +210,7 @@ def test_intrabar_watch_pool_and_post_neck_third_entry_both_sides(tmp_path, monk
         exchange="okx", symbol="EDEN-USDT-SWAP", tf="15m", step=step,
         side="long", pattern="ihs",
         t1=t0 - 10 * step, y1=100.0, t2=t0 - 2 * step, y2=100.0,
-        tb=t0, rs_t=t0 - 1 * step, stop=97.5, entry=100.0, tp1=105.0, rs=98.0,
+        tb=t0, rs_t=t0 - 1 * step, stop=97.5, entry=100.0, tp1=108.0, rs=98.0,  # T-71: RR=(108-102.4)/(102.4-97.5)=1.14>=1.0
         delivered_ms=t0, fib_ext=None,  # test forced fib_ext computation too!
     )
     ts_long = {"first_entry_hinted": True}
@@ -232,7 +232,7 @@ def test_intrabar_watch_pool_and_post_neck_third_entry_both_sides(tmp_path, monk
         exchange="okx", symbol="EDEN-USDT-SWAP", tf="15m", step=step,
         side="short", pattern="hs",
         t1=t0 - 10 * step, y1=100.0, t2=t0 - 2 * step, y2=100.0,
-        tb=t0, rs_t=t0 - 1 * step, stop=102.5, entry=100.0, tp1=95.0, rs=102.0,
+        tb=t0, rs_t=t0 - 1 * step, stop=102.5, entry=100.0, tp1=92.0, rs=102.0,  # T-71 mirror: RR=1.14>=1.0
         delivered_ms=t0, fib_ext=None,
     )
     ts_short = {"first_entry_hinted": True}
