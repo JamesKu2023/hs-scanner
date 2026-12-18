@@ -3636,14 +3636,17 @@ def list_active_tickets(now_ms: int | None = None) -> list[dict]:
 
 _NON_TERMINAL_REASONS = frozenset({"tp1_hit"})
 
-# 恢复跟踪或迟发防重放门槛：超过该时效的历史阶段事件不作为新通知推送；
-# 仅 stage_fib_1.618 在有效期内允许补发，并明确标明【补发】及实际触及/确认时间（做空做多镜像一致）。
+# 迟发阶段通知：不因延迟扣下三栋要求发送的阶段通知。仍在有效期内、尚未发出过的阶段通知，
+# 延迟时照发，并在概要标明【补发】、实际触发棒与确认时间，以及当前是否已远离颈线、不追。
+# 仅超过时效的 stage_high_vol_up_warn（一般重视的放量上升警示）延迟后不再补推，只记录。
+# 已发出或已记录的事件由 _emit 按 state["emitted"] 去重，不会重复发。做空做多一致。
 STALE_STAGE_MAX_AGE_MS = {
     "15m": 45 * 60 * 1000,   # 3 bars (45m)
     "1h":  2 * 3600 * 1000,  # 2 bars (2h)
     "4h":  4 * 3600 * 1000,  # 1 bar (4h)
 }
-BACKFILL_ALLOWED_KINDS = frozenset({"stage_fib_1.618"})
+STALE_RECORD_ONLY_KINDS = frozenset({"stage_high_vol_up_warn"})
+_LTF_STEP_MS = {"5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000}
 
 
 def _is_terminal_reason(reason) -> bool:
@@ -3668,43 +3671,59 @@ def _ticket_valid_until_ms(x: dict) -> int | None:
     return None
 
 
-def _tag_fib1618_backfill_text(text: str, *, touch_bar: str, confirm_bar: str, age_min: float) -> str:
-    summary_bf = f"概要：【补发】已到斐波那契 1.618（实际触及棒 {touch_bar}，确认于 {confirm_bar}），可作为止盈参考。"
-    note_bf = (
-        f"【补发说明】本条为恢复跟踪补发，非刚刚触及；"
-        f"实际触及棒 {touch_bar}（收盘确认 {confirm_bar}，距今约 {age_min:.0f} 分钟），仍在有效期内，仅供止盈参考。"
-    )
-    lines = text.splitlines()
+def _distance_note(x: dict, bars: list | None) -> str:
+    """Current distance from neckline on the latest closed bar (real prices, long already unmirrored)."""
+    if not bars:
+        return "当前是否已远离颈线：以现价为准"
+    try:
+        b = bars[-1]
+        t = int(b[0])
+        cl = float(b[4])
+        nk = float(neck_at(x, t))
+    except Exception:
+        return "当前是否已远离颈线：以现价为准"
+    long_side = is_ihs_long(x)
+    beyond = (cl > nk) if long_side else (cl < nk)
+    away_word = "上方" if long_side else "下方"
+    chase = "不追多" if long_side else "不追空"
+    base = f"最新收盘 {cl:.8g}，外延颈 {nk:.8g}"
+    if beyond:
+        return f"当前已在颈线{away_word}（{base}），已破位、{chase}，入场仍等回踩"
+    return f"当前已回到颈线内侧（{base}），不按本条追价"
+
+
+def _tag_stage_backfill_text(text: str, *, trigger_bar: str, confirm_bar: str,
+                             age_min: float, dist_note: str) -> str:
+    lines = (text or "").splitlines()
     if lines and lines[0].startswith("概要："):
-        lines[0] = summary_bf
+        if "【补发】" not in lines[0]:
+            lines[0] = "概要：【补发】" + lines[0][len("概要："):]
     else:
-        lines.insert(0, summary_bf)
-    if "【补发说明】" not in text:
-        # insert right after status header lines if present, else after summary
-        ins = 1
-        while ins < len(lines) and (
-            lines[ins].startswith("当前阶段：")
-            or lines[ins].startswith("入场提示：")
-            or lines[ins].startswith("当前情况：")
-        ):
-            ins += 1
-        lines.insert(ins, note_bf)
+        lines.insert(0, "概要：【补发】延迟的阶段通知。")
+    note_bf = (
+        f"【补发说明】本条为延迟补发，非刚刚发生；实际触发棒 {trigger_bar}，确认时间 {confirm_bar}"
+        f"（距今约 {age_min:.0f} 分钟），仍在有效期内；{dist_note}。只通知不下单。"
+    )
+    if "【补发说明】" not in (text or ""):
+        lines.insert(1, note_bf)
     return "\n".join(lines)
 
 
-def apply_stale_backfill_guard(cands: list[dict], x: dict, now_ms: int) -> list[dict]:
-    """Suppress hours-old historical stage events from pushing on resume/replay (short & long).
+def apply_stale_backfill_guard(cands: list[dict], x: dict, now_ms: int,
+                               bars: list | None = None) -> list[dict]:
+    """Label delayed stage notifications as 【补发】 instead of withholding them (short & long).
 
-    - Non-Fib-1.618 stale events (e.g. stage_first_entry_hint, stage_time_floor_exit,
-      stage_high_vol_up_warn, etc.) have _push set to False so they are recorded in emitted
-      state without pushing.
-    - stage_fib_1.618 within ticket validity is allowed to push as a clearly labeled backfill
-      stating the actual touch bar and confirmation time; if past validity, suppressed too.
+    - Delayed required stage notifications within ticket validity keep their push decision and
+      get 【补发】 plus actual trigger bar, confirmation time and distance-from-neckline note.
+    - Past ticket validity: recorded only (not pushed).
+    - stage_high_vol_up_warn older than the age threshold: recorded only.
+    - Duplicate prevention stays in _emit (state["emitted"]).
     """
     tf_k = str(x.get("tf") or "").lower()
     step_ms = int(x.get("step") or STEP.get(tf_k, 900_000))
     max_age_ms = STALE_STAGE_MAX_AGE_MS.get(tf_k, 2 * step_ms)
     vu_ms = _ticket_valid_until_ms(x)
+    dist_note = None
     out = []
     for cand in cands or []:
         c = dict(cand)
@@ -3723,36 +3742,40 @@ def apply_stale_backfill_guard(cands: list[dict], x: dict, now_ms: int) -> list[
             continue
         age_min = round(age_ms / 60_000.0, 1)
         kind = str(c.get("kind") or "")
-        if kind in BACKFILL_ALLOWED_KINDS and (vu_ms is None or int(now_ms) <= vu_ms):
-            touch_bar = NRT.fmt(int(cms) - step_ms)
-            confirm_bar = NRT.fmt(int(cms))
-            c["is_backfill"] = True
-            c["stale_age_min"] = age_min
-            c["actual_touch_bar"] = touch_bar
-            c["actual_confirm_bar"] = confirm_bar
-            c["text"] = _tag_fib1618_backfill_text(
-                str(c.get("text") or ""),
-                touch_bar=touch_bar,
-                confirm_bar=confirm_bar,
-                age_min=age_min,
-            )
-            if sig0 is not None:
-                sig0["is_backfill"] = True
-                sig0["actual_touch_bar"] = touch_bar
-                sig0["actual_confirm_bar"] = confirm_bar
-                sig0["text"] = c["text"]
-                c["signals"] = [sig0] + list(sigs[1:])
-        else:
+        expired = vu_ms is not None and int(now_ms) > vu_ms
+        if expired or kind in STALE_RECORD_ONLY_KINDS:
             c["_push"] = False
             c["stale_suppressed"] = True
             c["stale_age_min"] = age_min
-            c["stale_reason"] = (
-                "expired_backfill" if kind in BACKFILL_ALLOWED_KINDS else "historical_replay_suppressed"
-            )
+            c["stale_reason"] = "expired_validity" if expired else "stale_volume_warning_record_only"
             if sig0 is not None:
                 sig0["stale_suppressed"] = True
                 sig0["stale_reason"] = c["stale_reason"]
                 c["signals"] = [sig0] + list(sigs[1:])
+            out.append(c)
+            continue
+        ev_step = step_ms
+        m = _re.search(r"小周期\((5m|15m|1h|4h)\)", str(c.get("text") or ""))
+        if m:
+            ev_step = _LTF_STEP_MS.get(m.group(1), step_ms)
+        trigger_bar = NRT.fmt(int(cms) - ev_step)
+        confirm_bar = NRT.fmt(int(cms))
+        if dist_note is None:
+            dist_note = _distance_note(x, bars)
+        c["is_backfill"] = True
+        c["stale_age_min"] = age_min
+        c["actual_trigger_bar"] = trigger_bar
+        c["actual_confirm_bar"] = confirm_bar
+        c["text"] = _tag_stage_backfill_text(
+            str(c.get("text") or ""), trigger_bar=trigger_bar, confirm_bar=confirm_bar,
+            age_min=age_min, dist_note=dist_note,
+        )
+        if sig0 is not None:
+            sig0["is_backfill"] = True
+            sig0["actual_trigger_bar"] = trigger_bar
+            sig0["actual_confirm_bar"] = confirm_bar
+            sig0["text"] = c["text"]
+            c["signals"] = [sig0] + list(sigs[1:])
         out.append(c)
     return out
 
@@ -3873,7 +3896,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             cands = t57b_apply(x, bars, ticket_state, cands)  # T-57b：记录各档参考价并按真实触发价双情景核算
         except Exception:
             pass
-        cands = apply_stale_backfill_guard(cands, x, now_ms)
+        cands = apply_stale_backfill_guard(cands, x, now_ms, bars=bars)
         cur_term = ticket_state.get("terminal_reason")
         term = cur_term if _is_terminal_reason(cur_term) else _detect_terminal_reason(x, bars, now_ms)
         if term:

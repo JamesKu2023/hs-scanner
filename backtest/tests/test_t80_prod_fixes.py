@@ -131,76 +131,107 @@ def _make_ticket(side: str, t0: int, step: int = 900_000, valid_until: str = "20
     }
 
 
-@pytest.mark.parametrize("side", ["short", "long"])
-def test_stale_backfill_guard_suppresses_old_stages_and_tags_fib1618_both_sides(side):
-    step = 900_000
-    # 2026-12-18 17:15 CST in ms
+def _cst(h, m):
     import datetime as dt
-    t_break = int(dt.datetime(2026, 12, 18, 17, 15, tzinfo=S.NRT.CST).timestamp() * 1000)
-    t_now = int(dt.datetime(2026, 12, 18, 21, 39, tzinfo=S.NRT.CST).timestamp() * 1000)
-    t_1740 = int(dt.datetime(2026, 12, 18, 17, 40, tzinfo=S.NRT.CST).timestamp() * 1000)
-    t_1945 = int(dt.datetime(2026, 12, 18, 19, 45, tzinfo=S.NRT.CST).timestamp() * 1000)
-    t_2015 = int(dt.datetime(2026, 12, 18, 20, 15, tzinfo=S.NRT.CST).timestamp() * 1000)
+    return int(dt.datetime(2026, 12, 18, h, m, tzinfo=S.NRT.CST).timestamp() * 1000)
 
-    x = _make_ticket(side, t_break, step=step, valid_until="2026-12-18 23:45")
-    cands = [
-        S.build_stage_candidate(
-            kind="stage_first_entry_hint", x=x, stage="提示第一次入场（轻仓，可亏15）",
-            entry_hint="第一次入场", situation="连续3根", body="first entry body",
-            confirm_close_ms=t_1740, extra_key="17:35", push=True,
-        ),
-        S.build_stage_candidate(
-            kind="stage_time_floor_exit", x=x, stage="建议离场（时间托底）",
-            entry_hint="第一次入场", situation="时间托底", body="time floor body",
-            confirm_close_ms=t_1945, extra_key="19:30", push=True,
-        ),
-        S.build_stage_candidate(
-            kind="stage_high_vol_up_warn", x=x, stage="量能偏高的上升警示",
-            entry_hint="第一次入场", situation="放量警示", body="hv warn body",
-            confirm_close_ms=t_1945, extra_key="19:30", push=True,
-        ),
-        S.build_stage_candidate(
-            kind="stage_fib_1.618", x=x, stage="第三指引位（斐波那契1.618）",
-            entry_hint="第一次入场", situation="已到斐波那契1.618指引位",
-            body="fib 1.618 body", confirm_close_ms=t_2015, extra_key="20:00", push=True,
-        ),
+
+def _stale_cands(x):
+    spec = [
+        ("stage_first_entry_hint", "提示第一次入场（轻仓，可亏15）", _cst(17, 40), "17:35"),
+        ("stage_three_close_left", "第一次入场条件成立但已离开颈线，不追", _cst(17, 40), "17:35"),
+        ("stage_neck_reclaim_warn", "回攻颈线成功", _cst(18, 15), "18:00"),
+        ("stage_second_entry_hint", "回攻颈线失败（提示第二次入场，加仓，可亏30）", _cst(18, 30), "18:15"),
+        ("stage_rs_reject_second_entry", "回攻颈线成功（继续跟踪）", _cst(18, 45), "18:30"),
+        ("stage_rs_reclaim_exit", "建议离场（反攻右肩失败/止损）", _cst(19, 0), "18:45"),
+        ("stage_time_floor_exit", "建议离场（时间托底）", _cst(19, 45), "19:30"),
+        ("stage_fib_1.0", "第一指引位（斐波那契1.0）", _cst(19, 0), "18:45"),
+        ("stage_fib_1.272", "第二指引位（斐波那契1.272）", _cst(19, 15), "19:00"),
+        ("stage_fib_1.618", "第三指引位（斐波那契1.618）", _cst(20, 15), "20:00"),
+        ("stage_high_vol_up_warn", "量能偏高的上升警示", _cst(19, 45), "19:30"),
     ]
+    out = []
+    for kind, stage, cms, key in spec:
+        out.append(S.build_stage_candidate(
+            kind=kind, x=x, stage=stage, entry_hint="第一次入场（轻仓，可亏15）",
+            situation="测试", body=f"{kind} body", confirm_close_ms=cms, extra_key=key, push=True,
+        ))
+    return out
 
-    guarded = S.apply_stale_backfill_guard(cands, x, now_ms=t_now)
+
+@pytest.mark.parametrize("side", ["short", "long"])
+def test_delayed_required_stage_notices_within_validity_are_backfilled_not_withheld(side):
+    step = 900_000
+    x = _make_ticket(side, _cst(17, 15), step=step, valid_until="2026-12-18 23:45")
+    if side == "long":
+        bars = [[_cst(21, 30), 1.462, 1.466, 1.460, 1.464, 100.0]]
+    else:
+        bars = [[_cst(21, 30), 1.438, 1.440, 1.434, 1.436, 100.0]]
+    guarded = S.apply_stale_backfill_guard(_stale_cands(x), x, now_ms=_cst(21, 39), bars=bars)
     by_kind = {c["kind"]: c for c in guarded}
-
-    # Stale entry / time floor / high-vol warning must NOT push
-    for k in ("stage_first_entry_hint", "stage_time_floor_exit", "stage_high_vol_up_warn"):
-        assert by_kind[k]["_push"] is False, f"{side} {k} should be suppressed"
-        assert by_kind[k].get("stale_suppressed") is True
-
-    # Stale Fib 1.618 within validity MUST push with explicit backfill label & actual touch time
+    required = [
+        "stage_first_entry_hint", "stage_three_close_left", "stage_neck_reclaim_warn",
+        "stage_second_entry_hint", "stage_rs_reject_second_entry", "stage_rs_reclaim_exit",
+        "stage_time_floor_exit", "stage_fib_1.0", "stage_fib_1.272", "stage_fib_1.618",
+    ]
+    for k in required:
+        c = by_kind[k]
+        assert c["_push"] is True, f"{side} {k}: delayed required notice must still push"
+        assert not c.get("stale_suppressed"), f"{side} {k}"
+        assert c.get("is_backfill") is True, f"{side} {k}"
+        first = c["text"].splitlines()[0]
+        assert first.startswith("概要：【补发】"), f"{side} {k}: {first}"
+        assert "实际触发棒" in c["text"] and "确认时间" in c["text"], f"{side} {k}"
+        assert ("不追多" in c["text"]) if side == "long" else ("不追空" in c["text"]), c["text"]
+        assert c["signals"][0]["is_backfill"] is True
     fib = by_kind["stage_fib_1.618"]
-    assert fib["_push"] is True, f"{side} fib 1.618 within validity should push as backfill"
-    assert fib.get("is_backfill") is True
-    assert "【补发】" in fib["text"]
-    assert "12-18 20:00" in fib["text"]
-    assert "12-18 20:15" in fib["text"]
-    assert fib["signals"][0]["is_backfill"] is True
+    assert fib["actual_trigger_bar"] == "12-18 20:00" and fib["actual_confirm_bar"] == "12-18 20:15"
+    # Only the stale general volume warning stays record-only.
+    hv = by_kind["stage_high_vol_up_warn"]
+    assert hv["_push"] is False and hv.get("stale_reason") == "stale_volume_warning_record_only"
 
-    # Past validity: even Fib 1.618 must NOT push
-    t_expired = int(dt.datetime(2026, 12, 18, 23, 50, tzinfo=S.NRT.CST).timestamp() * 1000)
-    guarded_exp = S.apply_stale_backfill_guard(cands, x, now_ms=t_expired)
-    fib_exp = next(c for c in guarded_exp if c["kind"] == "stage_fib_1.618")
-    assert fib_exp["_push"] is False
-    assert fib_exp.get("stale_reason") == "expired_backfill"
+    # Past validity: recorded only.
+    guarded_exp = S.apply_stale_backfill_guard(_stale_cands(x), x, now_ms=_cst(23, 50), bars=bars)
+    assert all(c["_push"] is False for c in guarded_exp)
 
-    # Fresh events (within 45m) must push normally without 【补发】
-    t_fresh = t_2015 + 10 * 60 * 1000
-    fresh_fib = S.apply_stale_backfill_guard([cands[3]], x, now_ms=t_fresh)[0]
-    assert fresh_fib["_push"] is True
-    assert not fresh_fib.get("is_backfill")
-    assert "【补发】" not in fresh_fib["text"]
+    # Fresh events: unchanged, no 【补发】.
+    fresh = S.apply_stale_backfill_guard(_stale_cands(x)[:1], x, now_ms=_cst(17, 50), bars=bars)[0]
+    assert fresh["_push"] is True and not fresh.get("is_backfill") and "【补发】" not in fresh["text"]
+
+    # Candidates already record-only stay record-only.
+    ro = _stale_cands(x)[0]
+    ro["_push"] = False
+    assert S.apply_stale_backfill_guard([ro], x, now_ms=_cst(21, 39), bars=bars)[0]["_push"] is False
 
 
-# ---------------------------------------------------------------------------
-# Issue 3: first-entry quant IndexError, non-blocking degrade, 5m neck unmirror
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("side", ["short", "long"])
+def test_run_followup_delayed_required_notices_pushed_once_both_sides(side):
+    step = 900_000
+    x = _make_ticket(side, _cst(17, 15), step=step, valid_until="2026-12-18 23:45")
+    cands = [c for c in _stale_cands(x) if c["kind"] != "stage_high_vol_up_warn"]
+    bars = [[_cst(21, 30), 1.45, 1.46, 1.44, 1.45, 100.0]]
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        st_path = tdp / "state.json"
+        st_path.write_text(json.dumps({"emitted": {}, "tickets": {}, "delivered_tickets": {}}))
+        with (
+            mock.patch.object(S, "STATE_PATH", st_path),
+            mock.patch.object(S, "OUT_DIR", tdp / "out"),
+            mock.patch.object(S, "ensure_cutover", return_value={"cutover_start_ms": _cst(0, 0) if False else _cst(17, 15) - 20 * step, "cutover_start_shanghai": "x"}),
+            mock.patch.object(S, "load_tracked", return_value=([x], [])),
+            mock.patch.object(S, "fetch_bars", return_value=bars),
+            mock.patch.object(S, "evaluate_ticket", side_effect=lambda *a, **k: [dict(c, signals=[dict(s) for s in c["signals"]]) for c in cands]),
+            mock.patch.object(S, "time") as mtime,
+        ):
+            mtime.time.return_value = _cst(21, 39) / 1000.0
+            rep1 = S.run_followup(enqueue=False, dry_report_only=True, wake=False, log=lambda m: None)
+            pushed1 = [m["kind"] for m in rep1["new_candidates"] if m.get("push")]
+            for k in ("stage_first_entry_hint", "stage_neck_reclaim_warn", "stage_time_floor_exit",
+                      "stage_fib_1.0", "stage_fib_1.272", "stage_fib_1.618", "stage_rs_reclaim_exit"):
+                assert k in pushed1, f"{side}: {k} missing from pushed {pushed1} errors={rep1['errors']}"
+            rep2 = S.run_followup(enqueue=False, dry_report_only=True, wake=False, log=lambda m: None)
+            assert rep2["new_candidates"] == [], f"{side}: already emitted events must not repeat: {rep2['new_candidates']}"
+
 
 def test_score_first_entry_out_of_range_no_indexerror():
     bars = [[1797500000000 + i * 900_000, 10.0, 10.2, 9.8, 9.9, 100.0] for i in range(10)]
