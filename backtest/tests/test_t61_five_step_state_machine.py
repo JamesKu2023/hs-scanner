@@ -205,7 +205,7 @@ def test_step3_second_entry_not_to_neck_with_ltf():
 
 def test_step4_neck_reclaim_warn_three_close_above_push():
     bars = _bars_three_above_reclaim()
-    ts = {"first_entry_hinted": True}
+    ts = {"valid_break_confirmed": True, "first_entry_hinted": True}
     cands = S.evaluate_ticket(_short_x(), bars, 0, ts)
     assert "stage_neck_reclaim_warn" in _kinds(cands), _kinds(cands)
     c = next(x for x in cands if x["kind"] == "stage_neck_reclaim_warn")
@@ -241,7 +241,7 @@ def test_step4_dedup_no_second_warn():
 def test_step5_rs_reject_third_entry_with_ltf_and_sizing():
     bars = _bars_reclaim_then_rs_reject()
     x = _short_x(_ltf_result=_ltf_ok("above_neck_below_rs"), _ltf_force=True)
-    ts = {"first_entry_hinted": True}
+    ts = {"valid_break_confirmed": True, "first_entry_hinted": True}
     with mock.patch.object(S, "format_size_block", return_value="仓位核算（mock 50 双情景）"):
         cands = S.evaluate_ticket(x, bars, 0, ts)
     assert "stage_neck_reclaim_warn" in _kinds(cands), _kinds(cands)
@@ -260,7 +260,7 @@ def test_step5_rs_reject_third_entry_with_ltf_and_sizing():
 def test_step5_blocked_when_ltf_not_ok():
     bars = _bars_reclaim_then_rs_reject()
     x = _short_x(_ltf_result=_ltf_fail("above_neck_below_rs"), _ltf_force=True)
-    ts = {"first_entry_hinted": True}
+    ts = {"valid_break_confirmed": True, "first_entry_hinted": True}
     with mock.patch.object(S, "format_size_block", return_value="仓位核算（mock）"):
         cands = S.evaluate_ticket(x, bars, 0, ts)
     # 2026-12-18 合并规则：低周期未共振仅作参考，35U 照常推送
@@ -295,7 +295,7 @@ def test_ihs_mirror_step4_warn_and_step5_third():
     short_bars = _bars_reclaim_then_rs_reject()
     long_bars = [_flip_bar(b) for b in short_bars]
     x = _long_x(_ltf_result=_ltf_ok("above_neck_below_rs"), _ltf_force=True)
-    ts = {"first_entry_hinted": True}
+    ts = {"valid_break_confirmed": True, "first_entry_hinted": True}
     with mock.patch.object(S, "format_size_block", return_value="仓位核算（mock long 50）"):
         cands = S.evaluate_ticket(x, long_bars, 0, ts)
     assert "stage_neck_reclaim_warn" in _kinds(cands), _kinds(cands)

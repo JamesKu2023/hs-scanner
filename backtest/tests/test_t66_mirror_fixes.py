@@ -22,7 +22,6 @@ if str(BT) not in sys.path:
 
 import symmetry_select_and_score100 as S100
 import pattern_cull_and_score100 as PCS
-import intrabar_touch_runner as ITR
 import stage_tracking_followup as STF
 
 
@@ -152,98 +151,6 @@ def test_neck_left_no_intersect_and_ls_callback_broke_start_mirror():
 
 
 # --------------------------------------------------------------------------- 3. Intrabar touch -> watch pool -> 15U (3-close) -> 50U (post-neck extreme break)
-def test_intrabar_watch_pool_and_post_neck_third_entry_both_sides(tmp_path, monkeypatch):
-    tickets_file = tmp_path / "intrabar_watch_tickets.json"
-    monkeypatch.setattr(ITR, "WATCH_TICKETS", tickets_file)
-    monkeypatch.setattr(STF, "INTRABAR_WATCH_TICKETS_PATH", tickets_file)
-
-    # Build a clean IHS (long) df for intrabar watch ticket creation
-    step = 15 * 60 * 1000
-    t0 = 1797500000000
-    n = 40
-    df = pd.DataFrame({
-        "open_time": [t0 + i * step for i in range(n)],
-        "open": [100.0] * n, "high": [100.5] * n, "low": [99.5] * n,
-        "close": [100.0] * n, "volume": [1000.0] * n,
-    })
-    df.loc[5, "low"] = 98.0
-    df.loc[10, "high"] = 100.0
-    df.loc[15, "low"] = 95.0
-    df.loc[20, "high"] = 100.0
-    df.loc[25, "low"] = 98.0
-    df.loc[30, "high"] = 100.3; df.loc[30, "close"] = 99.9  # intrabar touch
-
-    entry = dict(exchange="okx", symbol="EDEN-USDT-SWAP", side="long", pattern="ihs",
-                 y1=100.0, y2=100.0, structure_key="touch|okx|EDEN-USDT-SWAP|15m|long|H15")
-    ix = dict(L=5, lt=10, H=15, rt=20, R=25)
-    tk = ITR.record_intrabar_watch_ticket(entry, df, ix, touch_i=30, touch_neck=100.0)
-    assert tickets_file.exists()
-    assert tk["side"] == "long" and tk["tp1"] == pytest.approx(105.0)
-    assert tk["fib_ext"]["1.272"] == pytest.approx(106.36)
-
-    # Verify stage_tracking_followup.load_tracked picks up the intrabar watch ticket
-    # (mock delivery.sqlite to empty)
-    import sqlite3
-    empty_db = tmp_path / "empty.sqlite"
-    con = sqlite3.connect(empty_db)
-    con.execute("CREATE TABLE events (id TEXT, body TEXT)")
-    con.commit(); con.close()
-    monkeypatch.setattr(STF, "_ro_db", lambda path=empty_db: sqlite3.connect(empty_db))
-    loaded, skipped = STF.load_tracked(int(tk["delivered_ms"]) + 1000)
-    assert len(loaded) == 1
-    assert loaded[0]["symbol"] == "EDEN-USDT-SWAP" and loaded[0]["side"] == "long"
-
-    # Now test post-neck extreme 3rd entry (50U) on BOTH short and long!
-    # Long (IHS): neck=100, tp1=105, stop=97.5
-    # bars: 0..2 = 3 closes above neck (100.6, 101.0, 101.2), 3 = first-wave high 102.0,
-    # 4 = pullback (low=100.3, close=100.6), 5 = breakout above 102.0 (high=102.6, close=102.4 < tp1=105)
-    bars_long = [
-        [t0 + 0 * step, 100.0, 100.8, 99.9, 100.6, 1000.0],
-        [t0 + 1 * step, 100.6, 101.2, 100.5, 101.0, 1200.0],
-        [t0 + 2 * step, 101.0, 101.4, 100.9, 101.2, 1300.0],
-        [t0 + 3 * step, 101.2, 102.0, 101.1, 101.8, 1500.0],  # post_neck_high = 102.0
-        [t0 + 4 * step, 101.8, 101.9, 100.3, 100.6, 900.0],   # pullback
-        [t0 + 5 * step, 100.6, 102.6, 100.6, 102.4, 2000.0],  # break > 102.0, < 105.0
-    ]
-    x_long = dict(
-        event_id="evt-t66-long", signal_id="sig-t66-long",
-        exchange="okx", symbol="EDEN-USDT-SWAP", tf="15m", step=step,
-        side="long", pattern="ihs",
-        t1=t0 - 10 * step, y1=100.0, t2=t0 - 2 * step, y2=100.0,
-        tb=t0, rs_t=t0 - 1 * step, stop=97.5, entry=100.0, tp1=108.0, rs=98.0,  # T-71: RR=(108-102.4)/(102.4-97.5)=1.14>=1.0
-        delivered_ms=t0, fib_ext=None,  # test forced fib_ext computation too!
-    )
-    ts_long = {"first_entry_hinted": True}
-    cands_long = STF.evaluate_ihs_long_ticket(x_long, bars_long, cut_ms=t0 - step, ticket_state=ts_long)
-    third_l = [c for c in cands_long if c.get("kind") == "stage_third_entry_hint"]
-    assert len(third_l) == 1
-    assert "突破离开颈线" in third_l[0]["text"]
-    assert ts_long.get("third_entry_hinted") is True
-
-    # Re-evaluating with same ticket_state must NOT emit a duplicate 3rd entry
-    cands_long_dup = STF.evaluate_ihs_long_ticket(x_long, bars_long, cut_ms=t0 - step, ticket_state=ts_long)
-    assert not [c for c in cands_long_dup if c.get("kind") == "stage_third_entry_hint"]
-
-    # Strict Short mirror (P=200)
-    P = 200.0
-    bars_short = [[b[0], P - b[1], P - b[3], P - b[2], P - b[4], b[5]] for b in bars_long]
-    x_short = dict(
-        event_id="evt-t66-short", signal_id="sig-t66-short",
-        exchange="okx", symbol="EDEN-USDT-SWAP", tf="15m", step=step,
-        side="short", pattern="hs",
-        t1=t0 - 10 * step, y1=100.0, t2=t0 - 2 * step, y2=100.0,
-        tb=t0, rs_t=t0 - 1 * step, stop=102.5, entry=100.0, tp1=92.0, rs=102.0,  # T-71 mirror: RR=1.14>=1.0
-        delivered_ms=t0, fib_ext=None,
-    )
-    ts_short = {"first_entry_hinted": True}
-    cands_short = STF.evaluate_ticket(x_short, bars_short, cut_ms=t0 - step, ticket_state=ts_short)
-    third_s = [c for c in cands_short if c.get("kind") == "stage_third_entry_hint"]
-    assert len(third_s) == 1
-    assert "跌破离开颈线" in third_s[0]["text"]
-    assert ts_short.get("third_entry_hinted") is True
-
-
-# --------------------------------------------------------------------------- 4. Missing fib_ext forced calculation + 1.272 late-target block (both sides)
 def test_missing_fib_ext_forced_calc_and_late_1272_blocked_both_sides():
     step = 15 * 60 * 1000
     t0 = 1797500000000

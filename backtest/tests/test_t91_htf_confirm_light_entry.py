@@ -210,9 +210,7 @@ def test_volume_score_zero_marks_summary():
 def test_first_break_summary_says_observation_only():
     import notify_compose as NC
     import ihs_long_notify_path as IHS
-    src_touch = (BT / "intrabar_touch_notify.py").read_text(encoding="utf-8")
-    assert "观察预警、暂不入场、等待本周期站稳确认" in src_touch
-    assert "先等待，暂不入场" not in src_touch
+    assert not (BT / "intrabar_touch_notify.py").exists()  # T-89: 盘中首次触颈直推已删除
     assert "观察预警、暂不入场、等待本周期站稳确认" in (BT / "notify_compose.py").read_text(encoding="utf-8")
     line = IHS.format_notify_line({"symbol": "X", "rr": 1.5})
     assert line.startswith("概要：大周期首次突破颈线，观察预警、暂不入场、等待本周期站稳确认。")

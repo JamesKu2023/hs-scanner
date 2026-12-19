@@ -28,8 +28,6 @@ for _p in (_BT, _RS):
         sys.path.insert(0, str(_p))
 
 import ihs_same_hr_ls as IHLS
-import intrabar_touch_runner as ITR
-import intrabar_watchlist_export as IWE
 import scan_htf as SHTF
 import scan_ihs_long as SIL
 import scan_v6 as SV6
@@ -78,25 +76,7 @@ def test_sapien_ihs_real_bars_filtered_and_not_in_watch_buf():
     # H=11:30 must NOT appear in detected rows or IHS_WATCH_BUF
     assert not any(int(df_closed["open_time"].iloc[int(r["H"])]) == H_MS for r in rows)
     assert not any(int(s["H_ms"]) == H_MS for s in SIL.IHS_WATCH_BUF)
-    # intrabar_watchlist_export must NOT export H=11:30 either
-    exported = IWE.structures_from_ihs_df(df_closed, exchange="binance", symbol="SAPIENUSDT")
-    assert not any(int(e["H_ms"]) == H_MS for e in exported)
-
-
-def test_sapien_ihs_stale_watchlist_entry_blocked_at_intrabar_touch():
-    df_live = _df_from_bars(SAPIEN_15M_BARS, closed_until_ms=BRK_MS - 900_000)
-    stale_entry = ITR.build_watchlist_entry(
-        exchange="binance", symbol="SAPIENUSDT", side="long", pattern="ihs",
-        timeframe="15m",
-        L_ms=L_MS, H_ms=H_MS, R_ms=R_STALE_MS, lt_ms=LT_MS, rt_ms=RT_MS,
-        y1=0.04500, y2=0.04503, close_break_delivered=False,
-    )
-    ledger = {}
-    events = ITR.check_structure(stale_entry, df_live, ledger)
-    assert not any(ev.get("kind") == "touch" for ev in events)
-    rec = ledger.get(stale_entry["structure_key"]) or {}
-    assert rec.get("rs_structure_invalid") is True
-    assert "头部" in str(rec.get("rs_structure_invalid_reason") or "")
+    # T-89: intrabar_watchlist_export deleted (valid break required before any push/tracking)
 
 
 def test_sapien_short_mirror_filtered_across_all_paths():
@@ -108,22 +88,8 @@ def test_sapien_short_mirror_filtered_across_all_paths():
     rows_htf = SHTF.detect(df_closed)
     assert not any(int(df_closed["open_time"].iloc[int(r["H"])]) == H_MS for r in rows_htf)
 
-    exported = IWE.structures_from_short_df(df_closed, exchange="binance", symbol="SAPIENUSDT")
-    assert not any(int(e["H_ms"]) == H_MS for e in exported)
+    # T-89: intrabar_watchlist_export deleted
 
-    df_live = _df_from_bars(SAPIEN_15M_BARS, closed_until_ms=BRK_MS - 900_000, mirror_short=True)
-    stale_entry = ITR.build_watchlist_entry(
-        exchange="binance", symbol="SAPIENUSDT", side="short", pattern="hs",
-        timeframe="15m",
-        L_ms=L_MS, H_ms=H_MS, R_ms=R_STALE_MS, lt_ms=LT_MS, rt_ms=RT_MS,
-        y1=0.10 - 0.04500, y2=0.10 - 0.04503, close_break_delivered=False,
-    )
-    ledger = {}
-    events = ITR.check_structure(stale_entry, df_live, ledger)
-    assert not any(ev.get("kind") == "touch" for ev in events)
-    rec = ledger.get(stale_entry["structure_key"]) or {}
-    assert rec.get("rs_structure_invalid") is True
-    assert "头部" in str(rec.get("rs_structure_invalid_reason") or "")
 
 
 def _synthetic_hs_df(n=120, *, side="short", extra_rs_bar_val=None, equal_head=False):
@@ -164,20 +130,8 @@ def _synthetic_hs_df(n=120, *, side="short", extra_rs_bar_val=None, equal_head=F
 
 def test_superseded_rs_and_equal_head_rejected_both_sides():
     for side in ("short", "long"):
-        # 1. Newer extreme between R and touch (even without breaching head) rejects stale R
-        df_sup = _synthetic_hs_df(side=side, extra_rs_bar_val=105.0)
-        ix = dict(L=50, lt=56, H=62, rt=68, R=74)
-        reason = ITR.rs_structure_invalid_reason({"side": side}, df_sup, ix, touch_i=80)
-        assert reason is not None and "右肩" in reason
-
-        # 2. Equal-to-head bar after H rejects structure
-        df_eq = _synthetic_hs_df(side=side, equal_head=True)
-        reason_eq = ITR.rs_structure_invalid_reason({"side": side}, df_eq, ix, touch_i=80)
-        assert reason_eq is not None and "头部" in reason_eq
-
-        # 3. Positive control: valid structure passes rs_structure_invalid_reason & geo
+        # Positive & negative controls on closed-bar geometry (ITR deleted in T-89)
         df_ok = _synthetic_hs_df(side=side)
-        assert ITR.rs_structure_invalid_reason({"side": side}, df_ok, ix, touch_i=80) is None
         h_arr = df_ok["high"].to_numpy(float)
         l_arr = df_ok["low"].to_numpy(float)
         a_arr = df_ok["atr"].to_numpy(float)

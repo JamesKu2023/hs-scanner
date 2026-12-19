@@ -51,13 +51,6 @@ def test_htf_scan_copies_only_score_keys_source():
     assert "notify_blocked_by_cull\" ]" not in src
 
 
-def test_touch_score_falls_back_to_total():
-    src = (HERE / "intrabar_touch_runner.py").read_text(encoding="utf-8")
-    assert 'row.get("score100_total")' in src
-    src2 = (HERE / "intrabar_touch_notify.py").read_text(encoding="utf-8")
-    assert '"score100_total"' in src2
-
-
 def test_ihs_long_signal_has_score_value():
     src = (HERE / "ihs_long_notify_path.py").read_text(encoding="utf-8")
     assert '"score100_total": row.get("score100_total")' in src
@@ -109,16 +102,6 @@ def test_committed_pools_have_no_settling_contracts():
     assert not (set(syms) & bad)
     perp = set(json.loads((root / "perp_symbols.json").read_text())["symbols"])
     assert not (perp & bad)
-
-
-def test_watchlist_drops_non_trading(monkeypatch, tmp_path):
-    import intrabar_touch_runner as ITR
-    _fake_maps(monkeypatch, {"MOVRUSDT": False, "BTCUSDT": True}, {})
-    p = tmp_path / "wl.json"
-    p.write_text(json.dumps({"structures": [
-        {"exchange": "binance", "symbol": "MOVRUSDT"}, {"exchange": "binance", "symbol": "BTCUSDT"}]}))
-    got = ITR.load_watchlist(p)
-    assert [e["symbol"] for e in got] == ["BTCUSDT"]
 
 
 def test_notify_runtime_root_tightened_to_0700(tmp_path):

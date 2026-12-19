@@ -281,18 +281,17 @@ def test_intrabar_long_structure_gate_computes_atr_when_missing():
     assert summary.get("passes") is True
 
 
-def test_chain_wait_runs_intrabar_every_90s_and_stage_every_300s():
-    slept, stages, intrabars = [], [], []
+def test_chain_wait_runs_stage_every_300s_and_no_intrabar_watch():
+    slept, stages = [], []
     CH._sleep_with_stage_watch(
         15 * 60,
         sleep=slept.append,
         watch=lambda: stages.append(1),
-        intrabar_watch=lambda: intrabars.append(1),
     )
     assert sum(slept) == 15 * 60
-    assert len(intrabars) == 9   # every 90s across 15m (excluding final 0s remainder)
     assert len(stages) >= 2      # every ~300s during the wait
 
     text = (REPO / ".github" / "workflows" / "scan_chain.yml").read_text(encoding="utf-8")
-    assert 'HS_CHAIN_INTRABAR_WATCH: "1"' in text
+    assert "HS_CHAIN_INTRABAR_WATCH" not in text
+    assert 'HS_CHAIN_STAGE_WATCH: "1"' in text
     assert 'git checkout -B' in text

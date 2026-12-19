@@ -173,6 +173,7 @@ def test_ihs_long_branch_b_unmirror_and_idempotence(monkeypatch):
     assert mx["tp2"] == pytest.approx(P - x["tp2"])
 
     ts = {}
+    ts.setdefault("valid_break_confirmed", True)
     cands1 = STF.evaluate_ticket(x, bars, cut_ms=t0 - 10 * step, ticket_state=ts)
     kinds1 = [c["kind"] for c in cands1]
     assert "stage_neck_reclaim_warn" in kinds1

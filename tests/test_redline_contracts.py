@@ -57,13 +57,13 @@ def test_three_timeframes_close_scan_cover_short_and_long():
     assert "RR_MIN" in _src("scan_htf.py")
 
 
-def test_three_timeframes_intrabar_touch_cover_short_and_long():
-    import intrabar_touch_runner as ITR
-    assert set(ITR.TF_BAR_MS) >= {"15m", "1h", "4h"}
-    src = _src("intrabar_touch_runner.py") + _src("intrabar_touch_notify.py")
-    assert "long" in src and "ihs" in src, "盘中首次触线须支持倒头肩做多"
-    assert "做多·倒头肩" in _src("intrabar_touch_notify.py")
-    assert "做空·头肩顶" in _src("intrabar_touch_notify.py")
+def test_t89_intrabar_touch_removed_and_valid_break_required():
+    for gone in ("gha_intrabar_watch.py", "intrabar_touch_notify.py", "intrabar_touch_runner.py",
+                 "intrabar_watchlist_export.py", "forming_bar_neck_touch.py"):
+        assert not (BT / gone).exists(), f"废弃盘中触颈文件应已删除: {gone}"
+    assert not (ROOT / ".github" / "workflows" / "stage_watch.yml").exists()
+    assert "intrabar_touch_disabled_t89" in NG.check_signal({"kind": "intrabar_touch"}, {"symbol": "BTCUSDT"})
+    assert "valid_break_confirmed" in _src("stage_tracking_followup.py")
 
 
 def _ticket(tf, side, **extra):
@@ -369,7 +369,7 @@ def test_intrabar_rs_pierce_alert_redline_contract(tf, side):
         tk["_ltf_forming_bar"] = [f_open, 0.80, 0.8380, 0.799, 0.8360, 1000.0]
     else:
         tk["_ltf_forming_bar"] = [f_open, 0.74, 0.745, 0.7030, 0.7040, 1000.0]
-    ts = {}
+    ts = {"valid_break_confirmed": True, "valid_break_confirm_ms": tb + step}
     with mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
         cands = STF.evaluate_ticket(tk, bars, tb - step, ts)
     assert cands and cands[0]["kind"] == "stage_rs_intrabar_pierce_alert"
@@ -411,7 +411,7 @@ def test_t87_first_light_entry_uses_own_timeframe_confirmation():
 
 def test_t87_first_break_summary_observation_only_and_low_volume_mark():
     import break_volume_note as BVN
-    for name in ("notify_compose.py", "intrabar_touch_notify.py", "ihs_long_notify_path.py"):
+    for name in ("notify_compose.py", "ihs_long_notify_path.py"):
         s = _src(name)
         assert "观察预警、暂不入场、等待本周期站稳确认" in s, name
         assert "先等待，暂不入场" not in s, name

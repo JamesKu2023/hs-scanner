@@ -46,6 +46,8 @@ def _pre(n=20):
 def _run_pair(short_bars, ticket):
     lx_bars = [_flip_bar(b) for b in short_bars]
     ts_s, ts_l = dict(ticket), dict(ticket)
+    ts_s.setdefault("valid_break_confirmed", True)
+    ts_l.setdefault("valid_break_confirmed", True)
     cs = S.evaluate_ticket(_short_x(), short_bars, 0, ts_s)
     with mock.patch.object(S, "format_size_block", return_value="仓位核算（mock long）"):
         cl = S.evaluate_ticket(_long_x(), lx_bars, 0, ts_l)

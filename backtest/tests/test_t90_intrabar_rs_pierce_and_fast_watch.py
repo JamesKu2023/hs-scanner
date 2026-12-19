@@ -107,6 +107,8 @@ def _eval(tf, side, ltf_rows, *, forming_row=None, live_last_short=None, ts=None
     x["_ltf_bars"] = ltf
     ts = {} if ts is None else ts
     with mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
+        ts.setdefault("valid_break_confirmed", True)
+        ts.setdefault("valid_break_confirm_ms", T0 + step)
         cs = STF.evaluate_ticket(x, htf, T0 - step, ts)
     return cs, ts
 

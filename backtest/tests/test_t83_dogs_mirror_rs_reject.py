@@ -78,6 +78,7 @@ def test_long_real_rs_reject_still_detected():
              y2=piv - 100.0, tb=tb, rs_t=tb - step, stop=piv - 103.0, entry=piv - 99.5,
              tp1=piv - 90.0, rs=piv - 102.0, delivered_ms=tb, fib_ext={})
     st = {"first_entry_hinted": True}
+    st["valid_break_confirmed"] = True
     cands = S.evaluate_ticket(x, [flip(b) for b in short], 0, st)
     assert "stage_rs_reject_second_entry" in _kinds(cands), _kinds(cands)
 
@@ -136,6 +137,7 @@ def test_dogs_no_rebreak_without_real_rs_reject():
     x = dict(X, step=900000)
     st = _dogs_state_after_0045()
     bars = [list(b) for b in BARS if b[0] <= 1797609600000]  # through closed 00:00 bar
+    st["valid_break_confirmed"] = True
     cands = S.evaluate_ticket(x, bars, 0, st)
     assert "stage_rebreak_third_entry" not in _kinds(cands), _kinds(cands)
     assert "stage_rs_reject_second_entry" not in _kinds(cands), _kinds(cands)
@@ -161,6 +163,7 @@ def test_rebreak_after_real_rs_reject_still_emits_short():
              step=step, t1=tb - 10 * step, y1=100.0, t2=tb - 2 * step, y2=100.0, tb=tb,
              rs_t=tb - step, stop=103.0, entry=99.5, tp1=90.0, rs=102.0, delivered_ms=tb, fib_ext={})
     st = {"first_entry_hinted": True}
+    st["valid_break_confirmed"] = True
     cands = S.evaluate_ticket(x, bars, 0, st)
     ks = _kinds(cands)
     assert "stage_rs_reject_second_entry" in ks, ks
@@ -190,6 +193,7 @@ def test_rebreak_after_real_rs_reject_still_emits_long():
              y2=piv - 100.0, tb=tb, rs_t=tb - step, stop=piv - 103.0, entry=piv - 99.5,
              tp1=piv - 90.0, rs=piv - 102.0, delivered_ms=tb, fib_ext={})
     st = {"first_entry_hinted": True}
+    st["valid_break_confirmed"] = True
     ks = _kinds(S.evaluate_ticket(x, [flip(b) for b in bars], 0, st))
     assert "stage_rs_reject_second_entry" in ks, ks
     assert "stage_rebreak_third_entry" in ks, ks

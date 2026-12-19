@@ -61,6 +61,8 @@ def _long(**over):
 def _eval_both(bars_s, ts_s, ts_l, xs=None, xl=None):
     with mock.patch.object(STF, "_ltf_gate_retest", side_effect=_fail_ltf), \
          mock.patch.object(STF, "format_size_block", return_value="仓位核算 mock"):
+        ts_s.setdefault("valid_break_confirmed", True)
+        ts_l.setdefault("valid_break_confirmed", True)
         cs = STF.evaluate_ticket(xs or _short(), bars_s, cut_ms=T0 - STEP, ticket_state=ts_s)
         cl = STF.evaluate_ticket(xl or _long(), [_flip(b) for b in bars_s], cut_ms=T0 - STEP, ticket_state=ts_l)
     return cs, cl
@@ -158,6 +160,8 @@ def test_branch_b_second_break_low_volume_still_pushed_both_sides():
     bars = BRANCH_B[:-1] + [_bar(T0 + 5 * STEP, 101.2, 101.3, 98.8, 99.1, 500.0)]  # vol < MA20
     ts_s, ts_l = {"first_entry_hinted": True}, {"first_entry_hinted": True}
     with mock.patch.object(STF, "format_size_block", return_value="仓位核算 mock"):
+        ts_s.setdefault("valid_break_confirmed", True)
+        ts_l.setdefault("valid_break_confirmed", True)
         cs = STF.evaluate_ticket(_short(), bars, cut_ms=T0 - STEP, ticket_state=ts_s)
         cl = STF.evaluate_ticket(_long(), [_flip(b) for b in bars], cut_ms=T0 - STEP, ticket_state=ts_l)
     for cands, ts in ((cs, ts_s), (cl, ts_l)):

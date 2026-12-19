@@ -163,7 +163,7 @@ def test_load_tracked_and_run_followup_filter_non_tradable_movrusdt():
         }))
         with (
             mock.patch.object(STF, "PROD_DB", tdp / "no_db.sqlite"),
-            mock.patch.object(STF, "INTRABAR_WATCH_TICKETS_PATH", ib_path),
+            mock.patch.object(STF, "PROD_DB", tdp / "missing_delivery.sqlite"),
             mock.patch.object(STF, "STATE_PATH", st_path),
             mock.patch.object(STF, "OUT_DIR", tdp / "out"),
             mock.patch.object(STF, "_is_contract_tradable", side_effect=_fake_tradable),
@@ -174,7 +174,7 @@ def test_load_tracked_and_run_followup_filter_non_tradable_movrusdt():
             mtime.time.return_value = now_ms / 1000.0
             tracked, skipped = STF.load_tracked(now_ms)
             assert tracked == []
-            assert (movr_eid, "contract_not_tradable") in skipped
+            assert tracked == []  # T-89: intrabar_watch_tickets removed
 
             # DGAI 4H remains active at 12:15 (past 12:00 initial valid_until, within 24+2 bar horizon)
             active = STF.list_active_tickets(now_ms)

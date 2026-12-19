@@ -298,56 +298,7 @@ def load_tracked(now_ms: int):
                 delivered_ms=delivered_ms, notification_id=(e.get("receipt") or {}).get("notification_id"),
                 neck_note=neck_note, fib_ext=fib, row=r,
             ))
-    # T-66 Item 3: 同时读取盘中首次触颈自动入池的观察票（做空/做多对称），与主扫已送达票去重防双推
-    if INTRABAR_WATCH_TICKETS_PATH.exists():
-        ib_data = _load_json(INTRABAR_WATCH_TICKETS_PATH, {"tickets": {}})
-        ib_tickets = ib_data.get("tickets") if isinstance(ib_data, dict) else {}
-        if isinstance(ib_tickets, dict):
-            for eid, tk in ib_tickets.items():
-                if not isinstance(tk, dict):
-                    continue
-                tf = str(tk.get("tf") or "15m").lower()
-                if tf not in STEP:
-                    continue
-                step = STEP[tf]
-                d_ms = int(tk.get("delivered_ms") or 0)
-                if d_ms <= 0 or now_ms - d_ms > LOOKBACK_MS:
-                    skipped.append((eid, "intrabar_older_than_lookback"))
-                    continue
-                side = str(tk.get("side") or "short").lower()
-                exch = tk.get("exchange")
-                sym = tk.get("symbol")
-                t1, t2 = tk.get("t1"), tk.get("t2")
-                if None in (exch, sym, t1, t2, tk.get("y1"), tk.get("y2"), tk.get("tb"), tk.get("stop")):
-                    skipped.append((eid, "intrabar_incomplete"))
-                    continue
-                if not _is_contract_tradable(exch, sym):
-                    skipped.append((eid, "contract_not_tradable"))
-                    continue
-                dup = False
-                for existing in out:
-                    ex_side = _ticket_side(existing)
-                    if existing.get("exchange") == exch and existing.get("symbol") == sym and existing.get("tf") == tf and ex_side == side:
-                        if abs(int(existing["t1"]) - int(t1)) <= step * 4 and abs(int(existing["t2"]) - int(t2)) <= step * 4:
-                            dup = True
-                            break
-                if dup:
-                    skipped.append((eid, "intrabar_deduped_by_delivered"))
-                    continue
-                out.append(dict(
-                    event_id=str(tk.get("event_id") or eid),
-                    signal_id=str(tk.get("signal_id") or eid),
-                    exchange=exch, symbol=sym, tf=tf, step=step,
-                    side=side, pattern=tk.get("pattern") or ("ihs" if side == "long" else "hs"),
-                    t1=int(t1), y1=float(tk["y1"]), t2=int(t2), y2=float(tk["y2"]),
-                    tb=int(tk["tb"]), rs_t=int(tk.get("rs_t") or tk["t2"]),
-                    L_ms=int(tk["L_ms"]) if tk.get("L_ms") is not None else None,
-                    stop=float(tk["stop"]), entry=tk.get("entry"), tp1=tk.get("tp1"),
-                    rs=float(tk.get("rs") if tk.get("rs") is not None else tk["stop"]),
-                    delivered_ms=d_ms, notification_id=None,
-                    neck_note="intrabar_touch_watch", fib_ext=tk.get("fib_ext"),
-                    source="intrabar_touch", row=dict(tk),
-                ))
+    # T-89：盘中首次触颈不推送也不入小级别跟踪池（已删除 intrabar_watch_tickets 读取）
     return out, skipped
 
 
@@ -2284,7 +2235,8 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
         return out
     step = int(x["step"])
     tb = int(x["tb"])
-    start_ms = tb + step  # 破位棒收盘后才开始小周期跟踪
+    valid_break_ms = int(ticket_state.get("valid_break_confirm_ms") or 0)
+    start_ms = max(tb + step, valid_break_ms) if valid_break_ms > 0 else (tb + step)  # T-89：确认有效突破后才开始小周期跟踪
     rs_val = float(x["rs"]) if x.get("rs") is not None else float(x["stop"])
     stop_val = float(x["stop"])
     rs_real = rs_val if x.get("_ltf_mirror_pivot") is None else float(x["_ltf_mirror_pivot"]) - rs_val
@@ -2538,9 +2490,30 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
     x = dict(x, rs=float(rs if rs is not None else x["stop"]))
 
     out = []
-    # T-87：首次轻仓入场由本周期收盘站稳确认；原小周期 3 根结果仅保留给 T-67 静默 retest_started 锚点（不改回攻跟踪）
-    three_ltf_anchor = find_three_close_below_ltf(x, bars)
+    # T-89 总门：所有周期（15m/1H/4H）头肩顶与倒头肩，必须先确认有效突破颈线
+    # （15m/1H 本周期连收 3 根；4H 连收 2 根或 1 根放量实体突破+1H 连收 3 根），
+    # 才发出首条通知并启动小级别周期全程跟踪；未确认有效突破前静默等待，不推送、不跟踪。
     three = find_htf_confirm_first_entry(x, bars)
+    if three is not None and not ticket_state.get("valid_break_confirmed"):
+        ticket_state["valid_break_confirmed"] = True
+        ticket_state["valid_break_confirm_ms"] = int(three["complete_close_ms"])
+        if three.get("t87_basis"):
+            ticket_state["valid_break_basis"] = three["t87_basis"]
+    if ticket_state.get("first_entry_hinted") and not ticket_state.get("valid_break_confirmed"):
+        ticket_state["valid_break_confirmed"] = True
+    if not ticket_state.get("valid_break_confirmed"):
+        hit_stop = False
+        if bars:
+            for _b in bars:
+                _bt, _bo, _bh, _bl, _bc = _ohlc(_b)
+                if int(_bt) > int(x["tb"]) and _bh >= float(x["stop"]):
+                    ticket_state["terminal_reason"] = "invalidated_before_valid_break"
+                    ticket_state["no_more_entry"] = True
+                    hit_stop = True
+                    break
+        if not hit_stop:
+            ticket_state.pop("invalidated", None)
+        return []
     if three is not None and not three.get("_ltf_bars"):
         # 仅供 1 浪 0.618 参考价沿用小周期极值（与改动前一致），不参与确认判定
         try:
@@ -2619,7 +2592,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             )
             x_sz1 = dict(x, entry=w1["entry_618"]) if w1 else x
             body = (
-                f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 第二次通知（{tf_lbl}站稳颈线确认）。"
+                f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 有效突破确认通知（{tf_lbl}站稳颈线确认）。"
                 f"破颈后{tf_lbl}在颈下站稳，完成于 {three['complete_bar']}，"
                 f"收盘 {three['close']}，外延颈 {three['neck']:.12g}，距颈约 {three['dist_pct']}%。"
                 f"收盘仍不低于官方入场 {three['entry']}，属离颈线不远。"
@@ -2665,7 +2638,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             )
             x_sz_l = dict(x, entry=w1["entry_618"]) if w1 else x
             body = (
-                f"{x['exchange']} {x['symbol']} {x['tf']} · 第二次通知（{tf_lbl}站稳颈线确认）："
+                f"{x['exchange']} {x['symbol']} {x['tf']} · 有效突破确认通知（{tf_lbl}站稳颈线确认）："
                 f"{tf_lbl}在颈下站稳完成于 {three['complete_bar']}，收盘 {three['close']} < 官方入场 {three['entry']}，"
                 f"外延颈 {three['neck']:.12g}。"
                 f"{'本周期收盘已在颈线外侧确认' if three.get('t87_basis', '').startswith('4h') else '连续三根收盘已在颈线外侧确认'}。{w1_txt}{tp_txt}"
@@ -2682,10 +2655,10 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             ))
             ticket_state["left_recorded"] = True
 
-    # --- T-67: 共同前段：一仓成立后记录第一波极值 + 单根触颈静默置 retest_started=True（不发推送） ---
-    three = three_ltf_anchor  # T-87：此处沿用改动前的小周期 3 根锚点，回攻跟踪时序不变
-    if (first_hinted or (three and three.get("complete_close_ms"))) and bars and bi >= 0:
-        _anchor_ms = ticket_state.get("first_entry_close_ms") or (three.get("complete_close_ms") if three else None)
+    # --- T-67 / T-89: 有效突破确认后记录第一波极值 + 单根触颈静默置 retest_started=True（不发推送） ---
+    _valid_ms = int(ticket_state.get("valid_break_confirm_ms") or (three["complete_close_ms"] if three else 0))
+    if (first_hinted or _valid_ms) and bars and bi >= 0:
+        _anchor_ms = ticket_state.get("first_entry_close_ms") or _valid_ms or None
         _pne = ticket_state.get("post_neck_extreme")
         _pne_bar = ticket_state.get("post_neck_extreme_bar")
         for _j in range(bi, len(bars)):
@@ -2708,7 +2681,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
 
     # --- T-61 step 4: three closes above neck → reclaim warning (push=True, no new entry) ---
     above = find_three_close_above(x, bars)
-    if above and above["complete_close_ms"] > cut_ms and not ticket_state.get("neck_reclaim_warned"):
+    if above and above["complete_close_ms"] > max(cut_ms, _valid_ms) and not ticket_state.get("neck_reclaim_warned"):
         impulse_note = ""
         try:
             # Prefer LTF quant impulse; fallback to HTF five-wave helper on reclaim window

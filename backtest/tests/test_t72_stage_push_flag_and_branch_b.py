@@ -94,6 +94,7 @@ def _emit_to_disk(cand, tmp_path, monkeypatch):
 def test_neck_reclaim_warn_written_push_true_both_sides(tmp_path, monkeypatch):
     for x, bars in _sides():
         ts = {"first_entry_hinted": True}
+        ts.setdefault("valid_break_confirmed", True)
         cands = S.evaluate_ticket(x, bars, 0, ts)
         warn = [c for c in cands if c["kind"] == "stage_neck_reclaim_warn"]
         assert warn, [c["kind"] for c in cands]
@@ -108,6 +109,7 @@ def test_neck_reclaim_warn_written_push_true_both_sides(tmp_path, monkeypatch):
 def test_record_only_candidate_stays_push_false(tmp_path, monkeypatch):
     for x, bars in _sides():
         ts = {"first_entry_hinted": True}
+        ts.setdefault("valid_break_confirmed", True)
         cands = S.evaluate_ticket(x, bars, 0, ts)
         recorded = [c for c in cands if c.get("_push") is False]
         for c in recorded:
@@ -162,7 +164,8 @@ def test_branch_b_not_blocked_by_old_invalidated_both_sides():
             "neck_reclaim_complete_i": 9,
         }
         with mock.patch.object(S, "format_size_block", return_value="仓位核算"):
-            cands = S.evaluate_ticket(x, bars, 0, ts)
+            ts.setdefault("valid_break_confirmed", True)
+        cands = S.evaluate_ticket(x, bars, 0, ts)
         kinds = [c["kind"] for c in cands if c.get("_push")]
         assert "stage_rs_reclaim_exit" in kinds, (x["event_id"], [c["kind"] for c in cands], ts)
         assert ts.get("terminal_reason") == "rs_reclaim_failed"
@@ -174,7 +177,8 @@ def test_reclaim_confirmation_run_enters_branch_b_despite_prior_invalidated():
     for x, bars in [(_short_x(), sb), (_long_x(), [_flip_bar(b) for b in sb])]:
         ts = {"first_entry_hinted": True, "retest_final": FAIL_LABEL, "invalidated": True}
         with mock.patch.object(S, "format_size_block", return_value="仓位核算"):
-            cands = S.evaluate_ticket(x, bars, 0, ts)
+            ts.setdefault("valid_break_confirmed", True)
+        cands = S.evaluate_ticket(x, bars, 0, ts)
         kinds = [c["kind"] for c in cands if c.get("_push")]
         assert ts.get("neck_reclaim_confirmed") is True
         assert "stage_rs_reclaim_exit" in kinds, (x["event_id"], kinds, ts)

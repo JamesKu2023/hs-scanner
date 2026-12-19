@@ -2744,25 +2744,12 @@ def scan_symbol(exchange: str, sym: str, df15: pd.DataFrame, df1: pd.DataFrame,
                 rows = rows + nest
             except Exception as e:  # noqa: BLE001
                 print(f"  FAIL {exchange}:{sym} nested: {type(e).__name__} {e}", flush=True)
-        # 档间观察清单：消费 scan_v6.detect 写入的 WATCH_STRUCTURES_BUF
+        # T-89: 盘中首次触颈推送已取消，清空观察缓冲不导出 intrabar_watchlist
         try:
             import scan_v6 as _S6w
-            import intrabar_touch_runner as ITR
-            import intrabar_watchlist_export as IWE
-            snaps = list(getattr(_S6w, "WATCH_STRUCTURES_BUF", []) or [])
-            _S6w.WATCH_STRUCTURES_BUF.clear()
-            entries = []
-            for w in snaps:
-                entries.append(ITR.build_watchlist_entry(
-                    exchange=exchange, symbol=sym, side="short", pattern="hs",
-                    L_ms=w["L_ms"], H_ms=w["H_ms"], R_ms=w["R_ms"],
-                    lt_ms=w["lt_ms"], rt_ms=w["rt_ms"], y1=w["y1"], y2=w["y2"],
-                    close_break_delivered=False,
-                ))
-            if entries:
-                IWE.merge_write(entries)
-        except Exception as e:  # noqa: BLE001
-            print(f"  watchlist export skipped {exchange}:{sym}: {type(e).__name__} {e}", flush=True)
+            getattr(_S6w, "WATCH_STRUCTURES_BUF", []).clear()
+        except Exception:
+            pass
         for r in rows:
             r["exchange"] = exchange
             r["exchange_cn"] = EXCHANGE_CN[exchange]

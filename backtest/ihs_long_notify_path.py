@@ -453,22 +453,7 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                 newest = last if newest is None or last > newest else newest
             try:
                 import scan_ihs_long as _SILw
-                import intrabar_touch_runner as ITR
-                import intrabar_watchlist_export as IWE
-                snaps = list(getattr(_SILw, "IHS_WATCH_BUF", []) or [])
-                _SILw.IHS_WATCH_BUF.clear()
-                ents = []
-                for w in snaps:
-                    ents.append(ITR.build_watchlist_entry(
-                        exchange=exchange, symbol=sym, side="long", pattern="ihs",
-                        timeframe=tf,
-                        L_ms=w["L_ms"], H_ms=w["H_ms"], R_ms=w["R_ms"],
-                        lt_ms=w["lt_ms"], rt_ms=w["rt_ms"], y1=w["y1"], y2=w["y2"],
-                        p0_ms=w.get("p0_ms"),
-                        close_break_delivered=False,
-                    ))
-                if ents:
-                    IWE.merge_write(ents)
+                getattr(_SILw, "IHS_WATCH_BUF", []).clear()
             except Exception:
                 pass
             # t543：通知前接高周期支持做多门（15m→1H / 1H→4H / 4H→1D 已收盘）；缺失不放行
@@ -746,32 +731,20 @@ def run_ihs_long_notify(*, dry_run: bool = False, log=None, post_fn=None,
             f"secs={time.monotonic() - t0:.1f}")
         if not fresh:
             return summary
-        if post_fn is None:
-            log(f"ihs-long({tf}): no post_fn supplied; not sending")
-            return summary
-        payload = build_ihs_long_payload(fresh, scan_time=scan_time,
-                                         last_bar=stats.get("last_bar_shanghai", ""),
-                                         quiet=quiet, stats=stats, timeframe=tf)
-        # T-57：倒头肩做多破颈通知附三档综合加仓核算（短超时，失败降级跳过，不阻塞通知）
+        # T-89：所有周期倒头肩未确认有效突破颈线前，不推送、不进入小级别跟踪；
+        # 仅静默登记待有效突破确认票据，由 stage_tracking_followup 确认有效突破后再发首条推送并启动小周期跟踪。
+        _mark(fresh, state, now)
+        _write_json(STATE_PATH, state)
         try:
-            import break_sizing_notify as _BSN
-            _BSN.attach_to_payload(payload, log=log)
+            import stage_tracking_followup as _STF
+            _STF.register_delivered_tickets(
+                fresh, source="ihs_long_pending_valid_break", notification_id=None, log=log,
+            )
         except Exception as _e:  # noqa: BLE001
-            log(f"t57 break sizing skip (ihs-long): {type(_e).__name__}: {_e}")
-        status, style, _ = post_fn(payload)
-        if 200 <= int(status) < 300:
-            _mark(fresh, state, now)
-            _write_json(STATE_PATH, state)
-            try:
-                import stage_tracking_followup as _STF
-                _STF.register_delivered_tickets(fresh, source="ihs_long_scan", notification_id=payload.get("notification_id"), log=log)
-            except Exception as _e:  # noqa: BLE001
-                log(f"stage-tracking register skip (ihs-long): {type(_e).__name__}: {_e}")
-            summary["posted"] = True
-            log(f"accepted_not_delivered {len(fresh)} new ihs-long (做多·倒头肩) signal(s) style={style}")
-        else:
-            log(f"ihs-long webhook failed HTTP {status}; not marked, will retry next run")
-            summary["rc"] = 3
+            log(f"stage-tracking register skip (ihs-long): {type(_e).__name__}: {_e}")
+        summary["posted"] = False
+        summary["pending_valid_break"] = len(fresh)
+        log(f"pending_valid_break {len(fresh)} new ihs-long({tf}) signal(s) registered silently (awaiting valid break; no webhook sent)")
         return summary
     except Exception:
         log("ihs-long notify path error (short path unaffected):\n" + traceback.format_exc())

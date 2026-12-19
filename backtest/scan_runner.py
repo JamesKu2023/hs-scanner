@@ -944,19 +944,7 @@ def run_once(dry_run: bool = False, journal_paths: dict | None = None,
                     }
                 except Exception:
                     log(f"ihs-long({_htf_l}) notify path error (short path unaffected):\n" + traceback.format_exc())
-        # 盘中首次触颈检查（T-68：确保云端单轮扫描也能触发盘中触颈与入池，衔接后续阶段跟踪）
-        if not dry_run and not skip_15m:
-            try:
-                import intrabar_touch_notify as ITN
-                if ITN.enabled():
-                    itn_summary = ITN.run_once(
-                        post_fn=post_webhook, log=log, quiet_fn=is_quiet_hours, force=IS_GITHUB,
-                    )
-                    ROUND_STATS["intrabar_touch"] = {
-                        k: itn_summary.get(k) for k in ("enabled", "n_touch", "n_events", "posted", "skipped")
-                    }
-            except Exception:
-                log("intrabar touch error (noncritical):\n" + traceback.format_exc())
+        # T-89：已取消盘中首次触颈直推（须先确认有效突破颈线才推送与进入小周期跟踪）
         # 回攻颈线失败跟踪（T-523；独立步骤，不改扫描判定；异常只记日志）
         if not dry_run:
             try:
@@ -1080,66 +1068,50 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                 log("adverse-in-position alert hook error:\n" + traceback.format_exc())
             return 0
 
-        # --- C: POST fresh immediately (before journal / adverse) ---
+        # --- C (T-89): 仅静默登记待有效突破确认票据，单根破颈不直接推送 ---
+        # 所有周期须走满有效突破颈线（15m/1H 本周期连收 3 根；4H 折中）后，才由
+        # stage_tracking_followup 发出首条有效突破通知并启动小级别周期跟踪。
         posted_v6 = posted_formal = posted_watch = False
         rc = 0
         ts = now_sh().strftime("%Y-%m-%d %H:%M:%S")
         if fresh:
             if plan.get("send_breaker_notice") or plan.get("payload"):
                 log("breaker brief requested by unexpected plan; suppressed and not posted")
-            # 0) 15m v6 三栋认肩 (the only 15m rule since 2026-11-14)
-            if v_rows:
-                payload = build_payload(v_rows, TIER_V6, scan_time, data.get("last_bar_shanghai"), scan_meta=data)
-                style = remembered_auth_style() or "bearer"
-                status, style, _ = post_webhook(payload, styles=[style] + [s for s in AUTH_STYLES if s != style])
-                if 200 <= status < 300:
-                    for s in v_rows:
-                        pushed[pattern_id(s)] = {
-                            "first_pushed": ts, "delivery_status": "accepted_not_delivered", "symbol": s.get("symbol"), "exchange": s.get("exchange") or "binance",
-                            "status": s.get("status"), "tier": TIER_V6,
-                        }
-                    save_state(state)
-                    posted_v6 = True
-                    log(f"accepted_not_delivered {len(v_rows)} new v6 15m signal(s) style={style}")
-                else:
-                    log(f"v6 webhook failed HTTP {status}; signals not marked pushed, will retry next run")
-                    rc = 3
-            # 1) formal first (priority)
-            if f_rows:
-                payload = build_payload(f_rows, TIER_FORMAL, scan_time, data.get("last_bar_shanghai"), scan_meta=data)
-                style = remembered_auth_style() or "bearer"
-                status, style, _ = post_webhook(payload, styles=[style] + [s for s in AUTH_STYLES if s != style])
-                if 200 <= status < 300:
-                    for s in f_rows:
-                        pushed[pattern_id(s)] = {
-                            "first_pushed": ts, "delivery_status": "accepted_not_delivered", "symbol": s.get("symbol"), "exchange": s.get("exchange") or "binance",
-                            "status": s.get("status"), "tier": TIER_FORMAL,
-                        }
-                    save_state(state)
-                    posted_formal = True
-                    log(f"accepted_not_delivered {len(f_rows)} new formal signal(s) style={style}")
-                else:
-                    log(f"formal webhook failed HTTP {status}; signals not marked pushed, will retry next run")
-                    rc = 3
-            # 2) watch/observe tier — no daily count limit
-            if w_rows:
-                n_today = watch_pushed_today(pushed, today) + len(w_rows)
-                payload = build_payload(w_rows, TIER_WATCH, scan_time, data.get("last_bar_shanghai"), n_today,
-                                        scan_meta=data)
-                style = remembered_auth_style() or "bearer"
-                status, style, _ = post_webhook(payload, styles=[style] + [s for s in AUTH_STYLES if s != style])
-                if 200 <= status < 300:
-                    for s in w_rows:
-                        pushed[pattern_id(s)] = {
-                            "first_pushed": ts, "delivery_status": "accepted_not_delivered", "symbol": s.get("symbol"), "exchange": s.get("exchange") or "binance",
-                            "status": s.get("status"), "tier": TIER_WATCH,
-                        }
-                    save_state(state)
-                    posted_watch = True
-                    log(f"accepted_not_delivered {len(w_rows)} new watch signal(s) style={style}")
-                else:
-                    log(f"watch webhook failed HTTP {status}; will retry next run")
-                    rc = rc or 3
+            for _rows, _tier, _extra_n in (
+                (v_rows, TIER_V6, None),
+                (f_rows, TIER_FORMAL, None),
+                (w_rows, TIER_WATCH, watch_pushed_today(pushed, today) + len(w_rows) if w_rows else None),
+            ):
+                if not _rows:
+                    continue
+                payload = (
+                    build_payload(_rows, _tier, scan_time, data.get("last_bar_shanghai"), _extra_n, scan_meta=data)
+                    if _extra_n is not None
+                    else build_payload(_rows, _tier, scan_time, data.get("last_bar_shanghai"), scan_meta=data)
+                )
+                decorate_payload(payload)
+                try:
+                    import stage_tracking_followup as _STF
+                    _STF.register_delivered_tickets(
+                        payload["signals"],
+                        source="main_scan_pending_valid_break",
+                        notification_id=None,
+                        log=log,
+                    )
+                except Exception as _ex:
+                    log(f"stage-tracking pending register skip ({_tier}): {type(_ex).__name__}: {_ex}")
+                for s in _rows:
+                    pushed[pattern_id(s)] = {
+                        "first_pushed": ts,
+                        "delivery_status": "pending_valid_break",
+                        "pending_valid_break": True,
+                        "symbol": s.get("symbol"),
+                        "exchange": s.get("exchange") or "binance",
+                        "status": s.get("status"),
+                        "tier": _tier,
+                    }
+                save_state(state)
+                log(f"pending_valid_break {len(_rows)} new {_tier} 15m signal(s) registered silently (awaiting valid break; no webhook sent)")
 
         # --- bookkeeping AFTER POST (must not undo / block fresh delivery) ---
         journal, wjournal, v6journal = _cycle_15m_update_journals(
@@ -1673,27 +1645,34 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
             continue
         if not fresh:
             continue
+        # T-89：1H/4H 破颈未确认有效突破前不直推，仅静默登记待确认票据
         scan_time = data.get("asof_shanghai") or now_sh().strftime("%Y-%m-%d %H:%M")
         payload = build_htf_payload(fresh, tf, scan_time, data.get("last_bar_shanghai"), scan_meta=data)
-        style = remembered_auth_style() or "bearer"
-        status, style, _ = post_webhook(payload, styles=[style] + [s for s in AUTH_STYLES if s != style])
-        if 200 <= status < 300:
-            ts = now_sh().strftime("%Y-%m-%d %H:%M:%S")
-            for s in fresh:
-                pushed[pattern_id(s)] = {
-                    "first_pushed": ts, "delivery_status": "accepted_not_delivered", "symbol": s.get("symbol"), "exchange": s.get("exchange") or "binance",
-                    "status": s.get("status"), "tier": TIER_HTF, "timeframe": tf,
-                }
-            save_state(state)
-            if journal is not None:
-                defer_delivery_flag(
-                    journal, [pattern_id(s) for s in fresh if s.get("status") == "可入场"],
-                    paths=jpaths or paper_journal.JournalPaths.htf(tf),
-                )
-            log(f"accepted_not_delivered {len(fresh)} new htf {tf} signal(s) style={style}")
-        else:
-            log(f"htf {tf} webhook failed HTTP {status}; will retry next run")
-            out_rc = out_rc or 3
+        decorate_payload(payload)
+        try:
+            import stage_tracking_followup as _STF
+            _STF.register_delivered_tickets(
+                payload["signals"],
+                source="main_scan_pending_valid_break",
+                notification_id=None,
+                log=log,
+            )
+        except Exception as _ex:
+            log(f"stage-tracking pending register skip (htf {tf}): {type(_ex).__name__}: {_ex}")
+        ts = now_sh().strftime("%Y-%m-%d %H:%M:%S")
+        for s in fresh:
+            pushed[pattern_id(s)] = {
+                "first_pushed": ts,
+                "delivery_status": "pending_valid_break",
+                "pending_valid_break": True,
+                "symbol": s.get("symbol"),
+                "exchange": s.get("exchange") or "binance",
+                "status": s.get("status"),
+                "tier": TIER_HTF,
+                "timeframe": tf,
+            }
+        save_state(state)
+        log(f"pending_valid_break {len(fresh)} new htf {tf} signal(s) registered silently (awaiting valid break; no webhook sent)")
     for nested_rows, tf, data in pending_nested:  # after the regular (outer) alerts of this slot
         try:
             rc_n = run_nested(nested_rows, tf, data, dry_run=dry_run, journal_paths=journal_paths)
@@ -1795,25 +1774,35 @@ def run_nested(rows: list[dict], tf: str, data: dict, dry_run: bool = False,
         return 0
     if not fresh:
         return 0
+    # T-89：嵌套头肩同样须先确认有效突破颈线才推送，仅静默登记待确认票据
     scan_time = data.get("asof_shanghai") or now_sh().strftime("%Y-%m-%d %H:%M")
     payload = build_nested_payload(fresh, tf, scan_time, data.get("last_bar_shanghai"), scan_meta=data)
-    style = remembered_auth_style() or "bearer"
-    status, style, _ = post_webhook(payload, styles=[style] + [s for s in AUTH_STYLES if s != style])
-    if 200 <= status < 300:
-        ts = now_sh().strftime("%Y-%m-%d %H:%M:%S")
-        for s in fresh:
-            pushed[pattern_id(s)] = {
-                "first_pushed": ts, "delivery_status": "accepted_not_delivered", "symbol": s.get("symbol"), "exchange": s.get("exchange") or "binance",
-                "status": s.get("status"), "tier": "nested", "timeframe": tf,
-            }
-        save_state(state)
-        if journal is not None:
-            defer_delivery_flag(journal, [pattern_id(s) for s in fresh if s.get("status") == "可入场"],
-                                       paths=jpaths)
-        log(f"accepted_not_delivered {len(fresh)} new nested {tf} signal(s) style={style}")
-        return 0
-    log(f"nested {tf} webhook failed HTTP {status}; will retry next run")
-    return 3
+    decorate_payload(payload)
+    try:
+        import stage_tracking_followup as _STF
+        _STF.register_delivered_tickets(
+            payload["signals"],
+            source="main_scan_pending_valid_break",
+            notification_id=None,
+            log=log,
+        )
+    except Exception as _ex:
+        log(f"stage-tracking pending register skip (nested {tf}): {type(_ex).__name__}: {_ex}")
+    ts = now_sh().strftime("%Y-%m-%d %H:%M:%S")
+    for s in fresh:
+        pushed[pattern_id(s)] = {
+            "first_pushed": ts,
+            "delivery_status": "pending_valid_break",
+            "pending_valid_break": True,
+            "symbol": s.get("symbol"),
+            "exchange": s.get("exchange") or "binance",
+            "status": s.get("status"),
+            "tier": "nested",
+            "timeframe": tf,
+        }
+    save_state(state)
+    log(f"pending_valid_break {len(fresh)} new nested {tf} signal(s) registered silently (awaiting valid break; no webhook sent)")
+    return 0
 
 
 def test_webhook() -> int:
@@ -2213,15 +2202,7 @@ def daemon() -> int:
             if time.time() - last_hb_log[0] >= HEARTBEAT_LOG_EVERY_SEC:
                 last_hb_log[0] = time.time()
                 log(f"heartbeat ok next={nxt.strftime('%H:%M')}")
-            # 档间盘中破颈检查（独立 kill；失败不影响收盘扫描）
-            try:
-                import intrabar_touch_notify as ITN
-                if ITN.enabled():
-                    summary = ITN.run_once(post_fn=post_webhook, log=log, quiet_fn=is_quiet_hours)
-                    if summary.get("n_touch"):
-                        log(f"intrabar touch summary={summary}")
-            except Exception:
-                log("intrabar touch error (noncritical):\n" + traceback.format_exc())
+            # T-89：已取消盘中首次触颈直推
 
         def _abort(now, nxt=nxt):
             # Only abort when the watchdog would already call this a stall.

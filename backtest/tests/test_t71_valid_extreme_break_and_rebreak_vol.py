@@ -91,6 +91,8 @@ def _eval_both(bars_s, *, x_s=None, x_l=None, ts_s=None, ts_l=None):
     ts_l = dict(ts_l if ts_l is not None else {"first_entry_hinted": True, "second_entry_hinted": True})
     with mock.patch.object(STF, "_ltf_gate_retest", side_effect=_ok_ltf), \
          mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
+        ts_s.setdefault("valid_break_confirmed", True)
+        ts_l.setdefault("valid_break_confirmed", True)
         cs = STF.evaluate_ticket(x_s, bars_s, T0 - STEP, ts_s)
         cl = STF.evaluate_ticket(x_l, [_flip(b) for b in bars_s], T0 - STEP, ts_l)
     return cs, cl, ts_s, ts_l

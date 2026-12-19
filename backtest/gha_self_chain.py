@@ -315,13 +315,11 @@ def cmd_wait(env: dict | None = None, sleep=time.sleep, now: datetime | None = N
           f"last_15m={last or '-'} sleep={sec}s", flush=True)
     if sec > 0:
         want_stage = str(env.get("HS_CHAIN_STAGE_WATCH", "0")).strip() == "1"
-        want_intrabar = str(env.get("HS_CHAIN_INTRABAR_WATCH", "0")).strip() == "1"
-        if want_stage or want_intrabar:
+        if want_stage:
             _sleep_with_stage_watch(
                 sec,
                 sleep,
-                watch=(_run_stage_watch_once if want_stage else None),
-                intrabar_watch=(_run_intrabar_watch_once if want_intrabar else None),
+                watch=_run_stage_watch_once,
             )
         else:
             sleep(sec)
@@ -345,20 +343,6 @@ def _run_stage_watch_once() -> None:
         print(f"[chain] stage-watch during wait rc={rc}", flush=True)
     except Exception as ex:  # noqa: BLE001
         print(f"[chain] stage-watch during wait failed: {type(ex).__name__}: {ex}", flush=True)
-
-
-def _run_intrabar_watch_once() -> None:
-    """T-74: run lightweight intrabar first-neck-touch check during the 15m wait loop."""
-    import subprocess
-    import sys as _sys
-    try:
-        rc = subprocess.run(
-            [_sys.executable, str(Path(__file__).resolve().parent / "gha_intrabar_watch.py")],
-            timeout=90,
-        ).returncode
-        print(f"[chain] intrabar-watch during wait rc={rc}", flush=True)
-    except Exception as ex:  # noqa: BLE001
-        print(f"[chain] intrabar-watch during wait failed: {type(ex).__name__}: {ex}", flush=True)
 
 
 def _sleep_with_stage_watch(

@@ -3,7 +3,7 @@
 
 Supports both single-shot mode (used by scan_chain.yml / manual runs) and high-frequency
 loop mode (used by .github/workflows/stage-watch-fast.yml):
-1. Restores stage_tracking state (and intrabar_watch_tickets.json) from ../state;
+1. Restores stage_tracking state from ../state;
 2. Checks STF.list_active_tickets(); if empty, exits/sleeps idle with 0 exchange requests and 0 commits;
 3. Otherwise runs stage_tracking_followup.run_followup() only for active tickets (TF + LTF + forming bar + ticker)
    and copies updated stage_tracking state back to ../state for workflow commit/merge.
@@ -34,9 +34,7 @@ MAPPED_FILES = [
     ("stage_tracking/stage_tracking_followup_state.json", "notify_runtime/stage_tracking_followup_state.json"),
     ("stage_tracking/stage_tracking_cutover.json", "notify_runtime/stage_tracking_cutover.json"),
 ]
-READONLY_AUX_FILES = [
-    ("scan_out/intrabar_watch_tickets.json", "scan_out/intrabar_watch_tickets.json"),
-]
+READONLY_AUX_FILES: list[tuple[str, str]] = []
 STATE_REL = "state/stage_tracking/stage_tracking_followup_state.json"
 
 
@@ -97,7 +95,7 @@ def _merge_with_remote_state(branch: str) -> None:
 
 
 def git_pull_latest_state(branch: str = "main") -> None:
-    """Fetch latest remote state/stage_tracking and intrabar_watch_tickets.json, merging stage state safely."""
+    """Fetch latest remote state/stage_tracking, merging stage state safely."""
     fr = _git("fetch", "-q", "--no-tags", "origin", branch)
     if fr.returncode != 0:
         log(f"git fetch origin/{branch} failed (rc={fr.returncode}); continuing with local state")
@@ -105,7 +103,6 @@ def git_pull_latest_state(branch: str = "main") -> None:
     _merge_with_remote_state(branch)
     for rel in (
         "state/stage_tracking/stage_tracking_cutover.json",
-        "state/scan_out/intrabar_watch_tickets.json",
     ):
         _git("checkout", f"origin/{branch}", "--", rel)
 

@@ -34,9 +34,6 @@ sys.path.insert(0, str(HERE))
 STATE_FILES = [
     "pushed_state.json",
     "scan_out/ihs_long_notify_state.json",
-    "scan_out/intrabar_watchlist.json",
-    "scan_out/intrabar_touch_ledger.json",
-    "scan_out/intrabar_watch_tickets.json",
 ] + [
     f"scan_out/paper_{book}_{kind}"
     for book in ("journal", "watch", "v6_15m", "htf_1h", "htf_4h", "nested_15m", "nested_1h", "nested_4h")

@@ -113,9 +113,8 @@ jobs:
           # schedule/manual heal scans immediately. A run started by dispatch
           # (chain=1) waits until 45s after the next close if the bar is current.
           CHAINED: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.chain == '1' && '1' || '0' }}
-          # T-72/T-74: run stage watch (~5m) and intrabar first-touch watch (~90s) during wait.
+          # T-72/T-89: run stage watch (~5m) during wait (intrabar first-touch push removed).
           HS_CHAIN_STAGE_WATCH: "1"
-          HS_CHAIN_INTRABAR_WATCH: "1"
           HS_PUSH_DISABLED: "0"
           HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
           HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}

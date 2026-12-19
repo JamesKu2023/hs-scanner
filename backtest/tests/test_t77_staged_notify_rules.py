@@ -25,7 +25,6 @@ if str(BT) not in sys.path:
     sys.path.insert(0, str(BT))
 
 import break_sizing_notify as BSN
-import intrabar_touch_notify as ITN
 import stage_tracking_followup as STF
 
 STEP_15M = 900_000
@@ -108,59 +107,6 @@ def _long_ticket(**over):
 # ---------------------------------------------------------------------------
 # 1. First notification: 0.618 suggested entry, stop, quantity, leverage, NO margin
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("side", ["long", "short"])
-def test_first_notification_0618_entry_and_no_margin(side):
-    if side == "long":
-        ev = dict(
-            kind="touch", side="long", pattern="ihs",
-            exchange="binance", symbol="MORPHOUSDT",
-            touch_bar_shanghai="2026-12-18 17:15",
-            neck=1.44, open=1.435, high=1.46, low=1.43, close=1.45,
-            rs_low=1.40,
-            structure_key="touch|binance|MORPHOUSDT|15m|long|1",
-            official_entry=1.44, official_stop=1.39, official_rr=1.5,
-        )
-        # Wave 1: 1.40 -> 1.46 => 0.618 retracement = 1.46 - 0.618*(1.46 - 1.40) = 1.42292
-        expected_e618 = 1.46 - 0.618 * (1.46 - 1.40)
-    else:
-        ev = dict(
-            kind="touch", side="short", pattern="hs",
-            exchange="binance", symbol="MORPHOUSDT",
-            touch_bar_shanghai="2026-12-18 17:15",
-            neck=1.44, open=1.445, high=1.45, low=1.42, close=1.43,
-            rs_high=1.48,
-            structure_key="touch|binance|MORPHOUSDT|15m|short|1",
-            official_entry=1.44, official_stop=1.49, official_rr=1.5,
-        )
-        # Wave 1: 1.48 -> 1.42 => 0.618 retracement = 1.42 + 0.618*(1.48 - 1.42) = 1.45708
-        expected_e618 = 1.42 + 0.618 * (1.48 - 1.42)
-
-    payload = ITN.compose_touch_payload([ev])
-    fake_block = (
-        "三档综合加仓核算（按目标总可亏 15/30/50 USDT，binance MORPHOUSDT）\n"
-        "锁定安全杠杆：15×（持仓后不改杠杆）\n"
-        "第一档 轻仓（目标总可亏15）：单开 420 币，预估强平价 1.32（强平距离为止损距离 2.50 倍）"
-    )
-    seen_entries = []
-
-    def fake_fetch(exchange, symbol, s, entry, stop, log=None, timeout=None):
-        seen_entries.append(float(entry))
-        return fake_block, None
-
-    with mock.patch.object(BSN, "fetch_block_with_reason", side_effect=fake_fetch):
-        BSN.attach_to_payload(payload)
-
-    assert len(seen_entries) == 1
-    assert seen_entries[0] == pytest.approx(expected_e618, rel=1e-5)
-    body = payload["signals"][0]["notify_body"]
-    assert "建议入场价（1浪回调0.618）" in body
-    assert "官方止损" in body
-    assert "锁定安全杠杆" in body
-    assert "单开" in body
-    assert "已开启小周期跟踪" in body
-    assert "保证金" not in body
-
-
 def test_three_stage_format_cumulative_text_omits_margin_when_disabled():
     ns = STF._three_stage_ns()
     data = {
@@ -273,6 +219,8 @@ def test_retest_failed_suggests_neckline_limit_add_both_sides():
     ts_s = {"first_entry_hinted": True, "first_entry_close_ms": T0 + 4 * STEP_15M}
     ts_l = {"first_entry_hinted": True, "first_entry_close_ms": T0 + 4 * STEP_15M}
     with mock.patch.object(STF, "_ltf_gate_retest", side_effect=_ok_ltf),          mock.patch.object(STF, "format_size_block", return_value="仓位核算 mock"):
+        ts_s.setdefault("valid_break_confirmed", True)
+        ts_l.setdefault("valid_break_confirmed", True)
         cs = STF.evaluate_ticket(_short_ticket(), bars_s, cut_ms=T0 - STEP_15M, ticket_state=ts_s)
         cl = STF.evaluate_ticket(_long_ticket(), [_flip_bar(b) for b in bars_s], cut_ms=T0 - STEP_15M, ticket_state=ts_l)
 
@@ -304,6 +252,8 @@ def test_reclaim_warn_and_third_notification_rebreak_both_sides():
     ]
     ts_s, ts_l = {"first_entry_hinted": True}, {"first_entry_hinted": True}
     with mock.patch.object(STF, "_ltf_gate_retest", side_effect=_ok_ltf),          mock.patch.object(STF, "format_size_block", return_value="仓位核算 mock"):
+        ts_s.setdefault("valid_break_confirmed", True)
+        ts_l.setdefault("valid_break_confirmed", True)
         cs = STF.evaluate_ticket(_short_ticket(), bars_s, cut_ms=T0 - STEP_15M, ticket_state=ts_s)
         cl = STF.evaluate_ticket(_long_ticket(), [_flip_bar(b) for b in bars_s], cut_ms=T0 - STEP_15M, ticket_state=ts_l)
 
@@ -378,6 +328,8 @@ def test_branch_a_30u_emits_regardless_of_high_volume():
     ts_l = {"first_entry_hinted": True, "first_entry_close_ms": T0 + 4 * STEP_15M}
     with mock.patch.object(STF, "_ltf_gate_retest", side_effect=_ok_ltf), \
          mock.patch.object(STF, "format_size_block", return_value="仓位核算 mock"):
+        ts_s.setdefault("valid_break_confirmed", True)
+        ts_l.setdefault("valid_break_confirmed", True)
         cs = STF.evaluate_ticket(_short_ticket(), bars_s, cut_ms=T0 - STEP_15M, ticket_state=ts_s)
         cl = STF.evaluate_ticket(_long_ticket(), [_flip_bar(b) for b in bars_s], cut_ms=T0 - STEP_15M, ticket_state=ts_l)
     sec_s = [c for c in cs if c.get("kind") == "stage_second_entry_hint"]
@@ -403,6 +355,8 @@ def test_branch_b_30u_second_break_emits_without_prior_35u():
     ts_s, ts_l = {"first_entry_hinted": True}, {"first_entry_hinted": True}
     with mock.patch.object(STF, "_ltf_gate_retest", side_effect=_ok_ltf), \
          mock.patch.object(STF, "format_size_block", return_value="仓位核算 mock"):
+        ts_s.setdefault("valid_break_confirmed", True)
+        ts_l.setdefault("valid_break_confirmed", True)
         cs = STF.evaluate_ticket(_short_ticket(), bars_s, cut_ms=T0 - STEP_15M, ticket_state=ts_s)
         cl = STF.evaluate_ticket(_long_ticket(), [_flip_bar(b) for b in bars_s], cut_ms=T0 - STEP_15M, ticket_state=ts_l)
 

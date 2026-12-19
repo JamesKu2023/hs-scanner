@@ -34,7 +34,8 @@ ADD_KINDS = frozenset({
     "stage_third_entry_hint", "stage_rs_reject_third_entry", "stage_fourth_entry_hint",
     "stage_rs_reject_second_entry", "stage_retest_fail_after_fib", "stage_retest_fail_after_second",
 })
-FIRST_BREAK_KINDS = frozenset({"signals", "touch", "intrabar_touch", "ihs_long"})
+FIRST_BREAK_KINDS = frozenset({"signals", "ihs_long"})
+BLOCKED_KINDS = frozenset({"touch", "intrabar_touch"})
 
 _GRADE_RES = (
     re.compile(r"(?<![A-Za-z0-9])[ABCD]\s*级"),
@@ -173,6 +174,8 @@ def check_signal(payload: dict, sig: dict) -> list[str]:
     reasons: list[str] = []
     text = "\n".join(_texts_of(sig) + ([payload.get("text")] if isinstance(payload.get("text"), str) else []))
     kind = _kind_of(payload, sig)
+    if kind in BLOCKED_KINDS:
+        reasons.append("intrabar_touch_disabled_t89")
     if _is_exit_notice(kind, text) and not _live_position_known_true(payload, sig):
         reasons.append("exit_without_declared_live_position")
     if _is_culled(sig, text):
