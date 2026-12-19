@@ -70,6 +70,9 @@ class Store:
         self.root=Path(root or DEFAULT_ROOT).resolve()
         self.root.mkdir(mode=0o700,parents=True,exist_ok=True)
         st=self.root.stat()
+        # T-76：目录若被其他代码以默认 0755 创建（mkdir parents 不带 mode），本操作员拥有时收紧回 0700。
+        if st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)!=0o700:
+            os.chmod(self.root,0o700); st=self.root.stat()
         if st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:
             raise PermissionError('ledger root must be owned by local operator and mode 0700')
         self.dbpath=self.root/'delivery.sqlite'

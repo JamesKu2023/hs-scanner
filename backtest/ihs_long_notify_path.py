@@ -142,10 +142,16 @@ def _read_pool(path: Path, key: str) -> list[str]:
 
 
 def load_pools() -> dict[str, list[str]]:
-    return {
+    pools = {
         "binance": _read_pool(CORE_POOL_PATH, "symbol"),
         "okx": _read_pool(OKX_POOL_PATH, "instId"),
     }
+    try:  # T-76：剔除已停盘/非 TRADING/非 live 合约
+        import contract_trading_filter as CTF
+        pools = {ex: CTF.filter_symbols(ex, syms) for ex, syms in pools.items()}
+    except Exception:  # noqa: BLE001
+        pass
+    return pools
 
 
 # --------------------------------------------------------------------------- data
@@ -251,6 +257,9 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         "sym_preferred_ls_px": row.get("sym_preferred_ls_px"),
         "sym_peak_ratio": row.get("sym_peak_ratio"),
         "score100_summary_line": row.get("score100_summary_line"),
+        # T-76：补 score100 数值（评分模块写 score100_total），只展示
+        "score100": row.get("score100") if row.get("score100") is not None else row.get("score100_total"),
+        "score100_total": row.get("score100_total"),
         "chart": None,
         "chart_note": None,  # filled after plot_ihs_long; None means not yet drawn
         # T-45/T-46 2026-12-17：倒头肩峰谷 K 线形态标注带进通知（只展示）

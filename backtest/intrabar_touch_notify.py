@@ -109,7 +109,7 @@ def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
                 "touch_bar_shanghai", "neck", "open", "high", "low", "close", "structure_key",
                 "official_entry", "official_stop", "official_rr",
                 "rs_low", "rs_high", "right_shoulder_low", "right_shoulder_high",
-                "neck_standard_angle_deg", "score100", "score100_summary_line", "sym_span_label",
+                "neck_standard_angle_deg", "score100", "score100_total", "score100_summary_line", "sym_span_label",
             ) if ev.get(k) is not None}
         ))
     return dict(

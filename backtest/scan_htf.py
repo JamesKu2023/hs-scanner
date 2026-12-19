@@ -484,8 +484,18 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
     t0 = time.monotonic()
     pool = json.loads((ROOT / "core_pool.json").read_text())
     bsyms = [s["symbol"] if isinstance(s, dict) else s for s in pool["symbols"]]
+    try:  # T-76：剔除已交割/结算/非 TRADING 的币安合约
+        import contract_trading_filter as CTF
+        bsyms = CTF.filter_symbols("binance", bsyms)
+    except Exception as e:  # noqa: BLE001
+        print(f"  contract trading filter skipped: {type(e).__name__} {e}", flush=True)
     try:
         osyms = okx_market.load_okx_pool(log=lambda m: print(m, flush=True)) or []
+        try:  # T-76：剔除非 live 的欧易永续
+            import contract_trading_filter as CTF
+            osyms = CTF.filter_symbols("okx", osyms)
+        except Exception:  # noqa: BLE001
+            pass
         okx_err = ""
     except Exception as e:
         osyms, okx_err = [], f"{type(e).__name__}: {e}"
@@ -542,6 +552,14 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
                         except Exception as e:  # noqa: BLE001
                             print(f"  htf score board skipped {tf} {exchange}:{sym}: {type(e).__name__} {e}", flush=True)
                             plot_r = r
+                        # T-76：把出图副本上已算出的 100 分评分（只展示字段）同步回信号行，供 webhook / chart_spec 携带。
+                        # 只拷 score100_* 展示键；不拷 pattern_cull / notify_blocked_by_cull 等淘汰判定，通知门、淘汰判定不变。
+                        if isinstance(plot_r, dict) and plot_r is not r:
+                            for _k, _v in plot_r.items():
+                                if _k.startswith("score100") and _k not in r:
+                                    r[_k] = _v
+                            if r.get("score100") is None and "score100_total" in r:
+                                r["score100"] = r.get("score100_total")
                         SC.plot_setup(dfi, plot_r, cp, title_extra=title_extra(r), tf_label=TF_CFG[tf]["label"])
                         # T-45/T-46 2026-12-17：出图副本上算出的 K 线形态标注同步回信号行，供通知文案展示（只展示）
                         if isinstance(plot_r, dict) and plot_r is not r and plot_r.get("candle_pattern_labels") \

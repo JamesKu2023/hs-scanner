@@ -733,6 +733,13 @@ def summarize(sig: dict) -> dict:
         # T-45/T-46 2026-12-17：峰谷 K 线形态标注带进通知载荷，只展示，不作通知门。
         "candle_pattern_labels": sig.get("candle_pattern_labels"),
     }
+    # T-76：100 分评分带进 webhook signals（只展示，不作通知门）。行上没有评分时不加键，保持原样。
+    for _k in ("score100", "score100_total", "score100_summary_line", "score100_pattern",
+               "score100_volume", "score100_rsi", "score100_macd", "score100_passed"):
+        if sig.get(_k) is not None:
+            out[_k] = sig.get(_k)
+    if out.get("score100") is None and sig.get("score100_total") is not None:
+        out["score100"] = sig.get("score100_total")
     return apply_notify_presentation(out)
 
 

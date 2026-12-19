@@ -29,6 +29,7 @@ import datetime as dt
 import hashlib
 import json
 import sqlite3
+import os
 import subprocess
 import sys
 import time
@@ -88,6 +89,13 @@ def _load_json(path: Path, default):
 
 def _atomic_write(path: Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    # T-76：notify_runtime 必须 0700（notify_delivery 校验）；parents 创建默认 0755，这里收紧。
+    for _anc in (path.parent, path.parent.parent):
+        if _anc.name == "notify_runtime":
+            try:
+                os.chmod(_anc, 0o700)
+            except OSError:
+                pass
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     tmp.replace(path)
@@ -3973,6 +3981,11 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     state.setdefault("tickets", {})
     state.setdefault("delivered_tickets", {})
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    if OUT_DIR.parent.name == "notify_runtime":  # T-76：保持 notify_runtime 为 0700
+        try:
+            os.chmod(OUT_DIR.parent, 0o700)
+        except OSError:
+            pass
     tracked, skipped = load_tracked(now_ms)
     # T-68: 合并持久化在 state["delivered_tickets"] 中的主扫已送达票，防止云端无 delivery.sqlite 时跨轮丢失跟踪
     seen_eids = {str(x.get("event_id")) for x in tracked}

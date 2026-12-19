@@ -2907,6 +2907,14 @@ def main() -> int:
         return 2
     pool = json.loads(POOL_PATH.read_text())
     symbols = [s["symbol"] if isinstance(s, dict) else s for s in pool["symbols"]]
+    try:  # T-76：剔除已交割/结算/非 TRADING 的币安合约
+        import contract_trading_filter as CTF
+        _n0 = len(symbols)
+        symbols = CTF.filter_symbols("binance", symbols)
+        if len(symbols) != _n0:
+            print(f"pool binance dropped {_n0 - len(symbols)} non-TRADING contracts", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"  contract trading filter skipped: {type(e).__name__} {e}", flush=True)
     print(f"pool binance {len(symbols)} symbols", flush=True)
     clear_old_charts()
 

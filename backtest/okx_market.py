@@ -166,6 +166,15 @@ def _frame(rows: list) -> pd.DataFrame:
 
 def fetch_okx_klines(inst_id: str, bar: str, limit: int, start_ms: int | None = None) -> pd.DataFrame:
     """Most recent `limit` closed bars (or all closed bars since start_ms), oldest first."""
+    # T-76：非 live 的欧易永续不取数。
+    try:
+        import contract_trading_filter as CTF
+        if not CTF.is_tradable("okx", inst_id):
+            raise OkxError(f"{inst_id}: OKX swap not live")
+    except OkxError:
+        raise
+    except Exception:  # noqa: BLE001
+        pass
     if bar not in BAR_MS:
         raise ValueError(f"unsupported bar {bar}")
     step = BAR_MS[bar]
@@ -416,6 +425,12 @@ def load_okx_pool(path: Path = OKX_POOL_PATH, max_age: float = OKX_POOL_MAX_AGE_
         return []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return [s["instId"] if isinstance(s, dict) else str(s) for s in data.get("symbols") or []]
+        syms = [s["instId"] if isinstance(s, dict) else str(s) for s in data.get("symbols") or []]
     except (OSError, ValueError, KeyError):
         return []
+    try:  # T-76：剔除非 live 的欧易永续
+        import contract_trading_filter as CTF
+        syms = CTF.filter_symbols("okx", syms)
+    except Exception:  # noqa: BLE001
+        pass
+    return syms

@@ -298,7 +298,14 @@ def build_watchlist_entry(*, exchange: str, symbol: str, side: str, pattern: str
 
 def load_watchlist(path: Path = WATCHLIST) -> list[dict]:
     d = _read_json(path, {"structures": []})
-    return list(d.get("structures") or [])
+    items = list(d.get("structures") or [])
+    try:  # T-76：观察名单里已停盘/交割结算的合约不再做盘中触线检查
+        import contract_trading_filter as CTF
+        items = [e for e in items if not isinstance(e, dict) or not e.get("symbol")
+                 or CTF.is_tradable(str(e.get("exchange") or "binance"), str(e.get("symbol")))]
+    except Exception:  # noqa: BLE001
+        pass
+    return items
 
 
 # ------------------------------------------------------------------ per-structure check
@@ -354,7 +361,9 @@ def _evaluate_pattern_cull_and_score(
         PCS.attach_cull_and_score100(row, df)
         culled = bool(row.get("notify_blocked_by_cull") or row.get("pattern_cull"))
         meta = {
-            "score100": row.get("score100"),
+            # T-76：评分模块写的是 score100_total（没有 score100 键），盘中触线报文的 score100 一直为空；这里补上。
+            "score100": row.get("score100") if row.get("score100") is not None else row.get("score100_total"),
+            "score100_total": row.get("score100_total"),
             "score100_summary_line": row.get("score100_summary_line"),
             "sym_span_label": row.get("sym_span_label"),
             "pattern_cull_reasons": list(row.get("pattern_cull_reasons") or []),

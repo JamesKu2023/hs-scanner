@@ -155,6 +155,14 @@ def _okx_proxy(symbol: str, interval: str, limit: int, start_ms: int | None,
 def fetch(symbol: str, interval: str, limit: int, start_ms: int | None = None,
           end_ms: int | None = None, allow_okx_in_pool: bool = False) -> pd.DataFrame:
     """Raw klines (open bar included for Binance sources) as a DataFrame in the fapi column layout."""
+    # T-76：已交割/结算/非 TRADING 的币安永续不取数，也绝不回退到现货或欧易 K 线替代。
+    try:
+        import contract_trading_filter as CTF
+        _tradable = CTF.is_tradable("binance", symbol)
+    except Exception:  # noqa: BLE001
+        _tradable = True
+    if not _tradable:
+        raise SourceUnavailable(f"{symbol}: Binance contract not trading (settling/delisted); no spot fallback")
     m = mode()
     params: dict = {"interval": interval, "limit": limit}
     if start_ms is not None:
@@ -240,6 +248,11 @@ def build_pool_from_spot(top_n: int = 100, perps: set[str] | None = None, stable
     age filters of build_core_pool.py need fapi and are skipped.
     """
     perps = perps if perps is not None else load_perp_list()
+    try:  # T-76：现货回退建池也只保留 TRADING 的 USDT 永续
+        import contract_trading_filter as CTF
+        perps = set(CTF.filter_symbols("binance", sorted(perps)))
+    except Exception:  # noqa: BLE001
+        pass
     if not perps:
         raise SourceUnavailable("perp_symbols.json missing/empty")
     if stable is None:
