@@ -367,7 +367,7 @@ def format_notify_line(s: dict) -> str:
         "未回踩不追多（入场纪律，不扣发）",
         "未验证，建议风险 0.5%，只通知不下单",
     ]
-    return "概要：大周期首次突破颈线，已开始用小周期跟踪。先等待，暂不入场。\n" + "｜".join(parts)
+    return "概要：大周期首次突破颈线，观察预警、暂不入场、等待本周期站稳确认。\n" + "｜".join(parts)
 
 
 def eligible_ihs_rows(rows: list[dict]) -> list[dict]:
@@ -573,6 +573,14 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                     _CPL.append_candle_pattern_notify_text(sig, fields=("notify_body", "notify_line"))
                 except Exception as e:  # noqa: BLE001  annotation only
                     log(f"ihs-long candle text skip {sym}: {type(e).__name__}: {e}")
+                try:  # T-87：无量突破醒目标注（仅参考，不扣发）
+                    import break_volume_note as _BVN
+                    if _BVN.row_is_low_volume(sig):
+                        for _f in ("notify_line", "notify_body"):
+                            if isinstance(sig.get(_f), str):
+                                sig[_f] = _BVN.mark_summary(sig[_f])
+                except Exception:
+                    pass
                 signals.append(sig)
         stats["by_exchange"][exchange] = ex_stat
     stats["eligible"] = len(signals)

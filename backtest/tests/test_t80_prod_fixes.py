@@ -306,6 +306,9 @@ def test_long_mirror_unmirrors_live_fetched_5m_neckline():
         [t_break - 1 * step15, 1.441, 1.443, 1.436, 1.442, 100.0],
         [t_break,              1.442, 1.447, 1.440, 1.445, 150.0],
         [t_break + 1 * step15, 1.445, 1.448, 1.442, 1.446, 140.0],
+        # T-87（三栋 2026-12-19 16:11）：首次轻仓入场须本周期 15m 连续 3 根收盘站稳，补足第 3 根
+        [t_break + 2 * step15, 1.446, 1.448, 1.443, 1.4465, 140.0],
+        [t_break + 3 * step15, 1.4465, 1.448, 1.444, 1.4468, 140.0],
     ]
     # Live-fetched 5m bars: 3 consecutive closes above sloping neckline (~1.44567 -> 1.44511)
     bars_5m = [

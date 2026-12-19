@@ -391,3 +391,32 @@ def test_scan_yml_keeps_push_disabled_and_fast_watch_exists():
     assert 'HS_PUSH_DISABLED: "1"' in scan_yml
     fast_yml = (ROOT / ".github" / "workflows" / "stage-watch-fast.yml").read_text(encoding="utf-8")
     assert "hs-stage-watch-fast" in fast_yml and "gha_stage_watch.py" in fast_yml
+
+
+# ---------------------------------------------------------------- 10. T-87 首次轻仓入场本周期站稳确认 + 无量突破标注红线
+def test_t87_first_light_entry_uses_own_timeframe_confirmation():
+    src = _src("stage_tracking_followup.py")
+    assert "three = find_htf_confirm_first_entry(x, bars)" in src
+    assert STF.T87_HTF_CONFIRM_N == {"15m": 3, "1h": 3}
+    assert STF.T87_4H_CONFIRM_N == 2
+    assert STF.T87_4H_VOL_MULT == 1.5
+    s_hint = STF._STAGE_SUMMARY_BY_KIND["stage_first_entry_hint"]
+    assert s_hint.startswith("概要：本周期收盘站稳颈线外侧")
+    assert "小周期连续三根" not in s_hint
+    # T-85/T-86 小周期回攻跟踪与盘中破右肩即时预警不被改动
+    for k in ("stage_ltf_neck_retest_start", "stage_ltf_neck_reclaim_success",
+              "stage_rs_intrabar_pierce_alert", "stage_rs_reclaim_exit", "stage_rs_reject_second_entry"):
+        assert k in STF._STAGE_SUMMARY_BY_KIND or k in src
+
+
+def test_t87_first_break_summary_observation_only_and_low_volume_mark():
+    import break_volume_note as BVN
+    for name in ("notify_compose.py", "intrabar_touch_notify.py", "ihs_long_notify_path.py"):
+        s = _src(name)
+        assert "观察预警、暂不入场、等待本周期站稳确认" in s, name
+        assert "先等待，暂不入场" not in s, name
+    assert BVN.MARK == "⚠️ 无量突破、谨防假破"
+    marked = BVN.mark_summary("概要：本周期收盘站稳颈线外侧。\n阶段：x")
+    assert marked.splitlines()[0].startswith("概要：" + BVN.MARK)
+    assert BVN.is_low_volume(vol_ratio=0.8) and not BVN.is_low_volume(vol_ratio=1.2, volume_score=30)
+    assert 'HS_PUSH_DISABLED: "1"' in (ROOT / ".github" / "workflows" / "scan.yml").read_text(encoding="utf-8")

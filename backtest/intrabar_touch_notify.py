@@ -97,10 +97,16 @@ def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
         if ev.get("score100_summary_line"):
             body_core = body_core + "\n" + str(ev["score100_summary_line"])
         touch_summary = (
-            "概要：大周期首次突破颈线，已开始用小周期跟踪。先等待，暂不入场。"
+            "概要：大周期首次突破颈线，观察预警、暂不入场、等待本周期站稳确认。"
             if is_long else
-            "概要：大周期首次跌破颈线，已开始用小周期跟踪。先等待，暂不入场。"
+            "概要：大周期首次跌破颈线，观察预警、暂不入场、等待本周期站稳确认。"
         )
+        try:  # T-87：无量突破醒目标注（仅参考，不扣发）
+            import break_volume_note as _BVN
+            if _BVN.row_is_low_volume(ev):
+                touch_summary = _BVN.mark_summary(touch_summary)
+        except Exception:
+            pass
         line = NSL.prepend_status(
             body_core,
             stage="第一次通知（跌破颈线）",

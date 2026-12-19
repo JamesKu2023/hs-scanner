@@ -615,6 +615,32 @@ def apply_notify_presentation(sig: dict, delivery_delay: str | None = None) -> d
     # T-64：保留已生成的 T-57 三档综合加仓核算，防止 apply_notify_presentation 覆写丢失
     if sizing_block and not any(m in (out.get("notify_body") or "") for m in _sizing_marks):
         out["notify_body"] = ((out.get("notify_body") or "").rstrip() + "\n" + sizing_block).strip()
+    # T-87（三栋 2026-12-19 16:11）：首次破颈通知开头带「概要：…观察预警、暂不入场、等待本周期站稳确认」；
+    # 突破量能不足时概要醒目标「⚠️ 无量突破、谨防假破」。只改展示文字，不扣发、不改判定。
+    try:
+        _k = str(out.get("kind") or "")
+        _st = str(out.get("status") or "")
+        if (not _k.startswith("stage_") and _k != "touch" and "触线后收回" not in _st
+                and (_st == "可入场" or _st.startswith("已破位") or "破颈" in _st)
+                and out.get("pattern_cull") is not True
+                and not str(out.get("pattern_cull_status") or "").startswith("淘汰")):
+            import break_volume_note as _BVN
+            _summ = ("概要：大周期首次突破颈线，观察预警、暂不入场、等待本周期站稳确认。" if is_long
+                     else "概要：大周期首次跌破颈线，观察预警、暂不入场、等待本周期站稳确认。")
+            _low = _BVN.row_is_low_volume(out)
+            for _f in ("notify_body", "notify_line"):
+                _t = out.get(_f)
+                if not isinstance(_t, str) or not _t:
+                    continue
+                if not _t.startswith(("概要：", "阶段：")):
+                    _t = _summ + "\n" + _t
+                elif "先等待，暂不入场" in _t.split("\n")[0]:
+                    _t = _t.replace("已开始用小周期跟踪。先等待，暂不入场。", "观察预警、暂不入场、等待本周期站稳确认。", 1)
+                if _low:
+                    _t = _BVN.mark_summary(_t)
+                out[_f] = _t
+    except Exception:
+        pass
     return out
 
 

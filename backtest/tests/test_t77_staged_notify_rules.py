@@ -194,11 +194,14 @@ def test_three_stage_format_cumulative_text_omits_margin_when_disabled():
 # 2. Second notification: small-TF (5m) 3 consecutive closes with 0.618 entry (short & long)
 # ---------------------------------------------------------------------------
 def test_second_notification_small_tf_three_closes_short_and_long():
-    # HTF 15m bars: only 1 bar closed below neckline so HTF 3-close has NOT happened yet
+    # T-87（三栋 2026-12-19 16:11）：首次轻仓入场改由本周期 15m 连续 3 根收盘站稳确认；
+    # 原用例只有小周期 5m 3 根、15m 仅破位棒 1 根，按新口径不再发，故补足 15m 第 2、3 根收盘在颈下。
     htf_s = [
         _bar(T0 - 2 * STEP_15M, 102.0, 104.0, 101.0, 102.5),  # RS high = 104.0
         _bar(T0 - 1 * STEP_15M, 102.5, 102.6, 100.2, 100.4),
         _bar(T0, 100.4, 100.5, 98.0, 98.5),  # break bar
+        _bar(T0 + 1 * STEP_15M, 98.5, 98.8, 97.0, 97.5),
+        _bar(T0 + 2 * STEP_15M, 97.5, 97.8, 96.5, 97.0),
     ]
     # Small-TF 5m bars: 3 consecutive closes below neck=100.0, lowest low = 96.0
     # Wave 1 short: 104.0 -> 96.0 => 0.618 entry = 96.0 + 0.618*(104.0 - 96.0) = 100.944
@@ -233,8 +236,8 @@ def test_second_notification_small_tf_three_closes_short_and_long():
 
     txt_s = left_s[0]["text"]
     txt_l = left_l[0]["text"]
-    assert "小周期(5m)" in txt_s and "建议入场价（1浪回调0.618）" in txt_s and "TP1" in txt_s
-    assert "小周期(5m)" in txt_l and "建议入场价（1浪回调0.618）" in txt_l and "TP1" in txt_l
+    assert "15m连续3根收盘" in txt_s and "建议入场价（1浪回调0.618）" in txt_s and "TP1" in txt_s
+    assert "15m连续3根收盘" in txt_l and "建议入场价（1浪回调0.618）" in txt_l and "TP1" in txt_l
     assert "保证金" not in txt_s and "保证金" not in txt_l
     assert seen_s["entry"] == pytest.approx(100.944, rel=1e-4)
     # Long mirror: rs_low = 96.0, wave1_high = 104.0 => 104.0 - 0.618*(104.0 - 96.0) = 99.056
@@ -355,8 +358,8 @@ def test_second_notification_15u_not_suppressed_by_quant_gate():
     f_l = [c for c in cl if c.get("kind") == "stage_first_entry_hint"]
     assert f_s and f_s[0].get("_push") is True
     assert f_l and f_l[0].get("_push") is True
-    assert f_s[0]["text"].startswith("概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓（累计可亏上限 ")
-    assert f_l[0]["text"].startswith("概要：小周期连续三根收盘突破颈线，建议第一次入场，轻仓（累计可亏上限 ")
+    assert f_s[0]["text"].startswith("概要：本周期收盘站稳颈线外侧，确认有效跌破，建议第一次入场，轻仓（累计可亏上限 ")
+    assert f_l[0]["text"].startswith("概要：本周期收盘站稳颈线外侧，确认有效突破，建议第一次入场，轻仓（累计可亏上限 ")
 
 
 def test_branch_a_30u_emits_regardless_of_high_volume():
@@ -416,8 +419,8 @@ def test_branch_b_30u_second_break_emits_without_prior_35u():
 def test_all_12_summary_lines_short_and_long():
     pairs = [
         ("stage_first_entry_hint",
-         "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓（累计可亏上限 10U），入场价参考 1 浪回调的 0.618。",
-         "概要：小周期连续三根收盘突破颈线，建议第一次入场，轻仓（累计可亏上限 10U），入场价参考 1 浪回调的 0.618。"),
+         "概要：本周期收盘站稳颈线外侧，确认有效跌破，建议第一次入场，轻仓（累计可亏上限 10U），可切小周期择时入场，入场价参考 1 浪回调的 0.618。",
+         "概要：本周期收盘站稳颈线外侧，确认有效突破，建议第一次入场，轻仓（累计可亏上限 10U），可切小周期择时入场，入场价参考 1 浪回调的 0.618。"),
         ("stage_second_entry_hint",
          "概要：回攻颈线失败，提示加仓至正式仓（累计可亏上限 20U），在颈线价挂限价。",
          "概要：回攻颈线失败，提示加仓至正式仓（累计可亏上限 20U），在颈线价挂限价。"),

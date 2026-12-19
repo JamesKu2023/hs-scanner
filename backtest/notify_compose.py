@@ -128,9 +128,9 @@ def compose_short_body(row: dict) -> str:
                 situation = "盘中触线，未收盘"
             is_long_row = str(row.get("side") or "").lower() == "long" or str(row.get("pattern") or "").lower() == "ihs"
             summary = (
-                "概要：大周期首次突破颈线，已开始用小周期跟踪。先等待，暂不入场。"
+                "概要：大周期首次突破颈线，观察预警、暂不入场、等待本周期站稳确认。"
                 if is_long_row else
-                "概要：大周期首次跌破颈线，已开始用小周期跟踪。先等待，暂不入场。"
+                "概要：大周期首次跌破颈线，观察预警、暂不入场、等待本周期站稳确认。"
             )
             body = prepend_status(
                 body,
@@ -153,5 +153,12 @@ def compose(row: dict, df=None, *, side: str | None = None, touch_event: dict | 
     if touch_event:
         apply_touch_status(out, touch_event)
     out["original_status"] = original_status
-    out["candidate_notify_body"] = compose_long_body(out) if side == "long" else compose_short_body(out)
+    body_c = compose_long_body(out) if side == "long" else compose_short_body(out)
+    try:  # T-87：无量突破醒目标注（仅参考，不扣发）
+        import break_volume_note as _BVN
+        if "观察预警、暂不入场、等待本周期站稳确认" in (body_c or "") and _BVN.row_is_low_volume(out):
+            body_c = _BVN.mark_summary(body_c)
+    except Exception:
+        pass
+    out["candidate_notify_body"] = body_c
     return out
