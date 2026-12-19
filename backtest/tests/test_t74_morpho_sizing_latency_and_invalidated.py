@@ -110,7 +110,9 @@ def test_break_sizing_attach_syncs_notify_lines_and_reports_real_error_on_failur
     assert s2["t57_sizing_status"] == "failed"
     assert "NOT_FOUND" in s2["t57_sizing_error"]
     assert "非报文截断" in s2["t57_sizing_note"]
-    assert s2["notify_body"] == "首次破颈正文"
+    # 2026-12-19 09:57：核算失败也不阻断通知；正文只多出一行具体盈亏比（原文保留）
+    assert s2["notify_body"].startswith("首次破颈正文")
+    assert "盈亏比参考：盈亏比" in s2["notify_body"]
 
 
 # ------------------------------------------------------------------ 2. Pre-confirmation invalidated fix

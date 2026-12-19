@@ -333,6 +333,11 @@ def load_tracked(now_ms: int):
     return out, skipped
 
 
+# OKX history-candles 小时及以上周期必须大写（1H/4H），小写 1h/4h 返回 51000 空数据，
+# 导致欧易 1H/4H 票（如 DGAI 4H）阶段跟踪每轮 eval 失败、从未进入跟踪。
+_OKX_BAR = {"15m": "15m", "1h": "1H", "4h": "4H"}
+
+
 def fetch_bars(x: dict, now_ms: int):
     st = x["step"]
     start = min(x["tb"], x["rs_t"]) - st
@@ -352,7 +357,7 @@ def fetch_bars(x: dict, now_ms: int):
         after = end + st
         while True:
             u = (f"https://www.okx.com/api/v5/market/history-candles?instId={x['symbol']}"
-                 f"&bar={x['tf']}&after={after}&limit=100")
+                 f"&bar={_OKX_BAR.get(str(x['tf']).lower(), x['tf'])}&after={after}&limit=100")
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
             data = json.load(urllib.request.urlopen(req, timeout=20)).get("data") or []
             if not data:
@@ -4079,6 +4084,11 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             continue
         try:
             cands = t57b_apply(x, bars, ticket_state, cands)  # T-57b：记录各档参考价并按真实触发价双情景核算
+        except Exception:
+            pass
+        try:  # 三栋 2026-12-19 09:57：每条阶段通知带具体盈亏比；加仓节点带加仓后合并盈亏比。只展示。
+            import notify_rr_text as _RRT
+            cands = _RRT.annotate_stage_candidates(x, bars, ticket_state, cands)
         except Exception:
             pass
         cands = apply_stale_backfill_guard(cands, x, now_ms, bars=bars)

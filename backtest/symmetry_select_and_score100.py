@@ -1609,7 +1609,12 @@ def score_100(row: dict, preferred: dict, *, df=None, side: str = "short",
         miss_bits.append(htf_miss)
     miss_txt = ("；" + "；".join(miss_bits)) if miss_bits else ""
 
-    rr_lab = rr_tier if rr_tier else ("缺失" if rr_miss else "—")
+    # 三栋 2026-12-19 09:57：盈亏比一律显示具体数值（两位小数），不再写 A/B/C/D；无有效数值显示 —。
+    # score100_rr_tier 内部字段保留，仅改展示。
+    try:
+        rr_lab = f"{float(rr_val):.2f}" if rr_val is not None and np.isfinite(float(rr_val)) else "—"
+    except (TypeError, ValueError):
+        rr_lab = "—"
     # t516/t543：做空写支持做空/不支持/缺失；做多写支持做多/不支持/缺失；不再回退 A/B/C
     htf_sup = row.get("htf_short_support") if isinstance(row, dict) else None
     htf_long = row.get("htf_long_support") if isinstance(row, dict) else None

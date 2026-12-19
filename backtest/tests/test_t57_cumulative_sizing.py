@@ -187,12 +187,15 @@ class T57BreakNotice(unittest.TestCase):
             sig = dict(signal_id="binance|A", exchange="binance", symbol="A", official_entry=1, stop=1.1, notify_body="原文")
             with mock.patch.object(B.subprocess, "run", side_effect=exc):
                 self.assertEqual(B.attach_to_payload({"signals": [sig]}, log=logs.append), 0)
-            self.assertEqual(sig["notify_body"], "原文")
+            # 2026-12-19 09:57：核算失败也不阻断通知；正文只多出一行具体盈亏比（原文保留）
+            self.assertTrue(sig["notify_body"].startswith("原文"))
+            self.assertIn("盈亏比参考：盈亏比", sig["notify_body"])
         bad = mock.Mock(); bad.returncode = 1; bad.stdout = "oops"; bad.stderr = ""
         sig = dict(signal_id="binance|A", exchange="binance", symbol="A", official_entry=1, stop=1.1, notify_body="原文")
         with mock.patch.object(B.subprocess, "run", return_value=bad):
             B.attach_to_payload({"signals": [sig]}, log=logs.append)
-        self.assertEqual(sig["notify_body"], "原文")
+        self.assertTrue(sig["notify_body"].startswith("原文"))
+        self.assertIn("盈亏比参考：盈亏比", sig["notify_body"])
         self.assertTrue(any("超时" in x for x in logs))
         self.assertEqual(B.attach_to_payload(None), 0)
 

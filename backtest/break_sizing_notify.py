@@ -296,6 +296,14 @@ def attach_to_payload(payload: dict, log=_noop, total_budget_s: float = 20.0) ->
         for sig in sigs:
             if isinstance(sig, dict) and attach_to_signal(sig, log=log, deadline=deadline):
                 n += 1
+        # 三栋 2026-12-19 09:57：首次通知（收盘破颈 / 盘中触线 / 倒头肩）一律带具体盈亏比数值。只展示。
+        try:
+            import notify_rr_text as _RRT
+            for sig in sigs:
+                if isinstance(sig, dict) and not str(sig.get("signal_id") or "").startswith("stage"):
+                    _RRT.append_first_notice_rr(sig)
+        except Exception as e:  # noqa: BLE001
+            log(f"notify rr attach error: {type(e).__name__}: {e}")
         # Keep top-level notify_lines in sync with updated signal notify_line (fixes ihs-long)
         if isinstance(payload.get("notify_lines"), list) and len(payload["notify_lines"]) == len(sigs):
             payload["notify_lines"] = [
