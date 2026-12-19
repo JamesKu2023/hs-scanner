@@ -617,6 +617,32 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_retest_success_exit|46b7af3e94fc119acdb25252": {
+   "at": "2026-12-20T04:45:35+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_retest_success_exit_46b7af3e94fc119acdb25252.json",
+   "kind": "stage_retest_success_exit",
+   "push": true,
+   "source_event_id": "evt-5a12a886515379feb20efb3ed432540bee74f325f4f526c6fc5a493e9ece0a38",
+   "notification_id": "notification-90215e168c2a2581979b740e6055cb2a",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T04:45:39+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|13b049e5a728c93939b87535": {
+   "at": "2026-12-20T04:45:35+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_13b049e5a728c93939b87535.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true,
+   "source_event_id": "evt-5a12a886515379feb20efb3ed432540bee74f325f4f526c6fc5a493e9ece0a38",
+   "notification_id": "notification-0b612fffb0f8cf84ead84f353bfbb591",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T04:45:39+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -969,7 +995,7 @@
     "1.272"
    ],
    "reached_fib10": true,
-   "retest_final": "回攻进行中/未决（窗口结束）",
+   "retest_final": "回攻成功",
    "hv_warn_bars": [],
    "t85_start_episodes": [
     "1"
@@ -1018,7 +1044,11 @@
    "branch_b_second_hinted": true,
    "branch_b_rs_reject_i": 15,
    "branch_b_rs_reject_close_ms": 1797711300000,
-   "second_entry_hinted": true
+   "second_entry_hinted": true,
+   "no_more_entry": true,
+   "terminal_reason": "rs_reclaim_failed",
+   "rs_reclaim_exit_emitted": true,
+   "terminal_at": "2026-12-20T04:45:38+08:00"
   }
  },
  "delivered_tickets": {
