@@ -1,7 +1,7 @@
 name: tests
 on:
   push:
-    paths: ["backtest/**", "research/**", "requirements*.txt", ".github/workflows/tests.yml"]
+    paths: ["backtest/**", "research/**", "tests/**", "scripts/**", "position_calc/**", "requirements*.txt", ".github/workflows/tests.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,3 +19,7 @@ jobs:
       - run: python -m pip install --disable-pip-version-check -q -r requirements-dev.txt
       - name: Run active production core regression suite
         run: cd backtest && python -m pytest -q tests/test_gha_chain.py tests/test_t5*.py tests/test_t6*.py tests/test_t7*.py tests/test_t8*.py -p no:cacheprovider
+      - name: Red-line contract & runtime notify guard tests (T-83)
+        run: python -m pytest -q tests/test_redline_contracts.py tests/test_notify_guard.py -p no:cacheprovider
+      - name: Preflight dry-run (offline, read-only, never sends webhook) (T-83)
+        run: python3 scripts/preflight_dry_run.py --offline

@@ -2975,6 +2975,16 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             # Rule 7: already-tracking tickets must not be arbitrarily cancelled/suppressed by invalidated
             ticket_state["retest_dip_observed"] = True
 
+    # T-83 第二道防线：时间托底/跨度滞留离场只在已申报实盘时生成；在候选上标注实盘标记，
+    # 供推送出口 notify_guard 识别（未带标记的离场候选在出口被拦截）。只加标注，不改触发条件。
+    if _has_live_pos:
+        for _c in out:
+            if isinstance(_c, dict) and _c.get("kind") in ("stage_time_floor_exit", "stage_span_stall_exit"):
+                _c["has_live_position"] = True
+                for _s in _c.get("signals") or []:
+                    if isinstance(_s, dict):
+                        _s["has_live_position"] = True
+
     if not x.get("_skip_initial_sizing"):
         return enrich_stage_candidates(x, bars, out)
     return out

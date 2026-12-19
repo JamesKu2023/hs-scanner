@@ -275,6 +275,16 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
     signals unmarked so a later run can still send them.
     """
     decorate_payload(payload)
+    # T-83 第二道防线：外发前统一硬拦截（未申报实盘的时间托底/跨度滞留离场、淘汰形态、快照明确下架合约）。
+    # 文案红线只记日志不拦截；guard 自身异常一律放行，绝不吞掉合法过门信号。
+    try:
+        import notify_guard as _NG
+        _g = _NG.apply_runtime_guard(payload, log=log)
+        if _g.get("blocked"):
+            log(f"notify_guard blocked payload; webhook not sent kind={payload.get('kind')}")
+            return 0, "guard_blocked", "blocked by notify_guard"
+    except Exception as _ge:  # noqa: BLE001
+        log(f"notify_guard skip: {type(_ge).__name__}: {_ge}")
     if push_disabled():
         log(f"push disabled (standby: {PUSH_DISABLED_FLAG.name} / HS_PUSH_DISABLED); webhook not sent "
             f"kind={payload.get('kind')} n={len(payload.get('signals') or [])}")
