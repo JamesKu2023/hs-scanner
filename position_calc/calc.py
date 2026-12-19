@@ -32,6 +32,8 @@ DEFAULT_TAKER = {"okx": Decimal("0.0005"), "binance": Decimal("0.0004")}
 DEFAULT_SLIPPAGE_BPS = Decimal("5")  # 0.05%
 DEFAULT_FUNDING_SETTLEMENTS = 0
 DEFAULT_EXTRA_HEADROOM = Decimal("0.5")  # USDT buffer beyond MM+liq fee at stress
+DEFAULT_BUFFER_MULT = Decimal("1.10")  # 1.10x safety buffer beyond stress stop distance
+DEFAULT_BUFFER_PCT = Decimal("0")      # optional extra price-% buffer
 
 
 class CalcError(Exception):
@@ -508,6 +510,8 @@ class Assumptions:
     funding_settlements: int
     funding_rate_abs: Decimal
     extra_headroom_usdt: Decimal
+    buffer_mult: Decimal = DEFAULT_BUFFER_MULT
+    buffer_pct: Decimal = DEFAULT_BUFFER_PCT
 
 
 @dataclass
@@ -614,6 +618,11 @@ def compute(
     chosen = None
     chosen_liq = None
     chosen_margin = None
+    buf_mult = getattr(assumptions, "buffer_mult", DEFAULT_BUFFER_MULT)
+    buf_pct = getattr(assumptions, "buffer_pct", DEFAULT_BUFFER_PCT)
+    stress_dist = (stress - entry) if side == "short" else (entry - stress)
+    need_dist = stress_dist * buf_mult + entry * buf_pct / Decimal("100")
+
     for lev in range(max_lev, 0, -1):
         margin = notional / Decimal(lev)
         if inst.exchange == "okx":
@@ -622,31 +631,37 @@ def compute(
             # re-pick tier by notional (independent of lev)
             liq = binance_liq_price_v2(side, entry, bq, margin, tier.mmr, tier.cum_fast)
 
+        # Long position whose liq <= 0 cannot be liquidated even at price 0
+        if side == "long" and liq <= 0:
+            chosen = lev
+            chosen_liq = liq
+            chosen_margin = margin
+            break
+
         if not liq_beyond_stop(side, liq, stress):
             continue
 
+        # Anti-liquidation safety line: strictly beyond stress by >= 1 tick AND >= buffer_mult * stress_dist + buffer_pct
+        if side == "short":
+            safe_line = max(stress + inst.tick_sz, entry + need_dist)
+            if liq < safe_line:
+                continue
+        else:
+            safe_line = min(stress - inst.tick_sz, entry - need_dist)
+            if liq > safe_line:
+                continue
+
         # equity at stress must stay above MM + assumed liq fee + headroom
-        # PnL at stress for linear USDT: short (entry-stress)*bq ; long (stress-entry)*bq wait:
         pnl = (entry - stress) * bq if side == "short" else (stress - entry) * bq
         equity = margin + pnl
         mm_amt = (bq * stress) * tier.mmr
         if inst.exchange == "binance":
             mm_amt = (bq * stress) * tier.mmr - tier.cum_fast
-            # maintenance margin amount at price P ~= qty*P*mmr - cumB
         liq_fee = (bq * stress) * assumptions.taker_fee_rate
         need = mm_amt + liq_fee + assumptions.extra_headroom_usdt
         if equity <= need:
             continue
-        # distance buffer: require liq at least 1 tick beyond stress
-        if side == "short" and liq <= stress + inst.tick_sz:
-            continue
-        if side == "long" and liq >= stress - inst.tick_sz:
-            continue
-        # 强平距离须至少为止损距离的 2 倍，避免强平价贴着止损，插针或标记价格偏离时先爆仓。
-        stop_dist = (stop - entry) if side == "short" else (entry - stop)
-        liq_dist = (liq - entry) if side == "short" else (entry - liq)
-        if stop_dist <= 0 or liq_dist < (stop_dist * Decimal("2")):
-            continue
+
         chosen = lev
         chosen_liq = liq
         chosen_margin = margin

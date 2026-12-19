@@ -29,7 +29,8 @@ def _resolve_three_stage_py() -> Path:
 THREE_STAGE_PY = _resolve_three_stage_py()
 VENV_PY = Path("/workspace/venv/bin/python")
 TIMEOUT_S = float(os.environ.get("T57_BREAK_SIZING_TIMEOUT_S", "6"))
-MARK = "三档综合加仓核算"
+MARK = "四档综合加仓核算"
+MARKS = ("四档综合加仓核算", "三档综合加仓核算")
 _CACHE: dict = {}
 _CACHE_TTL_S = 600
 
@@ -170,26 +171,72 @@ def _short_err(stderr: str, rc: int) -> str:
     return tail
 
 
+def _sig_tf(sig: dict) -> str:
+    raw = str(sig.get("tf") or sig.get("timeframe") or "").strip().lower()
+    if raw in ("4h", "240", "240m", "h4"):
+        return "4h"
+    if raw in ("1h", "60", "60m", "h1"):
+        return "1h"
+    if raw in ("15m", "15", "15min", "m15"):
+        return "15m"
+    sid = str(sig.get("signal_id") or "").lower()
+    if "|4h|" in sid or "_4h_" in sid or "4h" in raw:
+        return "4h"
+    if "|1h|" in sid or "_1h_" in sid or "1h" in raw:
+        return "1h"
+    return "15m"
+
+
+def _sig_score100(sig: dict) -> float | None:
+    for k in ("score100", "score_100", "total_score"):
+        v = _to_float(sig.get(k))
+        if v is not None:
+            return v
+    return None
+
+
+def _sig_rr(sig: dict, side: str, entry, stop) -> float | None:
+    e = _to_float(entry)
+    s = _to_float(stop)
+    t = _to_float(sig.get("target_1h") if sig.get("target_1h") is not None else sig.get("tp1"))
+    if e is None or s is None or t is None:
+        return None
+    risk = (e - s) if side == "long" else (s - e)
+    rew = (t - e) if side == "long" else (e - t)
+    if risk <= 0:
+        return None
+    return rew / risk
+
+
 def fetch_block_with_reason(
-    exchange: str, symbol: str, side: str, entry, stop, log=_noop, timeout: float | None = None
+    exchange: str, symbol: str, side: str, entry, stop, log=_noop, timeout: float | None = None,
+    *, tf: str | None = None, score100: float | None = None, rr: float | None = None,
 ) -> tuple[str | None, str | None]:
     """Return (text_block, error_reason). Never raises."""
     timeout = TIMEOUT_S if timeout is None else timeout
-    key = (exchange, symbol, side, str(entry), str(stop))
+    tf_s = (tf or "15m").lower()
+    sc_s = f"{score100:.2f}" if score100 is not None else ""
+    rr_s = f"{rr:.4f}" if rr is not None else ""
+    key = (exchange, symbol, side, str(entry), str(stop), tf_s, sc_s, rr_s)
     hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < _CACHE_TTL_S:
         return hit[1], None
     py = str(VENV_PY if VENV_PY.exists() else sys.executable)
     last_err = None
     attempts = 2 if timeout >= 2.0 else 1
+    cmd = [py, str(THREE_STAGE_PY), "--exchange", exchange, "--symbol", symbol, "--side", side,
+           "--entry", str(entry), "--stop", str(stop), "--tf", tf_s, "--json"]
+    if score100 is not None:
+        cmd += ["--score100", str(score100)]
+    if rr is not None:
+        cmd += ["--rr", str(rr)]
     for attempt in range(attempts):
         per_try = timeout
         try:
             env = dict(os.environ)
             env.setdefault("CALC_HTTP_TIMEOUT_S", str(max(2.5, min(per_try - 1.0, 4.5))))
             p = subprocess.run(
-                [py, str(THREE_STAGE_PY), "--exchange", exchange, "--symbol", symbol, "--side", side,
-                 "--entry", str(entry), "--stop", str(stop), "--json"],
+                cmd,
                 capture_output=True, text=True, timeout=per_try, env=env,
             )
             out = (p.stdout or "").strip()
@@ -203,7 +250,7 @@ def fetch_block_with_reason(
                 data, include_formula=False, include_margin=False
             )
             text = text.rstrip() + "\n（按建议入场价与官方止损估算；未回踩不追，这不是入场通知。）" \
-                + "\n后续若触发第二/三档加仓通知，将按届时真实触发价分别重算“已入场需加多少”与“未入场单开多少”。" \
+                + "\n后续若触发正式仓/第一加仓/第二次重仓节点，将按届时真实触发价分别重算“已入场需加多少”与“未入场单开多少”。" \
                 + "\n纪律：逐仓同向合并持仓不拆分布止损，统一守同一止损线以锁死总可亏上限。"
             _CACHE[key] = (time.time(), text)
             return text, None
@@ -240,7 +287,7 @@ def attach_to_signal(sig: dict, log=_noop, deadline: float | None = None) -> boo
         if not fields:
             fields = ["notify_body"]
             sig["notify_body"] = sig.get("note") or ""
-        missing_fields = [f for f in fields if MARK not in (sig.get(f) or "")]
+        missing_fields = [f for f in fields if not any(m in (sig.get(f) or "") for m in MARKS)]
         if not missing_fields:
             sig.setdefault("t57_sizing_status", "ok")
             return False
@@ -250,10 +297,18 @@ def attach_to_signal(sig: dict, log=_noop, deadline: float | None = None) -> boo
             timeout = TIMEOUT_S
             if deadline is not None:
                 timeout = min(timeout, max(0.5, deadline - time.monotonic()))
-            block, err = fetch_block_with_reason(
-                _exchange(sig), str(sig.get("symbol") or ""), _side(sig), entry, stop,
-                log=log, timeout=timeout,
-            )
+            _s_side = _side(sig)
+            try:
+                block, err = fetch_block_with_reason(
+                    _exchange(sig), str(sig.get("symbol") or ""), _s_side, entry, stop,
+                    log=log, timeout=timeout,
+                    tf=_sig_tf(sig), score100=_sig_score100(sig), rr=_sig_rr(sig, _s_side, entry, stop),
+                )
+            except TypeError:
+                block, err = fetch_block_with_reason(
+                    _exchange(sig), str(sig.get("symbol") or ""), _s_side, entry, stop,
+                    log=log, timeout=timeout,
+                )
         if not block:
             reason = err or "未知原因"
             sig["t57_sizing_status"] = "failed"

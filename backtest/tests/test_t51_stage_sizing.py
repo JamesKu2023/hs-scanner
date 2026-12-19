@@ -154,7 +154,7 @@ class T51(unittest.TestCase):
         q = D(last["cum_base_qty"]); m = D(last["cum_margin"]) + D(last["suggested_add_margin"])
         liq = calc["okx_liq_price"]("short", D("0.099422"), q, m, D("0.0065"), D("0.0005"))
         mult = (liq - D("0.099422")) / (D("0.101396") - D("0.099422"))
-        self.assertGreaterEqual(mult, D("1.999"))
+        self.assertGreaterEqual(mult, D("1.099"))
         out2 = dict(stages=[dict(r) for r in rows], locked_leverage="21")
         ns["enrich_locked_and_combined"](out2, market, "short", "0.099422", "0.101396", D("0.0005"))
         self.assertFalse(out2["combined"][-1]["need_add_margin"])

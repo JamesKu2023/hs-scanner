@@ -54,7 +54,7 @@ def test_long_three_close_left_is_pushed_with_sizing(monkeypatch):
     assert "只记录不推送" not in text
     assert "连续三根收盘已在颈线外侧确认" in text
     assert "不提示追价" in text
-    assert ("三档综合加仓核算" in text) or ("仓位核算" in text)
+    assert ("四档综合加仓核算" in text) or ("三档综合加仓核算" in text) or ("仓位核算" in text)
     assert "待按真实价格核算" not in text
 
 

@@ -591,8 +591,9 @@ def apply_notify_presentation(sig: dict, delivery_delay: str | None = None) -> d
         out["note"] = (existing + ("\n" if existing else "") + vat).strip()
     prev_body = out.get("notify_body") or ""
     sizing_block = out.get("t57_sizing_text") or ""
-    if not sizing_block and "三档综合加仓核算" in prev_body:
-        idx_m = prev_body.find("三档综合加仓核算")
+    _sizing_marks = ("四档综合加仓核算", "三档综合加仓核算")
+    if not sizing_block and any(m in prev_body for m in _sizing_marks):
+        idx_m = min(prev_body.find(m) for m in _sizing_marks if m in prev_body)
         sizing_block = prev_body[idx_m:].strip()
     out["notify_body"] = out.get("note") or prev_body or ""
     # T-45/T-46：通知文案附各点位 K 线形态（只作参考；无命中不加行；异常不影响通知）
@@ -602,7 +603,7 @@ def apply_notify_presentation(sig: dict, delivery_delay: str | None = None) -> d
     except Exception:
         pass
     # T-64：保留已生成的 T-57 三档综合加仓核算，防止 apply_notify_presentation 覆写丢失
-    if sizing_block and "三档综合加仓核算" not in (out.get("notify_body") or ""):
+    if sizing_block and not any(m in (out.get("notify_body") or "") for m in _sizing_marks):
         out["notify_body"] = ((out.get("notify_body") or "").rstrip() + "\n" + sizing_block).strip()
     return out
 

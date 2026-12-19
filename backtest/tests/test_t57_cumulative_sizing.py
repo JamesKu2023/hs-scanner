@@ -72,7 +72,7 @@ class T57Plan(unittest.TestCase):
         self.assertEqual(D(t2["combined"]["size"]), D(p[1]["standalone"]["size"]))
         self.assertEqual(D(t3["combined"]["size"]), D(p[2]["standalone"]["size"]))
         for t in (t2, t3):
-            self.assertGreaterEqual(D(t["combined"]["liq_mult"]), D("2"))
+            self.assertGreaterEqual(D(t["combined"]["liq_mult"]), D("1.10"))
             self.assertFalse(t["combined"]["need_add_margin"])
 
     def test_okx_and_long(self):
@@ -82,7 +82,7 @@ class T57Plan(unittest.TestCase):
         out = build(side="long", stop="0.0945")
         self.assertNotIn("cumulative_error", out)
         self.assertTrue(out["cumulative_plan"][1]["if_prior_filled"]["need_add"])
-        self.assertGreaterEqual(D(out["cumulative_plan"][2]["if_prior_filled"]["combined"]["liq_mult"]), D("2"))
+        self.assertGreaterEqual(D(out["cumulative_plan"][2]["if_prior_filled"]["combined"]["liq_mult"]), D("1.10"))
 
     def test_existing_position_topup_and_no_add(self):
         out = build(existing={"qty": "20000", "entry": None, "margin": None})
@@ -155,7 +155,7 @@ class T57BreakNotice(unittest.TestCase):
         self.assertLessEqual(B.TIMEOUT_S, 6)
         body = payload["signals"][0]["notify_body"]
         self.assertTrue(body.startswith("原文"))
-        self.assertEqual(body.count(B.MARK), 1)
+        self.assertEqual(sum(body.count(m) for m in B.MARKS), 1)
         self.assertIn("目标总可亏50", body)
 
     def test_long_ihs_and_touch(self):
@@ -168,8 +168,8 @@ class T57BreakNotice(unittest.TestCase):
         with mock.patch.object(B.subprocess, "run", return_value=self._proc()) as m:
             self.assertEqual(B.attach_to_payload(payload), 2)
         self.assertIn("long", m.call_args_list[0].args[0])
-        self.assertIn(B.MARK, payload["signals"][0]["notify_line"])
-        self.assertIn(B.MARK, payload["signals"][1]["notify_body"])
+        self.assertTrue(any(m in payload["signals"][0]["notify_line"] for m in B.MARKS))
+        self.assertTrue(any(m in payload["signals"][1]["notify_body"] for m in B.MARKS))
 
     def test_stage_payload_and_missing_stop_skipped(self):
         payload = {"kind": "stage_first_entry_hint", "signals": [dict(signal_id="stage_x", stop=1, entry=1)]}
@@ -316,5 +316,5 @@ class T57bScenarios(unittest.TestCase):
                    stop=0.097815, notify_body="原文")
         with mock.patch.object(B.subprocess, "run", return_value=m):
             B.attach_to_payload({"signals": [sig]})
-        self.assertIn("后续若触发第二/三档加仓通知", sig["notify_body"])
+        self.assertIn("后续若触发正式仓/第一加仓/第二次重仓节点", sig["notify_body"])
         self.assertIn("不拆分布止损", sig["notify_body"])

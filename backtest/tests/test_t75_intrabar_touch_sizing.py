@@ -48,16 +48,16 @@ def test_touch_notice_has_three_tier_sizing_under_binance_451_both_sides(monkeyp
         sig = body["signals"][0]
         for f in ("notify_body", "notify_line", "note"):
             txt = sig[f]
-            assert "三档综合加仓核算（按目标总可亏 15/30/50" in txt, (side, f)
-            assert "锁定安全杠杆" in txt and "第一档" in txt and "保证金" not in txt and "预估强平价" in txt
+            assert "四档综合加仓核算（15m 稳健档(10/20/35/50)" in txt, (side, f)
+            assert "最高安全整数杠杆（锁定）" in txt and "第一档" in txt and "保证金" not in txt and "预估强平价" in txt
             assert "核算失败" not in txt
         assert sig["t57_sizing_status"] == "ok"
         assert body["notify_lines"] == [sig["notify_line"]]
         # scan_runner.post_webhook applies presentation (notify_body = note) then attaches again:
         SR.apply_notify_presentation(sig, None)
-        assert "锁定安全杠杆" in sig["notify_body"]
+        assert "最高安全整数杠杆（锁定）" in sig["notify_body"]
         BSN.attach_to_payload(body)
-        assert sig["notify_body"].count("锁定安全杠杆") == 1
+        assert sig["notify_body"].count("最高安全整数杠杆（锁定）") == 1
         assert body["notify_lines"][0] == sig["notify_line"]
 
 

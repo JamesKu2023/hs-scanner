@@ -964,8 +964,37 @@ def _fp(v):
     return s.rstrip("0").rstrip(".") if "." in s else s
 
 
+def _ticket_tf_score_rr(x: dict, entry_override=None) -> tuple[str, float | None, float | None]:
+    tf = str(x.get("tf") or "15m").strip().lower()
+    if tf not in ("15m", "1h", "4h"):
+        tf = "15m"
+    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+    sc = None
+    for k in ("score100", "score_100", "total_score"):
+        v = x.get(k) if x.get(k) is not None else row.get(k)
+        if v is not None:
+            try:
+                sc = float(v)
+                break
+            except (TypeError, ValueError):
+                pass
+    rr = None
+    try:
+        e = float(entry_override if entry_override is not None else (x.get("entry") or row.get("official_entry")))
+        s = float(x.get("stop") if x.get("stop") is not None else row.get("stop"))
+        t = float(x.get("tp1") if x.get("tp1") is not None else row.get("target_1h"))
+        side = _ticket_side(x)
+        risk = (e - s) if side == "long" else (s - e)
+        rew = (t - e) if side == "long" else (e - t)
+        if risk > 0:
+            rr = rew / risk
+    except Exception:
+        rr = None
+    return tf, sc, rr
+
+
 def run_three_stage(x: dict) -> tuple[dict | None, str | None]:
-    """Live three-stage sizing. Returns (data, None) or (None, reason). Never raises."""
+    """Live four-tier timeframe sizing. Returns (data, None) or (None, reason). Never raises."""
     entry = x.get("entry")
     stop = x.get("stop")
     if entry is None or stop is None:
@@ -973,15 +1002,21 @@ def run_three_stage(x: dict) -> tuple[dict | None, str | None]:
     ex = "okx" if (x.get("exchange") or "").lower() in ("okx", "okex") else "binance"
     sym = x.get("symbol") or ""
     side = _ticket_side(x)
-    key = (ex, sym, side, str(entry), str(stop))
+    tf, sc, rr = _ticket_tf_score_rr(x, entry_override=entry)
+    key = (ex, sym, side, str(entry), str(stop), tf, f"{sc:.2f}" if sc is not None else "", f"{rr:.4f}" if rr is not None else "")
     hit = _SIZE_CACHE.get(key)
     if hit and time.time() - hit[0] < _SIZE_CACHE_TTL_S:
         return hit[1], None
     py = str(VENV_PY if VENV_PY.exists() else sys.executable)
+    cmd = [py, str(THREE_STAGE_PY), "--exchange", ex, "--symbol", sym,
+           "--side", side, "--entry", str(entry), "--stop", str(stop), "--tf", tf, "--json"]
+    if sc is not None:
+        cmd += ["--score100", str(sc)]
+    if rr is not None:
+        cmd += ["--rr", str(rr)]
     try:
         p = subprocess.run(
-            [py, str(THREE_STAGE_PY), "--exchange", ex, "--symbol", sym,
-             "--side", side, "--entry", str(entry), "--stop", str(stop), "--json"],
+            cmd,
             capture_output=True, text=True, timeout=SIZE_FETCH_TIMEOUT_S,
         )
         out = (p.stdout or "").strip()
@@ -4171,7 +4206,17 @@ _STAGE_CASH_BY_KIND = {
     "stage_fourth_entry_hint": "20",
     "stage_rs_reject_third_entry": "50",
 }
-_BLOCK_MARKS = ("\n三档综合加仓核算", "\n仓位核算")
+_BLOCK_MARKS = ("\n四档综合加仓核算", "\n三档综合加仓核算", "\n仓位核算")
+_TIER_INDEX_BY_KIND = {
+    "stage_first_entry_hint": 1,
+    "stage_three_close_left": 1,
+    "stage_second_entry_hint": 2,
+    "stage_retest_fail_nonideal": 2,
+    "stage_rebreak_third_entry": 2,
+    "stage_third_entry_hint": 3,
+    "stage_rs_reject_third_entry": 3,
+    "stage_fourth_entry_hint": 4,
+}
 
 
 def _bar_close_at(bars: list, close_ms: int, step: int):
@@ -4181,14 +4226,21 @@ def _bar_close_at(bars: list, close_ms: int, step: int):
     return None
 
 
-def _run_scenario(x: dict, cash: str, price, prior: dict | None, locked, p1, tight) -> tuple[dict | None, str | None]:
+def _run_scenario(x: dict, cash: str, price, prior: dict | None, locked, p1, tight, tier_index: int | None = None) -> tuple[dict | None, str | None]:
     if price is None or x.get("stop") is None:
         return None, "缺触发价或止损"
     ex = "okx" if (x.get("exchange") or "").lower() in ("okx", "okex") else "binance"
     side = _ticket_side(x)
+    tf, sc, rr = _ticket_tf_score_rr(x, entry_override=price)
     py = str(VENV_PY if VENV_PY.exists() else sys.executable)
     cmd = [py, str(THREE_STAGE_PY), "--exchange", ex, "--symbol", x.get("symbol") or "", "--side", side,
-           "--entry", str(price), "--stop", str(x.get("stop")), "--scenario", str(cash), "--json"]
+           "--entry", str(price), "--stop", str(x.get("stop")), "--tf", tf, "--scenario", str(cash), "--json"]
+    if tier_index is not None:
+        cmd += ["--tier-index", str(tier_index)]
+    if sc is not None:
+        cmd += ["--score100", str(sc)]
+    if rr is not None:
+        cmd += ["--rr", str(rr)]
     if prior and prior.get("size") is not None and prior.get("avg") is not None:
         cmd += ["--prior-size", str(prior["size"]), "--prior-avg", str(prior["avg"])]
         if prior.get("basis"):
@@ -4257,40 +4309,51 @@ def t57b_apply(x: dict, bars: list, ticket_state: dict, cands: list[dict]) -> li
             if price is None:
                 price = x.get("entry")
             xx = dict(x, side=side)
-            if cash == "15":
+            t_idx = _TIER_INDEX_BY_KIND.get(c.get("kind"))
+            if cash == "15" or t_idx == 1:
                 data, _why = run_three_stage(dict(xx, entry=price))
                 ent = {"price": price, "confirm_close_ms": cms, "stop": x.get("stop")}
                 if data:
                     ent["locked"] = data.get("locked_leverage")
-                    s1 = next((p for p in data.get("cumulative_plan") or []
-                               if str(p.get("target_total_loss")) == "15"), None)
-                    if s1 and (s1.get("standalone") or {}).get("ok"):
-                        ent["size"] = s1["standalone"]["size"]
+                    plan0 = (data.get("cumulative_plan") or [None])[0]
+                    if plan0 and (plan0.get("standalone") or {}).get("ok"):
+                        ent["size"] = plan0["standalone"]["size"]
                 rec["15"] = ent
+                rec["1"] = ent
                 continue
-            locked = (rec.get("15") or {}).get("locked")
-            p1 = (rec.get("15") or {}).get("price")
+            r1 = rec.get("1") or rec.get("15") or {}
+            r2 = rec.get("2") or rec.get("30") or {}
+            r3 = rec.get("3") or rec.get("50") or {}
+            locked = r1.get("locked")
+            p1 = r1.get("price")
             prior = None
-            if cash == "30":
-                r15 = rec.get("15") or {}
-                if r15.get("size") is not None:
-                    prior = {"size": r15["size"], "avg": r15["price"],
-                             "basis": f"第一档记录：参考价 P1 {_fp(r15['price'])}，计划 {r15['size']}"}
+            if t_idx == 2 or cash == "30":
+                if r1.get("size") is not None:
+                    prior = {"size": r1["size"], "avg": r1["price"],
+                             "basis": f"第一档轻仓记录：参考价 P1 {_fp(r1['price'])}，计划 {r1['size']}"}
+            elif t_idx == 4 or cash == "20":
+                if r3.get("combined_size") is not None:
+                    prior = {"size": r3["combined_size"], "avg": r3["combined_avg"],
+                             "basis": f"按已记录前三档合并：均价 {_fp(float(r3['combined_avg']))}，合计 {r3['combined_size']}"}
+                elif r2.get("combined_size") is not None:
+                    prior = {"size": r2["combined_size"], "avg": r2["combined_avg"],
+                             "basis": f"按已记录前两档合并：均价 {_fp(float(r2['combined_avg']))}，合计 {r2['combined_size']}"}
+                elif r1.get("size") is not None:
+                    prior = {"size": r1["size"], "avg": r1["price"],
+                             "basis": f"仅第一档轻仓有记录：参考价 P1 {_fp(r1['price'])}，计划 {r1['size']}"}
             else:
-                r30 = rec.get("30") or {}
-                r15 = rec.get("15") or {}
-                if r30.get("combined_size") is not None:
-                    prior = {"size": r30["combined_size"], "avg": r30["combined_avg"],
-                             "basis": (f"按已记录第一、二档合并：均价 {_fp(float(r30['combined_avg']))}，"
-                                        f"合计 {r30['combined_size']}（P1 {_fp(r15.get('price'))}，P2 {_fp(r30.get('price'))}）")}
-                elif r30.get("standalone_size") is not None:
-                    prior = {"size": r30["standalone_size"], "avg": r30["price"],
-                             "basis": f"仅第二档有记录：按 P2 {_fp(r30['price'])} 单开目标总可亏30的计划数量"}
-                elif r15.get("size") is not None:
-                    prior = {"size": r15["size"], "avg": r15["price"],
-                             "basis": f"仅第一档有记录：按第一档参考价 P1 {_fp(r15['price'])} 与第一档计划数量计"}
-            tight = tight_protection_stop(xx, bars, ticket_state, price, side) if cash == "50" else None
-            sp, why = _run_scenario(xx, cash, price, prior, locked, p1, tight)
+                if r2.get("combined_size") is not None:
+                    prior = {"size": r2["combined_size"], "avg": r2["combined_avg"],
+                             "basis": (f"按已记录第一、二档合并：均价 {_fp(float(r2['combined_avg']))}，"
+                                        f"合计 {r2['combined_size']}（P1 {_fp(r1.get('price'))}，P2 {_fp(r2.get('price'))}）")}
+                elif r2.get("standalone_size") is not None:
+                    prior = {"size": r2["standalone_size"], "avg": r2["price"],
+                             "basis": f"仅第二档正式仓有记录：按 P2 {_fp(r2['price'])} 单开计划数量"}
+                elif r1.get("size") is not None:
+                    prior = {"size": r1["size"], "avg": r1["price"],
+                             "basis": f"仅第一档轻仓有记录：按第一档参考价 P1 {_fp(r1['price'])} 与第一档计划数量计"}
+            tight = tight_protection_stop(xx, bars, ticket_state, price, side) if (t_idx in (3, 4) or cash == "50") else None
+            sp, why = _run_scenario(xx, cash, price, prior, locked, p1, tight, tier_index=t_idx)
             label = STAGE_LABEL.get(cash, cash)
             if sp is None:
                 block = f"仓位核算（{label}）：暂未取到（{why}），入场前再核。只通知不下单。"
@@ -4310,6 +4373,8 @@ def t57b_apply(x: dict, bars: list, ticket_state: dict, cands: list[dict]) -> li
                 if tight is not None:
                     ent["tight_stop"] = tight
                 rec[cash] = ent
+                if t_idx:
+                    rec[str(t_idx)] = ent
             c["text"] = _swap_block(c.get("text") or "", block)
             for s in c.get("signals") or []:
                 s["text"] = _swap_block(s.get("text") or "", block)

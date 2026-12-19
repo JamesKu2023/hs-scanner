@@ -130,7 +130,8 @@ def stage_rr_line(x: dict, kind: str, ticket_state: dict, ref_close=None) -> str
             entry = x.get("entry") if x.get("entry") is not None else row.get("official_entry")
             basis = "官方入场"
     elif cash:
-        r = rec.get(cash) if isinstance(rec.get(cash), dict) else {}
+        _slot = {"30": "2", "50": "3", "20": "4"}.get(cash)
+        r = (rec.get(_slot) if _slot and isinstance(rec.get(_slot), dict) else None) or (rec.get(cash) if isinstance(rec.get(cash), dict) else {})
         if r.get("price") is not None:
             entry, basis = r["price"], "本次触发参考价"
         elif ref_close is not None:
@@ -142,7 +143,8 @@ def stage_rr_line(x: dict, kind: str, ticket_state: dict, ref_close=None) -> str
         basis = "官方入场"
     stop, stop_lab = official_stop, "官方止损"
     if cash:
-        r = rec.get(cash) if isinstance(rec.get(cash), dict) else {}
+        _slot = {"30": "2", "50": "3", "20": "4"}.get(cash)
+        r = (rec.get(_slot) if _slot and isinstance(rec.get(_slot), dict) else None) or (rec.get(cash) if isinstance(rec.get(cash), dict) else {})
         if r.get("tight_stop") is not None:
             stop, stop_lab = r["tight_stop"], "收紧保护止损"
     rr = rr_value(side, entry, tp1, stop)
@@ -152,7 +154,8 @@ def stage_rr_line(x: dict, kind: str, ticket_state: dict, ref_close=None) -> str
         return line
     line = (f"{RR_MARK}本次盈亏比 {rr_str(rr)}（本次入场参考 {_px(entry)}（{basis}）→ 官方 TP1 {_px(tp1)}，"
             f"{stop_lab} {_px(stop)}）")
-    r = rec.get(cash) if isinstance(rec.get(cash), dict) else {}
+    _slot = {"30": "2", "50": "3", "20": "4"}.get(cash)
+    r = (rec.get(_slot) if _slot and isinstance(rec.get(_slot), dict) else None) or (rec.get(cash) if isinstance(rec.get(cash), dict) else {})
     if r.get("combined_avg") is not None:
         m_avg = r["combined_avg"]
         m_rr = rr_value(side, m_avg, tp1, stop)
