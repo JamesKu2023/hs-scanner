@@ -264,6 +264,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_three_close_left|7cb4142ab11769d34d0ba73c": {
+   "at": "2026-12-19T14:09:13+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_three_close_left_7cb4142ab11769d34d0ba73c.json",
+   "kind": "stage_three_close_left",
+   "push": true,
+   "source_event_id": "evt-c77e63e316617709ee141ead39d98c1d1afebe96c339340066fdc35b5c7f9710",
+   "notification_id": "notification-38796e3a85b763be51e80ff7ee81ba33",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-19T14:09:16+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -430,6 +443,35 @@
    "retest_start_bar_ms": 1797638400000,
    "retest_start_bar": "12-19 08:00",
    "time_exit_emitted": true
+  },
+  "evt-c77e63e316617709ee141ead39d98c1d1afebe96c339340066fdc35b5c7f9710": {
+   "wave1_fib618": {
+    "rs_extreme": 0.0005477000000000398,
+    "wave1_extreme": 0.0005732000000000514,
+    "entry_618": 0.0005574409999999919,
+    "_unmirrored": true
+   },
+   "left_recorded": true,
+   "post_neck_extreme": 0.0005732000000000514,
+   "post_neck_extreme_bar": "12-19 13:00",
+   "retest_final": "窗口内未离开颈线",
+   "hv_warn_bars": [],
+   "t57b_stages": {
+    "15": {
+     "price": 0.0005618874999999999,
+     "confirm_close_ms": 1797659100000,
+     "stop": 0.0005408142857142858,
+     "locked": "9",
+     "size": "13674"
+    },
+    "1": {
+     "price": 0.0005618874999999999,
+     "confirm_close_ms": 1797659100000,
+     "stop": 0.0005408142857142858,
+     "locked": "9",
+     "size": "13674"
+    }
+   }
   }
  },
  "delivered_tickets": {
@@ -588,6 +630,57 @@
      "2.0": 0.5979
     },
     "valid_until_shanghai": "2026-12-19 12:00"
+   }
+  },
+  "evt-c77e63e316617709ee141ead39d98c1d1afebe96c339340066fdc35b5c7f9710": {
+   "event_id": "evt-c77e63e316617709ee141ead39d98c1d1afebe96c339340066fdc35b5c7f9710",
+   "signal_id": "ihs-long|okx|AKE-USDT-SWAP|1h|2026-12-18 22:00|可入场",
+   "exchange": "okx",
+   "symbol": "AKE-USDT-SWAP",
+   "tf": "1h",
+   "step": 3600000,
+   "side": "long",
+   "pattern": "ihs",
+   "source": "main_scan",
+   "t1": 1797588000000,
+   "y1": 0.0006063,
+   "t2": 1797616800000,
+   "y2": 0.0005876,
+   "tb": 1797656400000,
+   "rs_t": 1797649200000,
+   "L_ms": 1797573600000,
+   "stop": 0.0005408142857142858,
+   "entry": 0.0005618874999999999,
+   "tp1": 0.0006514374999999999,
+   "tp2": 0.0006962124999999998,
+   "rs": 0.0005477,
+   "rs_low": 0.0005477,
+   "head_low": 0.0005074,
+   "valid_until_shanghai": "2026-12-19 17:00",
+   "delivered_ms": 1797660504467,
+   "notification_id": "notification-44583648a06e478aa28d08f0cfe3b411",
+   "neck_note": "ihs_row",
+   "fib_ext": {
+    "1.0": 0.0006279,
+    "1.272": 0.0006497144,
+    "1.618": 0.0006774636000000001,
+    "2.0": 0.0007081
+   },
+   "row": {
+    "exchange": "okx",
+    "symbol": "AKE-USDT-SWAP",
+    "side": "long",
+    "pattern": "ihs",
+    "stop": 0.0005408142857142858,
+    "official_entry": 0.0005618874999999999,
+    "entry": 0.0005618874999999999,
+    "target_1h": 0.0006514374999999999,
+    "target_15h": 0.0006962124999999998,
+    "rs_low": 0.0005477,
+    "head_low": 0.0005074,
+    "y1": 0.0006063,
+    "y2": 0.0005876,
+    "valid_until_shanghai": "2026-12-19 17:00"
    }
   }
  }
