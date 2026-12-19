@@ -532,6 +532,26 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_retest_success_watch|1d070283be5d5b9de2b1638d": {
+   "at": "2026-12-20T03:30:17+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_retest_success_watch_1d070283be5d5b9de2b1638d.json",
+   "kind": "stage_retest_success_watch",
+   "push": false,
+   "source_event_id": "evt-5a12a886515379feb20efb3ed432540bee74f325f4f526c6fc5a493e9ece0a38"
+  },
+  "stage|stage_reclaim_early_exit|80169635a20798c056771b15": {
+   "at": "2026-12-20T03:30:17+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_80169635a20798c056771b15.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-5a12a886515379feb20efb3ed432540bee74f325f4f526c6fc5a493e9ece0a38",
+   "notification_id": "notification-bf64ba0945c853fb4bad7567a54eecb4",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T03:30:21+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -884,13 +904,21 @@
     "1.272"
    ],
    "reached_fib10": true,
-   "retest_final": "未到颈线反弹进行中/未决（窗口结束）",
+   "retest_final": "回攻进行中/未决（窗口结束）",
    "hv_warn_bars": [],
    "t85_start_episodes": [
     "1"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_wick_pierce_reclaim|1797708000000"
+   ],
+   "retest_started": true,
+   "retest_start_bar_ms": 1797707700000,
+   "retest_start_bar": "12-20 03:15",
+   "soft_reclaim_emitted": "soft_reclaim|1|12-20 02:15",
+   "retest_success_open": true,
+   "t90_reclaim_exit_keys": [
+    "htf_close_beyond_reclaim_line|1797707700000"
    ]
   }
  },
