@@ -294,3 +294,38 @@ def test_runtime_guard_wired_into_webhook_exit():
     i = s.index("def _post_webhook_http")
     j = s.index("requests.post(", i)
     assert "apply_runtime_guard" in s[i:j], "notify_guard 须在 webhook POST 之前执行"
+
+
+# ---------------------------------------------------------------------------
+# T-84 契约：通知附图链路 + 倒头肩横纵淘汰门与做空同一套
+# ---------------------------------------------------------------------------
+def test_t84_ihs_long_uses_same_cull_engine_as_short():
+    """倒头肩通知路径必须调用与做空相同的 pattern_cull_and_score100 淘汰（含横向/纵向/T-63）。"""
+    src = inspect.getsource(ILN)
+    assert "attach_cull_and_score100" in src
+    assert "notify_blocked_by_cull" in src
+    cull_src = inspect.getsource(S100.cull_decision)
+    assert "tall_spike_head_cull_reason" in cull_src
+    assert "SPAN_LR_LO" in cull_src and "SHOULDER_BAL_CULL" in cull_src
+
+
+def test_t84_ihs_long_signal_carries_compact_chart_spec_first():
+    src = inspect.getsource(ILN)
+    assert "build_compact_spec" in src and "attach_front" in src
+
+
+def test_t84_stage_candidates_carry_chart_spec():
+    src = inspect.getsource(STF)
+    assert "attach_stage_chart_spec(x, cands)" in src
+
+
+def test_t84_renderer_supports_long_and_short():
+    import render_from_payload as RFP
+    src = inspect.getsource(RFP)
+    assert "plot_ihs_long" in src and "plot_setup" in src
+    assert "--from-repo-state" in src
+
+
+def test_t84_gha_backs_up_ihs_charts():
+    src = (BT / "gha_runner.py").read_text(encoding="utf-8")
+    assert "backup_ihs_charts" in src

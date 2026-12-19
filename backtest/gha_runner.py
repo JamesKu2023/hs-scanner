@@ -114,6 +114,37 @@ def save_state() -> dict:
     return bars
 
 
+def _ihs_pushed_ids() -> set[str]:
+    try:
+        d = json.loads((HERE / "scan_out" / "ihs_long_notify_state.json").read_text(encoding="utf-8"))
+        return set((d.get("pushed") or {}).keys())
+    except (OSError, ValueError):
+        return set()
+
+
+def backup_ihs_charts(before: set[str]) -> int:
+    """T-84: copy charts of inverse H&S long signals first pushed in this run into charts/YYYY-MM-DD/.
+
+    IHS charts are drawn to scan_out/charts/<exchange>_<symbol>_<tf>_ihs.png and were never backed up,
+    so the committed charts/ folder had no 倒头肩图.
+    """
+    new = _ihs_pushed_ids() - set(before)
+    n = 0
+    day = datetime.now(TZ).strftime("%Y-%m-%d")
+    for sid in sorted(new):
+        parts = sid.split("|")
+        if len(parts) < 5 or parts[0] != "ihs-long":
+            continue
+        _, exch, sym, tf = parts[:4]
+        src = HERE / "scan_out" / "charts" / f"{exch}_{sym}_{tf}_ihs.png"
+        if src.exists():
+            d = CHARTS / day
+            d.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, d / f"{datetime.now(TZ).strftime('%H%M')}_{tf}_{exch}_{sym}_ihs.png")
+            n += 1
+    return n
+
+
 def backup_charts(before: set[str], after: dict) -> int:
     """Copy the PNG of every signal first pushed in this run into charts/YYYY-MM-DD/."""
     import scan_runner as SR
@@ -153,6 +184,7 @@ def main() -> int:
         f"webhook_secrets={'set' if os.environ.get('HS_WEBHOOK_KEY') and os.environ.get('HS_WEBHOOK_URL') else 'missing'} "
         f"push_disabled={SR.push_disabled()}")
     before = set((SR.load_state().get("pushed") or {}).keys())
+    ihs_before = _ihs_pushed_ids()
     rc = 0
     if need_15m or htf:
         try:
@@ -164,7 +196,7 @@ def main() -> int:
         log("nothing to scan (latest closed bars already scanned)")
     after = SR.load_state().get("pushed") or {}
     try:
-        n = backup_charts(before, after)
+        n = backup_charts(before, after) + backup_ihs_charts(ihs_before)
         if n:
             log(f"backed up {n} chart(s) into charts/")
     except Exception:

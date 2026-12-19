@@ -704,6 +704,13 @@ def check_structure(entry: dict, df: pd.DataFrame, ledger: dict) -> list[dict]:
                               score100_summary_line=score_meta.get("score100_summary_line"),
                               sym_span_label=score_meta.get("sym_span_label"),
                               detected_at_shanghai=_now_sh())
+                    try:  # T-84：盘中首破附图坐标（精简 chart_spec）
+                        import chart_payload_spec as _CPS
+                        _sp = _CPS.spec_from_touch(dict(ev, touch_i_open_ms=meta.get("touch_i_open_ms")), entry)
+                        if _sp:
+                            ev["chart_spec"] = _sp
+                    except Exception:
+                        pass
                     # 不写 touch_recorded：POST 失败会清 touch_sent，形成中仍可重试；
                     # 若重试时该根已收盘，走上面 historical 分支，不再 POST。
                     rec.update(touch_sent=True, **meta)

@@ -3831,6 +3831,23 @@ def ticket_from_signal_row(
     }
 
 
+def attach_stage_chart_spec(x: dict, cands: list) -> None:
+    """T-84: put a compact chart_spec (front key) on every stage candidate + its signal."""
+    import chart_payload_spec as _CPS
+    spec = x.get("chart_spec") if isinstance(x.get("chart_spec"), dict) else None
+    if spec is None:
+        spec = _CPS.spec_from_ticket(x)
+    if not isinstance(spec, dict):
+        return
+    for c in cands or []:
+        if not isinstance(c, dict):
+            continue
+        _CPS.put_front(c, "chart_spec", spec)
+        for sg in c.get("signals") or []:
+            if isinstance(sg, dict):
+                _CPS.attach_front(sg, spec)
+
+
 def register_delivered_tickets(
     rows: list[dict],
     *,
@@ -3855,6 +3872,8 @@ def register_delivered_tickets(
             tk = ticket_from_signal_row(r, delivered_ms=delivered_ms, source=source, notification_id=notification_id)
             if tk is None:
                 continue
+            if isinstance(r.get("chart_spec"), dict) and r["chart_spec"].get("compact"):
+                tk["chart_spec"] = r["chart_spec"]  # T-84：阶段通知据此带附图坐标
             eid = str(tk["event_id"])
             if eid not in deliv:
                 deliv[eid] = tk
@@ -4200,6 +4219,10 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
         try:  # 三栋 2026-12-19 09:57：每条阶段通知带具体盈亏比；加仓节点带加仓后合并盈亏比。只展示。
             import notify_rr_text as _RRT
             cands = _RRT.annotate_stage_candidates(x, bars, ticket_state, cands)
+        except Exception:
+            pass
+        try:  # T-84：阶段通知附图——精简 chart_spec 放 signal 最前（截断也不丢），只画图不改判定
+            attach_stage_chart_spec(x, cands)
         except Exception:
             pass
         cands = apply_stale_backfill_guard(cands, x, now_ms, bars=bars)

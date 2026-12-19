@@ -553,6 +553,19 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                     sig["chart"] = None
                     sig["chart_note"] = f"出图失败 {type(e).__name__}: {e}"
                     log(f"ihs-long annotate/chart skip {sym}: {type(e).__name__}: {e}")
+                # T-84：附图精简 chart_spec（放 signal 最前，webhook 截断也不丢），本机据此拉公开K线重画倒头肩图
+                try:
+                    import chart_payload_spec as _CPS
+                    _pr = dict(r)
+                    _pr.update({k: sig.get(k) for k in (
+                        "entry", "official_entry", "break_level", "neck", "stop",
+                        "target_1h", "target_15h", "rr", "neck_standard_angle_deg",
+                        "status", "exchange", "symbol", "wave_case") if sig.get(k) is not None})
+                    if sig.get("score100_summary_line"):
+                        _pr["score100_summary_line"] = sig.get("score100_summary_line")
+                    _CPS.attach_front(sig, _CPS.build_compact_spec(df, _pr, tf, side="long", tf_label=cfg["label"]))
+                except Exception as e:  # noqa: BLE001  chart only
+                    log(f"ihs-long chart_spec skip {sym}: {type(e).__name__}: {e}")
                 try:
                     import candle_pattern_labels as _CPL
                     if not sig.get("candle_pattern_labels"):

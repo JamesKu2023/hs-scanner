@@ -109,7 +109,7 @@ def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
             summary=touch_summary,
         )
         lines.append(line)
-        signals.append(dict(
+        _sig = dict(
             signal_id=signal_id_for_touch(ev),
             status=FT.STATUS_TOUCH,
             exchange=ev.get("exchange"), symbol=ev.get("symbol"),
@@ -122,7 +122,10 @@ def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
                 "rs_low", "rs_high", "right_shoulder_low", "right_shoulder_high",
                 "neck_standard_angle_deg", "score100", "score100_total", "score100_summary_line", "sym_span_label",
             ) if ev.get(k) is not None}
-        ))
+        )
+        if isinstance(ev.get("chart_spec"), dict):  # T-84：附图坐标放最前
+            _sig = dict({"chart_spec": ev["chart_spec"]}, **_sig)
+        signals.append(_sig)
     return dict(
         schema="intrabar_touch_v1",
         scan_time=_now(),
