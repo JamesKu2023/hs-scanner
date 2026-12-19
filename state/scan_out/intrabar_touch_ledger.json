@@ -3055,7 +3055,18 @@
   },
   "touch|binance|OPUSDT|15m|short|1797630300000": {},
   "touch|binance|DOGSUSDT|15m|short|1797631200000": {},
-  "touch|binance|AVNTUSDT|15m|short|1797630300000": {},
+  "touch|binance|AVNTUSDT|15m|short|1797630300000": {
+    "touch_recorded": true,
+    "pattern_cull": true,
+    "pattern_cull_reasons": [
+      "图上左/头 0.200 超出 [0.25,1.5]（3:15:30）",
+      "图上右/头 2.000 超出 [0.25,1.5]（3:15:30）",
+      "图上左/右 0.100 超出 [0.5,2.0]（3:15:30）"
+    ],
+    "touch_i_open_ms": 1797665400000,
+    "touch_bar_shanghai": "2026-12-19 15:30",
+    "touch_neck": 0.05638648648648648
+  },
   "touch|binance|OGUSDT|15m|short|1797621300000": {
     "touch_recorded": true,
     "std_angle_blocked": true,
@@ -3767,7 +3778,14 @@
     "settled": "close_other"
   },
   "touch|okx|LIT-USDT-SWAP|15m|short|1797643800000": {},
-  "touch|okx|PENGU-USDT-SWAP|15m|short|1797647400000": {},
+  "touch|okx|PENGU-USDT-SWAP|15m|short|1797647400000": {
+    "touch_recorded": true,
+    "historical_closed_touch": true,
+    "touch_i_open_ms": 1797664500000,
+    "touch_bar_shanghai": "2026-12-19 15:15",
+    "touch_neck": 0.0034479999999999997,
+    "settled": "close_confirmed"
+  },
   "touch|okx|EIGEN-USDT-SWAP|15m|short|1797646500000": {
     "touch_recorded": true,
     "historical_closed_touch": true,
@@ -3883,5 +3901,7 @@
     "touch_bar_shanghai": "2026-12-19 14:45",
     "touch_neck": 0.7883631578947369,
     "settled": "close_confirmed"
-  }
+  },
+  "touch|okx|PONS-USDT-SWAP|15m|long|1797633000000": {},
+  "touch|okx|ARX-USDT-SWAP|15m|long|1797633900000": {}
 }
