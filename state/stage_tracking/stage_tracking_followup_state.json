@@ -467,6 +467,45 @@
    "kind": "stage_reclaim_warn_no_add",
    "push": false,
    "source_event_id": "evt-78cfbc73efe7b1639f55d24af98c560e3d3fbeb93dfdc5da41b90dc5e9c660a8"
+  },
+  "stage|stage_three_close_left|6735d85e8ffabccf2beff2c7": {
+   "at": "2026-12-20T02:30:48+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_three_close_left_6735d85e8ffabccf2beff2c7.json",
+   "kind": "stage_three_close_left",
+   "push": true,
+   "source_event_id": "evt-5a12a886515379feb20efb3ed432540bee74f325f4f526c6fc5a493e9ece0a38",
+   "notification_id": "notification-5aeeda4c46465ef201a09de8446cd3c6",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T02:30:54+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_fib_1.0|85a49aa74ec9fe76943f0684": {
+   "at": "2026-12-20T02:30:48+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_fib_1.0_85a49aa74ec9fe76943f0684.json",
+   "kind": "stage_fib_1.0",
+   "push": true,
+   "source_event_id": "evt-5a12a886515379feb20efb3ed432540bee74f325f4f526c6fc5a493e9ece0a38",
+   "notification_id": "notification-05c5ba86f0b3254988de10fe939ea6d3",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T02:30:55+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_fib_1.272|949ef79eb2f5cc9f1917f37f": {
+   "at": "2026-12-20T02:30:48+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_fib_1.272_949ef79eb2f5cc9f1917f37f.json",
+   "kind": "stage_fib_1.272",
+   "push": true,
+   "source_event_id": "evt-5a12a886515379feb20efb3ed432540bee74f325f4f526c6fc5a493e9ece0a38",
+   "notification_id": "notification-80b0ce53ef8fd47ee69c23e564cd7b3d",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T02:30:55+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -786,7 +825,41 @@
    "terminal_at": "2026-12-19T18:12:10+08:00"
   },
   "evt-5a12a886515379feb20efb3ed432540bee74f325f4f526c6fc5a493e9ece0a38": {
-   "t57b_stages": {}
+   "t57b_stages": {
+    "15": {
+     "price": 0.7555,
+     "confirm_close_ms": 1797705000000,
+     "stop": 0.7688285714285714,
+     "locked": "33",
+     "size": "686"
+    },
+    "1": {
+     "price": 0.7555,
+     "confirm_close_ms": 1797705000000,
+     "stop": 0.7688285714285714,
+     "locked": "33",
+     "size": "686"
+    }
+   },
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1797705000000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 0.7668,
+    "wave1_extreme": 0.7494,
+    "entry_618": 0.7601532,
+    "entry_50": 0.7581
+   },
+   "left_recorded": true,
+   "post_neck_extreme": 0.7495,
+   "post_neck_extreme_bar": "12-20 02:00",
+   "fib_emitted": [
+    "1.0",
+    "1.272"
+   ],
+   "reached_fib10": true,
+   "retest_final": "未到颈线反弹进行中/未决（窗口结束）",
+   "hv_warn_bars": []
   }
  },
  "delivered_tickets": {
