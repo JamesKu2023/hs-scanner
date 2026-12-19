@@ -105,6 +105,7 @@ def wave1_fib618_entry(sig: dict) -> tuple[float | None, dict | None]:
         if curr_high <= rs_low:
             return None, None
         entry_618 = curr_high - 0.618 * (curr_high - rs_low)
+        entry_50 = curr_high - 0.50 * (curr_high - rs_low)
         if stop is not None and entry_618 <= stop:
             return None, None
         return entry_618, {
@@ -112,6 +113,7 @@ def wave1_fib618_entry(sig: dict) -> tuple[float | None, dict | None]:
             "rs_extreme": rs_low,
             "wave1_extreme": curr_high,
             "entry_618": entry_618,
+            "entry_50": entry_50,
         }
     else:
         rs_high = None
@@ -135,6 +137,7 @@ def wave1_fib618_entry(sig: dict) -> tuple[float | None, dict | None]:
         if curr_low >= rs_high:
             return None, None
         entry_618 = curr_low + 0.618 * (rs_high - curr_low)
+        entry_50 = curr_low + 0.50 * (rs_high - curr_low)
         if stop is not None and entry_618 >= stop:
             return None, None
         return entry_618, {
@@ -142,6 +145,7 @@ def wave1_fib618_entry(sig: dict) -> tuple[float | None, dict | None]:
             "rs_extreme": rs_high,
             "wave1_extreme": curr_low,
             "entry_618": entry_618,
+            "entry_50": entry_50,
         }
 
 
@@ -149,6 +153,7 @@ def _prices(sig: dict):
     e618, meta = wave1_fib618_entry(sig)
     if e618 is not None:
         sig["wave1_fib618_entry"] = e618
+        sig["wave1_fib50_entry"] = meta.get("entry_50") if isinstance(meta, dict) else None
         sig["wave1_fib618_meta"] = meta
         entry = e618
     else:
@@ -323,8 +328,10 @@ def attach_to_signal(sig: dict, log=_noop, deadline: float | None = None) -> boo
             rs_s = _fmt_px(float(meta618["rs_extreme"]))
             w1_s = _fmt_px(float(meta618["wave1_extreme"]))
             st_s = _fmt_px(float(stop))
+            e50_val = meta618.get("entry_50")
+            split_seg = f"｜分批限价参考 0.50：{_fmt_px(float(e50_val))} / 0.618：{e618_s}" if e50_val is not None else ""
             prefix_line = (
-                f"建议入场价（1浪回调0.618）：{e618_s}（1浪 {rs_s}→{w1_s}）"
+                f"建议入场价（1浪回调0.618）：{e618_s}（1浪 {rs_s}→{w1_s}）{split_seg}"
                 f"｜官方止损：{st_s}｜已开启小周期跟踪\n"
             )
         full_block = prefix_line + block

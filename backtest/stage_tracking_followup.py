@@ -680,12 +680,14 @@ def compute_wave1_fib618(
     if w1_low >= rs:
         return None
     entry_618 = w1_low + 0.618 * (rs - w1_low)
+    entry_50 = w1_low + 0.50 * (rs - w1_low)
     if entry_618 >= stop:
         return None
     return {
         "rs_extreme": rs,
         "wave1_extreme": w1_low,
         "entry_618": entry_618,
+        "entry_50": entry_50,
     }
 
 
@@ -2362,14 +2364,14 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
                             f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 盘中打穿右肩防线即时预警（未收盘）："
                             f"小周期（{lab}）{NRT.fmt(bar_open_ms)} {trig}已打穿右肩防线"
                             f"（{px_s}，右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}），暂未触及官方止损。"
-                            f"紧盯官方止损与本根小周期收盘；若收盘守住右肩安全侧将转回攻右肩失败，"
+                            f"严禁撤移官方止损！紧盯官方止损与本根小周期收盘；若收盘守住右肩安全侧将转回攻右肩失败，"
                             f"若触止损或收盘破右肩将建议止损离场。暂不加仓，只通知不下单。"
                         )
                         out.insert(0, build_stage_candidate(
                             kind=T86_INTRABAR_RS_KIND, x=x,
                             stage="盘中打穿右肩防线（未收盘预警）",
                             entry_hint="持仓紧盯止损、暂不加仓",
-                            situation="盘中影线/现价已打穿右肩防线（未收盘即时预警），紧盯官方止损与本根小周期收盘",
+                            situation="盘中影线/现价已打穿右肩防线（未收盘即时预警），严禁撤移官方止损，紧盯本根小周期收盘",
                             body=body, confirm_close_ms=now_ms,
                             extra_key=f"rs_pierce|{NRT.fmt(bar_open_ms)}", push=True,
                         ))
@@ -3987,7 +3989,7 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
     _w1 = ticket_state.get("wave1_fib618")
     if isinstance(_w1, dict) and not _w1.get("_unmirrored"):
         _uw1 = dict(_w1)
-        for _pk in ("rs_extreme", "wave1_extreme", "entry_618"):
+        for _pk in ("rs_extreme", "wave1_extreme", "entry_618", "entry_50"):
             if _uw1.get(_pk) is not None:
                 try:
                     _uw1[_pk] = P - float(_uw1[_pk])
@@ -4233,6 +4235,13 @@ def format_four_prices_block(
         f"四价位参考：入场价 {entry_s}｜离场价 {exit_s}｜"
         f"止损价 {_fp(stop)}（官方止损，不拆止损）｜止盈价 {tp_s}"
     )
+    _w1_meta = x.get("wave1_fib618") if isinstance(x.get("wave1_fib618"), dict) else (
+        row.get("wave1_fib618_meta") if isinstance(row.get("wave1_fib618_meta"), dict) else None
+    )
+    _e50 = (_w1_meta.get("entry_50") if _w1_meta else None) or x.get("wave1_fib50_entry") or row.get("wave1_fib50_entry")
+    _e618 = (_w1_meta.get("entry_618") if _w1_meta else None) or x.get("wave1_fib618_entry") or row.get("wave1_fib618_entry")
+    if _e50 is not None and _e618 is not None:
+        line += f"｜分批限价参考 0.50={_fp(_e50)} / 0.618={_fp(_e618)}"
     add_note = _STAGE_ADD_NOTE.get(kind)
     if add_note:
         line += f"｜仓位档位：{add_note}"
@@ -4709,6 +4718,418 @@ def t87_annotate_low_volume_break(x: dict, bars: list, cands: list) -> list:
     return cands
 
 
+
+
+# --------------------------------------------------------------------------- T-90: Post-entry reclaim layers & Tier 3/4 add-on hard gate
+def reclaim_line_for(side: str, neck: float, entry_price: float | None = None) -> float:
+    """Anchor reclaim line: short -> max(neck, entry), long -> min(neck, entry)."""
+    nk = float(neck)
+    if entry_price is None:
+        return nk
+    ep = float(entry_price)
+    return max(nk, ep) if str(side).lower() != "long" else min(nk, ep)
+
+
+def _rsi14(closes: list[float], period: int = 14) -> float | None:
+    if len(closes) < period + 1:
+        return None
+    gains = []
+    losses = []
+    for i in range(1, len(closes)):
+        d = closes[i] - closes[i - 1]
+        gains.append(max(d, 0.0))
+        losses.append(max(-d, 0.0))
+    avg_g = sum(gains[:period]) / period
+    avg_l = sum(losses[:period]) / period
+    for i in range(period, len(gains)):
+        avg_g = (avg_g * (period - 1) + gains[i]) / period
+        avg_l = (avg_l * (period - 1) + losses[i]) / period
+    if avg_l <= 0:
+        return 100.0 if avg_g > 0 else 50.0
+    rs = avg_g / avg_l
+    return 100.0 - (100.0 / (1.0 + rs))
+
+
+def _ema_full_series(values: list[float], period: int) -> list[float]:
+    if not values:
+        return []
+    k = 2.0 / (period + 1.0)
+    out = [float(values[0])]
+    for v in values[1:]:
+        out.append(float(v) * k + out[-1] * (1.0 - k))
+    return out
+
+
+def _macd_hist_pair(closes: list[float]) -> tuple[float | None, float | None]:
+    if len(closes) < 35:
+        return None, None
+    ema12 = _ema_full_series(closes, 12)
+    ema26 = _ema_full_series(closes, 26)
+    dif = [a - b for a, b in zip(ema12, ema26)]
+    dea = _ema_full_series(dif, 9)
+    hist = [d - s for d, s in zip(dif, dea)]
+    return hist[-2], hist[-1]
+
+
+def _is_reverse_engulfing(prev_bar, bar, side: str) -> bool:
+    _, po, _ph, _pl, pcl = _ohlc(prev_bar)
+    _, o, _h, _l, cl = _ohlc(bar)
+    prev_hi = max(po, pcl)
+    prev_lo = min(po, pcl)
+    prev_body = abs(pcl - po)
+    if str(side).lower() == "long":
+        return (cl < o) and (o >= prev_hi) and (cl <= prev_lo) and ((o - cl) > prev_body)
+    return (cl > o) and (cl >= prev_hi) and (o <= prev_lo) and ((cl - o) > prev_body)
+
+
+def evaluate_post_entry_reclaim_layers(
+    x: dict,
+    htf_bars: list,
+    ltf_bars: list | None,
+    *,
+    side: str | None = None,
+    entry_price: float | None = None,
+    start_ms: int | None = None,
+) -> dict:
+    """Layered post-entry reclaim risk warning & decisive early-exit hard boundaries (short & long mirrored).
+
+    Never alters official stop (RS ± 0.5*ATR). Price takes priority over lagging indicators.
+    """
+    sd = (side or _ticket_side(x)).lower()
+    is_long = (sd == "long")
+    rs_val = float(x["rs"]) if x.get("rs") is not None else (
+        float(x["rs_low"]) if (is_long and x.get("rs_low") is not None) else float(x["stop"])
+    )
+    step = int(x.get("step") or STEP.get(x.get("tf"), 900_000))
+    if start_ms is None:
+        start_ms = int(x.get("tb") or 0) + step
+
+    def _beyond(px: float, level: float) -> bool:
+        return (px <= level) if is_long else (px >= level)
+
+    def _strict_beyond(px: float, level: float) -> bool:
+        return (px < level) if is_long else (px > level)
+
+    htf_seq = [b for b in sorted(htf_bars or [], key=lambda r: int(r[0])) if int(b[0]) >= start_ms]
+    ltf_all = [
+        b for b in sorted(ltf_bars or [], key=lambda r: int(r[0]))
+        if not (len(b) >= 9 and (str(b[8]) == "0" or b[8] is False))
+    ]
+    ltf_seq_idx = [i for i, b in enumerate(ltf_all) if int(b[0]) >= start_ms]
+
+    # Priority 1: 主周期收盘越过右肩 -> 全平离场
+    for b in htf_seq:
+        t, o, h, l, cl = _ohlc(b)
+        if _beyond(cl, rs_val):
+            nk = neck_at(x, int(t))
+            rl = reclaim_line_for(sd, nk, entry_price)
+            return {
+                "level": "early_exit",
+                "action": "full_exit",
+                "rule": "htf_close_beyond_rs",
+                "bar_ms": int(t),
+                "is_htf": True,
+                "close": cl,
+                "reclaim_line": rl,
+                "rs": rs_val,
+                "reason": f"主周期收盘（{cl:.12g}）越过右肩（{rs_val:.12g}），价格失效直接建议全平离场，不看指标",
+                "evidence": {},
+            }
+
+    # Priority 2: 小周期放量实体越过右肩 -> 全平离场
+    for i in ltf_seq_idx:
+        b = ltf_all[i]
+        t, o, h, l, cl = _ohlc(b)
+        adverse_body = (cl < o) if is_long else (cl > o)
+        if _beyond(cl, rs_val) and adverse_body:
+            v = _vol(b)
+            vma = _bar_vol_ma20(ltf_all, i)
+            vratio = (v / vma) if (v is not None and vma and vma > 0) else None
+            if vratio is not None and vratio >= 1.5:
+                nk = neck_at(x, int(t))
+                rl = reclaim_line_for(sd, nk, entry_price)
+                return {
+                    "level": "early_exit",
+                    "action": "full_exit",
+                    "rule": "ltf_vol_body_beyond_rs",
+                    "bar_ms": int(t),
+                    "is_htf": False,
+                    "close": cl,
+                    "reclaim_line": rl,
+                    "rs": rs_val,
+                    "reason": f"小周期放量实体（量比 {vratio:.2f}×，收盘 {cl:.12g}）越过右肩（{rs_val:.12g}），建议全平离场",
+                    "evidence": {"vol_ratio": round(vratio, 2)},
+                }
+
+    # Priority 3: 主周期收盘越过站回线（含边界，影线不算）-> 全平离场，不看指标
+    for b in htf_seq:
+        t, o, h, l, cl = _ohlc(b)
+        nk = neck_at(x, int(t))
+        rl = reclaim_line_for(sd, nk, entry_price)
+        if _beyond(cl, rl):
+            return {
+                "level": "early_exit",
+                "action": "full_exit",
+                "rule": "htf_close_beyond_reclaim_line",
+                "bar_ms": int(t),
+                "is_htf": True,
+                "close": cl,
+                "reclaim_line": rl,
+                "rs": rs_val,
+                "reason": f"主周期收盘（{cl:.12g}）越过站回线（{rl:.12g}），价格优先不看指标，直接建议全平离场",
+                "evidence": {},
+            }
+
+    # Priority 4 & 5: 小周期站回线分层判断
+    if ltf_seq_idx:
+        closes_all = [float(_ohlc(b)[4]) for b in ltf_all]
+        run = 0
+        warn_hit = None
+        for i in ltf_seq_idx:
+            b = ltf_all[i]
+            t, o, h, l, cl = _ohlc(b)
+            nk = neck_at(x, int(t))
+            rl = reclaim_line_for(sd, nk, entry_price)
+            beyond_cl = _beyond(cl, rl)
+            wick_pierce = ((l <= rl) and (cl > rl)) if is_long else ((h >= rl) and (cl < rl))
+
+            v = _vol(b)
+            vma = _bar_vol_ma20(ltf_all, i)
+            vratio = (v / vma) if (v is not None and vma and vma > 0) else None
+            sub_closes = closes_all[: i + 1]
+            ema20 = _ema_series(sub_closes, 20)
+            rsi14 = _rsi14(sub_closes, 14)
+            mh_prev, mh_now = _macd_hist_pair(sub_closes)
+            macd_adv = (
+                (mh_prev is not None and mh_now is not None)
+                and ((mh_now < mh_prev and mh_now < 0) if is_long else (mh_now > mh_prev and mh_now > 0))
+            )
+            vol_exp = (vratio is not None and vratio >= 1.5)
+            rsi_50 = (rsi14 is not None and ((rsi14 < 50.0) if is_long else (rsi14 > 50.0)))
+            ev_dict = {
+                "vol_ratio": round(vratio, 2) if vratio is not None else None,
+                "vol_expand": vol_exp,
+                "ema20": round(ema20, 8) if ema20 is not None else None,
+                "rsi14": round(rsi14, 1) if rsi14 is not None else None,
+                "rsi_cross_50": rsi_50,
+                "macd_hist_expanding": macd_adv,
+            }
+
+            if beyond_cl:
+                run += 1
+            else:
+                run = 0
+
+            if run >= 2:
+                cond1 = False
+                if i >= 1 and vol_exp and _is_reverse_engulfing(ltf_all[i - 1], b, sd):
+                    cond1 = True
+                anchor = float(entry_price) if entry_price is not None else nk
+                span_to_rs = (anchor - rs_val) if is_long else (rs_val - anchor)
+                pushed = (anchor - cl) if is_long else (cl - anchor)
+                half_pushed = (span_to_rs > 0) and (pushed >= 0.5 * span_to_rs)
+                ema_out = (ema20 is not None) and _strict_beyond(cl, ema20)
+                rsi_strong = (rsi14 is not None) and ((rsi14 < 45.0) if is_long else (rsi14 > 55.0))
+                cond2 = bool(half_pushed and ema_out and rsi_strong)
+                if cond1 or cond2:
+                    triggers = []
+                    if cond1:
+                        triggers.append(f"放量（{vratio:.2f}×≥1.5×）反向实体吞没")
+                    if cond2:
+                        triggers.append(
+                            f"反推过半（已推进 {pushed / span_to_rs * 100:.0f}%≥50%）且站稳EMA20外侧（EMA20={ema20:.12g}）、RSI={rsi14:.1f}"
+                        )
+                    return {
+                        "level": "early_exit",
+                        "action": "reduce_or_exit",
+                        "rule": "ltf_two_close_reclaim_confirm",
+                        "bar_ms": int(t),
+                        "is_htf": False,
+                        "close": cl,
+                        "reclaim_line": rl,
+                        "rs": rs_val,
+                        "cond1_vol_engulf": cond1,
+                        "cond2_half_ema_rsi": cond2,
+                        "reason": f"小周期连收2根越过站回线（{rl:.12g}）且满足{' + '.join(triggers)}，建议果断减仓≥50%或全平",
+                        "evidence": ev_dict,
+                    }
+
+            if (run == 1) or wick_pierce:
+                warn_hit = {
+                    "level": "warn",
+                    "action": "warn_no_add",
+                    "rule": "ltf_single_close_beyond_reclaim" if run == 1 else "ltf_wick_pierce_reclaim",
+                    "bar_ms": int(t),
+                    "is_htf": False,
+                    "close": cl,
+                    "reclaim_line": rl,
+                    "rs": rs_val,
+                    "reason": (
+                        f"仅1根小周期收盘（{cl:.12g}）越过站回线（{rl:.12g}）"
+                        if run == 1 else
+                        f"小周期反抽刺入站回线（{rl:.12g}）内侧未站稳（收盘 {cl:.12g}）"
+                    ),
+                    "evidence": ev_dict,
+                }
+        if warn_hit is not None:
+            return warn_hit
+
+    return {"level": "none", "action": "hold", "rule": None, "reason": "", "evidence": {}}
+
+
+def _format_reclaim_evidence(ev: dict) -> str:
+    if not isinstance(ev, dict):
+        return ""
+    parts = []
+    if ev.get("vol_ratio") is not None:
+        tag = "（放量≥1.5×）" if ev.get("vol_expand") else ""
+        parts.append(f"反攻量比 {ev['vol_ratio']}×{tag}")
+    if ev.get("rsi14") is not None:
+        tag = "（破50轴）" if ev.get("rsi_cross_50") else ""
+        parts.append(f"RSI14={ev['rsi14']}{tag}")
+    if ev.get("macd_hist_expanding"):
+        parts.append("MACD柱反向扩张")
+    return "；".join(parts)
+
+
+def _append_post_entry_reclaim_candidates(
+    x: dict,
+    bars: list,
+    cut_ms: int,
+    ticket_state: dict,
+    cands: list[dict],
+) -> list[dict]:
+    """Emit T-90 layered reclaim warning / decisive early-exit candidates after valid break confirmation."""
+    valid_ms = int(ticket_state.get("valid_break_confirm_ms") or 0)
+    if valid_ms <= 0 or ticket_state.get("terminal_reason"):
+        return cands
+    existing_kinds = {str(c.get("kind") or "") for c in cands or [] if isinstance(c, dict)}
+    if existing_kinds & _T85_RS_EXIT_KINDS:
+        return cands
+
+    side = _ticket_side(x)
+    ltf_tf, ltf_step, ltf_bars = _t85_resolve_ltf(x, bars)
+    step = int(x.get("step") or STEP.get(x.get("tf"), 900_000))
+    rec = ticket_state.get("t57b_stages") if isinstance(ticket_state.get("t57b_stages"), dict) else {}
+    r1 = rec.get("1") or rec.get("15") or {}
+    entry_px = r1.get("price") if isinstance(r1, dict) and r1.get("price") is not None else x.get("entry")
+    res = evaluate_post_entry_reclaim_layers(
+        x, bars, ltf_bars, side=side, entry_price=entry_px, start_ms=valid_ms
+    )
+    lvl = res.get("level")
+    if lvl not in ("early_exit", "warn"):
+        return cands
+
+    bar_ms = int(res["bar_ms"])
+    bar_step = step if res.get("is_htf") else int(ltf_step or step)
+    cms = bar_ms + bar_step
+    if cms <= cut_ms:
+        return cands
+
+    side_word = "倒头肩做多" if side == "long" else "头肩顶做空"
+    ev_txt = _format_reclaim_evidence(res.get("evidence") or {})
+    ev_seg = f" 量化辅证：{ev_txt}。" if ev_txt else ""
+    dedup_key = f"{res.get('rule')}|{bar_ms}"
+
+    if lvl == "early_exit":
+        done = set(ticket_state.get("t90_reclaim_exit_keys") or [])
+        if dedup_key in done:
+            return cands
+        act_cn = "建议果断全平离场" if res.get("action") == "full_exit" else "建议果断减仓≥50%或全平"
+        body = (
+            f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 【{act_cn}】："
+            f"{res['reason']}。{ev_seg}"
+            f"严禁撤移交易所预挂官方止损（{_fp(x.get('stop'))}），只通知不下单。"
+        )
+        cand = build_stage_candidate(
+            kind="stage_reclaim_early_exit", x=x,
+            stage="建议离场",
+            entry_hint="禁加仓、按规则减仓或离场",
+            situation=res["reason"],
+            body=body, confirm_close_ms=cms,
+            extra_key=f"reclaim_exit|{res.get('rule')}|{NRT.fmt(bar_ms)}", push=True,
+        )
+        cand["t90_reclaim_layer"] = res
+        ticket_state["t90_reclaim_exit_keys"] = list(done | {dedup_key})
+        cands = list(cands) + [cand]
+    elif lvl == "warn":
+        done = set(ticket_state.get("t90_reclaim_warn_keys") or [])
+        if dedup_key in done:
+            return cands
+        body = (
+            f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 【风险警示·只预警不离场、禁加仓】："
+            f"{res['reason']}。{ev_seg}"
+            f"继续紧盯站回线（{_fp(res.get('reclaim_line'))}）与官方止损（{_fp(x.get('stop'))}），暂不加仓，只通知不下单。"
+        )
+        cand = build_stage_candidate(
+            kind="stage_reclaim_warn_no_add", x=x,
+            stage="回攻颈线成功（持仓风险警告）",
+            entry_hint="禁加仓、继续观察",
+            situation=res["reason"],
+            body=body, confirm_close_ms=cms,
+            extra_key=f"reclaim_warn|{res.get('rule')}|{NRT.fmt(bar_ms)}", push=True,
+        )
+        cand["t90_reclaim_layer"] = res
+        ticket_state["t90_reclaim_warn_keys"] = list(done | {dedup_key})
+        cands = list(cands) + [cand]
+    return cands
+
+
+def evaluate_tier34_add_gate(
+    *,
+    side: str,
+    tier_index: int | None,
+    trigger_price: float | None,
+    stop_price: float | None,
+    tp1_price: float | None,
+    prior_avg_price: float | None,
+    min_rr: float = 1.0,
+) -> dict:
+    """Hard gate for 3rd/4th tier add-ons (short & long mirrored).
+
+    Requires BOTH:
+      (a) standalone RR of this tier >= min_rr (1.0), AND
+      (b) prior combined average has positive breakeven buffer
+          (short: trigger_price < prior_avg_price; long: trigger_price > prior_avg_price).
+    """
+    if tier_index not in (3, 4):
+        return {"gated": False, "allowed": True, "reasons": [], "standalone_rr": None, "prior_buffer_ok": True}
+    is_long = str(side).lower() == "long"
+    reasons = []
+    standalone_rr = None
+    if trigger_price is not None and stop_price is not None and tp1_price is not None:
+        tp = float(trigger_price); st = float(stop_price); t1 = float(tp1_price)
+        risk = (tp - st) if is_long else (st - tp)
+        reward = (t1 - tp) if is_long else (tp - t1)
+        if risk > 0:
+            standalone_rr = reward / risk
+    rr_ok = (standalone_rr is not None) and (standalone_rr >= min_rr)
+    if not rr_ok:
+        rr_s = f"{standalone_rr:.2f}" if standalone_rr is not None else "无法计算"
+        reasons.append(f"本档独立盈亏比不足 {min_rr:.1f}（当前 {rr_s}）")
+
+    prior_buffer_ok = False
+    if trigger_price is not None and prior_avg_price is not None:
+        tp = float(trigger_price); pa = float(prior_avg_price)
+        prior_buffer_ok = (tp > pa) if is_long else (tp < pa)
+    if not prior_buffer_ok:
+        if prior_avg_price is None:
+            reasons.append("前档无保本缓冲（未记录前档合并均价）")
+        else:
+            reasons.append(
+                f"前档无保本缓冲（本次价 {_fp(trigger_price)} 未优于前档均价 {_fp(prior_avg_price)}）"
+            )
+
+    return {
+        "gated": True,
+        "allowed": bool(rr_ok and prior_buffer_ok),
+        "reasons": reasons,
+        "standalone_rr": round(standalone_rr, 4) if standalone_rr is not None else None,
+        "rr_ok": rr_ok,
+        "prior_buffer_ok": prior_buffer_ok,
+    }
+
+
 def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     """Dispatch: 头肩顶做空 uses the original logic; 倒头肩做多 uses the T-53 price mirror."""
     cands = (
@@ -4717,15 +5138,19 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
         else _evaluate_ticket_short(x, bars, cut_ms, ticket_state)
     )
     cands = t87_annotate_low_volume_break(x, bars, cands)
-    pierce = [c for c in cands if isinstance(c, dict) and c.get("kind") == T86_INTRABAR_RS_KIND]
-    if pierce:
+    cands = _append_post_entry_reclaim_candidates(x, bars, cut_ms, ticket_state, cands)
+    _extra_annotate = [
+        c for c in cands
+        if isinstance(c, dict) and c.get("kind") in (T86_INTRABAR_RS_KIND, "stage_reclaim_warn_no_add", "stage_reclaim_early_exit")
+    ]
+    if _extra_annotate:
         try:
             import notify_rr_text as _RRT
-            _RRT.annotate_stage_candidates(x, bars, ticket_state, pierce)
+            _RRT.annotate_stage_candidates(x, bars, ticket_state, _extra_annotate)
         except Exception:
             pass
         try:
-            attach_stage_chart_spec(x, pierce)
+            attach_stage_chart_spec(x, _extra_annotate)
         except Exception:
             pass
     return cands
@@ -5125,6 +5550,23 @@ def t57b_apply(x: dict, bars: list, ticket_state: dict, cands: list[dict]) -> li
                 rec[cash] = ent
                 if t_idx:
                     rec[str(t_idx)] = ent
+            # T-90: 三、四档加仓硬门（独立盈亏比 >= 1.0 且前档具备正向保本缓冲）
+            if t_idx in (3, 4):
+                _prior_avg = float(prior["avg"]) if (isinstance(prior, dict) and prior.get("avg") is not None) else None
+                _tp1 = x.get("tp1") if x.get("tp1") is not None else (x.get("row") or {}).get("target_1h")
+                _gate = evaluate_tier34_add_gate(
+                    side=side, tier_index=t_idx, trigger_price=price,
+                    stop_price=x.get("stop"), tp1_price=_tp1, prior_avg_price=_prior_avg,
+                )
+                c["tier34_add_gate"] = _gate
+                if not _gate["allowed"]:
+                    c["tier34_add_blocked"] = True
+                    _why_gate = "；".join(_gate["reasons"])
+                    _gate_banner = (
+                        f"【三/四档加仓硬门】仅持仓观察、不建议本档加仓（原因：{_why_gate}）。"
+                        f"以下测算仅作持仓参考，不建议追加仓位。"
+                    )
+                    block = _gate_banner + "\n" + block
             c["text"] = _swap_block(c.get("text") or "", block)
             for s in c.get("signals") or []:
                 s["text"] = _swap_block(s.get("text") or "", block)

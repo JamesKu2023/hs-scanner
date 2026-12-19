@@ -222,7 +222,7 @@ def run_samples():
         bad = {k: TS["resolve_tier_profile"](tf=k[0], rr=k[1])["targets"] for k, v in exp.items()
                if list(TS["resolve_tier_profile"](tf=k[0], rr=k[1])["targets"]) != v}
         record("四档累计上限 15m 稳健/高质、1H、4H", not bad, str(bad) if bad else "10/20/35/50, 10/30/50/70, 30/50/70/90, 50/70/90/110")
-        record("防爆仓缓冲 1.10×", str(TS["DEFAULT_BUFFER_MULT"]) == "1.10", str(TS["DEFAULT_BUFFER_MULT"]))
+        record("防爆仓缓冲 1.25×", str(TS["DEFAULT_BUFFER_MULT"]) == "1.25", str(TS["DEFAULT_BUFFER_MULT"]))
     except Exception as e:  # noqa: BLE001
         record("四档与杠杆", False, f"{type(e).__name__}: {e}")
 

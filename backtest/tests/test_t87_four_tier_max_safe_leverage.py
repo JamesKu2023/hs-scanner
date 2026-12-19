@@ -1,5 +1,5 @@
 """T-79 / T-87 acceptance: 4-tier timeframe cumulative caps (15m steady/high, 1H, 4H)
-+ 1.10x anti-liquidation max safe integer leverage formula (short & long mirrored).
++ 1.25x anti-liquidation max safe integer leverage formula (short & long mirrored).
 
 All tests run offline (cached OKX/Binance specs or synthetic MarketBundle).
 """
@@ -106,22 +106,22 @@ def test_max_safe_leverage_110_boundary_short_and_long_dgai_match():
     res_short = CALC["compute"](m, "short", D("0.812924"), D("0.844918"), D("15"), ass)
     assert res_short.size == "45"
     assert res_short.base_qty == "450"
-    assert res_short.leverage == "17"
+    assert res_short.leverage == "15"
     assert D(res_short.estimated_stop_loss_usdt) <= D("15")
-    # Verify 17x liq strictly beyond 1.10x stress safety line, and 18x violates it
+    # Verify 15x liq strictly beyond 1.25x stress safety line, and 16x violates it
     stress = D(res_short.stress)
-    safe_line = max(stress + D("0.0001"), D("0.812924") + (stress - D("0.812924")) * D("1.10"))
+    safe_line = max(stress + D("0.0001"), D("0.812924") + (stress - D("0.812924")) * D("1.25"))
     assert D(res_short.estimated_liq_price) >= safe_line
-    m18 = D(res_short.notional_entry) / D("18")
+    m18 = D(res_short.notional_entry) / D("16")
     liq18 = CALC["okx_liq_price"]("short", D("0.812924"), D("450"), m18, D("0.0125"), D("0.0005"))
     assert liq18 < safe_line
 
     # Mirror long case
     res_long = CALC["compute"](m, "long", D("0.812924"), D("0.780930"), D("50"), ass)
-    assert int(res_long.leverage) >= 15
+    assert int(res_long.leverage) >= 16
     assert D(res_long.estimated_stop_loss_usdt) <= D("50")
     stress_l = D(res_long.stress)
-    safe_line_l = min(stress_l - D("0.0001"), D("0.812924") - (D("0.812924") - stress_l) * D("1.10"))
+    safe_line_l = min(stress_l - D("0.0001"), D("0.812924") - (D("0.812924") - stress_l) * D("1.25"))
     assert D(res_long.estimated_liq_price) <= safe_line_l
 
 
@@ -168,7 +168,7 @@ def test_four_tier_cumulative_plan_and_no_margin_text(tf, rr, score100, expected
     txt = TS["format_cumulative_text"](out, include_formula=False, include_margin=False)
     assert expected_label in txt
     assert "保证金" not in txt
-    assert "最高安全整数杠杆（锁定）：17×" in txt
+    assert "最高安全整数杠杆（锁定）：15×" in txt
     assert "只做确认/顺势加仓，浮亏扛单时不触发后两档" in txt
     for name in ("轻仓", "正式仓", "第一加仓", "第二次重仓"):
         assert name in txt

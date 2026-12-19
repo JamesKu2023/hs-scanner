@@ -57,7 +57,7 @@ def test_binance_three_stage_succeeds_under_sim_451_and_expired_cache_both_sides
         )
         assert p.returncode == 0, f"{side} failed: {p.stderr}"
         data = json.loads(p.stdout)
-        assert data.get("locked_leverage") == ("50" if side == "long" else "49"), data
+        assert data.get("locked_leverage") == ("47" if side == "long" else "46"), data
         plan = data.get("cumulative_plan") or []
         assert [str(x["target_total_loss"]) for x in plan] == ["15", "30", "50"]
         assert all(x["standalone"]["ok"] for x in plan)

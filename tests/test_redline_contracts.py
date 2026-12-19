@@ -184,8 +184,8 @@ def test_four_tier_cumulative_caps(kw, key, targets):
 
 
 def test_anti_liq_buffer_is_110_not_legacy_2x():
-    assert D(str(CALC["DEFAULT_BUFFER_MULT"])) == D("1.10")
-    assert D(str(TS["DEFAULT_BUFFER_MULT"])) == D("1.10")
+    assert D(str(CALC["DEFAULT_BUFFER_MULT"])) == D("1.25")
+    assert D(str(TS["DEFAULT_BUFFER_MULT"])) == D("1.25")
     for f in ("calc.py", "three_stage.py"):
         s = (ROOT / "position_calc" / f).read_text(encoding="utf-8")
         assert not re.search(r"DEFAULT_BUFFER_MULT\s*=\s*Decimal\(\"2", s)

@@ -32,7 +32,7 @@ DEFAULT_TAKER = {"okx": Decimal("0.0005"), "binance": Decimal("0.0004")}
 DEFAULT_SLIPPAGE_BPS = Decimal("5")  # 0.05%
 DEFAULT_FUNDING_SETTLEMENTS = 0
 DEFAULT_EXTRA_HEADROOM = Decimal("0.5")  # USDT buffer beyond MM+liq fee at stress
-DEFAULT_BUFFER_MULT = Decimal("1.10")  # 1.10x safety buffer beyond stress stop distance
+DEFAULT_BUFFER_MULT = Decimal("1.25")  # 1.25x safety buffer beyond stress stop distance
 DEFAULT_BUFFER_PCT = Decimal("0")      # optional extra price-% buffer
 
 
@@ -587,7 +587,7 @@ def compute(
         if size < inst.min_sz:
             raise CalcError(
                 "BELOW_MIN_SIZE",
-                "按预算取整后小于最小下单量；不向上凑整以免超亏",
+                "按预算向下取整后不足最小下单张数，建议跳过；不向上凑整以免超亏",
                 {"min_sz": str(inst.min_sz), "raw": str(raw_base)},
             )
         bq = base_qty(inst, size)
@@ -676,6 +676,12 @@ def compute(
 
     est_loss = bq * unit_loss_1
     dist = (chosen_liq - stop) if side == "short" else (stop - chosen_liq)
+    if cash_loss > 0:
+        _dev_pct = abs(cash_loss - est_loss) / cash_loss * Decimal("100")
+        if _dev_pct > Decimal("20"):
+            warnings.append(
+                f"按最小张数取整后真实可亏约 {est_loss:.2f} USDT，较目标上限 {cash_loss} USDT 偏差 {_dev_pct:.1f}%（>20%），请注意风险偏差"
+            )
 
     if assumptions.taker_fee_rate == 0:
         warnings.append("吃单费假设为 0，真实亏损可能更大")

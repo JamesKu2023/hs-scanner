@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Print isolated cumulative position sizing table for one entry/stop.
 
-2026-12-19 (三栋 t590u): 统一采用防爆仓最高安全整数杠杆新公式（1.10× 安全缓冲，
+2026-12-19 (三栋 t590u): 统一采用防爆仓最高安全整数杠杆新公式（1.25× 安全缓冲，
 真实阶梯 MMR + 双边手续费 + 止损滑点缓冲，最大化利用资金且止损先触发、绝不爆仓）
 并按周期配置四档「轻仓 / 正式仓 / 第一加仓 / 第二次重仓」累计总可亏上限：
 - 15m 稳健档（默认）：10 / 20 / 35 / 50 U
 - 15m 高质档（高盈亏比/高分）：10 / 30 / 50 / 70 U
 - 1H 档：30 / 50 / 70 / 90 U
 - 4H 档：50 / 70 / 90 / 110 U
-未传 --tf / --profile / --targets 时保留旧 15/30/50 三档向后兼容（同样用 1.10× 新杠杆公式）。
+未传 --tf / --profile / --targets 时保留旧 15/30/50 三档向后兼容（同样用 1.25× 新杠杆公式）。
 只读公开合约规格，只核算、不下单。
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ns = runpy.run_path(str(Path(__file__).resolve().parent / "calc.py"))
 
-DEFAULT_BUFFER_MULT = Decimal("1.10")
+DEFAULT_BUFFER_MULT = Decimal("1.25")
 MIN_LIQ_MULT = DEFAULT_BUFFER_MULT
 
 TIER_NAMES = ("轻仓", "正式仓", "第一加仓", "第二次重仓")
@@ -317,6 +317,37 @@ def _per_base(side, entry, stop, stop_stress, ass):
             + ass.funding_rate_abs * Decimal(ass.funding_settlements) * max(entry, stop_stress))
 
 
+def _rounding_loss_meta(target_cash, actual_loss, *, below_min_size: bool = False) -> dict:
+    """Back-calculate real max loss after min-size floor rounding and flag >20% deviation or skip."""
+    target = Decimal(str(target_cash))
+    if below_min_size:
+        return {
+            "below_min_size": True,
+            "skip_recommended": True,
+            "actual_loss_usdt": "0",
+            "target_loss_usdt": str(target),
+            "loss_deviation_pct": "100.00",
+            "loss_deviation_warn": True,
+            "rounding_note": "不足最小下单张数，建议跳过",
+        }
+    actual = Decimal(str(actual_loss))
+    dev_pct = (abs(target - actual) / target * Decimal("100")) if target > 0 else Decimal("0")
+    warn = dev_pct > Decimal("20")
+    note = (
+        f"最小张数取整后真实可亏约 {actual:.2f}U（较上限 {target}U 偏差 {dev_pct:.1f}% > 20%，请注意风险偏差）"
+        if warn else ""
+    )
+    return {
+        "below_min_size": False,
+        "skip_recommended": False,
+        "actual_loss_usdt": str(actual),
+        "target_loss_usdt": str(target),
+        "loss_deviation_pct": f"{dev_pct:.2f}",
+        "loss_deviation_warn": warn,
+        "rounding_note": note,
+    }
+
+
 def _floor_size_for_budget(inst, budget, per_base):
     if budget <= 0 or per_base <= 0:
         return Decimal(0)
@@ -387,16 +418,23 @@ def build_cumulative_plan(out, market, side, entry, stop, ass, existing=None):
         def standalone(cash):
             r = by_cash.get(str(cash))
             if not r or not r.get("ok"):
-                return {"ok": False, "error": (r or {}).get("error") or "未算出"}
+                err = (r or {}).get("error") or "未算出"
+                is_below = ("BELOW_MIN_SIZE" in str(err)) or ("不足最小下单" in str(err)) or ("小于最小下单" in str(err))
+                out_err = {"ok": False, "error": err}
+                if is_below:
+                    out_err.update(_rounding_loss_meta(cash, 0, below_min_size=True))
+                return out_err
             size = Decimal(str(r["size"])); base = Decimal(str(r["base_qty"]))
             notional = Decimal(str(r["notional_entry"]))
             lev = locked if locked else Decimal(str(r["leverage"]))
             m = notional / lev
             v = _position_view(market, side, size, entry, m, stop, fee)
+            est_loss = base * pb_new
+            rmeta = _rounding_loss_meta(cash, est_loss, below_min_size=False)
             return {"ok": True, "size": str(size), "base_qty": str(base),
                     "size_display": _size_display(inst, size, base), "margin": str(m),
                     "estimated_liq_price": v["estimated_liq_price"], "liq_mult": v["liq_mult"],
-                    "est_stop_loss": str(base * pb_new), "leverage": str(lev)}
+                    "est_stop_loss": str(est_loss), "leverage": str(lev), **rmeta}
 
         def topped(target_cash, prior_size, prior_entry, prior_margin, prior_label):
             """Top up an existing position so total stop loss reaches target_cash."""
@@ -498,7 +536,7 @@ def build_cumulative_plan(out, market, side, entry, stop, ass, existing=None):
             "⑥ 预估强平价：" + ("欧易 空=(保证金+币数×均价)÷[币数×(维持保证金率+费率+1)]，多=(保证金−币数×均价)÷[币数×(维持保证金率+费率−1)]"
                                    if inst.exchange == "okx" else
                                    "币安 空=(保证金+币数×均价+速算额)÷[币数×(维持保证金率+1)]，多=(币数×均价−保证金−速算额)÷[币数×(1−维持保证金率)]"),
-            "⑦ 最高安全整数杠杆：从交易所最高整数杠杆向下反推，要求强平价严格越过 1.10× 安全止损线（含双边费率、滑点与实时阶梯维持保证金率），止损先触发绝不爆仓",
+            "⑦ 最高安全整数杠杆：从交易所最高整数杠杆向下反推，要求强平价严格越过 1.25× 安全止损线（含双边费率、滑点与实时阶梯维持保证金率），止损先触发绝不爆仓",
         ]
     except Exception as e:  # never break sizing output
         out["cumulative_error"] = f"{type(e).__name__}: {e}"
@@ -532,7 +570,7 @@ def _margin_note(v, include_margin=True):
         base = f"强平距离为止损距离 {_fmt(v.get('liq_mult'))} 倍"
     if not include_margin:
         if v.get("need_add_margin"):
-            return base + "，强平距离不足 1.10 倍安全缓冲，请注意强平风险"
+            return base + "，强平缓冲不足（不足 1.25× 安全缓冲），建议缩减本档数量或先补足逐仓资金，禁止硬扛，请注意强平风险"
         return base
     if v.get("need_add_margin"):
         return base + f"，需追加逐仓保证金约 {_fmt(v.get('suggested_add_margin'))} USDT"
@@ -574,13 +612,13 @@ def format_cumulative_text(data, stage_cash=None, include_formula=True, include_
         if prof and prof.get("basis"):
             lines.append(f"档位方案：{prof_label}（依据：{prof['basis']}）")
         lines.append(
-            f"最高安全整数杠杆（锁定）：{locked}×（防爆仓新公式：1.10× 安全缓冲，强平价严格在含滑点止损线外侧；持仓后不改杠杆，用数量控可亏）"
+            f"最高安全整数杠杆（锁定）：{locked}×（防爆仓新公式：1.25× 安全缓冲，强平价严格在含滑点止损线外侧；持仓后不改杠杆，用数量控可亏）"
         )
     else:
         lines = [
             f"三档综合加仓核算（按目标总可亏 15/30/50 USDT，{data.get('exchange')} {data.get('symbol')} {side_cn}，"
             f"入场 {_fp(data.get('entry'))}，止损 {_fp(data.get('stop'))}）",
-            f"锁定安全杠杆：{locked}×（防爆仓新公式：1.10× 安全缓冲；持仓后不改杠杆，用数量控可亏）",
+            f"锁定安全杠杆：{locked}×（防爆仓新公式：1.25× 安全缓冲；持仓后不改杠杆，用数量控可亏）",
         ]
 
     for idx, p in enumerate(plan):
@@ -597,10 +635,13 @@ def format_cumulative_text(data, stage_cash=None, include_formula=True, include_
             cap_str = f"累计上限{cash}U" if is_four else f"目标总可亏{cash}"
             if st.get("ok"):
                 m_seg = f"，保证金约 {_fmt(st['margin'])} USDT" if include_margin else ""
+                r_seg = f"；{st['rounding_note']}" if st.get("loss_deviation_warn") and st.get("rounding_note") else ""
                 lines.append(
                     f"{ord_cn} {stage_name}（{cap_str}）：单开 {st['size_display']}{m_seg}，"
-                    f"预估强平价 {_fp(st['estimated_liq_price'])}（强平距离为止损距离 {_fmt(st['liq_mult'])} 倍）"
+                    f"预估强平价 {_fp(st['estimated_liq_price'])}（强平距离为止损距离 {_fmt(st['liq_mult'])} 倍）{r_seg}"
                 )
+            elif st.get("below_min_size") or st.get("skip_recommended"):
+                lines.append(f"{ord_cn} {stage_name}（{cap_str}）：不足最小下单张数，建议跳过")
             else:
                 lines.append(f"{ord_cn} {stage_name}（{cap_str}）：未算出（{st.get('error')}）")
             continue
@@ -617,10 +658,13 @@ def format_cumulative_text(data, stage_cash=None, include_formula=True, include_
         prior_cn = "前序未成交" if idx == 1 else "前序均未成交"
         if st.get("ok"):
             m_seg = f"，保证金约 {_fmt(st['margin'])} USDT" if include_margin else ""
+            r_seg = f"；{st['rounding_note']}" if st.get("loss_deviation_warn") and st.get("rounding_note") else ""
             lines.append(
                 f"{head_label} ① {prior_cn}：单开 {st['size_display']}{m_seg}，"
-                f"预估强平价 {_fp(st['estimated_liq_price'])}（{_fmt(st['liq_mult'])} 倍）"
+                f"预估强平价 {_fp(st['estimated_liq_price'])}（{_fmt(st['liq_mult'])} 倍）{r_seg}"
             )
+        elif st.get("below_min_size") or st.get("skip_recommended"):
+            lines.append(f"{head_label} ① {prior_cn}：不足最小下单张数，建议跳过")
         else:
             lines.append(f"{head_label} ① {prior_cn}：未算出（{st.get('error')}）")
         t = p.get("if_prior_filled") or {}
@@ -632,7 +676,7 @@ def format_cumulative_text(data, stage_cash=None, include_formula=True, include_
             m_add = f"（加仓保证金约 {_fmt(t['add_margin'])} USDT）" if include_margin else ""
             add_s = f"需要加仓，还需加 {t['add_size_display']}{m_add}（补足至累计上限{cash}U）"
         elif t.get("below_min_size"):
-            add_s = "剩余额度不足最小下单量，不加仓"
+            add_s = "剩余额度不足最小下单张数，建议跳过本档加仓"
         else:
             add_s = f"已有仓可亏约 {_fmt(t.get('prior_loss'))} 已 ≥ {cash}，无需加仓"
         c = t.get("combined")
@@ -674,7 +718,7 @@ def format_cumulative_text(data, stage_cash=None, include_formula=True, include_
         if include_margin:
             lines.append("手动核算公式：" + "；".join(data["formula"]))
         else:
-            lines.append("手动核算公式（简化）：按含费含滑点止损可亏反推数量，在 1.10× 防爆仓安全缓冲下取最高安全整数杠杆；合并均价 = 加权平均成本，预估强平价按实时阶梯 MMR 估算。")
+            lines.append("手动核算公式（简化）：按含费含滑点止损可亏反推数量，在 1.25× 防爆仓安全缓冲下取最高安全整数杠杆；合并均价 = 加权平均成本，预估强平价按实时阶梯 MMR 估算。")
     if include_margin:
         lines.append("估算，实时维持保证金档位与资金费以下单预览为准。只通知不下单。未回踩不追。")
     else:
@@ -694,7 +738,7 @@ def main():
     p.add_argument("--score100", default=None, help="100分形态评分（15m 自适应选稳健/高质档用）")
     p.add_argument("--rr", default=None, help="具体盈亏比数值（15m 自适应选稳健/高质档用）")
     p.add_argument("--targets", default=None, help="自定义累计可亏档位（逗号分隔，如 10,20,35,50）")
-    p.add_argument("--buffer-mult", default=None, help="防爆仓强平缓冲倍数（默认 1.10）")
+    p.add_argument("--buffer-mult", default=None, help="防爆仓强平缓冲倍数（默认 1.25）")
     p.add_argument("--json", action="store_true")
     p.add_argument("--text", action="store_true", help="输出精简中文综合加仓核算")
     p.add_argument("--stage", default=None, help="配合 --text 只输出某一目标可亏档")
@@ -789,11 +833,11 @@ def main():
         "max_cumulative_loss": stage_specs[-1][1] if stage_specs else None,
         "sum_if_all_stopped": stage_specs[-1][1] if tier_profile else "95",
         "locked_leverage": _locked_leverage(rows),
-        "leverage_rule": "按防爆仓新公式（1.10× 安全缓冲、真实阶梯 MMR、双边费率与滑点）从最高整数杠杆向下求解最高安全整数杠杆；持仓后不改杠杆，按累计总可亏上限控数量；只做确认/顺势加仓，浮亏扛单时不触发后两档。只通知不下单。",
+        "leverage_rule": "按防爆仓新公式（1.25× 安全缓冲、真实阶梯 MMR、双边费率与滑点）从最高整数杠杆向下求解最高安全整数杠杆；持仓后不改杠杆，按累计总可亏上限控数量；只做确认/顺势加仓，浮亏扛单时不触发后两档。只通知不下单。",
         "note": (
-            f"T-79：{tier_profile['label']} 按累计总可亏上限核算，最高安全整数杠杆 1.10× 缓冲。估算以下单预览为准。"
+            f"T-79：{tier_profile['label']} 按累计总可亏上限核算，最高安全整数杠杆 1.25× 缓冲。估算以下单预览为准。"
             if tier_profile else
-            "T-57：15/30/50 为目标总可亏（综合加仓核算见 cumulative_plan），最高安全整数杠杆 1.10× 缓冲。未读账户权益。估算以下单预览为准。"
+            "T-57：15/30/50 为目标总可亏（综合加仓核算见 cumulative_plan），最高安全整数杠杆 1.25× 缓冲。未读账户权益。估算以下单预览为准。"
         ),
     }
     enrich_locked_and_combined(out, market, args.side, args.entry, args.stop, ass.taker_fee_rate)
@@ -840,7 +884,12 @@ def _single(market, side, price, stop, cash, ass, locked=None):
     try:
         res = ns["compute"](market, side, Decimal(str(price)), Decimal(str(stop)), Decimal(str(cash)), ass)
     except Exception as e:
-        return {"ok": False, "error": str(e), "price": str(price), "stop": str(stop)}
+        err = str(e)
+        is_below = ("BELOW_MIN_SIZE" in err) or ("不足最小下单" in err) or ("小于最小下单" in err)
+        d = {"ok": False, "error": err, "price": str(price), "stop": str(stop)}
+        if is_below:
+            d.update(_rounding_loss_meta(cash, 0, below_min_size=True))
+        return d
     size = Decimal(str(res.size)); base = Decimal(str(res.base_qty))
     safe = Decimal(str(res.leverage))
     lev = Decimal(str(locked)) if locked not in (None, "") else safe
@@ -850,11 +899,12 @@ def _single(market, side, price, stop, cash, ass, locked=None):
         lev = safe
     m = Decimal(str(res.notional_entry)) / lev
     v = _position_view(market, side, size, Decimal(str(price)), m, Decimal(str(stop)), ass.taker_fee_rate)
+    rmeta = _rounding_loss_meta(cash, res.estimated_stop_loss_usdt, below_min_size=False)
     return {"ok": True, "price": str(price), "stop": str(stop), "size": str(size), "base_qty": str(base),
             "size_display": _size_display(inst, size, base), "safe_leverage": str(safe), "leverage": str(lev),
             "leverage_note": lev_note, "margin": str(m), "estimated_liq_price": v["estimated_liq_price"],
             "liq_mult": v["liq_mult"], "need_add_margin": v["need_add_margin"],
-            "suggested_add_margin": v["suggested_add_margin"], "est_stop_loss": res.estimated_stop_loss_usdt}
+            "suggested_add_margin": v["suggested_add_margin"], "est_stop_loss": res.estimated_stop_loss_usdt, **rmeta}
 
 
 def _topup(market, side, price, stop, cash, ass, locked, prior_size, prior_avg):
@@ -887,7 +937,13 @@ def _topup(market, side, price, stop, cash, ass, locked, prior_size, prior_avg):
     avg = (prior_base * prior_avg + add_base * price) / (tot * cpu)
     margin = prior_base * prior_avg / lev + add_base * price / lev
     v = _position_view(market, side, tot, avg, margin, stop, fee)
-    v["total_est_stop_loss"] = str(prior_loss + add_base * pb_new)
+    tot_loss = prior_loss + add_base * pb_new
+    v["total_est_stop_loss"] = str(tot_loss)
+    if res.get("need_add"):
+        v.update(_rounding_loss_meta(cash, tot_loss, below_min_size=False))
+    elif res.get("below_min_size"):
+        res["skip_recommended"] = True
+        res["rounding_note"] = "剩余额度不足最小下单张数，建议跳过本档加仓"
     res["combined"] = v
     return res
 
@@ -988,7 +1044,7 @@ def _liq_line(v, include_margin=True):
         s = f"强平距离为止损距离 {_fmt(v.get('liq_mult'))} 倍"
     if not include_margin:
         if v.get("need_add_margin"):
-            return s + "，强平距离不足 1.10 倍安全缓冲，请注意强平风险"
+            return s + "，强平缓冲不足（不足 1.25× 安全缓冲），建议缩减本档数量或先补足逐仓资金，禁止硬扛，请注意强平风险"
         return s
     if v.get("need_add_margin"):
         return s + f"，需追加逐仓保证金约 {_fmt(v.get('suggested_add_margin'))} USDT"
@@ -1007,7 +1063,7 @@ def _scenario_block_text(b, stage_cash, side, price, label_stop, include_margin=
             m_add = f"（加仓保证金约 {_fmt(c1['add_margin'])} USDT）" if include_margin else ""
             h += f"需要加仓，按本次价 {_fp(price)} 还需加 {c1['add_size_display']}{m_add}，把总可亏补足到累计上限 {stage_cash} USDT"
         elif c1.get("below_min_size"):
-            h += "剩余额度不足最小下单量，不加仓"
+            h += "剩余额度不足最小下单张数，建议跳过本档加仓"
         else:
             h += f"已有仓可亏已 ≥ {stage_cash} USDT，无需加仓"
         lines.append(h)
@@ -1021,12 +1077,15 @@ def _scenario_block_text(b, stage_cash, side, price, label_stop, include_margin=
     if c2.get("ok"):
         m_c2 = f"，保证金约 {_fmt(c2['margin'])} USDT" if include_margin else ""
         note = f"（{c2['leverage_note']}）" if c2.get("leverage_note") else ""
+        r_seg = f"；{c2['rounding_note']}" if c2.get("loss_deviation_warn") and c2.get("rounding_note") else ""
         lines.append(
             f"情况二（前面未入场，本次首次单开）：按本次价 {_fp(price)} 单开 {c2['size_display']}，"
             f"杠杆 {c2['leverage']}×{note}{m_c2}，"
             f"按{label_stop}可亏约 {_fmt(c2['est_stop_loss'])} USDT，"
-            f"预估强平价 {_fp(c2['estimated_liq_price'])}（{_liq_line(c2, include_margin=include_margin)}）"
+            f"预估强平价 {_fp(c2['estimated_liq_price'])}（{_liq_line(c2, include_margin=include_margin)}）{r_seg}"
         )
+    elif c2.get("below_min_size") or c2.get("skip_recommended"):
+        lines.append("情况二（前面未入场）：不足最小下单张数，建议跳过")
     else:
         lines.append(f"情况二（前面未入场）：未算出（{c2.get('error')}）")
     return lines
@@ -1054,7 +1113,7 @@ def format_scenario_text(sp, exchange=None, symbol=None, include_margin=False):
         head += f"（{exchange or ''} {symbol or ''} {side_cn}，本次触发参考价 {_fp(price)}）"
     lines = [
         head,
-        f"最高安全整数杠杆（锁定）：{sp.get('locked_leverage') or '—'}×（防爆仓新公式：1.10× 安全缓冲；持仓后不改杠杆，用数量控可亏）",
+        f"最高安全整数杠杆（锁定）：{sp.get('locked_leverage') or '—'}×（防爆仓新公式：1.25× 安全缓冲；持仓后不改杠杆，用数量控可亏）",
     ]
     if prof and prof.get("basis"):
         lines.append(f"档位方案：{prof['label']}（依据：{prof['basis']}）")

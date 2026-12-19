@@ -72,7 +72,7 @@ class T57Plan(unittest.TestCase):
         self.assertEqual(D(t2["combined"]["size"]), D(p[1]["standalone"]["size"]))
         self.assertEqual(D(t3["combined"]["size"]), D(p[2]["standalone"]["size"]))
         for t in (t2, t3):
-            self.assertGreaterEqual(D(t["combined"]["liq_mult"]), D("1.10"))
+            self.assertGreaterEqual(D(t["combined"]["liq_mult"]), D("1.25"))
             self.assertFalse(t["combined"]["need_add_margin"])
 
     def test_okx_and_long(self):
@@ -82,7 +82,7 @@ class T57Plan(unittest.TestCase):
         out = build(side="long", stop="0.0945")
         self.assertNotIn("cumulative_error", out)
         self.assertTrue(out["cumulative_plan"][1]["if_prior_filled"]["need_add"])
-        self.assertGreaterEqual(D(out["cumulative_plan"][2]["if_prior_filled"]["combined"]["liq_mult"]), D("1.10"))
+        self.assertGreaterEqual(D(out["cumulative_plan"][2]["if_prior_filled"]["combined"]["liq_mult"]), D("1.25"))
 
     def test_existing_position_topup_and_no_add(self):
         out = build(existing={"qty": "20000", "entry": None, "margin": None})

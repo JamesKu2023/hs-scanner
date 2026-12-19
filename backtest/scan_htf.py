@@ -443,9 +443,23 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
             out += nested_hs.live_nested(symbol, tf, df, df_up, out, events, outers)
         except Exception as e:  # noqa: BLE001
             print(f"  nested skipped {tf} {symbol}: {type(e).__name__} {e}", flush=True)
+    filtered = []
     for r in out:
         S6.attach_pattern_quality(r, df)
-    return out
+        try:
+            import pattern_cull_and_score100 as PCS
+            htf_ts = (_ts(df["dt"].iloc[-1]) + TF_CFG[tf]["bar"]) if ("dt" in df.columns and len(df)) else None
+            PCS.attach_cull_and_score100(r, df, df_htf=df_up, htf_ts=htf_ts)
+            if r.get("notify_blocked_by_cull"):
+                print(
+                    f"  cull {tf} {symbol} preferred_L={r.get('sym_preferred_L_time')} reasons={r.get('pattern_cull_reasons')}",
+                    flush=True,
+                )
+                continue
+        except Exception as e:  # noqa: BLE001
+            print(f"  htf pattern cull/score100 skipped {tf} {symbol}: {type(e).__name__} {e}", flush=True)
+        filtered.append(r)
+    return filtered
 
 
 # ---------------------------------------------------------------- IO
