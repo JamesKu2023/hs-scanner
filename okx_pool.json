@@ -1,7 +1,7 @@
 {
-  "asof_utc": "2026-12-19T11:46:31Z",
-  "asof_shanghai": "2026-12-19 19:46",
-  "elapsed_sec": 57.72,
+  "asof_utc": "2026-12-19T12:03:01Z",
+  "asof_shanghai": "2026-12-19 20:03",
+  "elapsed_sec": 24.29,
   "rules": {
     "market": "OKX USDT-margined perpetual swap (instType=SWAP, *-USDT-SWAP)",
     "mode": "dynamic_liquidity_and_market_health",
@@ -21,7 +21,7 @@
     "t513_anomaly_filter": "Layer-2 7d 15m kline AEON/pump-dump/spike/flat kick; no backfill"
   },
   "anomaly_excluded": {
-    "n_kicked": 9,
+    "n_kicked": 8,
     "kicked": [
       {
         "symbol": "CAP-USDT-SWAP",
@@ -30,14 +30,14 @@
           "idio_spike12 x7>=3",
           "pump_dump x5>=3"
         ],
-        "quote_volume_24h": 16945892.204
+        "quote_volume_24h": 16531748.999999998
       },
       {
         "symbol": "GALA-USDT-SWAP",
         "reasons": [
           "aeon_class_idio x1 (q=3)"
         ],
-        "quote_volume_24h": 16242140.794279998
+        "quote_volume_24h": 16186817.42112
       },
       {
         "symbol": "EGLD-USDT-SWAP",
@@ -46,14 +46,7 @@
           "idio_spike12 x6>=3",
           "pump_dump x6>=3"
         ],
-        "quote_volume_24h": 6826085.671999999
-      },
-      {
-        "symbol": "OL-USDT-SWAP",
-        "reasons": [
-          "aeon_class_idio x1 (q=2)"
-        ],
-        "quote_volume_24h": 6409973.1762
+        "quote_volume_24h": 6243862.408799999
       },
       {
         "symbol": "TRUST-USDT-SWAP",
@@ -61,7 +54,7 @@
           "aeon_class_idio x3 (q=2)",
           "idio_spike12 x3>=3"
         ],
-        "quote_volume_24h": 5243511.4863
+        "quote_volume_24h": 5305046.74
       },
       {
         "symbol": "FLOKI-USDT-SWAP",
@@ -70,28 +63,28 @@
           "pump_dump x3>=3",
           "flat_or_zero x2>=2"
         ],
-        "quote_volume_24h": 3906215.0319999997
-      },
-      {
-        "symbol": "RE-USDT-SWAP",
-        "reasons": [
-          "aeon_class_idio x2 (q=1)"
-        ],
-        "quote_volume_24h": 3776963.84
+        "quote_volume_24h": 3800060.836
       },
       {
         "symbol": "CFX-USDT-SWAP",
         "reasons": [
           "aeon_class_idio x2 (q=1)"
         ],
-        "quote_volume_24h": 3732609.8121
+        "quote_volume_24h": 3733212.5145
+      },
+      {
+        "symbol": "RE-USDT-SWAP",
+        "reasons": [
+          "aeon_class_idio x2 (q=1)"
+        ],
+        "quote_volume_24h": 3665807.9425000004
       },
       {
         "symbol": "IOTA-USDT-SWAP",
         "reasons": [
           "aeon_class_idio x1 (q=1)"
         ],
-        "quote_volume_24h": 3083488.0528
+        "quote_volume_24h": 3087269.2561999997
       }
     ],
     "no_backfill": true
@@ -106,9 +99,9 @@
     "no_ticker": 0,
     "short_history": 1,
     "low_volume": 194,
-    "wide_spread": 2,
+    "wide_spread": 1,
     "extreme_24h_range": 1,
-    "extreme_funding": 7,
+    "extreme_funding": 8,
     "capped_by_max_pool_size": 0
   },
   "excluded_samples": {
@@ -123,14 +116,14 @@
       "MRVL-USDT-SWAP"
     ],
     "low_volume": [
-      "EDGE-USDT-SWAP(1.32M)",
+      "EDGE-USDT-SWAP(1.34M)",
       "ACU-USDT-SWAP(0.10M)",
       "NEIRO-USDT-SWAP(0.29M)",
-      "ZKP-USDT-SWAP(0.17M)",
-      "APE-USDT-SWAP(1.57M)",
+      "ZKP-USDT-SWAP(0.16M)",
+      "APE-USDT-SWAP(1.55M)",
       "RAY-USDT-SWAP(1.56M)",
-      "H-USDT-SWAP(2.20M)",
-      "NEO-USDT-SWAP(0.18M)"
+      "H-USDT-SWAP(2.21M)",
+      "NEO-USDT-SWAP(0.19M)"
     ],
     "not_usdt_perp": [
       "SUI-USD-SWAP",
@@ -141,6 +134,9 @@
       "LINK-USD-SWAP",
       "DOT-USD-SWAP",
       "LTC-USD-SWAP"
+    ],
+    "wide_spread": [
+      "OL-USDT-SWAP(21.1bps)"
     ],
     "stable": [
       "USDC-USDT-SWAP"
@@ -154,30 +150,27 @@
       "MMT-USDT-SWAP(50.1%)"
     ],
     "short_history": [
-      "STRN-USDT-SWAP(9.9d)"
-    ],
-    "wide_spread": [
-      "DGAI-USDT-SWAP(15.9bps)",
-      "AXIS-USDT-SWAP(18.2bps)"
+      "STRN-USDT-SWAP(10.0d)"
     ],
     "extreme_funding": [
-      "EDEN-USDT-SWAP(-0.135%)",
-      "INIT-USDT-SWAP(-0.136%)",
-      "O-USDT-SWAP(-0.426%)",
-      "BTW-USDT-SWAP(-0.576%)",
-      "JELLYJELLY-USDT-SWAP(0.322%)",
-      "NOT-USDT-SWAP(-0.206%)",
-      "CP-USDT-SWAP(-0.223%)"
+      "EDEN-USDT-SWAP(-0.136%)",
+      "INIT-USDT-SWAP(-0.163%)",
+      "O-USDT-SWAP(-0.420%)",
+      "BTW-USDT-SWAP(-0.564%)",
+      "JELLYJELLY-USDT-SWAP(0.300%)",
+      "NOT-USDT-SWAP(-0.198%)",
+      "CP-USDT-SWAP(-0.197%)",
+      "AXIS-USDT-SWAP(-0.147%)"
     ]
   },
   "symbols": [
     {
       "instId": "ETH-USDT-SWAP",
       "base": "ETH",
-      "last": 1566.98,
+      "last": 1563.01,
       "symbol": "ETH-USDT-SWAP",
       "base_asset": "ETH",
-      "quote_volume_24h": 9389182692.11288,
+      "quote_volume_24h": 9385236100.89006,
       "spread_bps": 0.06,
       "range_24h_pct": 12.05,
       "age_days": 2594.0,
@@ -186,23 +179,23 @@
     {
       "instId": "BTC-USDT-SWAP",
       "base": "BTC",
-      "last": 47200.1,
+      "last": 47150.1,
       "symbol": "BTC-USDT-SWAP",
       "base_asset": "BTC",
-      "quote_volume_24h": 8223935869.71603,
+      "quote_volume_24h": 8220296504.17404,
       "spread_bps": 0.02,
       "range_24h_pct": 8.36,
       "age_days": 2594.0,
-      "funding_rate": 0.0001
+      "funding_rate": 9.56345277679e-05
     },
     {
       "instId": "SOL-USDT-SWAP",
       "base": "SOL",
-      "last": 60.27,
+      "last": 60.44,
       "symbol": "SOL-USDT-SWAP",
       "base_asset": "SOL",
-      "quote_volume_24h": 889708259.2860001,
-      "spread_bps": 1.66,
+      "quote_volume_24h": 903601431.9835999,
+      "spread_bps": 1.65,
       "range_24h_pct": 11.02,
       "age_days": 2157.2,
       "funding_rate": 0.0001
@@ -210,10 +203,10 @@
     {
       "instId": "ZEC-USDT-SWAP",
       "base": "ZEC",
-      "last": 676.96,
+      "last": 673.53,
       "symbol": "ZEC-USDT-SWAP",
       "base_asset": "ZEC",
-      "quote_volume_24h": 694302361.2800001,
+      "quote_volume_24h": 696060521.442,
       "spread_bps": 0.15,
       "range_24h_pct": 9.63,
       "age_days": 408.4,
@@ -222,10 +215,10 @@
     {
       "instId": "XRP-USDT-SWAP",
       "base": "XRP",
-      "last": 0.7988,
+      "last": 0.7994,
       "symbol": "XRP-USDT-SWAP",
       "base_asset": "XRP",
-      "quote_volume_24h": 224816987.1212,
+      "quote_volume_24h": 226109006.963,
       "spread_bps": 1.25,
       "range_24h_pct": 7.34,
       "age_days": 2594.0,
@@ -234,10 +227,10 @@
     {
       "instId": "PEPE-USDT-SWAP",
       "base": "PEPE",
-      "last": 4.204e-06,
+      "last": 4.1855e-06,
       "symbol": "PEPE-USDT-SWAP",
       "base_asset": "PEPE",
-      "quote_volume_24h": 196120497.10799998,
+      "quote_volume_24h": 197708395.863,
       "spread_bps": 0.24,
       "range_24h_pct": 15.43,
       "age_days": 1326.3,
@@ -246,11 +239,11 @@
     {
       "instId": "HYPE-USDT-SWAP",
       "base": "HYPE",
-      "last": 66.365,
+      "last": 66.095,
       "symbol": "HYPE-USDT-SWAP",
       "base_asset": "HYPE",
-      "quote_volume_24h": 195844535.21099997,
-      "spread_bps": 0.15,
+      "quote_volume_24h": 195411632.2365,
+      "spread_bps": 0.61,
       "range_24h_pct": 6.64,
       "age_days": 666.2,
       "funding_rate": 0.0001
@@ -258,10 +251,10 @@
     {
       "instId": "DOGE-USDT-SWAP",
       "base": "DOGE",
-      "last": 0.05029,
+      "last": 0.0502,
       "symbol": "DOGE-USDT-SWAP",
       "base_asset": "DOGE",
-      "quote_volume_24h": 190613108.7824,
+      "quote_volume_24h": 191427226.77400002,
       "spread_bps": 1.99,
       "range_24h_pct": 11.75,
       "age_days": 2433.1,
@@ -270,35 +263,35 @@
     {
       "instId": "WLD-USDT-SWAP",
       "base": "WLD",
-      "last": 0.2571,
+      "last": 0.2576,
       "symbol": "WLD-USDT-SWAP",
       "base_asset": "WLD",
-      "quote_volume_24h": 157389799.137,
-      "spread_bps": 3.89,
+      "quote_volume_24h": 158387210.5984,
+      "spread_bps": 3.88,
       "range_24h_pct": 25.14,
       "age_days": 1244.0,
-      "funding_rate": 6.26496507766e-05
+      "funding_rate": 7.94332629071e-05
     },
     {
       "instId": "STRK-USDT-SWAP",
       "base": "STRK",
-      "last": 0.04683,
+      "last": 0.04672,
       "symbol": "STRK-USDT-SWAP",
       "base_asset": "STRK",
-      "quote_volume_24h": 138888247.09787998,
+      "quote_volume_24h": 138926428.71359998,
       "spread_bps": 2.14,
       "range_24h_pct": 16.96,
       "age_days": 1033.0,
-      "funding_rate": -0.0001562188256566
+      "funding_rate": -0.000134116462232
     },
     {
       "instId": "RIVER-USDT-SWAP",
       "base": "RIVER",
-      "last": 1.1364,
+      "last": 1.1439,
       "symbol": "RIVER-USDT-SWAP",
       "base_asset": "RIVER",
-      "quote_volume_24h": 137120057.5878,
-      "spread_bps": 3.52,
+      "quote_volume_24h": 138080059.75755,
+      "spread_bps": 0.87,
       "range_24h_pct": 48.21,
       "age_days": 344.2,
       "funding_rate": 5e-05
@@ -306,71 +299,71 @@
     {
       "instId": "UNI-USDT-SWAP",
       "base": "UNI",
-      "last": 4.463,
+      "last": 4.436,
       "symbol": "UNI-USDT-SWAP",
       "base_asset": "UNI",
-      "quote_volume_24h": 72917707.936,
-      "spread_bps": 2.24,
+      "quote_volume_24h": 72901516.776,
+      "spread_bps": 2.25,
       "range_24h_pct": 14.01,
       "age_days": 2284.3,
-      "funding_rate": -2.40983081243e-05
+      "funding_rate": -1.81822659697e-05
     },
     {
       "instId": "TRUMP-USDT-SWAP",
       "base": "TRUMP",
-      "last": 0.7907,
+      "last": 0.7893,
       "symbol": "TRUMP-USDT-SWAP",
       "base_asset": "TRUMP",
-      "quote_volume_24h": 61268715.424830005,
-      "spread_bps": 1.26,
+      "quote_volume_24h": 61737813.744839996,
+      "spread_bps": 1.27,
       "range_24h_pct": 9.02,
       "age_days": 699.3,
-      "funding_rate": 2.27664890657e-05
+      "funding_rate": 2.47979190156e-05
     },
     {
       "instId": "NEAR-USDT-SWAP",
       "base": "NEAR",
-      "last": 2.425,
+      "last": 2.419,
       "symbol": "NEAR-USDT-SWAP",
       "base_asset": "NEAR",
-      "quote_volume_24h": 58916104.925,
-      "spread_bps": 4.12,
+      "quote_volume_24h": 58743687.834,
+      "spread_bps": 4.13,
       "range_24h_pct": 10.7,
       "age_days": 2189.1,
-      "funding_rate": 0.0001
+      "funding_rate": 9.04253257619e-05
     },
     {
       "instId": "FIL-USDT-SWAP",
       "base": "FIL",
-      "last": 0.4684,
+      "last": 0.4654,
       "symbol": "FIL-USDT-SWAP",
       "base_asset": "FIL",
-      "quote_volume_24h": 58048416.623560004,
-      "spread_bps": 2.13,
+      "quote_volume_24h": 57721293.36116,
+      "spread_bps": 2.15,
       "range_24h_pct": 15.13,
       "age_days": 2688.1,
-      "funding_rate": 8.3157770896e-05
+      "funding_rate": 7.60610724997e-05
     },
     {
       "instId": "ENA-USDT-SWAP",
       "base": "ENA",
-      "last": 0.12275,
+      "last": 0.12286,
       "symbol": "ENA-USDT-SWAP",
       "base_asset": "ENA",
-      "quote_volume_24h": 49375739.4625,
+      "quote_volume_24h": 49177711.5554,
       "spread_bps": 0.81,
       "range_24h_pct": 11.01,
       "age_days": 458.2,
-      "funding_rate": 3.96721789642e-05
+      "funding_rate": 3.86681562101e-05
     },
     {
       "instId": "PUMP-USDT-SWAP",
       "base": "PUMP",
-      "last": 0.00286,
+      "last": 0.002842,
       "symbol": "PUMP-USDT-SWAP",
       "base_asset": "PUMP",
-      "quote_volume_24h": 48830332.980000004,
-      "spread_bps": 3.5,
+      "quote_volume_24h": 48733439.412,
+      "spread_bps": 3.52,
       "range_24h_pct": 12.24,
       "age_days": 522.8,
       "funding_rate": 0.0001
@@ -378,22 +371,22 @@
     {
       "instId": "PIEVERSE-USDT-SWAP",
       "base": "PIEVERSE",
-      "last": 3.6771,
+      "last": 3.6426,
       "symbol": "PIEVERSE-USDT-SWAP",
       "base_asset": "PIEVERSE",
-      "quote_volume_24h": 48352537.5669,
-      "spread_bps": 0.27,
+      "quote_volume_24h": 46870077.2904,
+      "spread_bps": 2.2,
       "range_24h_pct": 20.7,
-      "age_days": 398.3,
+      "age_days": 398.4,
       "funding_rate": 5e-05
     },
     {
       "instId": "SUI-USDT-SWAP",
       "base": "SUI",
-      "last": 0.6185,
+      "last": 0.6175,
       "symbol": "SUI-USDT-SWAP",
       "base_asset": "SUI",
-      "quote_volume_24h": 46278775.122,
+      "quote_volume_24h": 46525378.185,
       "spread_bps": 1.62,
       "range_24h_pct": 12.4,
       "age_days": 1324.3,
@@ -402,10 +395,10 @@
     {
       "instId": "BNB-USDT-SWAP",
       "base": "BNB",
-      "last": 455.4,
+      "last": 454.79,
       "symbol": "BNB-USDT-SWAP",
       "base_asset": "BNB",
-      "quote_volume_24h": 41419313.1,
+      "quote_volume_24h": 41289147.0712,
       "spread_bps": 0.22,
       "range_24h_pct": 6.89,
       "age_days": 1457.2,
@@ -414,35 +407,35 @@
     {
       "instId": "LINK-USDT-SWAP",
       "base": "LINK",
-      "last": 7.982,
+      "last": 7.968,
       "symbol": "LINK-USDT-SWAP",
       "base_asset": "LINK",
-      "quote_volume_24h": 40504654.21080001,
-      "spread_bps": 1.25,
+      "quote_volume_24h": 40390627.843200006,
+      "spread_bps": 1.26,
       "range_24h_pct": 8.16,
       "age_days": 2486.0,
-      "funding_rate": 3.2301843103e-06
+      "funding_rate": -4.1197515167e-06
     },
     {
       "instId": "BCH-USDT-SWAP",
       "base": "BCH",
-      "last": 185.75,
+      "last": 185.19,
       "symbol": "BCH-USDT-SWAP",
       "base_asset": "BCH",
-      "quote_volume_24h": 36232792.505,
+      "quote_volume_24h": 36226275.191999994,
       "spread_bps": 0.54,
       "range_24h_pct": 10.08,
       "age_days": 2594.0,
-      "funding_rate": 4.48147563131e-05
+      "funding_rate": 4.79910092962e-05
     },
     {
       "instId": "LTC-USDT-SWAP",
       "base": "LTC",
-      "last": 43.27,
+      "last": 43.11,
       "symbol": "LTC-USDT-SWAP",
       "base_asset": "LTC",
-      "quote_volume_24h": 35036043.525000006,
-      "spread_bps": 2.31,
+      "quote_volume_24h": 34930243.935,
+      "spread_bps": 2.32,
       "range_24h_pct": 9.49,
       "age_days": 2594.0,
       "funding_rate": 0.0001
@@ -450,14 +443,14 @@
     {
       "instId": "AAVE-USDT-SWAP",
       "base": "AAVE",
-      "last": 96.31,
+      "last": 95.93,
       "symbol": "AAVE-USDT-SWAP",
       "base_asset": "AAVE",
-      "quote_volume_24h": 28896227.348100003,
+      "quote_volume_24h": 28987074.088600002,
       "spread_bps": 1.04,
       "range_24h_pct": 9.97,
-      "age_days": 2200.2,
-      "funding_rate": -0.0001127990448029
+      "age_days": 2200.3,
+      "funding_rate": -0.0001206641258653
     },
     {
       "instId": "ADA-USDT-SWAP",
@@ -465,8 +458,8 @@
       "last": 0.1354,
       "symbol": "ADA-USDT-SWAP",
       "base_asset": "ADA",
-      "quote_volume_24h": 26814245.003999997,
-      "spread_bps": 7.38,
+      "quote_volume_24h": 26724683.32,
+      "spread_bps": 7.39,
       "range_24h_pct": 8.97,
       "age_days": 2486.0,
       "funding_rate": 0.0001
@@ -474,10 +467,10 @@
     {
       "instId": "TAO-USDT-SWAP",
       "base": "TAO",
-      "last": 180.87,
+      "last": 180.94,
       "symbol": "TAO-USDT-SWAP",
       "base_asset": "TAO",
-      "quote_volume_24h": 25909983.8139,
+      "quote_volume_24h": 25921486.1128,
       "spread_bps": 0.55,
       "range_24h_pct": 16.78,
       "age_days": 820.3,
@@ -486,83 +479,83 @@
     {
       "instId": "LIT-USDT-SWAP",
       "base": "LIT",
-      "last": 2.5494,
+      "last": 2.555,
       "symbol": "LIT-USDT-SWAP",
       "base_asset": "LIT",
-      "quote_volume_24h": 21416912.8404,
+      "quote_volume_24h": 21428276.555,
       "spread_bps": 0.39,
       "range_24h_pct": 8.28,
-      "age_days": 360.3,
-      "funding_rate": 3.4272584594e-05
+      "age_days": 360.4,
+      "funding_rate": 2.86726561266e-05
     },
     {
       "instId": "PONS-USDT-SWAP",
       "base": "PONS",
-      "last": 0.1528,
+      "last": 0.15364,
       "symbol": "PONS-USDT-SWAP",
       "base_asset": "PONS",
-      "quote_volume_24h": 20491604.608,
-      "spread_bps": 1.96,
+      "quote_volume_24h": 20732089.416,
+      "spread_bps": 1.95,
       "range_24h_pct": 19.56,
       "age_days": 105.4,
-      "funding_rate": -6.4001846979e-06
-    },
-    {
-      "instId": "AVAX-USDT-SWAP",
-      "base": "AVAX",
-      "last": 6.169,
-      "symbol": "AVAX-USDT-SWAP",
-      "base_asset": "AVAX",
-      "quote_volume_24h": 16569993.8393,
-      "spread_bps": 1.62,
-      "range_24h_pct": 6.79,
-      "age_days": 2278.2,
-      "funding_rate": 3.62396109756e-05
+      "funding_rate": 1.3330645988e-05
     },
     {
       "instId": "OKB-USDT-SWAP",
       "base": "OKB",
-      "last": 81.87,
+      "last": 81.6,
       "symbol": "OKB-USDT-SWAP",
       "base_asset": "OKB",
-      "quote_volume_24h": 16527441.5727,
-      "spread_bps": 1.22,
+      "quote_volume_24h": 16574478.575999998,
+      "spread_bps": 1.23,
       "range_24h_pct": 7.1,
       "age_days": 471.4,
       "funding_rate": 5e-05
     },
     {
+      "instId": "AVAX-USDT-SWAP",
+      "base": "AVAX",
+      "last": 6.153,
+      "symbol": "AVAX-USDT-SWAP",
+      "base_asset": "AVAX",
+      "quote_volume_24h": 16532651.9862,
+      "spread_bps": 1.63,
+      "range_24h_pct": 6.79,
+      "age_days": 2278.3,
+      "funding_rate": 3.94923763207e-05
+    },
+    {
       "instId": "VVV-USDT-SWAP",
       "base": "VVV",
-      "last": 28.249,
+      "last": 28.169,
       "symbol": "VVV-USDT-SWAP",
       "base_asset": "VVV",
-      "quote_volume_24h": 15581038.214299997,
-      "spread_bps": 0.35,
+      "quote_volume_24h": 15518811.958899999,
+      "spread_bps": 1.42,
       "range_24h_pct": 11.52,
-      "age_days": 169.2,
-      "funding_rate": 1.95349860038e-05
+      "age_days": 169.3,
+      "funding_rate": 3.57404635232e-05
     },
     {
       "instId": "ARB-USDT-SWAP",
       "base": "ARB",
-      "last": 0.11076,
+      "last": 0.11071,
       "symbol": "ARB-USDT-SWAP",
       "base_asset": "ARB",
-      "quote_volume_24h": 14691133.40916,
+      "quote_volume_24h": 14862408.75868,
       "spread_bps": 0.9,
-      "range_24h_pct": 9.04,
+      "range_24h_pct": 8.84,
       "age_days": 1366.9,
       "funding_rate": 0.0001
     },
     {
       "instId": "ONDO-USDT-SWAP",
       "base": "ONDO",
-      "last": 0.2228,
+      "last": 0.2219,
       "symbol": "ONDO-USDT-SWAP",
       "base_asset": "ONDO",
-      "quote_volume_24h": 14653616.156,
-      "spread_bps": 4.49,
+      "quote_volume_24h": 14613921.265999999,
+      "spread_bps": 4.51,
       "range_24h_pct": 11.56,
       "age_days": 865.1,
       "funding_rate": 0.0001
@@ -570,47 +563,47 @@
     {
       "instId": "MON-USDT-SWAP",
       "base": "MON",
-      "last": 0.00886,
+      "last": 0.00888,
       "symbol": "MON-USDT-SWAP",
       "base_asset": "MON",
-      "quote_volume_24h": 14044261.0144,
+      "quote_volume_24h": 13941709.312800001,
       "spread_bps": 1.13,
       "range_24h_pct": 18.57,
       "age_days": 435.2,
-      "funding_rate": -2.7758675422e-06
+      "funding_rate": 1.32855627392e-05
     },
     {
       "instId": "XLM-USDT-SWAP",
       "base": "XLM",
-      "last": 0.12046,
+      "last": 0.12034,
       "symbol": "XLM-USDT-SWAP",
       "base_asset": "XLM",
-      "quote_volume_24h": 10085682.144,
+      "quote_volume_24h": 10107531.093,
       "spread_bps": 0.83,
       "range_24h_pct": 7.0,
       "age_days": 2433.1,
-      "funding_rate": 1.54663545132e-05
+      "funding_rate": 1.69088057848e-05
     },
     {
       "instId": "VIRTUAL-USDT-SWAP",
       "base": "VIRTUAL",
-      "last": 0.3181,
+      "last": 0.3145,
       "symbol": "VIRTUAL-USDT-SWAP",
       "base_asset": "VIRTUAL",
-      "quote_volume_24h": 9201985.9846,
-      "spread_bps": 3.14,
+      "quote_volume_24h": 9161521.1785,
+      "spread_bps": 3.18,
       "range_24h_pct": 25.17,
       "age_days": 738.1,
-      "funding_rate": -9.9821788625e-06
+      "funding_rate": -3.02530100923e-05
     },
     {
       "instId": "XPL-USDT-SWAP",
       "base": "XPL",
-      "last": 0.02581,
+      "last": 0.0258,
       "symbol": "XPL-USDT-SWAP",
       "base_asset": "XPL",
-      "quote_volume_24h": 9025011.091,
-      "spread_bps": 3.87,
+      "quote_volume_24h": 8993118.126,
+      "spread_bps": 3.88,
       "range_24h_pct": 9.23,
       "age_days": 478.0,
       "funding_rate": 5e-05
@@ -618,47 +611,47 @@
     {
       "instId": "ALGO-USDT-SWAP",
       "base": "ALGO",
-      "last": 0.10551,
+      "last": 0.10583,
       "symbol": "ALGO-USDT-SWAP",
       "base_asset": "ALGO",
-      "quote_volume_24h": 8869357.3527,
-      "spread_bps": 0.95,
+      "quote_volume_24h": 8827116.2635,
+      "spread_bps": 0.94,
       "range_24h_pct": 8.11,
       "age_days": 2433.1,
-      "funding_rate": 5.9637695657e-05
+      "funding_rate": 4.94561947222e-05
     },
     {
       "instId": "ALLO-USDT-SWAP",
       "base": "ALLO",
-      "last": 0.17857,
+      "last": 0.18044,
       "symbol": "ALLO-USDT-SWAP",
       "base_asset": "ALLO",
-      "quote_volume_24h": 8380184.7437,
-      "spread_bps": 4.48,
+      "quote_volume_24h": 8528438.859199999,
+      "spread_bps": 0.55,
       "range_24h_pct": 19.84,
       "age_days": 402.8,
-      "funding_rate": 4.52440504597e-05
+      "funding_rate": 4.87510172983e-05
     },
     {
       "instId": "APT-USDT-SWAP",
       "base": "APT",
-      "last": 0.381,
+      "last": 0.3807,
       "symbol": "APT-USDT-SWAP",
       "base_asset": "APT",
-      "quote_volume_24h": 8013863.322,
+      "quote_volume_24h": 8054679.284999999,
       "spread_bps": 2.63,
       "range_24h_pct": 13.86,
       "age_days": 1522.4,
-      "funding_rate": 5.21217751412e-05
+      "funding_rate": 5.88873262818e-05
     },
     {
       "instId": "USELESS-USDT-SWAP",
       "base": "USELESS",
-      "last": 0.09894,
+      "last": 0.09829,
       "symbol": "USELESS-USDT-SWAP",
       "base_asset": "USELESS",
-      "quote_volume_24h": 7965653.4636,
-      "spread_bps": 3.03,
+      "quote_volume_24h": 7939497.6125,
+      "spread_bps": 2.03,
       "range_24h_pct": 16.08,
       "age_days": 512.1,
       "funding_rate": 5e-05
@@ -666,23 +659,23 @@
     {
       "instId": "OP-USDT-SWAP",
       "base": "OP",
-      "last": 0.06527,
+      "last": 0.06526,
       "symbol": "OP-USDT-SWAP",
       "base_asset": "OP",
-      "quote_volume_24h": 7943711.588539999,
+      "quote_volume_24h": 7884327.5134,
       "spread_bps": 1.53,
       "range_24h_pct": 5.3,
       "age_days": 1662.3,
-      "funding_rate": 6.26135009981e-05
+      "funding_rate": 1.77481119978e-05
     },
     {
       "instId": "INJ-USDT-SWAP",
       "base": "INJ",
-      "last": 5.044,
+      "last": 5.033,
       "symbol": "INJ-USDT-SWAP",
       "base_asset": "INJ",
-      "quote_volume_24h": 7850730.2692,
-      "spread_bps": 1.98,
+      "quote_volume_24h": 7829754.5522,
+      "spread_bps": 1.99,
       "range_24h_pct": 9.12,
       "age_days": 1115.0,
       "funding_rate": 0.0001
@@ -690,34 +683,34 @@
     {
       "instId": "AKE-USDT-SWAP",
       "base": "AKE",
-      "last": 0.000546,
+      "last": 0.000549,
       "symbol": "AKE-USDT-SWAP",
       "base_asset": "AKE",
-      "quote_volume_24h": 7791119.154000001,
-      "spread_bps": 1.83,
+      "quote_volume_24h": 7714591.9749,
+      "spread_bps": 3.64,
       "range_24h_pct": 15.81,
       "age_days": 94.2,
-      "funding_rate": 0.0002049426324171
+      "funding_rate": 0.0002282630688902
     },
     {
       "instId": "ZIL-USDT-SWAP",
       "base": "ZIL",
-      "last": 0.0008803,
+      "last": 0.0008809,
       "symbol": "ZIL-USDT-SWAP",
       "base_asset": "ZIL",
-      "quote_volume_24h": 7505749.25014,
-      "spread_bps": 4.54,
-      "range_24h_pct": 18.97,
+      "quote_volume_24h": 7476577.26318,
+      "spread_bps": 2.27,
+      "range_24h_pct": 17.66,
       "age_days": 2292.1,
       "funding_rate": 5e-05
     },
     {
       "instId": "SHIB-USDT-SWAP",
       "base": "SHIB",
-      "last": 3.327e-06,
+      "last": 3.322e-06,
       "symbol": "SHIB-USDT-SWAP",
       "base_asset": "SHIB",
-      "quote_volume_24h": 7296093.034200001,
+      "quote_volume_24h": 7288168.0234,
       "spread_bps": 3.01,
       "range_24h_pct": 7.88,
       "age_days": 2050.1,
@@ -726,46 +719,46 @@
     {
       "instId": "DOT-USDT-SWAP",
       "base": "DOT",
-      "last": 0.5953,
+      "last": 0.5932,
       "symbol": "DOT-USDT-SWAP",
       "base_asset": "DOT",
-      "quote_volume_24h": 7274792.214000001,
-      "spread_bps": 1.68,
-      "range_24h_pct": 6.9,
+      "quote_volume_24h": 7212070.432399999,
+      "spread_bps": 1.69,
+      "range_24h_pct": 6.73,
       "age_days": 2307.1,
-      "funding_rate": -5.30937152115e-05
+      "funding_rate": -6.81532584403e-05
     },
     {
       "instId": "WLFI-USDT-SWAP",
       "base": "WLFI",
-      "last": 0.007124,
+      "last": 0.007185,
       "symbol": "WLFI-USDT-SWAP",
       "base_asset": "WLFI",
-      "quote_volume_24h": 6794579.25848,
-      "spread_bps": 1.4,
-      "range_24h_pct": 10.76,
-      "age_days": 482.9,
-      "funding_rate": -2.87561001624e-05
+      "quote_volume_24h": 6977433.75645,
+      "spread_bps": 1.39,
+      "range_24h_pct": 11.19,
+      "age_days": 483.0,
+      "funding_rate": -0.00011180529735
     },
     {
       "instId": "GRAM-USDT-SWAP",
       "base": "GRAM",
-      "last": 0.7588,
+      "last": 0.7586,
       "symbol": "GRAM-USDT-SWAP",
       "base_asset": "GRAM",
-      "quote_volume_24h": 6457024.5348000005,
-      "spread_bps": 1.32,
+      "quote_volume_24h": 6433888.3876,
+      "spread_bps": 2.64,
       "range_24h_pct": 3.83,
       "age_days": 185.1,
-      "funding_rate": -7.9059570732e-06
+      "funding_rate": 6.1750248726e-06
     },
     {
       "instId": "TRX-USDT-SWAP",
       "base": "TRX",
-      "last": 0.28283,
+      "last": 0.28243,
       "symbol": "TRX-USDT-SWAP",
       "base_asset": "TRX",
-      "quote_volume_24h": 6417901.9959,
+      "quote_volume_24h": 6265237.8919,
       "spread_bps": 0.35,
       "range_24h_pct": 1.05,
       "age_days": 2594.0,
@@ -774,11 +767,11 @@
     {
       "instId": "ETC-USDT-SWAP",
       "base": "ETC",
-      "last": 5.061,
+      "last": 5.038,
       "symbol": "ETC-USDT-SWAP",
       "base_asset": "ETC",
-      "quote_volume_24h": 6209457.303,
-      "spread_bps": 1.98,
+      "quote_volume_24h": 6194265.8382,
+      "spread_bps": 1.99,
       "range_24h_pct": 11.0,
       "age_days": 2594.0,
       "funding_rate": 0.0001
@@ -786,59 +779,59 @@
     {
       "instId": "ARX-USDT-SWAP",
       "base": "ARX",
-      "last": 0.2111,
+      "last": 0.2104,
       "symbol": "ARX-USDT-SWAP",
       "base_asset": "ARX",
-      "quote_volume_24h": 6065736.845000001,
-      "spread_bps": 9.47,
+      "quote_volume_24h": 6053542.536,
+      "spread_bps": 9.51,
       "range_24h_pct": 28.55,
       "age_days": 180.0,
-      "funding_rate": 0.0007919787917614
+      "funding_rate": 0.0007385820126617
     },
     {
       "instId": "NIGHT-USDT-SWAP",
       "base": "NIGHT",
-      "last": 0.039271,
+      "last": 0.038974,
       "symbol": "NIGHT-USDT-SWAP",
       "base_asset": "NIGHT",
-      "quote_volume_24h": 5474326.3477,
-      "spread_bps": 5.35,
+      "quote_volume_24h": 5497173.5728,
+      "spread_bps": 5.13,
       "range_24h_pct": 25.09,
       "age_days": 375.0,
-      "funding_rate": -0.000233227516051
+      "funding_rate": -0.0002531695999041
     },
     {
       "instId": "HBAR-USDT-SWAP",
       "base": "HBAR",
-      "last": 0.04865,
+      "last": 0.0486,
       "symbol": "HBAR-USDT-SWAP",
       "base_asset": "HBAR",
-      "quote_volume_24h": 5296273.493,
+      "quote_volume_24h": 5319409.482,
       "spread_bps": 2.06,
       "range_24h_pct": 6.78,
-      "age_days": 1221.2,
-      "funding_rate": 6.43207342612e-05
+      "age_days": 1221.3,
+      "funding_rate": 6.01786116115e-05
     },
     {
       "instId": "ICP-USDT-SWAP",
       "base": "ICP",
-      "last": 1.537,
+      "last": 1.54,
       "symbol": "ICP-USDT-SWAP",
       "base_asset": "ICP",
-      "quote_volume_24h": 5235235.56615,
-      "spread_bps": 6.51,
-      "range_24h_pct": 7.97,
+      "quote_volume_24h": 5258428.6216,
+      "spread_bps": 6.5,
+      "range_24h_pct": 7.75,
       "age_days": 2045.1,
       "funding_rate": 0.0001
     },
     {
       "instId": "ZRO-USDT-SWAP",
       "base": "ZRO",
-      "last": 0.7352,
+      "last": 0.7281,
       "symbol": "ZRO-USDT-SWAP",
       "base_asset": "ZRO",
-      "quote_volume_24h": 5161903.1624,
-      "spread_bps": 1.36,
+      "quote_volume_24h": 5236743.4821,
+      "spread_bps": 1.37,
       "range_24h_pct": 17.58,
       "age_days": 912.0,
       "funding_rate": 5e-05
@@ -846,14 +839,14 @@
     {
       "instId": "PI-USDT-SWAP",
       "base": "PI",
-      "last": 0.05313,
+      "last": 0.05315,
       "symbol": "PI-USDT-SWAP",
       "base_asset": "PI",
-      "quote_volume_24h": 4785495.34155,
-      "spread_bps": 5.64,
+      "quote_volume_24h": 4787622.4203,
+      "spread_bps": 1.88,
       "range_24h_pct": 7.99,
       "age_days": 667.1,
-      "funding_rate": -0.0001198789549943
+      "funding_rate": -6.64115418559e-05
     },
     {
       "instId": "PENGU-USDT-SWAP",
@@ -861,7 +854,7 @@
       "last": 0.003414,
       "symbol": "PENGU-USDT-SWAP",
       "base_asset": "PENGU",
-      "quote_volume_24h": 4743162.0366,
+      "quote_volume_24h": 4772338.7634,
       "spread_bps": 2.93,
       "range_24h_pct": 8.46,
       "age_days": 731.8,
@@ -870,10 +863,10 @@
     {
       "instId": "TIA-USDT-SWAP",
       "base": "TIA",
-      "last": 0.256,
+      "last": 0.2556,
       "symbol": "TIA-USDT-SWAP",
       "base_asset": "TIA",
-      "quote_volume_24h": 4602069.504,
+      "quote_volume_24h": 4504315.3452,
       "spread_bps": 3.91,
       "range_24h_pct": 8.6,
       "age_days": 1144.7,
@@ -882,23 +875,23 @@
     {
       "instId": "FET-USDT-SWAP",
       "base": "FET",
-      "last": 0.09069,
+      "last": 0.09058,
       "symbol": "FET-USDT-SWAP",
       "base_asset": "FET",
-      "quote_volume_24h": 4196261.6691000005,
-      "spread_bps": 1.1,
+      "quote_volume_24h": 4074623.5459999996,
+      "spread_bps": 7.73,
       "range_24h_pct": 7.4,
-      "age_days": 105.3,
+      "age_days": 105.4,
       "funding_rate": 5e-05
     },
     {
       "instId": "BASED-USDT-SWAP",
       "base": "BASED",
-      "last": 0.05709,
+      "last": 0.05797,
       "symbol": "BASED-USDT-SWAP",
       "base_asset": "BASED",
-      "quote_volume_24h": 3769201.1181,
-      "spread_bps": 3.5,
+      "quote_volume_24h": 3825348.7074,
+      "spread_bps": 12.08,
       "range_24h_pct": 6.82,
       "age_days": 264.1,
       "funding_rate": 5e-05
@@ -906,10 +899,10 @@
     {
       "instId": "FARTCOIN-USDT-SWAP",
       "base": "FARTCOIN",
-      "last": 0.06805,
+      "last": 0.06813,
       "symbol": "FARTCOIN-USDT-SWAP",
       "base_asset": "FARTCOIN",
-      "quote_volume_24h": 3705946.6546,
+      "quote_volume_24h": 3699594.5787,
       "spread_bps": 1.47,
       "range_24h_pct": 6.21,
       "age_days": 729.1,
@@ -918,10 +911,10 @@
     {
       "instId": "GRASS-USDT-SWAP",
       "base": "GRASS",
-      "last": 0.3189,
+      "last": 0.3185,
       "symbol": "GRASS-USDT-SWAP",
       "base_asset": "GRASS",
-      "quote_volume_24h": 3513639.8811000003,
+      "quote_volume_24h": 3525922.0815,
       "spread_bps": 3.14,
       "range_24h_pct": 13.83,
       "age_days": 781.9,
@@ -930,11 +923,11 @@
     {
       "instId": "ASTER-USDT-SWAP",
       "base": "ASTER",
-      "last": 0.4099,
+      "last": 0.4089,
       "symbol": "ASTER-USDT-SWAP",
       "base_asset": "ASTER",
-      "quote_volume_24h": 3481762.7424,
-      "spread_bps": 2.44,
+      "quote_volume_24h": 3488816.58,
+      "spread_bps": 2.45,
       "range_24h_pct": 5.27,
       "age_days": 453.3,
       "funding_rate": 5e-05
@@ -942,11 +935,11 @@
     {
       "instId": "LDO-USDT-SWAP",
       "base": "LDO",
-      "last": 0.2261,
+      "last": 0.2252,
       "symbol": "LDO-USDT-SWAP",
       "base_asset": "LDO",
-      "quote_volume_24h": 3435309.136,
-      "spread_bps": 4.42,
+      "quote_volume_24h": 3467638.3828000003,
+      "spread_bps": 4.44,
       "range_24h_pct": 11.55,
       "age_days": 1416.2,
       "funding_rate": 0.0001
@@ -954,96 +947,108 @@
     {
       "instId": "DATA-USDT-SWAP",
       "base": "DATA",
-      "last": 0.06145,
+      "last": 0.0615,
       "symbol": "DATA-USDT-SWAP",
       "base_asset": "DATA",
-      "quote_volume_24h": 3387039.8134999997,
-      "spread_bps": 8.14,
-      "range_24h_pct": 14.67,
+      "quote_volume_24h": 3393839.985,
+      "spread_bps": 3.25,
+      "range_24h_pct": 14.26,
       "age_days": 170.0,
       "funding_rate": 5e-05
     },
     {
       "instId": "CRV-USDT-SWAP",
       "base": "CRV",
-      "last": 0.1366,
+      "last": 0.1367,
       "symbol": "CRV-USDT-SWAP",
       "base_asset": "CRV",
-      "quote_volume_24h": 3381373.4512,
+      "quote_volume_24h": 3377949.1358,
       "spread_bps": 7.32,
       "range_24h_pct": 8.24,
       "age_days": 2297.1,
-      "funding_rate": 2.17930098977e-05
+      "funding_rate": -6.95108330643e-05
     },
     {
       "instId": "WIF-USDT-SWAP",
       "base": "WIF",
-      "last": 0.1213,
+      "last": 0.1206,
       "symbol": "WIF-USDT-SWAP",
       "base_asset": "WIF",
-      "quote_volume_24h": 3303620.2986000003,
-      "spread_bps": 8.25,
+      "quote_volume_24h": 3267787.4892,
+      "spread_bps": 8.3,
       "range_24h_pct": 10.79,
       "age_days": 978.1,
       "funding_rate": 5e-05
     },
     {
+      "instId": "DGAI-USDT-SWAP",
+      "base": "DGAI",
+      "last": 0.7513,
+      "symbol": "DGAI-USDT-SWAP",
+      "base_asset": "DGAI",
+      "quote_volume_24h": 3257636.8,
+      "spread_bps": 6.65,
+      "range_24h_pct": 8.8,
+      "age_days": 107.4,
+      "funding_rate": -0.0002302221221804
+    },
+    {
       "instId": "APR-USDT-SWAP",
       "base": "APR",
-      "last": 0.01975,
+      "last": 0.01982,
       "symbol": "APR-USDT-SWAP",
       "base_asset": "APR",
-      "quote_volume_24h": 3155811.025,
-      "spread_bps": 5.06,
+      "quote_volume_24h": 3163127.1158000003,
+      "spread_bps": 10.09,
       "range_24h_pct": 21.54,
-      "age_days": 421.2,
+      "age_days": 421.3,
       "funding_rate": 5e-05
     },
     {
       "instId": "STX-USDT-SWAP",
       "base": "STX",
-      "last": 0.1972,
+      "last": 0.1965,
       "symbol": "STX-USDT-SWAP",
       "base_asset": "STX",
-      "quote_volume_24h": 3122479.3927999996,
-      "spread_bps": 5.07,
+      "quote_volume_24h": 3072628.449,
+      "spread_bps": 5.09,
       "range_24h_pct": 9.7,
       "age_days": 1397.1,
-      "funding_rate": -0.0002208099774092
-    },
-    {
-      "instId": "ONE-USDT-SWAP",
-      "base": "ONE",
-      "last": 0.0008963,
-      "symbol": "ONE-USDT-SWAP",
-      "base_asset": "ONE",
-      "quote_volume_24h": 3070931.92086,
-      "spread_bps": 1.12,
-      "range_24h_pct": 16.48,
-      "age_days": 1033.0,
-      "funding_rate": 0.000177963483448
+      "funding_rate": -0.000176622086204
     },
     {
       "instId": "CASHCAT-USDT-SWAP",
       "base": "CASHCAT",
-      "last": 0.05224,
+      "last": 0.05185,
       "symbol": "CASHCAT-USDT-SWAP",
       "base_asset": "CASHCAT",
-      "quote_volume_24h": 3049672.9888,
-      "spread_bps": 5.74,
+      "quote_volume_24h": 3061536.6555,
+      "spread_bps": 5.79,
       "range_24h_pct": 13.82,
-      "age_days": 107.3,
+      "age_days": 107.4,
       "funding_rate": 5e-05
+    },
+    {
+      "instId": "ONE-USDT-SWAP",
+      "base": "ONE",
+      "last": 0.000892,
+      "symbol": "ONE-USDT-SWAP",
+      "base_asset": "ONE",
+      "quote_volume_24h": 3060483.1308,
+      "spread_bps": 2.24,
+      "range_24h_pct": 16.48,
+      "age_days": 1033.1,
+      "funding_rate": 0.0002067848172771
     },
     {
       "instId": "ATOM-USDT-SWAP",
       "base": "ATOM",
-      "last": 0.992,
+      "last": 0.99,
       "symbol": "ATOM-USDT-SWAP",
       "base_asset": "ATOM",
-      "quote_volume_24h": 3042160.448,
-      "spread_bps": 10.09,
-      "range_24h_pct": 8.8,
+      "quote_volume_24h": 3051537.39,
+      "spread_bps": 10.1,
+      "range_24h_pct": 8.57,
       "age_days": 2594.0,
       "funding_rate": 0.0001
     }
