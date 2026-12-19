@@ -223,6 +223,17 @@ def _load_ihs_ticket(e: dict, r: dict, sid: str, now_ms: int, skipped: list):
     )
 
 
+def _is_contract_tradable(exchange: str | None, symbol: str | None) -> bool:
+    """Return False when contract_trading_filter marks the contract non-TRADING / non-live."""
+    if not symbol:
+        return True
+    try:
+        import contract_trading_filter as _ctf
+        return bool(_ctf.is_tradable(str(exchange or "binance"), str(symbol)))
+    except Exception:
+        return True
+
+
 def load_tracked(now_ms: int):
     ov = _load_json(OVERRIDES_PATH, {"not_delivered_event_ids": [], "culled_event_ids": []})
     not_sent = set(ov.get("not_delivered_event_ids") or [])
@@ -244,12 +255,16 @@ def load_tracked(now_ms: int):
                         skipped.append((e["id"], "mixed_batch_not_actually_sent")); continue
                     if e["id"] in culled or str(r.get("pattern_cull_status") or "").startswith("淘汰") or r.get("pattern_cull") is True:
                         skipped.append((e["id"], "culled")); continue
+                    if not _is_contract_tradable(tk.get("exchange"), tk.get("symbol")):
+                        skipped.append((e["id"], "contract_not_tradable")); continue
                     out.append(tk)
                 continue
             if e["id"] in not_sent:
                 skipped.append((e["id"], "mixed_batch_not_actually_sent")); continue
             if e["id"] in culled or str(r.get("pattern_cull_status") or "").startswith("淘汰") or r.get("pattern_cull") is True:
                 skipped.append((e["id"], "culled")); continue
+            if not _is_contract_tradable(r.get("exchange"), r.get("symbol")):
+                skipped.append((e["id"], "contract_not_tradable")); continue
             cs = r.get("chart_spec") or {}
             idx = cs.get("idx_ms") or {}
             tf = (r.get("timeframe") or "").lower()
@@ -305,6 +320,9 @@ def load_tracked(now_ms: int):
                 t1, t2 = tk.get("t1"), tk.get("t2")
                 if None in (exch, sym, t1, t2, tk.get("y1"), tk.get("y2"), tk.get("tb"), tk.get("stop")):
                     skipped.append((eid, "intrabar_incomplete"))
+                    continue
+                if not _is_contract_tradable(exch, sym):
+                    skipped.append((eid, "contract_not_tradable"))
                     continue
                 dup = False
                 for existing in out:
@@ -923,19 +941,19 @@ SIZE_FETCH_TIMEOUT_S = 12  # T-51: bounded live fetch; on timeout degrade to a n
 _SIZE_CACHE: dict = {}
 _SIZE_CACHE_TTL_S = 600
 STAGE_LABEL = {
-    "15": "轻仓（第一次入场，可亏15U）",
-    "30": "加仓（第二次入场，可亏30U）",
-    "50": "二次加仓（第三次入场，可亏50U）",
-    "35": "分支B第二仓（反攻右肩失败，可亏35U）",
-    "20": "分支B第四仓（确认突破，可亏20U）",
+    "15": "轻仓（第一档）",
+    "30": "正式仓（第二档）",
+    "50": "第一加仓（第三档）",
+    "35": "观察阶段（暂不加仓）",
+    "20": "第二次重仓（第四档）",
 }
 _STAGE_ADD_NOTE = {
-    "stage_first_entry_hint": "第1仓 15U（总可亏上限 15U）",
-    "stage_second_entry_hint": "第2仓加仓至 30U（较第1仓加 15U，总可亏上限 30U）",
-    "stage_third_entry_hint": "第3仓加仓至 50U（较前仓加 20U，总可亏上限 50U）",
+    "stage_first_entry_hint": "第1档轻仓（按周期累计总可亏上限控制）",
+    "stage_second_entry_hint": "第2档正式仓（按周期累计总可亏上限控制）",
+    "stage_third_entry_hint": "第3档第一加仓（按周期累计总可亏上限控制）",
     "stage_rs_reject_second_entry": "观察阶段，暂不加仓",
-    "stage_rebreak_third_entry": "分支B第3仓 30U（总可亏上限按分支B控制，统一锁死官方止损）",
-    "stage_fourth_entry_hint": "分支B第4仓 20U（总可亏上限按分支B控制，统一锁死官方止损）",
+    "stage_rebreak_third_entry": "分支B二次破颈加仓至正式仓（按周期累计总可亏上限控制，锁死官方止损）",
+    "stage_fourth_entry_hint": "第4档第二次重仓（按周期累计总可亏上限控制，锁死官方止损）",
 }
 
 
@@ -1151,29 +1169,52 @@ def stage_key(kind: str, event_id: str, extra: str = "") -> str:
     return f"stage|{kind}|" + hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
+def _tier_caps_for_ticket(x: dict | None) -> tuple[str, str, str, str]:
+    """Return 4-tier cumulative total-loss caps (轻仓, 正式仓, 第一加仓, 第二次重仓) for ticket x."""
+    if not isinstance(x, dict):
+        return ("10", "20", "35", "50")
+    try:
+        tf, sc, rr = _ticket_tf_score_rr(x)
+        prof = _three_stage_ns()["resolve_tier_profile"](tf=tf, score100=sc, rr=rr)
+        if isinstance(prof, dict) and len(prof.get("targets") or ()) == 4:
+            t = prof["targets"]
+            return (str(t[0]), str(t[1]), str(t[2]), str(t[3]))
+    except Exception:
+        pass
+    tf_k = str(x.get("tf") or "15m").strip().lower()
+    if tf_k == "4h":
+        return ("50", "70", "90", "110")
+    if tf_k == "1h":
+        return ("30", "50", "70", "90")
+    return ("10", "20", "35", "50")
+
+
 _STAGE_SUMMARY_BY_KIND = {
-    "stage_first_entry_hint": "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓 15U，入场价参考 1 浪回调的 0.618。",
-    "stage_three_close_left": "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓 15U，入场价参考 1 浪回调的 0.618。",
-    "stage_second_entry_hint": "概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。",
+    "stage_first_entry_hint": "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓（累计可亏上限 {t1}U），入场价参考 1 浪回调的 0.618。",
+    "stage_three_close_left": "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓（累计可亏上限 {t1}U），入场价参考 1 浪回调的 0.618。",
+    "stage_second_entry_hint": "概要：回攻颈线失败，提示加仓至正式仓（累计可亏上限 {t2}U），在颈线价挂限价。",
     "neckline_retest_failure": "概要：回攻颈线失败，尚未提示第一次入场，暂不加仓，继续观察。",
     "stage_retest_wick_only": "概要：影线回攻颈线失败，尚未提示第一次入场，暂不加仓，继续观察。",
-    "stage_retest_fail_nonideal": "概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。",
-    "stage_third_entry_hint": "概要：已跌破前低，确认往目标走，提示加仓 50U。",
+    "stage_retest_fail_nonideal": "概要：回攻颈线失败，提示加仓至正式仓（累计可亏上限 {t2}U），在颈线价挂限价。",
+    "stage_third_entry_hint": "概要：已跌破前低，确认往目标走，提示第一加仓（累计可亏上限 {t3}U）。",
     "stage_neck_reclaim_warn": "概要：连续三根收盘回到颈线内侧，回攻颈线成功，警示，暂不加仓，继续观察右肩。",
     "stage_retest_success_exit": "概要：回攻右肩成功，本笔持仓失败，建议止损离场。",
     "stage_rs_stop_exit": "概要：回攻右肩成功，本笔持仓失败，建议止损离场。",
     "stage_rs_reject_second_entry": "概要：回攻颈线成功，但回攻右肩失败，处于观察阶段，暂不加仓。",
-    "stage_rebreak_third_entry": "概要：回攻右肩失败后，第二次跌破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。",
-    "stage_fourth_entry_hint": "概要：已跌破前低，提示加仓 20U。",
+    "stage_rebreak_third_entry": "概要：回攻右肩失败后，第二次跌破颈线，提示加仓至正式仓（累计可亏上限 {t2}U），可市价加仓或在颈线挂限价。",
+    "stage_fourth_entry_hint": "概要：已跌破前低，提示第二次重仓加仓（累计可亏上限 {t4}U）。",
     "stage_fib_1.0": "概要：已到斐波那契 1.0，可作为止盈参考。",
     "stage_fib_1.272": "概要：已到斐波那契 1.272，可作为止盈参考。",
     "stage_fib_1.618": "概要：已到斐波那契 1.618，可作为止盈参考。",
 }
 
 
-def _summary_for_stage(kind: str, stage: str, situation: str) -> str:
+def _summary_for_stage(kind: str, stage: str, situation: str, x: dict | None = None) -> str:
     s = _STAGE_SUMMARY_BY_KIND.get(kind)
     if s:
+        if "{" in s:
+            t1, t2, t3, t4 = _tier_caps_for_ticket(x)
+            return s.format(t1=t1, t2=t2, t3=t3, t4=t4)
         return s
     return f"概要：{stage}，{situation}。"
 
@@ -1192,7 +1233,7 @@ def build_stage_candidate(
             text_body = text_body.rstrip() + "\n仓位核算（待按真实价格核算）"
         else:
             text_body = text_body.rstrip() + "\n" + format_size_block(x, stage_cash)
-    summary = _summary_for_stage(kind, stage, situation)
+    summary = _summary_for_stage(kind, stage, situation, x=x)
     text = prepend_status(text_body, stage=stage, entry_hint=entry_hint, situation=situation, summary=summary)
     sig = dict(
         kind=kind, status=stage, signal_id=f"{kind}|{x['signal_id']}|{extra_key}",
@@ -2105,7 +2146,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             f"收盘 {above['close']}，外延颈 {above['neck']:.12g}。"
             f"发出持仓风险警告：价格已回到颈线上方，尚未触及右肩/官方止损；"
             f"形态仍然有效，但有失效风险，暂不加仓，继续观察右肩；"
-            f"若后续反攻右肩失败，进入观察阶段，暂不加仓；之后若二次破颈，再提示加仓30U。本条不作新开单/加仓提示。只通知不下单。"
+            f"若后续反攻右肩失败，进入观察阶段，暂不加仓；之后若二次破颈，再提示加仓至正式仓（累计可亏上限 {_tier_caps_for_ticket(x)[1]}U）。本条不作新开单/加仓提示。只通知不下单。"
             + ((" " + impulse_note) if impulse_note else "")
         )
         _reclaim_entry_hint = (
@@ -2651,12 +2692,13 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                             x_rb, node=LTF.NODE_SECOND_BREAK,
                             confirm_close_ms=rb_hit["cms"], ep={"n": "branch_b_rebreak", "result_bar": rb_hit["bar"]},
                         )
+                        _t2_b22 = _tier_caps_for_ticket(x)[1]
                         cand_b22 = _apply_ltf_to_candidate(build_stage_candidate(
                             kind="stage_rebreak_third_entry", x=x,
-                            stage="提示第三次入场（分支B·收盘二次破颈，可亏30）",
-                            entry_hint="分支B第三次入场（可亏30）",
-                            situation="反攻右肩失败后对应周期收盘二次破颈，提示加仓30U",
-                            body=(body_b22.rstrip() + f" 回攻右肩失败后，第二次跌破颈线：提示加仓 30U，可市价加仓，或在颈线价 {rb_hit['neck']:.12g} 处挂限价委托加仓。"), confirm_close_ms=rb_hit["cms"],
+                            stage="提示加仓至正式仓（分支B·收盘二次破颈）",
+                            entry_hint=f"分支B二次破颈加仓至正式仓（累计可亏上限 {_t2_b22}U）",
+                            situation=f"反攻右肩失败后对应周期收盘二次破颈，提示加仓至正式仓（累计可亏上限 {_t2_b22}U）",
+                            body=(body_b22.rstrip() + f" 回攻右肩失败后，第二次跌破颈线：提示加仓至正式仓（累计可亏上限 {_t2_b22}U），可市价加仓，或在颈线价 {rb_hit['neck']:.12g} 处挂限价委托加仓。"), confirm_close_ms=rb_hit["cms"],
                             extra_key=f"rebreak30|{rb_hit['bar']}", push=True, stage_cash="30",
                         ), ltf_rb)
                         out.append(cand_b22)
@@ -2695,20 +2737,21 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         check_fib10=False,
                     )
                     if b4_hit is not None:
+                        _t4_b23 = _tier_caps_for_ticket(x)[3]
                         body_b23 = (
-                            f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B跌破前低（第4仓）："
+                            f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 分支B跌破前低（第二次重仓）："
                             f"二次破颈后于 {b4_hit['break_bar']} 跌破离开颈线后的第一波前低 {float(pne_val):.12g}"
                             f"（收盘 {b4_hit['close']:.12g}，触发级别：{b4_hit['trigger_label']}，"
                             f"量比 {b4_hit['vol_ratio']:.2f}×MA20，反向影线 {b4_hit['wick_ratio']*100:.1f}%，"
                             f"已走测幅 {b4_hit['moved_ratio']*100:.1f}% < 75%，本笔单独 RR={b4_hit['rr_inc']:.2f} ≥ 1.0）。"
-                            f"提示第四次入场（分支B）：单笔预算可亏 20 USDT（四仓合计总风险上限 100 USDT）。"
+                            f"提示第二次重仓加仓（分支B）：四档累计总可亏上限 {_t4_b23} USDT。"
                             f"官方止损仍为 {x['stop']}（公式未改）。只通知不下单。"
                         )
                         cand_b23 = build_stage_candidate(
                             kind="stage_fourth_entry_hint", x=x,
-                            stage="提示第四次入场（分支B·破前极值，可亏20）",
-                            entry_hint="分支B第四次入场（可亏20）",
-                            situation="跌破离开颈线前低且满足3条硬标准(<0.75×H、RR≥1.0、实体放量无长影)，提示分支B第4仓（20U）",
+                            stage="提示第二次重仓加仓（分支B·破前极值）",
+                            entry_hint=f"分支B第二次重仓加仓（累计可亏上限 {_t4_b23}U）",
+                            situation=f"跌破离开颈线前低且满足3条硬标准(<0.75×H、RR≥1.0、实体放量无长影)，提示第二次重仓（累计可亏上限 {_t4_b23}U）",
                             body=body_b23, confirm_close_ms=b4_hit["confirm_close_ms"],
                             extra_key=f"fourth20|{b4_hit['break_bar']}", push=True, stage_cash="20",
                         )
@@ -2853,21 +2896,23 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             break
         ticket_state["hv_warn_bars"] = sorted(warned)[-30:]
 
-    # --- time floor (from first entry) + pattern-span stall ---
-    if (first_hinted or second_hinted or third_hinted) and not ticket_state.get("time_exit_emitted") and bars:
-        # time floor from entry
-        entry_ms = ticket_state.get("first_entry_close_ms")
+    # --- time floor (from live entry) + pattern-span stall ---
+    # 三栋 2026-12-03 & 2026-12-19 09:14 (t583u) & 12:11 (t591u):
+    # 时间托底（15m8/1H4/4H3）与跨度滞留离场仅适用于用户已实际开仓并申报实盘仓位后（时钟从真实入场起算）；
+    # 未申报实盘持仓的阶段跟踪绝不主动推送这两类建议离场通知。
+    _has_live_pos = bool(ticket_state.get("has_live_position") or x.get("has_live_position"))
+    if _has_live_pos and (first_hinted or second_hinted or third_hinted) and not ticket_state.get("time_exit_emitted") and bars:
+        # time floor from real entry time (strictly subsequent closed bars only; cms <= entry_ms excluded)
+        entry_ms = ticket_state.get("live_entry_ms") or ticket_state.get("first_entry_close_ms")
         n_need = TIME_FLOOR_BARS.get(x["tf"])
         if entry_ms and n_need:
-            # count closed bars from the bar containing entry
             counted = 0
             last_cms = None
             for b in bars:
                 t = b[0]
                 cms = t + x["step"]
-                if cms < entry_ms:
+                if cms <= entry_ms:
                     continue
-                # entry bar counts as 1
                 counted += 1
                 last_cms = cms
                 if counted >= n_need and cms > cut_ms:
@@ -3420,9 +3465,9 @@ def _replace_size_block(c: dict, x_real: dict, cash: str) -> dict:
     block = format_size_block(dict(x_real, side="long"), cash)
 
     def fix(t: str) -> str:
-        if "\n仓位核算" not in t and "\n三档综合加仓核算" not in t:
+        if not any(m in t for m in _BLOCK_MARKS):
             return t
-        return _replace_sizing_preserving_tail(t, block, ("\n三档综合加仓核算", "\n仓位核算"))
+        return _replace_sizing_preserving_tail(t, block, _BLOCK_MARKS)
     c["text"] = fix(c.get("text") or "")
     for s in c.get("signals") or []:
         s["text"] = fix(s.get("text") or "")
@@ -3845,6 +3890,8 @@ def list_active_tickets(now_ms: int | None = None) -> list[dict]:
         st_rec = tickets_st.get(tid) or {}
         if _is_terminal_reason(st_rec.get("terminal_reason")):
             continue
+        if not _is_contract_tradable(x.get("exchange"), x.get("symbol")):
+            continue
         step = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
         tb = int(x.get("tb") or 0)
         if tb > 0 and now_t > tb + (NRT.HORIZON_BARS + 8) * step:
@@ -4088,10 +4135,29 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             return "horizon_expired"
         return None
 
+    # Retire any stale non-tradable intrabar/delivered tickets persisted in state["tickets"]
+    for _st_tid, _st_rec in list(state["tickets"].items()):
+        if not isinstance(_st_rec, dict) or _is_terminal_reason(_st_rec.get("terminal_reason")):
+            continue
+        if isinstance(_st_tid, str) and _st_tid.startswith("intrabar|"):
+            _parts = _st_tid.split("|")
+            if len(_parts) >= 3 and not _is_contract_tradable(_parts[1], _parts[2]):
+                _st_rec["terminal_reason"] = "contract_not_tradable"
+                _st_rec["terminal_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
+                state["tickets"][_st_tid] = _st_rec
+
     skipped_terminal = 0
     for x in tracked:
         tid = x["event_id"]
         ticket_state = dict(state["tickets"].get(tid) or {})
+        if not _is_contract_tradable(x.get("exchange"), x.get("symbol")):
+            if not _is_terminal_reason(ticket_state.get("terminal_reason")):
+                ticket_state["terminal_reason"] = "contract_not_tradable"
+                ticket_state["terminal_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
+                state["tickets"][tid] = ticket_state
+            saved_deliv.pop(str(tid), None)
+            skipped_terminal += 1
+            continue
         _reopen_record_only_left(state, ticket_state, tid)
         if ticket_state.get("terminal_reason") in _NON_TERMINAL_REASONS:
             ticket_state["tp1_hit_recorded"] = True
@@ -4201,6 +4267,7 @@ _STAGE_CASH_BY_KIND = {
     "stage_first_entry_hint": "15",
     "stage_three_close_left": "15",
     "stage_second_entry_hint": "30",
+    "stage_retest_fail_nonideal": "30",
     "stage_third_entry_hint": "50",
     "stage_rebreak_third_entry": "30",
     "stage_fourth_entry_hint": "20",

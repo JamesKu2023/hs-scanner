@@ -179,7 +179,7 @@ def test_branch_b_outcome2_full_35_30_20_and_guards_both_sides():
     ) == 65
     # Verify mirror text on 4th entry
     t4_l = next(c["text"] for c in cl if c["kind"] == "stage_fourth_entry_hint")
-    assert "分支B突破前高" in t4_l and "20 USDT" in t4_l
+    assert "分支B突破前高" in t4_l and "四档累计总可亏上限" in t4_l
 
     # 4d. Verify 4th entry (20U) is BLOCKED when moved >= 0.75*H OR RR < 1.0 (both sides)
     bars_too_far = list(bars_s[:7]) + [_bar(T0 + 7 * STEP, 99.2, 99.3, 92.0, 92.2)]  # moved=7.8/10=78% >= 75%, RR=2.2/10.3=0.21 < 1.0

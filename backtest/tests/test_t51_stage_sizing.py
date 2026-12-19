@@ -49,7 +49,7 @@ class T51(unittest.TestCase):
         S._SIZE_CACHE.clear()
 
     def test_each_stage_has_size_locked_margin_liq(self):
-        for cash, word, size in (("15", "轻仓（第一次入场", "6885 张"), ("30", "加仓（第二次入场", "13771 张"), ("50", "二次加仓（第三次入场", "22951 张")):
+        for cash, word, size in (("15", "轻仓（第一档）", "6885 张"), ("30", "正式仓（第二档）", "13771 张"), ("50", "第一加仓（第三档）", "22951 张")):
             S._SIZE_CACHE.clear()
             with mock.patch.object(S.subprocess, "run", return_value=proc(fake_data())):
                 t = S.format_size_block(X, cash)

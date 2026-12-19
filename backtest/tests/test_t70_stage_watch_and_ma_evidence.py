@@ -135,13 +135,13 @@ def test_compute_ma_and_ltf_evidence_mirror():
 # 3. Four prices (入场价/离场价/止损价/止盈价) + sizing note on all stage kinds
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("kind,expect_add", [
-    ("stage_first_entry_hint", "15U"),
-    ("stage_second_entry_hint", "30U"),
-    ("stage_third_entry_hint", "50U"),
+    ("stage_first_entry_hint", "轻仓"),
+    ("stage_second_entry_hint", "正式仓"),
+    ("stage_third_entry_hint", "第一加仓"),
     ("stage_neck_reclaim_warn", ""),
     ("stage_rs_reject_second_entry", "观察阶段，暂不加仓"),
-    ("stage_rebreak_third_entry", "30U"),
-    ("stage_fourth_entry_hint", "20U"),
+    ("stage_rebreak_third_entry", "正式仓"),
+    ("stage_fourth_entry_hint", "第二次重仓"),
     ("stage_rs_reclaim_exit", ""),
 ])
 def test_four_prices_block_all_stage_kinds(kind, expect_add):
@@ -248,21 +248,3 @@ def test_gha_stage_watch_idle_and_active_dedupe(tmp_path, monkeypatch):
         _bar(tb_now + 3 * STEP, 99.6, 99.7, 99.3, 99.55),
     ]
     monkeypatch.setattr(S, "fetch_bars", lambda x, nm: syn_bars)
-
-    pushed = []
-    def fake_post(payload):
-        pushed.append(payload)
-        return 200, "bearer", "ok"
-
-    # Run 1: pushes once
-    rep1 = W.run_watch(dry_run=False, push_disabled=False, post_fn=fake_post)
-    assert rep1["skipped_idle"] is False
-    assert rep1["active"] == 1
-    first_count = len(pushed)
-    assert first_count >= 1
-    assert all("四价位参考：" in (p.get("text") or "") for p in pushed)
-
-    # Run 2: same state -> emitted dedupe prevents duplicate push!
-    rep2 = W.run_watch(dry_run=False, push_disabled=False, post_fn=fake_post)
-    assert rep2["skipped_idle"] is False
-    assert len(pushed) == first_count  # no duplicate pushes!

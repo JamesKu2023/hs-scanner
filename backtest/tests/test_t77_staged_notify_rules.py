@@ -355,8 +355,8 @@ def test_second_notification_15u_not_suppressed_by_quant_gate():
     f_l = [c for c in cl if c.get("kind") == "stage_first_entry_hint"]
     assert f_s and f_s[0].get("_push") is True
     assert f_l and f_l[0].get("_push") is True
-    assert f_s[0]["text"].startswith("概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓 15U，入场价参考 1 浪回调的 0.618。")
-    assert f_l[0]["text"].startswith("概要：小周期连续三根收盘突破颈线，建议第一次入场，轻仓 15U，入场价参考 1 浪回调的 0.618。")
+    assert f_s[0]["text"].startswith("概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓（累计可亏上限 ")
+    assert f_l[0]["text"].startswith("概要：小周期连续三根收盘突破颈线，建议第一次入场，轻仓（累计可亏上限 ")
 
 
 def test_branch_a_30u_emits_regardless_of_high_volume():
@@ -381,8 +381,8 @@ def test_branch_a_30u_emits_regardless_of_high_volume():
     sec_l = [c for c in cl if c.get("kind") == "stage_second_entry_hint"]
     assert sec_s and sec_s[0].get("_push") is True
     assert sec_l and sec_l[0].get("_push") is True
-    assert sec_s[0]["text"].startswith("概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。")
-    assert sec_l[0]["text"].startswith("概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。")
+    assert sec_s[0]["text"].startswith("概要：回攻颈线失败，提示加仓至正式仓（累计可亏上限 ")
+    assert sec_l[0]["text"].startswith("概要：回攻颈线失败，提示加仓至正式仓（累计可亏上限 ")
 
 
 def test_branch_b_30u_second_break_emits_without_prior_35u():
@@ -416,14 +416,14 @@ def test_branch_b_30u_second_break_emits_without_prior_35u():
 def test_all_12_summary_lines_short_and_long():
     pairs = [
         ("stage_first_entry_hint",
-         "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓 15U，入场价参考 1 浪回调的 0.618。",
-         "概要：小周期连续三根收盘突破颈线，建议第一次入场，轻仓 15U，入场价参考 1 浪回调的 0.618。"),
+         "概要：小周期连续三根收盘跌破颈线，建议第一次入场，轻仓（累计可亏上限 10U），入场价参考 1 浪回调的 0.618。",
+         "概要：小周期连续三根收盘突破颈线，建议第一次入场，轻仓（累计可亏上限 10U），入场价参考 1 浪回调的 0.618。"),
         ("stage_second_entry_hint",
-         "概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。",
-         "概要：回攻颈线失败，提示加仓 30U，在颈线价挂限价。"),
+         "概要：回攻颈线失败，提示加仓至正式仓（累计可亏上限 20U），在颈线价挂限价。",
+         "概要：回攻颈线失败，提示加仓至正式仓（累计可亏上限 20U），在颈线价挂限价。"),
         ("stage_third_entry_hint",
-         "概要：已跌破前低，确认往目标走，提示加仓 50U。",
-         "概要：已突破前高，确认往目标走，提示加仓 50U。"),
+         "概要：已跌破前低，确认往目标走，提示第一加仓（累计可亏上限 35U）。",
+         "概要：已突破前高，确认往目标走，提示第一加仓（累计可亏上限 35U）。"),
         ("stage_neck_reclaim_warn",
          "概要：连续三根收盘回到颈线内侧，回攻颈线成功，警示，暂不加仓，继续观察右肩。",
          "概要：连续三根收盘回到颈线内侧，回攻颈线成功，警示，暂不加仓，继续观察右肩。"),
@@ -434,11 +434,11 @@ def test_all_12_summary_lines_short_and_long():
          "概要：回攻颈线成功，但回攻右肩失败，处于观察阶段，暂不加仓。",
          "概要：回攻颈线成功，但回攻右肩失败，处于观察阶段，暂不加仓。"),
         ("stage_rebreak_third_entry",
-         "概要：回攻右肩失败后，第二次跌破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。",
-         "概要：回攻右肩失败后，第二次突破颈线，提示加仓 30U，可市价加仓或在颈线挂限价。"),
+         "概要：回攻右肩失败后，第二次跌破颈线，提示加仓至正式仓（累计可亏上限 20U），可市价加仓或在颈线挂限价。",
+         "概要：回攻右肩失败后，第二次突破颈线，提示加仓至正式仓（累计可亏上限 20U），可市价加仓或在颈线挂限价。"),
         ("stage_fourth_entry_hint",
-         "概要：已跌破前低，提示加仓 20U。",
-         "概要：已突破前高，提示加仓 20U。"),
+         "概要：已跌破前低，提示第二次重仓加仓（累计可亏上限 50U）。",
+         "概要：已突破前高，提示第二次重仓加仓（累计可亏上限 50U）。"),
         ("stage_fib_1.0",
          "概要：已到斐波那契 1.0，可作为止盈参考。",
          "概要：已到斐波那契 1.0，可作为止盈参考。"),

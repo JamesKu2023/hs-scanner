@@ -160,7 +160,7 @@ def stage_rr_line(x: dict, kind: str, ticket_state: dict, ref_close=None) -> str
         m_avg = r["combined_avg"]
         m_rr = rr_value(side, m_avg, tp1, stop)
         line += f"｜加仓后合并均价 {_px(m_avg)}，合并盈亏比 {rr_str(m_rr)}（按{stop_lab} {_px(stop)}）"
-        if cash == "50" and stop_lab != "官方止损":
+        if cash in ("50", "20") and stop_lab != "官方止损":
             m_rr_off = rr_value(side, m_avg, tp1, official_stop)
             line += f"｜按官方止损 {_px(official_stop)} 合并盈亏比 {rr_str(m_rr_off)}"
     else:
