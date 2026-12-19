@@ -329,3 +329,25 @@ def test_t84_renderer_supports_long_and_short():
 def test_t84_gha_backs_up_ihs_charts():
     src = (BT / "gha_runner.py").read_text(encoding="utf-8")
     assert "backup_ihs_charts" in src
+
+
+# ---------------------------------------------------------------------------
+# T-85 契约（三栋 2026-12-19 15:38 t600u）：小周期回攻颈线 / 回攻右肩全节点通知
+# ---------------------------------------------------------------------------
+def test_t85_ltf_retest_nodes_wired_and_push():
+    src = inspect.getsource(STF)
+    assert "_t85_ltf_retest_nodes(x, bars, cut_ms, ticket_state, out)" in src
+    assert "stage_ltf_neck_retest_start" in STF._STAGE_SUMMARY_BY_KIND
+    assert "stage_ltf_neck_reclaim_success" in STF._STAGE_SUMMARY_BY_KIND
+    assert STF.EXTREME_LTF_MAP == {"15m": ("5m", 300_000), "1h": ("15m", 900_000), "4h": ("1h", 3_600_000)}
+
+
+def test_t85_ltf_fetch_uses_now_not_last_closed_htf():
+    src = inspect.getsource(STF._t85_resolve_ltf)
+    assert "time.time()" in src
+
+
+def test_t85_new_kinds_not_treated_as_position_exit():
+    import notify_guard as NG
+    for k in ("stage_ltf_neck_retest_start", "stage_ltf_neck_reclaim_success"):
+        assert k not in NG.EXIT_KINDS

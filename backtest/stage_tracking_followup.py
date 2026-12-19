@@ -1203,6 +1203,8 @@ _STAGE_SUMMARY_BY_KIND = {
     "stage_rs_reject_second_entry": "概要：回攻颈线成功，但回攻右肩失败，处于观察阶段，暂不加仓。",
     "stage_rebreak_third_entry": "概要：回攻右肩失败后，第二次跌破颈线，提示加仓至正式仓（累计可亏上限 {t2}U），可市价加仓或在颈线挂限价。",
     "stage_fourth_entry_hint": "概要：已跌破前低，提示第二次重仓加仓（累计可亏上限 {t4}U）。",
+    "stage_ltf_neck_retest_start": "概要：小周期已开始回攻颈线，正在观察是回攻成功还是失败，暂不加仓。",
+    "stage_ltf_neck_reclaim_success": "概要：小周期连续3根收盘站回颈线内侧，回攻颈线成功。持仓预警、不加仓，开始紧盯右肩。",
     "stage_fib_1.0": "概要：已到斐波那契 1.0，可作为止盈参考。",
     "stage_fib_1.272": "概要：已到斐波那契 1.272，可作为止盈参考。",
     "stage_fib_1.618": "概要：已到斐波那契 1.618，可作为止盈参考。",
@@ -1936,6 +1938,239 @@ def find_post_neck_extreme_break(
     if hit is None and blocked and ticket_state is not None:
         ticket_state["post_neck_extreme_blocked"] = blocked
     return hit
+
+
+# ---------------------------------------------------------------------------
+# T-85：三栋 2026-12-19 15:38（t600u）小周期回攻颈线 / 回攻右肩全节点通知。
+# 大周期破颈后由小周期（15m→5m、1H→15m、4H→1H）跟踪：
+#   1) 小周期开始回攻颈线  → stage_ltf_neck_retest_start（push）
+#   2) 小周期连续3根收盘站回颈线内侧 → stage_ltf_neck_reclaim_success（push）
+#   3) 回攻颈线失败：沿用既有 stage_second_entry_hint / neckline_retest_failure 等（不改）
+#   4) 回攻右肩成功（触及官方止损 / 收盘站破右肩）→ stage_rs_reclaim_exit（push），
+#      不等 3 根回攻颈线确认，小周期盘中触及即报
+#   5) 回攻颈线成功后，回攻右肩失败（触及/逼近右肩、未触官方止损、收盘守在右肩安全侧）
+#      → stage_rs_reject_second_entry（push）
+# 做多倒头肩经价格镜像复用本逻辑。只加通知，不改既有判定、止损、仓位与硬门。
+# ---------------------------------------------------------------------------
+T85_KINDS = frozenset({
+    "stage_ltf_neck_retest_start", "stage_ltf_neck_reclaim_success",
+})
+_T85_RS_EXIT_KINDS = frozenset({"stage_rs_reclaim_exit", "stage_retest_success_exit", "stage_rs_stop_exit"})
+_T85_RS_NEAR = 0.003
+
+
+def _t85_tf_label(tf: str | None) -> str:
+    return {"1h": "1H", "4h": "4H"}.get(str(tf or "").lower(), str(tf or ""))
+
+
+def _t85_resolve_ltf(x: dict, htf_bars: list):
+    """Like _resolve_extreme_ltf_bars but fetches small-TF bars up to *now* (not the last
+    closed big-TF bar), so a 15m event inside an unfinished 1H bar is seen in time."""
+    tf = str(x.get("tf") or "").lower()
+    pair = EXTREME_LTF_MAP.get(tf)
+    if not pair:
+        return None, None, None
+    ltf_tf, ltf_step = pair
+    injected = x.get("_ltf_extreme_bars") if x.get("_ltf_extreme_bars") is not None else x.get("_ltf_bars")
+    if injected is not None:
+        return ltf_tf, ltf_step, list(injected)
+    if x.get("_disable_ltf_extreme_fetch"):
+        return ltf_tf, ltf_step, None
+    if os.environ.get("PYTEST_CURRENT_TEST") and x.get("_ltf_extreme_force") is not True:
+        return ltf_tf, ltf_step, None
+    try:
+        now_ms = int(time.time() * 1000)
+        tb = int(x.get("tb") or 0)
+        limit = 120
+        if tb:
+            limit = max(120, min(300, int((now_ms - tb) // int(ltf_step)) + 8))
+        raw = LTF.fetch_ltf_bars(x.get("exchange") or "binance", x.get("symbol") or "", ltf_tf,
+                                 now_ms, limit=limit, timeout_s=5.0)
+        if not raw:
+            return ltf_tf, ltf_step, None
+        raw = [b for b in raw if int(b[0]) + int(ltf_step) <= now_ms + 1]
+        piv = x.get("_ltf_mirror_pivot")
+        if piv is not None:
+            raw = _mirror_bars(raw, float(piv))
+        # 记录真实价格的小周期棒，（镜像坐标系，与既有解析器一致）供倒头肩镜像通知把价格翻回真实值
+        if isinstance(x.get("_fetched_ltf_bars"), list):
+            x["_fetched_ltf_bars"].extend(raw)
+        else:
+            x["_fetched_ltf_bars"] = list(raw)
+        return ltf_tf, ltf_step, raw
+    except Exception:
+        return ltf_tf, ltf_step, None
+
+
+def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, existing: list) -> list[dict]:
+    out: list[dict] = []
+    if not bars:
+        return out
+    ltf_tf, ltf_step, ltf_bars = _t85_resolve_ltf(x, bars)
+    if not ltf_tf or not ltf_step or not ltf_bars:
+        return out
+    step = int(x["step"])
+    tb = int(x["tb"])
+    start_ms = tb + step  # 破位棒收盘后才开始小周期跟踪
+    rs_val = float(x["rs"]) if x.get("rs") is not None else float(x["stop"])
+    stop_val = float(x["stop"])
+    rs_real = rs_val if x.get("_ltf_mirror_pivot") is None else float(x["_ltf_mirror_pivot"]) - rs_val
+    lab = _t85_tf_label(ltf_tf)
+    seq = []
+    for b in sorted(ltf_bars, key=lambda r: int(r[0])):
+        t, o, h, l, cl = _ohlc(b)
+        if int(t) >= start_ms:
+            seq.append((int(t), float(o), float(h), float(l), float(cl)))
+    if not seq:
+        return out
+    side_word = "头肩顶做空"
+    existing_kinds = {str(c.get("kind") or "") for c in existing or [] if isinstance(c, dict)}
+
+    def _cms(t):
+        return int(t) + int(ltf_step)
+
+    # ---- 4) 回攻右肩成功：触及官方止损 / 小周期收盘站破右肩（不等 3 根回攻颈线确认）----
+    already_exit = bool(ticket_state.get("rs_reclaim_exit_emitted")) or bool(existing_kinds & _T85_RS_EXIT_KINDS)
+    hit = None
+    hit_is_ltf = True
+    for (t, o, h, l, cl) in seq:
+        if h >= stop_val or cl >= rs_val:
+            hit = (t, o, h, l, cl)
+            break
+    # 大周期已收盘棒同样检查（小周期数据缺失时兜底）
+    if hit is None:
+        for b in bars:
+            t, o, h, l, cl = _ohlc(b)
+            if int(t) >= start_ms and (h >= stop_val or cl >= rs_val):
+                if int(t) + step <= int(time.time() * 1000) + 1:
+                    hit = (int(t), o, h, l, cl)
+                    hit_is_ltf = False
+                    break
+    if hit is not None:
+        t, o, h, l, cl = hit
+        hstep = int(ltf_step) if hit_is_ltf else step
+        cms = t + hstep
+        if not already_exit and cms > cut_ms:
+            why = "盘中触及官方止损" if h >= stop_val else "收盘站上右肩（收破右肩防线）"
+            lvl = lab if hstep == int(ltf_step) else _t85_tf_label(x.get("tf"))
+            body = (
+                f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 回攻右肩成功："
+                f"{lvl} {NRT.fmt(t)} {why}（最高 {h:.12g}，收盘 {cl:.12g}，右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}）。"
+                f"本笔持仓失败，建议止损离场；不等回攻颈线3根确认。只通知，不替他平仓。"
+            )
+            out.append(build_stage_candidate(
+                kind="stage_rs_reclaim_exit", x=x,
+                stage="建议离场（反攻右肩失败/止损）",
+                entry_hint="不再入场",
+                situation=f"回攻右肩成功（{why}），建议止损离场",
+                body=body, confirm_close_ms=cms,
+                extra_key=f"rs_exit|{NRT.fmt(t)}", push=True,
+            ))
+            ticket_state["rs_reclaim_exit_emitted"] = True
+        ticket_state["terminal_reason"] = "rs_reclaim_failed"
+        ticket_state["no_more_entry"] = True
+        already_exit = True
+
+    # ---- 1) 小周期开始回攻颈线 ----
+    departed = True  # 破位后第一次触及颈线区即算本轮开始回攻（无需先离开）
+    episode = 0
+    in_episode = False
+    run = 0
+    reclaim_cms = None
+    reclaim_bar = None
+    if ticket_state.get("neck_reclaim_confirmed") and ticket_state.get("neck_reclaim_close_ms"):
+        reclaim_cms = int(ticket_state["neck_reclaim_close_ms"])
+    for idx, (t, o, h, l, cl) in enumerate(seq):
+        nk = neck_at(x, t)
+        cms = _cms(t)
+        if h < nk:
+            departed = True
+            in_episode = False
+        elif departed and not in_episode:
+            in_episode = True
+            episode += 1
+            key_ep = f"ltf_start|{episode}|{NRT.fmt(t)}"
+            done = ticket_state.get("t85_start_episodes") or []
+            if cms > cut_ms and not already_exit and str(episode) not in done:
+                body = (
+                    f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 小周期（{lab}）已开始回攻颈线："
+                    f"{lab} {NRT.fmt(t)} 最高 {h:.12g} 触及/进入颈线区（外延颈 {nk:.12g}）。"
+                    f"正在观察是回攻成功还是失败，暂不加仓。只通知不下单。"
+                )
+                out.append(build_stage_candidate(
+                    kind="stage_ltf_neck_retest_start", x=x,
+                    stage="回攻颈线",
+                    entry_hint="暂不加仓",
+                    situation="正在观察是回攻成功还是失败，暂不加仓",
+                    body=body, confirm_close_ms=cms,
+                    extra_key=key_ep, push=True,
+                ))
+            if str(episode) not in done:
+                ticket_state["t85_start_episodes"] = list(done) + [str(episode)]
+        # ---- 2) 小周期连续3根收盘站回颈线内侧 ----
+        if cl >= nk:
+            run += 1
+        else:
+            run = 0
+        if run >= 3 and reclaim_bar is None:
+            reclaim_bar = t
+            ltf_rc_cms = cms
+            if reclaim_cms is None or ltf_rc_cms < reclaim_cms:
+                reclaim_cms = ltf_rc_cms
+            if not ticket_state.get("t85_ltf_reclaim_emitted"):
+                ticket_state["t85_ltf_reclaim_emitted"] = True
+                ticket_state["ltf_neck_reclaim_confirmed"] = True
+                ticket_state["ltf_neck_reclaim_close_ms"] = ltf_rc_cms
+                ticket_state["ltf_neck_reclaim_bar"] = NRT.fmt(t)
+                if cms > cut_ms and not already_exit:
+                    body = (
+                        f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 小周期（{lab}）回攻颈线成功："
+                        f"小周期（{lab}）连续3根收盘站回颈线内侧，完成于 {NRT.fmt(cms)}，"
+                        f"收盘 {cl:.12g}，外延颈 {nk:.12g}。"
+                        f"持仓预警、不加仓，开始紧盯右肩（右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}）。只通知不下单。"
+                    )
+                    out.append(build_stage_candidate(
+                        kind="stage_ltf_neck_reclaim_success", x=x,
+                        stage="回攻颈线成功（持仓风险警告）",
+                        entry_hint="持仓预警、不加仓",
+                        situation="连续3根收盘站回颈线内侧，回攻颈线成功，开始紧盯右肩",
+                        body=body, confirm_close_ms=cms,
+                        extra_key=f"ltf_reclaim|{NRT.fmt(t)}", push=True,
+                    ))
+
+    # ---- 5) 回攻颈线成功后：回攻右肩失败 ----
+    if reclaim_cms is not None and not ticket_state.get("t85_rs_reject_emitted") and not already_exit:
+        prior_reject = bool(ticket_state.get("branch_b_second_hinted")) or "stage_rs_reject_second_entry" in existing_kinds
+        for (t, o, h, l, cl) in seq:
+            cms = _cms(t)
+            if cms < reclaim_cms:
+                continue
+            if h >= stop_val or cl >= rs_val:
+                break
+            touched = h >= rs_val or (rs_real > 0 and 0 <= (rs_val - h) <= _T85_RS_NEAR * rs_real)
+            if not touched:
+                continue
+            ticket_state["t85_rs_reject_emitted"] = True
+            ticket_state["t85_rs_reject_bar"] = NRT.fmt(t)
+            if cms > cut_ms and not prior_reject:
+                pierced = "影线扎穿右肩但" if h >= rs_val else "逼近右肩区域，"
+                body = (
+                    f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 回攻右肩失败："
+                    f"回攻颈线成功后，小周期（{lab}）{NRT.fmt(t)} {pierced}未触及官方止损"
+                    f"（最高 {h:.12g}，收盘 {cl:.12g}，右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}），收盘守在右肩安全侧。"
+                    f"回攻右肩失败（右肩防线守住、未触及官方止损），仅观察、不加仓，等待二次破颈再看正式仓。只通知不下单。"
+                )
+                out.append(build_stage_candidate(
+                    kind="stage_rs_reject_second_entry", x=x,
+                    stage="回攻颈线成功（继续跟踪）",
+                    entry_hint="仅观察、不加仓",
+                    situation="回攻右肩失败（右肩防线守住、未触及官方止损），仅观察、不加仓，等待二次破颈再看正式仓",
+                    body=body, confirm_close_ms=cms,
+                    extra_key=f"t85rsrej|{NRT.fmt(t)}", push=True,
+                ))
+            break
+    return out
+
 
 
 def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
@@ -2985,6 +3220,10 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                     if isinstance(_s, dict):
                         _s["has_live_position"] = True
 
+    try:  # T-85：三栋 2026-12-19 15:38 小周期回攻颈线/右肩全节点通知（只加通知，不改既有判定）
+        out.extend(_t85_ltf_retest_nodes(x, bars, cut_ms, ticket_state, out))
+    except Exception:
+        pass
     if not x.get("_skip_initial_sizing"):
         return enrich_stage_candidates(x, bars, out)
     return out
