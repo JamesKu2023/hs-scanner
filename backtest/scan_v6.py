@@ -109,6 +109,10 @@ def geo_head(high, low, L, H, R):
         return None
     if float(np.max(high[L:R + 1])) > high[H] + 1e-15:
         return None
+    if (H > L and float(np.max(high[L:H])) >= high[H] - 1e-15) or (
+        R > H and float(np.max(high[H + 1:R + 1])) >= high[H] - 1e-15
+    ):
+        return None
     lt = L + int(np.argmin(low[L:H + 1])); rt = H + int(np.argmin(low[H:R + 1]))
     if rt - lt < MIN_TROUGH_GAP:
         return None
@@ -268,11 +272,16 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
         if P is None:
             continue
         L = P["L"]; W = C6.RightWalker(high, low, H, u, K); combo: dict = {}; lowrr = None
-        for t in range(H + 1, min(n - 1, H + V.MAX_SIDE + C6.MAX_RS_TO_BREAK) + 1):
-            if high[t] > high[H]:
+        head_invalidated = False; head_broken = False
+        t_max = min(n - 1, H + V.MAX_SIDE + C6.MAX_RS_TO_BREAK)
+        for t in range(H + 1, t_max + 1):
+            if high[t] >= high[H] - 1e-15:
+                head_invalidated = True
                 break
             R = W.rs(); W.update(t)
             if R is None or R >= t or t - R > C6.MAX_RS_TO_BREAK or R - H > V.MAX_SIDE:
+                continue
+            if float(np.max(high[R:t + 1])) > high[R] + 1e-15:
                 continue
             work_L = L
             g = None
@@ -296,6 +305,8 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
             if g is None:
                 continue
             lt, y1, rt, y2, hgt = g
+            if R > rt and float(np.max(high[rt + 1:t + 1])) > high[R] + 1e-15:
+                continue
             if not (np.isfinite(vma[t]) and np.isfinite(rsi_[t]) and np.isfinite(atrv[t])):
                 continue
             nk, brk = v6_break_level(lt, y1, rt, y2, t, atrv[t])
@@ -307,23 +318,8 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
             primary_break = close[t] < opn[t] and close[t] < brk
             alt_hit = SHLS.companion_break_trigger(close[t], opn[t], same_raw, work_L)
             if not (primary_break or alt_hit is not None):
-                # formed structure, not yet close-broken → intrabar watch snap (open_time anchors)
-                # only keep RS still "fresh" (within 24 bars of last bar) to avoid thousands of stale snaps
-                try:
-                    if "open_time" in df.columns and (n - 1 - int(R)) <= 24:
-                        WATCH_STRUCTURES_BUF.append(dict(
-                            L=int(work_L), H=int(H), R=int(R), lt=int(lt), rt=int(rt),
-                            y1=float(y1), y2=float(y2),
-                            L_ms=int(df["open_time"].iloc[int(work_L)]),
-                            H_ms=int(df["open_time"].iloc[int(H)]),
-                            R_ms=int(df["open_time"].iloc[int(R)]),
-                            lt_ms=int(df["open_time"].iloc[int(lt)]),
-                            rt_ms=int(df["open_time"].iloc[int(rt)]),
-                            side="short", pattern="hs",
-                        ))
-                except Exception:
-                    pass
                 continue
+            head_broken = True
             if rsi_[t] >= 50 or not macd_break_ok(ml, ms, mh, t):
                 continue
             vr = float(vol[t] / vma[t]) if vma[t] > 0 else 0.0
@@ -347,11 +343,53 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
             if lowrr is None:
                 lowrr = dict(ev, kind="lowrr")
                 out.append(lowrr)
-    # keep newest snap per H|R for intrabar watchlist
+        # Intrabar watch snap: only export the CURRENT as-of-(n-1) RS when H is neither
+        # invalidated (>= high[H] anywhere in (H, n-1]) nor already close-broken.
+        if (not head_invalidated) and (not head_broken) and "open_time" in df.columns:
+            try:
+                R_cur = W.rs()
+                if (
+                    R_cur is not None
+                    and R_cur < n
+                    and (n - 1 - int(R_cur)) <= 24
+                    and (int(R_cur) - H) <= V.MAX_SIDE
+                    and float(np.max(high[H + 1:n])) < high[H] - 1e-15
+                ):
+                    work_L, g = L, None
+                    if V.SYM_LO <= (R_cur - H) / (H - L) <= V.SYM_HI:
+                        g = geo_head(high, low, L, H, R_cur)
+                    if g is None:
+                        for cand in SHLS.iter_qualified_ls(high, low, sw, nge, H, u, K, include_local_leg=True):
+                            Lc = int(cand["L"])
+                            if Lc == int(L):
+                                continue
+                            if not (V.SYM_LO <= (R_cur - H) / (H - Lc) <= V.SYM_HI):
+                                continue
+                            gc = geo_head(high, low, Lc, H, R_cur)
+                            if gc is not None:
+                                work_L, g = Lc, gc
+                                break
+                    if g is not None:
+                        lt, y1, rt, y2, _hgt = g
+                        seg_start = rt + 1 if R_cur > rt else R_cur
+                        if float(np.max(high[seg_start:n])) <= high[R_cur] + 1e-15:
+                            WATCH_STRUCTURES_BUF.append(dict(
+                                L=int(work_L), H=int(H), R=int(R_cur), lt=int(lt), rt=int(rt),
+                                y1=float(y1), y2=float(y2),
+                                L_ms=int(df["open_time"].iloc[int(work_L)]),
+                                H_ms=int(df["open_time"].iloc[int(H)]),
+                                R_ms=int(df["open_time"].iloc[int(R_cur)]),
+                                lt_ms=int(df["open_time"].iloc[int(lt)]),
+                                rt_ms=int(df["open_time"].iloc[int(rt)]),
+                                side="short", pattern="hs",
+                            ))
+            except Exception:
+                pass
+    # keep newest snap per H for intrabar watchlist
     if WATCH_STRUCTURES_BUF:
         keyed = {}
         for w in list(WATCH_STRUCTURES_BUF):
-            keyed[(w.get("H"), w.get("R"), w.get("L"))] = w
+            keyed[(w.get("H"),)] = w
         WATCH_STRUCTURES_BUF[:] = list(keyed.values())
     return out
 

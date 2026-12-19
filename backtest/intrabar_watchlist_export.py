@@ -71,12 +71,20 @@ def structures_from_short_df(df: pd.DataFrame, *, exchange: str, symbol: str, ma
         L0 = int(P["L"])
         W = C6.RightWalker(high, low, H, u, C6.K)
         best = None
-        for t in range(H + 1, min(last, H + V.MAX_SIDE + C6.MAX_RS_TO_BREAK) + 1):
-            if high[t] > high[H]:
+        head_invalidated = False
+        for t in range(H + 1, last + 1):
+            if high[t] >= high[H] - 1e-15:
+                head_invalidated = True
                 break
-            R = W.rs(); W.update(t)
-            if R is None or R >= t:
-                continue
+            W.update(t)
+        R = W.rs()
+        if (
+            (not head_invalidated)
+            and R is not None
+            and (int(R) - H) <= V.MAX_SIDE
+            and (last - int(R)) <= max_age_bars
+            and float(np.max(high[H + 1:last + 1])) < high[H] - 1e-15
+        ):
             work_L, g = L0, None
             if V.SYM_LO <= (R - H) / (H - L0) <= V.SYM_HI:
                 g = geo_head(high, low, L0, H, R)
@@ -89,25 +97,22 @@ def structures_from_short_df(df: pd.DataFrame, *, exchange: str, symbol: str, ma
                     if gc is not None:
                         work_L, g = Lc, gc
                         break
-            if g is None:
-                continue
-            lt, y1, rt, y2, hgt = g
-            nk, brk = v6_break_level(lt, y1, rt, y2, t, atrv[t] if t < len(atrv) else None)
-            # skip if already close-broken on or before last
-            already = False
-            for bi in range(int(R) + 1, last + 1):
-                if close[bi] < opn[bi] and close[bi] < brk:
-                    already = True
-                    break
-            if already:
-                continue
-            if last - R > max_age_bars:
-                continue
-            best = dict(L=work_L, H=H, R=int(R), lt=int(lt), rt=int(rt), y1=float(y1), y2=float(y2),
-                        L_ms=int(df["open_time"].iloc[work_L]), H_ms=int(df["open_time"].iloc[H]),
-                        R_ms=int(df["open_time"].iloc[R]), lt_ms=int(df["open_time"].iloc[lt]),
-                        rt_ms=int(df["open_time"].iloc[rt]),
-                        L_time=times[work_L], H_time=times[H], R_time=times[int(R)])
+            if g is not None:
+                lt, y1, rt, y2, hgt = g
+                seg_start = rt + 1 if int(R) > rt else int(R)
+                if float(np.max(high[seg_start:last + 1])) <= high[int(R)] + 1e-15:
+                    already = False
+                    for bi in range(int(R) + 1, last + 1):
+                        _, brk_bi = v6_break_level(lt, y1, rt, y2, bi, atrv[bi] if bi < len(atrv) else None)
+                        if close[bi] < opn[bi] and close[bi] < brk_bi:
+                            already = True
+                            break
+                    if not already:
+                        best = dict(L=work_L, H=H, R=int(R), lt=int(lt), rt=int(rt), y1=float(y1), y2=float(y2),
+                                    L_ms=int(df["open_time"].iloc[work_L]), H_ms=int(df["open_time"].iloc[H]),
+                                    R_ms=int(df["open_time"].iloc[R]), lt_ms=int(df["open_time"].iloc[lt]),
+                                    rt_ms=int(df["open_time"].iloc[rt]),
+                                    L_time=times[work_L], H_time=times[H], R_time=times[int(R)])
         if best:
             out.append(ITR.build_watchlist_entry(
                 exchange=exchange, symbol=symbol, side="short", pattern="hs",
@@ -149,10 +154,20 @@ def structures_from_ihs_df(df: pd.DataFrame, *, exchange: str, symbol: str, max_
         L0 = int(P["L"])
         W = I6.RightWalker(high, low, H, u, I6.K)
         best = None
+        head_invalidated = False
         for t in range(H + 1, last + 1):
-            R = W.rs(); W.update(t)
-            if R is None:
-                continue
+            if low[t] <= low[H] + 1e-15:
+                head_invalidated = True
+                break
+            W.update(t)
+        R = W.rs()
+        if (
+            (not head_invalidated)
+            and R is not None
+            and (int(R) - H) <= V.MAX_SIDE
+            and (last - int(R)) <= max_age_bars
+            and float(np.min(low[H + 1:last + 1])) > low[H] + 1e-15
+        ):
             work_L = L0
             if not IHLS.time_symmetry_ok(L0, H, R):
                 promoted = None
@@ -161,24 +176,24 @@ def structures_from_ihs_df(df: pd.DataFrame, *, exchange: str, symbol: str, max_
                     if IHLS.time_symmetry_ok(Lc, H, R) and IHLS.geo_ihs(high, low, Lc, H, R):
                         promoted = Lc
                         break
-                if promoted is None:
-                    continue
-                work_L = promoted
-            g = IHLS.geo_ihs(high, low, work_L, H, R)
-            if g is None:
-                continue
-            lt, y1, rt, y2, hgt = g
-            nk, brk = IHLS.ihs_break_level(lt, y1, rt, y2, t)
-            already = any(is_ihs_break(float(opn[bi]), float(close[bi]), brk) for bi in range(int(R) + 1, last + 1))
-            if already:
-                continue
-            if last - R > max_age_bars:
-                continue
-            best = dict(L=work_L, H=H, R=int(R), lt=int(lt), rt=int(rt), y1=float(y1), y2=float(y2),
-                        L_ms=int(df["open_time"].iloc[work_L]), H_ms=int(df["open_time"].iloc[H]),
-                        R_ms=int(df["open_time"].iloc[R]), lt_ms=int(df["open_time"].iloc[lt]),
-                        rt_ms=int(df["open_time"].iloc[rt]),
-                        L_time=times[work_L], H_time=times[H], R_time=times[int(R)])
+                work_L = promoted if promoted is not None else None
+            g = IHLS.geo_ihs(high, low, work_L, H, R) if work_L is not None else None
+            if g is not None:
+                lt, y1, rt, y2, hgt = g
+                seg_start = rt + 1 if int(R) > rt else int(R)
+                if float(np.min(low[seg_start:last + 1])) >= low[int(R)] - 1e-15:
+                    already = False
+                    for bi in range(int(R) + 1, last + 1):
+                        _, brk_bi = IHLS.ihs_break_level(lt, y1, rt, y2, bi)
+                        if is_ihs_break(float(opn[bi]), float(close[bi]), brk_bi):
+                            already = True
+                            break
+                    if not already:
+                        best = dict(L=work_L, H=H, R=int(R), lt=int(lt), rt=int(rt), y1=float(y1), y2=float(y2),
+                                    L_ms=int(df["open_time"].iloc[work_L]), H_ms=int(df["open_time"].iloc[H]),
+                                    R_ms=int(df["open_time"].iloc[R]), lt_ms=int(df["open_time"].iloc[lt]),
+                                    rt_ms=int(df["open_time"].iloc[rt]),
+                                    L_time=times[work_L], H_time=times[H], R_time=times[int(R)])
         if best:
             out.append(ITR.build_watchlist_entry(
                 exchange=exchange, symbol=symbol, side="long", pattern="ihs",

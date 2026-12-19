@@ -629,6 +629,50 @@ def record_intrabar_watch_ticket(
     _write_json(path, data)
     return ticket
 
+def rs_structure_invalid_reason(
+    entry: dict, df: pd.DataFrame, ix: dict, *, touch_i: int | None = None
+) -> str | None:
+    """Re-validate shoulder/head geometry on live bars up to touch_i (HS short & IHS long mirror).
+
+    Blocks stale watchlist snapshots whose RS has since been superseded by a newer extreme
+    between rt and touch_i, or whose head has been breached/equaled after H.
+    """
+    import numpy as np
+    try:
+        L, H, R, lt, rt = int(ix["L"]), int(ix["H"]), int(ix["R"]), int(ix["lt"]), int(ix["rt"])
+    except (KeyError, TypeError, ValueError):
+        return "结构锚点缺失"
+    n = len(df)
+    if not (0 <= L < H < R < n) or not (L <= lt <= H <= rt <= R):
+        return "结构锚点顺序异常"
+    end_i = min(int(touch_i) if touch_i is not None else n - 1, n - 1)
+    if end_i < R:
+        end_i = R
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    side = str(entry.get("side") or "short").lower()
+    seg_start = rt + 1 if R > rt else R
+    if side == "long":
+        if low[L] <= low[H] + 1e-15:
+            return "左肩低点未严格高于头部"
+        if low[R] <= low[H] + 1e-15:
+            return "右肩低点未严格高于头部"
+        if float(np.min(low[H + 1:end_i + 1])) <= low[H] + 1e-15:
+            return "右颈至破颈之间出现低于或等于头部的K线，倒头肩结构已失效"
+        if seg_start <= end_i and float(np.min(low[seg_start:end_i + 1])) < low[R] - 1e-15:
+            return "右颈后至破颈之间出现低于标注右肩的新低，原右肩快照已过期"
+        return None
+    if high[L] >= high[H] - 1e-15:
+        return "左肩高点未严格低于头部"
+    if high[R] >= high[H] - 1e-15:
+        return "右肩高点未严格低于头部"
+    if float(np.max(high[H + 1:end_i + 1])) >= high[H] - 1e-15:
+        return "右颈至破颈之间出现高于或等于头部的K线，头肩顶结构已失效"
+    if seg_start <= end_i and float(np.max(high[seg_start:end_i + 1])) > high[R] + 1e-15:
+        return "右颈后至破颈之间出现高于标注右肩的新高，原右肩快照已过期"
+    return None
+
+
 def check_structure(entry: dict, df: pd.DataFrame, ledger: dict) -> list[dict]:
     """Return events for one structure (touch / reclaimed / close-confirmed). Updates ledger in place."""
     events = []
@@ -656,6 +700,10 @@ def check_structure(entry: dict, df: pd.DataFrame, ledger: dict) -> list[dict]:
         if closed_at_check:
             # 历史触线：内部记录，不生成 kind=touch，因此不会 POST
             rec.update(touch_recorded=True, historical_closed_touch=True, **meta)
+        elif (rs_invalid := rs_structure_invalid_reason(entry, df, ix, touch_i=ti)) is not None:
+            # 右肩快照已过期或头部已被打破：内部记录阻断，不生成 kind=touch，不建观察票
+            rec.update(touch_recorded=True, rs_structure_invalid=True,
+                       rs_structure_invalid_reason=rs_invalid, **meta)
         else:
             std_angle, angle_blocked = _standard_angle_and_blocked(entry, df, ix)
             if angle_blocked:

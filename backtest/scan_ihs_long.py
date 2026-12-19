@@ -34,7 +34,7 @@ _HERE = Path(__file__).resolve().parent
 _RS = _HERE.parent / "research"
 _PROD_BT = Path("/workspace/trading/backtest")
 _PROD_RS = Path("/workspace/trading/research")
-for _p in (_HERE, _RS, _PROD_BT, _PROD_RS):
+for _p in reversed((_HERE, _RS, _PROD_BT, _PROD_RS)):
     s = str(_p)
     if s in sys.path:
         sys.path.remove(s)
@@ -95,12 +95,18 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
         W = I6.RightWalker(high, low, H, u, K)
         broke_once = False
         first_break_t = None
+        head_invalidated = False
         for t in range(H + 1, n):
+            if low[t] <= low[H] + 1e-15:
+                head_invalidated = True
+                break
             R = W.rs()
             W.update(t)
-            if R is None:
+            if R is None or R >= t:
                 continue
             if (R - H) > V.MAX_SIDE or (t - R) > I6.MAX_RS_TO_BREAK:
+                continue
+            if float(np.min(low[R:t + 1])) < low[R] - 1e-15:
                 continue
             if not IHLS.time_symmetry_ok(L, H, R):
                 # try local-leg alternate LS
@@ -121,23 +127,10 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
             if g is None:
                 continue
             lt, y1, rt, y2, hgt = g
+            if R > rt and float(np.min(low[rt + 1:t + 1])) < low[R] - 1e-15:
+                continue
             nk, brk = IHLS.ihs_break_level(lt, y1, rt, y2, t)
             if not is_ihs_break(float(opn[t]), float(close[t]), brk):
-                try:
-                    if "open_time" in df.columns and (n - 1 - int(R)) <= 24:
-                        IHS_WATCH_BUF.append(dict(
-                            L=int(work_L), H=int(H), R=int(R), lt=int(lt), rt=int(rt),
-                            y1=float(y1), y2=float(y2),
-                            L_ms=int(df["open_time"].iloc[int(work_L)]),
-                            H_ms=int(df["open_time"].iloc[int(H)]),
-                            R_ms=int(df["open_time"].iloc[int(R)]),
-                            lt_ms=int(df["open_time"].iloc[int(lt)]),
-                            rt_ms=int(df["open_time"].iloc[int(rt)]),
-                            p0_ms=(int(df["open_time"].iloc[int(P["p0"])]) if P.get("p0") is not None else None),
-                            side="long", pattern="ihs",
-                        ))
-                except Exception:
-                    pass
                 continue
 
             # --- first-break lock ---
@@ -217,6 +210,47 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
             # Always end this H after the first break event (far / entry / lowrr).
             # Do not keep scanning for a later re-cross to upgrade into 可入场.
             break
+        # Intrabar watch snap: only export the CURRENT as-of-(n-1) RS when H is neither
+        # invalidated (<= low[H] anywhere in (H, n-1]) nor already close-broken.
+        if (not head_invalidated) and (not broke_once) and "open_time" in df.columns:
+            try:
+                R_cur = W.rs()
+                if (
+                    R_cur is not None
+                    and R_cur < n
+                    and (n - 1 - int(R_cur)) <= 24
+                    and (int(R_cur) - H) <= V.MAX_SIDE
+                    and float(np.min(low[H + 1:n])) > low[H] + 1e-15
+                ):
+                    work_L = L
+                    if not IHLS.time_symmetry_ok(L, H, R_cur):
+                        promoted = None
+                        for cand in IHLS.iter_qualified_ls(
+                            high, low, sw, nle, H, u, K, include_local_leg=True
+                        ):
+                            Lc = int(cand["L"])
+                            if IHLS.time_symmetry_ok(Lc, H, R_cur) and IHLS.geo_ihs(high, low, Lc, H, R_cur):
+                                promoted = Lc
+                                break
+                        work_L = promoted if promoted is not None else None
+                    g_cur = IHLS.geo_ihs(high, low, work_L, H, R_cur) if work_L is not None else None
+                    if g_cur is not None:
+                        lt, y1, rt, y2, _hgt = g_cur
+                        seg_start = rt + 1 if R_cur > rt else R_cur
+                        if float(np.min(low[seg_start:n])) >= low[R_cur] - 1e-15:
+                            IHS_WATCH_BUF.append(dict(
+                                L=int(work_L), H=int(H), R=int(R_cur), lt=int(lt), rt=int(rt),
+                                y1=float(y1), y2=float(y2),
+                                L_ms=int(df["open_time"].iloc[int(work_L)]),
+                                H_ms=int(df["open_time"].iloc[int(H)]),
+                                R_ms=int(df["open_time"].iloc[int(R_cur)]),
+                                lt_ms=int(df["open_time"].iloc[int(lt)]),
+                                rt_ms=int(df["open_time"].iloc[int(rt)]),
+                                p0_ms=(int(df["open_time"].iloc[int(P["p0"])]) if P.get("p0") is not None else None),
+                                side="long", pattern="ihs",
+                            ))
+            except Exception:
+                pass
     return out
 
 

@@ -144,6 +144,10 @@ def price_geometry(high, low, atrv, L, H, R):
         return None
     if float(np.max(high[L:R + 1])) > high[H] + 1e-15:
         return None
+    if (H > L and float(np.max(high[L:H])) >= high[H] - 1e-15) or (
+        R > H and float(np.max(high[H + 1:R + 1])) >= high[H] - 1e-15
+    ):
+        return None
     lt = L + int(np.argmin(low[L:H + 1])); rt = H + int(np.argmin(low[H:R + 1]))
     if rt - lt < MIN_TROUGH_GAP:
         return None
@@ -186,7 +190,7 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
         W6 = S6.C6.RightWalker(high, low, H, u, k)
         forming_done = False; broken = False; retest_done = False
         for t in range(H + 1, min(n - 1, H + V.MAX_SIDE + BREAK_LOOKAHEAD) + 1):
-            if high[t] > high[H]:
+            if high[t] >= high[H] - 1e-15:
                 break
             R = W6.rs(); W6.update(t)
             if R is None or R >= t or R - H > V.MAX_SIDE:
@@ -215,6 +219,8 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
             if g is None or not np.isfinite(atrv[t]):
                 continue
             lt, y1, rt, y2, hgt = g
+            if R > rt and float(np.max(high[rt + 1:t + 1])) > high[R] + 1e-15:
+                continue
             if trace is not None and (H, R) not in trace:
                 trace[(H, R)] = dict(L=work_L, H=H, R=R, lt=lt, y1=y1, rt=rt, y2=y2, hgt=hgt, t0=t)
             nk, brk = S6.v6_break_level(lt, y1, rt, y2, t, atrv[t])

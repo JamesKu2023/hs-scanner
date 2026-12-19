@@ -62,6 +62,10 @@ def geo_ihs(high, low, L, H, R):
         return None
     if float(np.min(low[L:R + 1])) < low[H] - 1e-15:
         return None
+    if (H > L and float(np.min(low[L:H])) <= low[H] + 1e-15) or (
+        R > H and float(np.min(low[H + 1:R + 1])) <= low[H] + 1e-15
+    ):
+        return None
     lt = L + int(np.argmax(high[L:H + 1]))
     rt = H + int(np.argmax(high[H:R + 1]))
     if rt - lt < MIN_PEAK_GAP:
