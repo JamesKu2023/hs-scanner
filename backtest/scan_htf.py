@@ -480,6 +480,25 @@ def title_extra(r: dict) -> str:
     return "未验证·风险0.5%"
 
 
+
+HTF_CYCLE_BARS_CACHE_PATH = HERE / "scan_out" / "_htf_cycle_bars_cache.pkl"
+
+
+def _save_htf_cycle_bars_cache(bars_cache: dict) -> None:
+    """Persist this cycle's fetched 1h/4h/1d DataFrames so ihs_long_notify_path skips duplicate HTTP."""
+    if not bars_cache:
+        return
+    try:
+        import os, pickle
+        HTF_CYCLE_BARS_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = HTF_CYCLE_BARS_CACHE_PATH.with_suffix(".pkl.tmp")
+        with open(tmp, "wb") as f:
+            pickle.dump({"ts": time.time(), "bars": bars_cache}, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, HTF_CYCLE_BARS_CACHE_PATH)
+    except Exception as e:  # noqa: BLE001
+        print(f"  htf_cycle_bars_cache save skip: {type(e).__name__}: {e}", flush=True)
+
+
 def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
     t0 = time.monotonic()
     pool = json.loads((ROOT / "core_pool.json").read_text())
@@ -505,6 +524,7 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
             p.unlink(missing_ok=True)
     rows = {tf: [] for tf in tfs}; newest = {tf: None for tf in tfs}
     stats = {"binance_ok": 0, "okx_ok": 0, "fail": 0}
+    htf_bars_cache: dict = {}
     okx_consec = 0
     for exchange, syms in ((SC.EXCHANGE_BINANCE, bsyms), (SC.EXCHANGE_OKX, osyms)):
         for sym in syms:
@@ -514,6 +534,9 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
             cache: dict = {}
             try:
                 fr = fetch_frames(exchange, sym, tfs, cache)
+                for _ck, _cdf in cache.items():
+                    if _cdf is not None and len(_cdf):
+                        htf_bars_cache[_ck] = _cdf
                 if exchange == SC.EXCHANGE_OKX:
                     okx_consec = 0
             except Exception as e:
@@ -584,6 +607,7 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
                 except Exception as e:
                     stats["fail"] += 1
                     print(f"  FAIL {tf} {exchange}:{sym} scan: {type(e).__name__} {e}", flush=True)
+    _save_htf_cycle_bars_cache(htf_bars_cache)
     now = pd.Timestamp.now(tz="UTC")
     for tf in tfs:
         rs = rows[tf]

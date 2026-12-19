@@ -54,9 +54,18 @@ def _write(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
 
+def _ev_tf(ev: dict) -> str:
+    tf = str(ev.get("timeframe") or ev.get("tf") or "15m").strip().lower()
+    return tf if tf in ("15m", "1h", "4h") else "15m"
+
+
+def _tf_label(tf: str) -> str:
+    return {"15m": "15m", "1h": "1H", "4h": "4H"}.get(tf, tf)
+
+
 def signal_id_for_touch(ev: dict) -> str:
     return "|".join([
-        "touch", ev.get("exchange") or "", ev.get("symbol") or "", "15m",
+        "touch", ev.get("exchange") or "", ev.get("symbol") or "", _ev_tf(ev),
         ev.get("side") or "", str(ev.get("touch_bar_shanghai") or ""), "touch",
     ])
 
@@ -70,15 +79,17 @@ def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
             continue
         side = ev.get("side")
         is_long = (side == "long")
+        tf = _ev_tf(ev)
+        tf_lbl = _tf_label(tf)
         disc = "未回踩不追多" if is_long else "未回踩不追空"
         ang_txt = f"｜夹角 {float(ev.get('neck_standard_angle_deg')):+.1f}°" if ev.get("neck_standard_angle_deg") is not None else ""
-        rr_txt = f"｜RR {float(ev.get('official_rr')):.2f}" if ev.get("official_rr") is not None else ""
+        rr_txt = f"｜盈亏比 {float(ev.get('official_rr')):.2f}" if ev.get("official_rr") is not None else ""
         stop_txt = f"｜止损 {ev.get('official_stop')}" if ev.get("official_stop") is not None else ""
         span_txt = f"｜跨度 {ev.get('sym_span_label')}" if ev.get("sym_span_label") else ""
         body_core = (
             f"{'【夜间信号】' if quiet else ''}"
             f"{'【做多·倒头肩】' if is_long else '【做空·头肩顶】'}"
-            f"{ev.get('exchange')} {ev.get('symbol')} 15m 盘中触线·未收盘｜"
+            f"{ev.get('exchange')} {ev.get('symbol')} {tf_lbl} 盘中触线·未收盘｜"
             f"触线棒 {ev.get('touch_bar_shanghai')}｜颈 {ev.get('neck')}{stop_txt}{rr_txt}{ang_txt}{span_txt}｜"
             f"O/H/L/C {ev.get('open')}/{ev.get('high')}/{ev.get('low')}/{ev.get('close')}｜"
             f"{disc}｜触线通知≠入场｜未验证建议风险0.5%｜只通知不下单"
@@ -103,7 +114,7 @@ def compose_touch_payload(events: list[dict], *, quiet: bool = False) -> dict:
             status=FT.STATUS_TOUCH,
             exchange=ev.get("exchange"), symbol=ev.get("symbol"),
             side=side, pattern=ev.get("pattern") or ("ihs" if is_long else "hs"),
-            timeframe="15m", kind="touch",
+            timeframe=tf, tf=tf, kind="touch",
             notify_line=line, notify_body=line, note=line,
             **{k: ev.get(k) for k in (
                 "touch_bar_shanghai", "neck", "open", "high", "low", "close", "structure_key",

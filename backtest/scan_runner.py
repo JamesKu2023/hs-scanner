@@ -889,6 +889,25 @@ def run_once(dry_run: bool = False, journal_paths: dict | None = None,
                 }
             except Exception:
                 log("ihs-long notify path error (short path unaffected):\n" + traceback.format_exc())
+        # T-82 补齐 1H / 4H 倒头肩做多收盘扫描（复用 scan_htf 刚写入的周期 K 线缓存，零重复拉行情）
+        if htf_tfs:
+            _ihs_catchup = (plan or {}).get("mode") == "catchup_valid_window"
+            for _htf in list(htf_tfs):
+                _htf_l = str(_htf).strip().lower()
+                if _htf_l not in ("1h", "4h"):
+                    continue
+                try:
+                    import ihs_long_notify_path as IHS_LONG
+                    _ihs_h = IHS_LONG.run_ihs_long_notify(
+                        dry_run=dry_run, log=log, post_fn=post_webhook,
+                        quiet_fn=is_quiet_hours, timeframe=_htf_l,
+                        catchup_valid_window=_ihs_catchup,
+                    )
+                    ROUND_STATS[f"ihs_long_{_htf_l}"] = {
+                        k: _ihs_h.get(k) for k in ("enabled", "timeframe", "n_eligible", "n_fresh", "posted", "rc")
+                    }
+                except Exception:
+                    log(f"ihs-long({_htf_l}) notify path error (short path unaffected):\n" + traceback.format_exc())
         # 盘中首次触颈检查（T-68：确保云端单轮扫描也能触发盘中触颈与入池，衔接后续阶段跟踪）
         if not dry_run and not skip_15m:
             try:

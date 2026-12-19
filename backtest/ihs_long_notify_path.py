@@ -95,6 +95,61 @@ EXCHANGE_CN = {"binance": "币安", "okx": "欧易"}
 IHS_NOTIFY_STATUSES = ("可入场", "已破位·等回踩")   # subset of short NECK_BREAK_NOTIFY_STATUSES
 OKX_MAX_CONSEC_FAIL = 5
 
+TF_CONFIG = {
+    "15m": {
+        "tf": "15m",
+        "label": "15m",
+        "tier_cn": "15m·倒头肩做多·未验证",
+        "bar": BAR_15,
+        "okx_bar": "15m",
+        "limit": KLINE_LIMIT_15M,
+        "up_tf": "1h",
+        "up_bar": BAR_1H,
+        "fresh_bars": ENTRY_FRESH_BARS,
+        "valid_bars": ENTRY_FRESH_BARS,
+        "valid_extra_bars": 2,
+        "signals_rel": "ihs_long_signals.json",
+        "cache_name": "_cycle_bars_cache.pkl",
+    },
+    "1h": {
+        "tf": "1h",
+        "label": "1H",
+        "tier_cn": "1H·倒头肩做多·未验证",
+        "bar": pd.Timedelta(hours=1),
+        "okx_bar": "1H",
+        "limit": 600,
+        "up_tf": "4h",
+        "up_bar": pd.Timedelta(hours=4),
+        "fresh_bars": 2,
+        "valid_bars": 3,
+        "valid_extra_bars": 1,
+        "signals_rel": "htf/1h/ihs_long_signals.json",
+        "cache_name": "_htf_cycle_bars_cache.pkl",
+    },
+    "4h": {
+        "tf": "4h",
+        "label": "4H",
+        "tier_cn": "4H·倒头肩做多·未验证",
+        "bar": pd.Timedelta(hours=4),
+        "okx_bar": "4H",
+        "limit": 500,
+        "up_tf": "1d",
+        "up_bar": pd.Timedelta(days=1),
+        "fresh_bars": 1,
+        "valid_bars": 2,
+        "valid_extra_bars": 1,
+        "signals_rel": "htf/4h/ihs_long_signals.json",
+        "cache_name": "_htf_cycle_bars_cache.pkl",
+    },
+}
+
+
+def _tf_cfg(timeframe: str | None) -> dict:
+    tf = str(timeframe or "15m").strip().lower()
+    if tf not in TF_CONFIG:
+        raise ValueError(f"unsupported ihs-long timeframe: {timeframe!r}")
+    return TF_CONFIG[tf]
+
 
 def _noop_log(msg: str) -> None:
     print(msg, flush=True)
@@ -155,28 +210,42 @@ def load_pools() -> dict[str, list[str]]:
 
 
 # --------------------------------------------------------------------------- data
-def fetch_closed_15m(exchange: str, sym: str) -> pd.DataFrame:
-    """Closed 15m bars only (same rule as scan_15m.fetch_klines / okx_market.fetch_okx_klines)."""
-    if exchange == "okx":
-        import okx_market
-        df = okx_market.fetch_okx_klines(sym, "15m", KLINE_LIMIT_15M)
-    else:
-        import binance_data
-        df = binance_data.fetch(sym, "15m", KLINE_LIMIT_15M)
-        if df is not None and len(df):
-            now_ms = int(pd.Timestamp.now(tz="UTC").timestamp() * 1000)
-            df = df[df["close_time"] < now_ms].copy()
-            df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
-            df = df.reset_index(drop=True)
+def _ensure_closed_bars(df: pd.DataFrame, bar_delta: pd.Timedelta) -> pd.DataFrame:
     if df is None or not len(df):
         return pd.DataFrame()
-    df = df.copy()
-    if "dt" not in df.columns:
-        df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
-    if "atr" not in df.columns:
-        df["atr"] = _atr14(df["high"].to_numpy(float), df["low"].to_numpy(float),
-                           df["close"].to_numpy(float), 14)
-    return df
+    out = df.copy()
+    now_ms = int(pd.Timestamp.now(tz="UTC").timestamp() * 1000)
+    bar_ms = int(bar_delta.total_seconds() * 1000)
+    if "close_time" in out.columns:
+        out = out[out["close_time"].astype("int64") < now_ms].copy()
+    elif "open_time" in out.columns:
+        out = out[out["open_time"].astype("int64") + bar_ms <= now_ms].copy()
+    if not len(out):
+        return pd.DataFrame()
+    if "dt" not in out.columns and "open_time" in out.columns:
+        out["dt"] = pd.to_datetime(out["open_time"], unit="ms", utc=True)
+    out = out.reset_index(drop=True)
+    if "atr" not in out.columns and len(out) >= 2:
+        out["atr"] = _atr14(out["high"].to_numpy(float), out["low"].to_numpy(float),
+                            out["close"].to_numpy(float), 14)
+    return out
+
+
+def fetch_closed_tf(exchange: str, sym: str, timeframe: str = "15m") -> pd.DataFrame:
+    """Closed bars for 15m / 1h / 4h (same rule as scan_15m / scan_htf / okx_market)."""
+    cfg = _tf_cfg(timeframe)
+    if exchange == "okx":
+        import okx_market
+        df = okx_market.fetch_okx_klines(sym, cfg["okx_bar"], cfg["limit"])
+    else:
+        import binance_data
+        df = binance_data.fetch(sym, cfg["tf"], cfg["limit"])
+    return _ensure_closed_bars(df, cfg["bar"])
+
+
+def fetch_closed_15m(exchange: str, sym: str) -> pd.DataFrame:
+    """Closed 15m bars only (backward-compatible wrapper)."""
+    return fetch_closed_tf(exchange, sym, "15m")
 
 
 # --------------------------------------------------------------------------- row mapping
@@ -190,22 +259,25 @@ def _idx_time(df: pd.DataFrame, i) -> str | None:
     return _to_sh(df["dt"].iloc[i])
 
 
-def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str) -> dict:
+def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str,
+                      timeframe: str = "15m") -> dict:
     """Map one detect row to a notify signal. Official long fields are explicit:
     entry = break_level (neck at break bar), stop = RS low − 0.5·ATR, TP1 = neck + 1H,
     TP2 = neck + 1.5H (candidate ihs_same_hr_ls.pack_structure)."""
+    cfg = _tf_cfg(timeframe)
+    tf = cfg["tf"]
     t = row.get("t")
     break_open = _idx_time(df, t)
     valid_until = None
     if break_open is not None:
-        # detect freshness: age=(n-1)-t <= 24 with n-1 = last CLOSED bar. The last closed bar
-        # stays t+24 from its close (open+15m) until the next bar closes (+15m), i.e. until
-        # break-bar open + 26*15m. So expiry = break open + (24+2) bars, matching the gate.
-        vu = pd.Timestamp(break_open).tz_localize("Asia/Shanghai") + (ENTRY_FRESH_BARS + 2) * BAR_15
+        # 15m: break_open + (24+2)*15m; 1h/4h: break_open + (valid_bars+1)*bar (mirror scan_htf).
+        vu = pd.Timestamp(break_open).tz_localize("Asia/Shanghai") + (
+            int(cfg["valid_bars"]) + int(cfg["valid_extra_bars"])
+        ) * cfg["bar"]
         valid_until = vu.strftime("%Y-%m-%d %H:%M")
     h_time = _idx_time(df, row.get("H"))
     status = row.get("status")
-    sig_id = "|".join(["ihs-long", exchange, symbol, "15m", str(h_time or ""), str(status or "")])
+    sig_id = "|".join(["ihs-long", exchange, symbol, tf, str(h_time or ""), str(status or "")])
     gate = row.get("notify_structure_gate") or {}
     out = {
         "signal_id": sig_id,
@@ -214,8 +286,9 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         "pattern": "ihs",
         "pattern_cn": PATTERN_CN,
         "tier": TIER_IHS_LONG,
-        "tier_cn": TIER_CN,
-        "timeframe": "15m",
+        "tier_cn": cfg["tier_cn"],
+        "timeframe": tf,
+        "tf": tf,
         "exchange": exchange,
         "exchange_cn": EXCHANGE_CN.get(exchange, exchange),
         "symbol": symbol,
@@ -266,19 +339,29 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         "candle_pattern_labels": row.get("candle_pattern_labels"),
         "p0": row.get("p0"),
     }
-    out["notify_title"] = f"【{SIDE_CN}·倒头肩】{EXCHANGE_CN.get(exchange, exchange)} {symbol} 15m {status}"
+    out["notify_title"] = f"【{SIDE_CN}·倒头肩】{EXCHANGE_CN.get(exchange, exchange)} {symbol} {cfg['label']} {status}"
     out["notify_line"] = format_notify_line(out)
     out["notify_body"] = out["notify_line"]
     return out
 
 
+def _fmt_rr2(x) -> str:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return "—"
+    return f"{v:.2f}" if math.isfinite(v) else "—"
+
+
 def format_notify_line(s: dict) -> str:
+    _tf_raw = str(s.get("timeframe") or s.get("tf") or "15m").strip().lower()
+    _tf_lbl = TF_CONFIG.get(_tf_raw, {}).get("label", _tf_raw or "15m")
     parts = [
-        f"【{SIDE_CN}·倒头肩】{s.get('exchange_cn')} {s.get('symbol')} 15m {s.get('status')}",
+        f"【{SIDE_CN}·倒头肩】{s.get('exchange_cn')} {s.get('symbol')} {_tf_lbl} {s.get('status')}",
         f"入场(破位颈线) {_fmt(s.get('entry'))}",
         f"止损 {_fmt(s.get('stop'))}（{s.get('stop_rule_cn')}）",
         f"TP1 {_fmt(s.get('target_1h'))}",
-        f"RR {_fmt(s.get('rr'), 3)}",
+        f"盈亏比 {_fmt_rr2(s.get('rr'))}",
         f"破位棒 {s.get('break_bar_shanghai') or '—'}",
         f"五浪 {s.get('wave_case') or '—'}",
         "未回踩不追多（入场纪律，不扣发）",
@@ -295,70 +378,72 @@ def eligible_ihs_rows(rows: list[dict]) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- scan
-def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[list[dict], dict]:
+def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
+              timeframe: str = "15m", max_age_bars: int | None = None) -> tuple[list[dict], dict]:
+    cfg = _tf_cfg(timeframe)
+    tf = cfg["tf"]
+    eff_max_age = int(cfg["fresh_bars"]) if max_age_bars is None else int(max_age_bars)
     cycle_cache: dict = {}
     if fetch_fn is None:
-        _cpath = OUT_DIR / "_cycle_bars_cache.pkl"
+        _cpath = OUT_DIR / cfg["cache_name"]
         if _cpath.exists():
             try:
                 import pickle
                 _raw = pickle.loads(_cpath.read_bytes())
-                if isinstance(_raw, dict) and time.time() - float(_raw.get("ts") or 0) <= 600.0:
+                if isinstance(_raw, dict) and time.time() - float(_raw.get("ts") or 0) <= 1200.0:
                     cycle_cache = _raw.get("bars") or {}
             except Exception:
                 cycle_cache = {}
     use_default_fetch = fetch_fn is None
-    fetch_fn = fetch_fn or fetch_closed_15m
+    if fetch_fn is None:
+        fetch_fn = lambda ex, s: fetch_closed_tf(ex, s, tf)
     pools = pools or load_pools()
     signals: list[dict] = []
-    stats = {"scanned": 0, "failed": 0, "detected": 0, "eligible": 0, "cache_hits": 0, "by_exchange": {}}
+    stats = {
+        "timeframe": tf, "scanned": 0, "failed": 0, "detected": 0,
+        "eligible": 0, "cache_hits": 0, "htf_cache_hits": 0, "by_exchange": {},
+    }
     newest = None
     for exchange in ("binance", "okx"):
         consec = 0
         ex_stat = {"scanned": 0, "failed": 0}
         for sym in pools.get(exchange) or []:
             if exchange == "okx" and consec >= OKX_MAX_CONSEC_FAIL:
-                log(f"ihs-long okx: stopped after {OKX_MAX_CONSEC_FAIL} consecutive failures")
+                log(f"ihs-long({tf}) okx: stopped after {OKX_MAX_CONSEC_FAIL} consecutive failures")
                 break
             try:
-                cached_15 = cycle_cache.get((exchange, sym, "15m")) if use_default_fetch else None
-                if cached_15 is not None and len(cached_15):
-                    df = cached_15.copy()
-                    if "dt" not in df.columns and "open_time" in df.columns:
-                        df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
-                    if "atr" not in df.columns:
-                        df["atr"] = _atr14(
-                            df["high"].to_numpy(float),
-                            df["low"].to_numpy(float),
-                            df["close"].to_numpy(float),
-                            14,
-                        )
+                cached_df = cycle_cache.get((exchange, sym, tf)) if use_default_fetch else None
+                if cached_df is not None and len(cached_df):
+                    df = _ensure_closed_bars(cached_df, cfg["bar"])
                     stats["cache_hits"] += 1
                 else:
                     df = fetch_fn(exchange, sym)
-                    if df is not None and len(df) and "atr" not in df.columns:
+                    if df is not None and len(df):
                         df = df.copy()
-                        df["atr"] = _atr14(
-                            df["high"].to_numpy(float),
-                            df["low"].to_numpy(float),
-                            df["close"].to_numpy(float),
-                            14,
-                        )
+                        if "dt" not in df.columns and "open_time" in df.columns:
+                            df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
+                        if "atr" not in df.columns and len(df) >= 2:
+                            df["atr"] = _atr14(
+                                df["high"].to_numpy(float),
+                                df["low"].to_numpy(float),
+                                df["close"].to_numpy(float),
+                                14,
+                            )
                 consec = 0
             except Exception as e:  # noqa: BLE001
                 stats["failed"] += 1
                 ex_stat["failed"] += 1
                 consec += 1
-                log(f"ihs-long FAIL fetch {exchange}:{sym}: {type(e).__name__} {e}")
+                log(f"ihs-long({tf}) FAIL fetch {exchange}:{sym}: {type(e).__name__} {e}")
                 continue
             if df is None or len(df) < 120:
                 continue
             try:
-                rows = SIL.detect(df)
+                rows = SIL.detect(df, max_age_bars=eff_max_age)
             except Exception as e:  # noqa: BLE001
                 stats["failed"] += 1
                 ex_stat["failed"] += 1
-                log(f"ihs-long FAIL detect {exchange}:{sym}: {type(e).__name__} {e}")
+                log(f"ihs-long({tf}) FAIL detect {exchange}:{sym}: {type(e).__name__} {e}")
                 continue
             stats["scanned"] += 1
             ex_stat["scanned"] += 1
@@ -376,6 +461,7 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
                 for w in snaps:
                     ents.append(ITR.build_watchlist_entry(
                         exchange=exchange, symbol=sym, side="long", pattern="ihs",
+                        timeframe=tf,
                         L_ms=w["L_ms"], H_ms=w["H_ms"], R_ms=w["R_ms"],
                         lt_ms=w["lt_ms"], rt_ms=w["rt_ms"], y1=w["y1"], y2=w["y2"],
                         p0_ms=w.get("p0_ms"),
@@ -385,27 +471,29 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
                     IWE.merge_write(ents)
             except Exception:
                 pass
-            # t543：通知前接高周期支持做多门（15m→1H 已收盘）；缺失不放行
+            # t543：通知前接高周期支持做多门（15m→1H / 1H→4H / 4H→1D 已收盘）；缺失不放行
             df_htf = None
             htf_ts = None
-            try:
-                cached_1h = cycle_cache.get((exchange, sym, "1h")) if use_default_fetch else None
-                if cached_1h is not None and len(cached_1h):
-                    df_htf = cached_1h.copy()
-                    if "dt" not in df_htf.columns and "open_time" in df_htf.columns:
-                        df_htf["dt"] = pd.to_datetime(df_htf["open_time"], unit="ms", utc=True)
-                else:
-                    import htf_board_fill_candidate as HBF
-                    df_htf = HBF.fetch_up_frame_cached(exchange, sym, "15m")
-                if "dt" in df.columns and len(df):
-                    htf_ts = pd.Timestamp(df["dt"].iloc[-1]) + BAR_15  # last 15m close
-            except Exception as e:  # noqa: BLE001
-                log(f"ihs-long HTF fetch skip {exchange}:{sym}: {type(e).__name__}: {e}")
-                df_htf = None
+            if rows:
+                try:
+                    cached_up = cycle_cache.get((exchange, sym, cfg["up_tf"])) if use_default_fetch else None
+                    if cached_up is not None and len(cached_up):
+                        df_htf = cached_up.copy()
+                        if "dt" not in df_htf.columns and "open_time" in df_htf.columns:
+                            df_htf["dt"] = pd.to_datetime(df_htf["open_time"], unit="ms", utc=True)
+                        stats["htf_cache_hits"] += 1
+                    else:
+                        import htf_board_fill_candidate as HBF
+                        df_htf = HBF.fetch_up_frame_cached(exchange, sym, tf)
+                    if "dt" in df.columns and len(df):
+                        htf_ts = pd.Timestamp(df["dt"].iloc[-1]) + cfg["bar"]
+                except Exception as e:  # noqa: BLE001
+                    log(f"ihs-long({tf}) HTF fetch skip {exchange}:{sym}: {type(e).__name__}: {e}")
+                    df_htf = None
             for r in rows:
                 try:
                     IG.attach_ihs_structure_gate(
-                        r, df, df_htf=df_htf, htf_ts=htf_ts, htf_bar_delta=BAR_1H,
+                        r, df, df_htf=df_htf, htf_ts=htf_ts, htf_bar_delta=cfg["up_bar"],
                         require_htf=True,
                     )
                     r["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(r)
@@ -424,14 +512,14 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
                     # 取数失败只标缺失；补齐异常不影响淘汰判定与通知。
                     r.setdefault("exchange", exchange)
                     r.setdefault("symbol", sym)
-                    r.setdefault("timeframe", "15m")
+                    r["timeframe"] = tf
                     PCS.attach_cull_and_score100(r, df, htf_fetch=True)
                     if r.get("notify_blocked_by_cull"):
-                        log(f"ihs-long cull {sym} {r.get('sym_preferred_L_time')} {r.get('pattern_cull_reasons')}")
+                        log(f"ihs-long({tf}) cull {sym} {r.get('sym_preferred_L_time')} {r.get('pattern_cull_reasons')}")
                         continue
                 except Exception as e:  # noqa: BLE001
-                    log(f"ihs-long score/cull skip {sym}: {type(e).__name__}: {e}")
-                sig = ihs_row_to_signal(r, df, exchange=exchange, symbol=sym)
+                    log(f"ihs-long({tf}) score/cull skip {sym}: {type(e).__name__}: {e}")
+                sig = ihs_row_to_signal(r, df, exchange=exchange, symbol=sym, timeframe=tf)
                 # 百分制 + 五浪进正文；做多图用 detect 行几何（L/H/R/lt/rt/y1/y2）
                 try:
                     import notify_compose as NC
@@ -449,7 +537,7 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log) -> tuple[
                     for need in ("lt", "rt", "y1", "y2", "L", "H", "R"):
                         if plot_row.get(need) is None and r.get(need) is not None:
                             plot_row[need] = r.get(need)
-                    cpath = plot_ihs_long(df, plot_row, chart_dir / f"{exchange}_{sym}_15m_ihs.png")
+                    cpath = plot_ihs_long(df, plot_row, chart_dir / f"{exchange}_{sym}_{tf}_ihs.png", tf_label=cfg["label"])
                     # 图上标注在 plot_row 上算出；同步回通知信号
                     if plot_row.get("candle_pattern_labels"):
                         sig["candle_pattern_labels"] = plot_row.get("candle_pattern_labels")
@@ -543,10 +631,13 @@ def _json_default(v):
 
 # --------------------------------------------------------------------------- payload
 def build_ihs_long_payload(rows: list[dict], *, scan_time: str, last_bar: str,
-                           quiet: bool, stats: dict | None = None) -> dict:
+                           quiet: bool, stats: dict | None = None,
+                           timeframe: str = "15m") -> dict:
     import hashlib as _hl
+    cfg = _tf_cfg(timeframe)
+    tf = cfg["tf"]
     _sids = ",".join(sorted(str(s.get("signal_id") or "") for s in rows))
-    _nid = "notification-" + _hl.sha256(f"ihs-long|{last_bar}|{_sids}".encode("utf-8")).hexdigest()[:32]
+    _nid = "notification-" + _hl.sha256(f"ihs-long|{tf}|{last_bar}|{_sids}".encode("utf-8")).hexdigest()[:32]
     return {
         "test": False,
         "kind": "signals",
@@ -557,8 +648,9 @@ def build_ihs_long_payload(rows: list[dict], *, scan_time: str, last_bar: str,
         "pattern_cn": PATTERN_CN,
         "ihs_long": True,
         "tier": TIER_IHS_LONG,
-        "tier_cn": TIER_CN,
-        "timeframe": "15m",
+        "tier_cn": cfg["tier_cn"],
+        "timeframe": tf,
+        "tf": tf,
         "scan_time": scan_time,
         "last_bar_shanghai": last_bar,
         "quiet": bool(quiet),
@@ -582,54 +674,63 @@ def build_ihs_long_payload(rows: list[dict], *, scan_time: str, last_bar: str,
 # --------------------------------------------------------------------------- entry point
 def run_ihs_long_notify(*, dry_run: bool = False, log=None, post_fn=None,
                         quiet_fn=None, fetch_fn=None, pools: dict | None = None,
-                        out_dir: Path | None = None, now: datetime | None = None) -> dict:
-    """One IHS-long notify pass. Returns a summary dict; never raises to the caller.
+                        out_dir: Path | None = None, now: datetime | None = None,
+                        timeframe: str = "15m", catchup_valid_window: bool = False) -> dict:
+    """One IHS-long notify pass for timeframe (15m / 1h / 4h). Never raises to the caller.
 
     dry_run=True: no POST, no production scan_out write, no ledger write; the would-send
     payload is written under out_dir (temp dir if None).
     """
     log = log or _noop_log
     now = now or _now_sh()
-    summary = {"enabled": enabled(), "dry_run": bool(dry_run), "n_eligible": 0,
+    cfg = _tf_cfg(timeframe)
+    tf = cfg["tf"]
+    eff_max_age = (1 + int(cfg["valid_bars"])) if (catchup_valid_window and tf != "15m") else int(cfg["fresh_bars"])
+    summary = {"enabled": enabled(), "dry_run": bool(dry_run), "timeframe": tf, "n_eligible": 0,
                "n_fresh": 0, "posted": False, "rc": 0}
     if not summary["enabled"]:
-        log("ihs-long: disabled (ihs_long_notify_disabled / IHS_LONG_NOTIFY=0); skip")
+        log(f"ihs-long({tf}): disabled (ihs_long_notify_disabled / IHS_LONG_NOTIFY=0); skip")
         return summary
     t0 = time.monotonic()
     try:
-        signals, stats = scan_pool(fetch_fn=fetch_fn, pools=pools, log=log)
+        signals, stats = scan_pool(
+            fetch_fn=fetch_fn, pools=pools, log=log,
+            timeframe=tf, max_age_bars=eff_max_age,
+        )
         quiet = bool(quiet_fn(now)) if quiet_fn else (now.astimezone(TZ).hour < 9)
         scan_time = now.strftime("%Y-%m-%d %H:%M")
         if dry_run:
             fresh = list(signals)   # ledger is not consulted/written in dry-run
             payload = build_ihs_long_payload(fresh, scan_time=scan_time,
                                              last_bar=stats.get("last_bar_shanghai", ""),
-                                             quiet=quiet, stats=stats)
+                                             quiet=quiet, stats=stats, timeframe=tf)
             od = Path(out_dir) if out_dir else Path(tempfile.mkdtemp(prefix="ihs_long_dry_"))
-            _write_json(od / "ihs_long_dry_run_payload.json", payload)
+            dry_name = "ihs_long_dry_run_payload.json" if tf == "15m" else f"ihs_long_{tf}_dry_run_payload.json"
+            _write_json(od / dry_name, payload)
             summary.update(n_eligible=len(signals), n_fresh=len(fresh),
-                           dry_run_payload=str(od / "ihs_long_dry_run_payload.json"))
-            log(f"DRY-RUN no webhook: ihs-long (做多·倒头肩) eligible={len(signals)} "
+                           dry_run_payload=str(od / dry_name))
+            log(f"DRY-RUN no webhook: ihs-long({tf}) (做多·倒头肩) eligible={len(signals)} "
                 f"would_send={len(fresh)} quiet={quiet} payload={summary['dry_run_payload']}")
             for line in payload["notify_lines"]:
-                log("DRY-RUN ihs-long line: " + str(line))
+                log(f"DRY-RUN ihs-long({tf}) line: " + str(line))
             return summary
 
-        _write_json(SIGNALS_OUT, {"asof_shanghai": scan_time, "stats": stats, "signals": signals})
+        _sig_out = SIGNALS_OUT if tf == "15m" else (OUT_DIR / cfg["signals_rel"])
+        _write_json(_sig_out, {"asof_shanghai": scan_time, "timeframe": tf, "stats": stats, "signals": signals})
         state = _load_state(STATE_PATH)
         fresh = _fresh(signals, state, now)
         summary.update(n_eligible=len(signals), n_fresh=len(fresh))
-        log(f"ihs-long (做多·倒头肩) eligible={len(signals)} fresh={len(fresh)} quiet={quiet} "
-            f"scanned={stats.get('scanned')} failed={stats.get('failed')} "
+        log(f"ihs-long({tf}) (做多·倒头肩) eligible={len(signals)} fresh={len(fresh)} quiet={quiet} "
+            f"scanned={stats.get('scanned')} cache_hits={stats.get('cache_hits')} failed={stats.get('failed')} "
             f"secs={time.monotonic() - t0:.1f}")
         if not fresh:
             return summary
         if post_fn is None:
-            log("ihs-long: no post_fn supplied; not sending")
+            log(f"ihs-long({tf}): no post_fn supplied; not sending")
             return summary
         payload = build_ihs_long_payload(fresh, scan_time=scan_time,
                                          last_bar=stats.get("last_bar_shanghai", ""),
-                                         quiet=quiet, stats=stats)
+                                         quiet=quiet, stats=stats, timeframe=tf)
         # T-57：倒头肩做多破颈通知附三档综合加仓核算（短超时，失败降级跳过，不阻塞通知）
         try:
             import break_sizing_notify as _BSN

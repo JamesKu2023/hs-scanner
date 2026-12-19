@@ -229,14 +229,32 @@ def _write_json(path: Path, data) -> None:
 
 
 # ------------------------------------------------------------------ data incl. forming bar
-def fetch_15m_with_forming(exchange: str, sym: str, limit: int = 500) -> pd.DataFrame:
-    """Public 15m klines, KEEPING the forming (unclosed) last bar. Adds `closed` column."""
+TF_BAR_MS = {"15m": 15 * 60 * 1000, "1h": 60 * 60 * 1000, "4h": 4 * 60 * 60 * 1000}
+TF_OKX_BAR = {"15m": "15m", "1h": "1H", "4h": "4H"}
+TF_DEFAULT_LIMIT = {"15m": 500, "1h": 300, "4h": 300}
+TF_UP_DELTA = {"15m": pd.Timedelta(hours=1), "1h": pd.Timedelta(hours=4), "4h": pd.Timedelta(days=1)}
+
+
+def _entry_tf(entry: dict | None) -> str:
+    if not isinstance(entry, dict):
+        return "15m"
+    tf = str(entry.get("timeframe") or entry.get("tf") or "15m").strip().lower()
+    return tf if tf in TF_BAR_MS else "15m"
+
+
+def fetch_tf_with_forming(exchange: str, sym: str, timeframe: str = "15m", limit: int | None = None) -> pd.DataFrame:
+    """Public klines for 15m/1h/4h, KEEPING the forming (unclosed) last bar. Adds `closed` column."""
+    tf = str(timeframe or "15m").strip().lower()
+    if tf not in TF_BAR_MS:
+        tf = "15m"
+    lim = int(limit) if limit is not None else TF_DEFAULT_LIMIT[tf]
+    bar_ms = TF_BAR_MS[tf]
     if exchange == "okx":
         import okx_market
-        df = okx_market.fetch_okx_klines(sym, "15m", limit)
+        df = okx_market.fetch_okx_klines(sym, TF_OKX_BAR[tf], lim)
     else:
         import binance_data
-        df = binance_data.fetch(sym, "15m", limit)
+        df = binance_data.fetch(sym, tf, lim)
     if df is None or not len(df):
         return pd.DataFrame()
     df = df.copy()
@@ -244,7 +262,7 @@ def fetch_15m_with_forming(exchange: str, sym: str, limit: int = 500) -> pd.Data
     if "close_time" in df.columns:
         df["closed"] = df["close_time"].astype("int64") < now_ms
     else:
-        df["closed"] = df["open_time"].astype("int64") + BAR_MS <= now_ms
+        df["closed"] = df["open_time"].astype("int64") + bar_ms <= now_ms
     df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
     if "atr" not in df.columns and len(df) >= 2:
         _pc = df["close"].astype(float).shift(1)
@@ -255,6 +273,11 @@ def fetch_15m_with_forming(exchange: str, sym: str, limit: int = 500) -> pd.Data
         ], axis=1).max(axis=1)
         df["atr"] = _tr.ewm(alpha=1.0 / 14.0, adjust=False).mean()
     return df.reset_index(drop=True)
+
+
+def fetch_15m_with_forming(exchange: str, sym: str, limit: int = 500) -> pd.DataFrame:
+    """Public 15m klines, KEEPING the forming (unclosed) last bar (backward-compatible wrapper)."""
+    return fetch_tf_with_forming(exchange, sym, "15m", limit)
 
 
 def df_to_bars(df: pd.DataFrame) -> list[dict]:
@@ -281,11 +304,16 @@ def build_watchlist_entry(*, exchange: str, symbol: str, side: str, pattern: str
                           L_ms, H_ms, R_ms, lt_ms, rt_ms, y1, y2,
                           L_time=None, H_time=None, R_time=None,
                           wave_case=None, row_ls_wave=None, p0_ms=None,
+                          timeframe: str = "15m",
                           close_break_delivered: bool = False, extra: dict | None = None) -> dict:
     """One recognized structure. Indices are bar OPEN times (ms) so refetch realigns."""
-    key = "|".join(["touch", exchange, symbol, "15m", side, str(H_time or H_ms)])
+    tf = str(timeframe or "15m").strip().lower()
+    if tf not in TF_BAR_MS:
+        tf = "15m"
+    key = "|".join(["touch", exchange, symbol, tf, side, str(H_time or H_ms)])
     e = dict(
         structure_key=key, exchange=exchange, symbol=symbol, side=side, pattern=pattern,
+        timeframe=tf, tf=tf,
         L_ms=int(L_ms), H_ms=int(H_ms), R_ms=int(R_ms), lt_ms=int(lt_ms), rt_ms=int(rt_ms),
         y1=float(y1), y2=float(y2), L_time=L_time, H_time=H_time, R_time=R_time,
         wave_case=wave_case, row_ls_wave=row_ls_wave, p0_ms=p0_ms,
@@ -347,6 +375,9 @@ def _evaluate_pattern_cull_and_score(
         row = dict(
             side=entry.get("side"),
             pattern=entry.get("pattern"),
+            exchange=entry.get("exchange"),
+            symbol=entry.get("symbol"),
+            timeframe=_entry_tf(entry),
             L=ix.get("L"), H=ix.get("H"), R=ix.get("R"),
             lt=ix.get("lt"), rt=ix.get("rt"),
             y1=entry.get("y1"), y2=entry.get("y2"),
@@ -423,14 +454,21 @@ def _short_structure_gate_blocks(entry: dict, df: pd.DataFrame, ix: dict) -> tup
             if _p0_idx is not None:
                 row["p0"] = _p0_idx
                 row["v6_ls_start"] = _p0_idx
+            _tf = _entry_tf(entry)
+            row["timeframe"] = _tf
             df_htf = None
+            _htf_ts = None
             try:
                 import htf_board_fill_candidate as _HBF
-                df_htf = _HBF.fetch_up_frame_cached(entry.get("exchange"), entry.get("symbol"), "15m")
+                df_htf = _HBF.fetch_up_frame_cached(entry.get("exchange"), entry.get("symbol"), _tf)
+                if "dt" in df.columns and len(df):
+                    _htf_ts = pd.Timestamp(df["dt"].iloc[-1]) + pd.Timedelta(milliseconds=TF_BAR_MS[_tf])
             except Exception:
                 df_htf = None
             _IHG.attach_ihs_structure_gate(
-                row, df, df_htf=df_htf, require_htf=(df_htf is not None),
+                row, df, df_htf=df_htf, htf_ts=_htf_ts,
+                htf_bar_delta=TF_UP_DELTA.get(_tf, pd.Timedelta(hours=1)),
+                require_htf=(df_htf is not None),
             )
             g = row.get("notify_structure_gate") or {}
             if g.get("evaluated") and not g.get("passes"):
@@ -442,7 +480,6 @@ def _short_structure_gate_blocks(entry: dict, df: pd.DataFrame, ix: dict) -> tup
         except Exception as _exc:
             return False, dict(skipped=True, side="long", reason=f"ihs_gate_err:{type(_exc).__name__}")
     try:
-        import pandas as pd
         import five_wave_notify_gate as FWG
         import htf_short_support as HSS
         row = dict(
@@ -556,13 +593,15 @@ def record_intrabar_watch_ticket(
             "1.272": float(touch_neck + sgn * 1.272 * hgt),
             "1.618": float(touch_neck + sgn * 1.618 * hgt),
         }
-    eid = f"intrabar|{entry['exchange']}|{entry['symbol']}|15m|{side}|{H_ms}"
+    tf = _entry_tf(entry)
+    eid = f"intrabar|{entry['exchange']}|{entry['symbol']}|{tf}|{side}|{H_ms}"
     ticket = {
         "event_id": eid,
-        "signal_id": f"intrabar-watch|{entry['exchange']}|{entry['symbol']}|15m|{side}|{_sh_ms(H_ms)}",
+        "signal_id": f"intrabar-watch|{entry['exchange']}|{entry['symbol']}|{tf}|{side}|{_sh_ms(H_ms)}",
         "exchange": entry["exchange"],
         "symbol": entry["symbol"],
-        "tf": "15m",
+        "tf": tf,
+        "timeframe": tf,
         "side": side,
         "pattern": entry.get("pattern") or ("ihs" if side == "long" else "hs"),
         "t1": t1, "y1": y1, "t2": t2, "y2": y2,
@@ -646,8 +685,10 @@ def check_structure(entry: dict, df: pd.DataFrame, ledger: dict) -> list[dict]:
                 else:
                     both = official_plan_rr_both(dict(entry, **ix), df, touch_i=ti, touch_neck=touch.get("neck"))
                     rr_val = both.get("rr_touch") if both.get("rr_touch") is not None else both.get("rr_r1")
+                    _ev_tf = _entry_tf(entry)
                     ev = dict(kind="touch", structure_key=key, status=STATUS_TOUCH,
                               side=entry["side"], pattern=entry.get("pattern"),
+                              timeframe=_ev_tf, tf=_ev_tf,
                               exchange=entry["exchange"], symbol=entry["symbol"],
                               touch_bar_shanghai=meta["touch_bar_shanghai"],
                               touch_bar_closed_at_check=False,
@@ -697,46 +738,63 @@ def check_structure(entry: dict, df: pd.DataFrame, ledger: dict) -> list[dict]:
 
 def run_intrabar_check(*, watchlist: list[dict] | None = None, fetch_fn=None,
                        ledger_path: Path = LEDGER, out_path: Path = DRY_PAYLOAD) -> dict:
-    """档间一次检查。只写候选目录 dry-run 文件，不 POST。"""
+    """档间一次检查（支持 15m/1h/4h）。只写候选目录 dry-run 文件，不 POST。"""
     watchlist = load_watchlist() if watchlist is None else watchlist
-    fetch_fn = fetch_fn or fetch_15m_with_forming
+    use_default_fetch = fetch_fn is None
     ledger = _read_json(ledger_path, {})
     all_events, errors = [], []
     from concurrent.futures import ThreadPoolExecutor
+    import inspect as _inspect
     import os as _os
 
-    unique_pairs: list[tuple[str, str]] = []
-    seen_pairs: set[tuple[str, str]] = set()
+    def _call_fetch(exch: str, sym: str, tf: str):
+        if use_default_fetch:
+            return fetch_tf_with_forming(exch, sym, tf)
+        try:
+            sig = _inspect.signature(fetch_fn)
+            n_pos = sum(
+                1 for p in sig.parameters.values()
+                if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
+            )
+            has_varargs = any(p.kind == p.VAR_POSITIONAL for p in sig.parameters.values())
+            if has_varargs or n_pos >= 3:
+                return fetch_fn(exch, sym, tf)
+        except (TypeError, ValueError):
+            pass
+        return fetch_fn(exch, sym)
+
+    unique_keys: list[tuple[str, str, str]] = []
+    seen_keys: set[tuple[str, str, str]] = set()
     for entry in watchlist:
-        k = (entry["exchange"], entry["symbol"])
-        if k not in seen_pairs:
-            seen_pairs.add(k)
-            unique_pairs.append(k)
+        k = (entry["exchange"], entry["symbol"], _entry_tf(entry))
+        if k not in seen_keys:
+            seen_keys.add(k)
+            unique_keys.append(k)
 
     cache: dict = {}
     fetch_errs: dict = {}
     workers = max(1, min(8, int(_os.environ.get("HS_INTRABAR_WORKERS", "8"))))
-    if workers > 1 and len(unique_pairs) > 1 and fetch_fn is fetch_15m_with_forming:
-        def _grab(pair):
+    if workers > 1 and len(unique_keys) > 1 and use_default_fetch:
+        def _grab(key3):
             try:
-                return pair, fetch_fn(*pair), None
+                return key3, _call_fetch(*key3), None
             except Exception as exc:  # noqa: BLE001
-                return pair, None, exc
+                return key3, None, exc
         with ThreadPoolExecutor(max_workers=workers) as ex:
-            for pair, df_res, err in ex.map(_grab, unique_pairs):
+            for key3, df_res, err in ex.map(_grab, unique_keys):
                 if err is not None:
-                    fetch_errs[pair] = err
+                    fetch_errs[key3] = err
                 else:
-                    cache[pair] = df_res
+                    cache[key3] = df_res
     else:
-        for pair in unique_pairs:
+        for key3 in unique_keys:
             try:
-                cache[pair] = fetch_fn(*pair)
+                cache[key3] = _call_fetch(*key3)
             except Exception as exc:  # noqa: BLE001
-                fetch_errs[pair] = exc
+                fetch_errs[key3] = exc
 
     for entry in watchlist:
-        k = (entry["exchange"], entry["symbol"])
+        k = (entry["exchange"], entry["symbol"], _entry_tf(entry))
         try:
             if k in fetch_errs:
                 raise fetch_errs[k]
