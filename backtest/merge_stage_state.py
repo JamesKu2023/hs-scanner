@@ -82,7 +82,7 @@ def _merge_ticket(local: dict, remote: dict) -> dict:
         merged_t57.update(l_t57)
         out["t57b_stages"] = merged_t57
     # Union monotonic list fields.
-    for lf in ("hv_warn_bars", "fib_emitted"):
+    for lf in ("hv_warn_bars", "fib_emitted", "t85_start_episodes", "rs_intrabar_pierce_bars"):
         rl = remote.get(lf) if isinstance(remote.get(lf), list) else []
         ll = local.get(lf) if isinstance(local.get(lf), list) else []
         if rl or ll:
@@ -100,7 +100,8 @@ def _merge_ticket(local: dict, remote: dict) -> dict:
                 out[f] = v
     for bf in ("neck_reclaim_bar", "neck_reclaim_complete_i", "neck_reclaim_close_ms",
                "retest_success_open", "invalidated_cleared_by_branch_b",
-               "branch_b_rs_reject_i", "branch_b_rs_reject_close_ms"):
+               "branch_b_rs_reject_i", "branch_b_rs_reject_close_ms",
+               "ltf_neck_reclaim_close_ms", "ltf_neck_reclaim_bar", "t85_rs_reject_bar"):
         if not out.get(bf):
             for src in (remote, local):
                 if src.get(bf):

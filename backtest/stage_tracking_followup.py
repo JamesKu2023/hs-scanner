@@ -1205,6 +1205,7 @@ _STAGE_SUMMARY_BY_KIND = {
     "stage_fourth_entry_hint": "概要：已跌破前低，提示第二次重仓加仓（累计可亏上限 {t4}U）。",
     "stage_ltf_neck_retest_start": "概要：小周期已开始回攻颈线，正在观察是回攻成功还是失败，暂不加仓。",
     "stage_ltf_neck_reclaim_success": "概要：小周期连续3根收盘站回颈线内侧，回攻颈线成功。持仓预警、不加仓，开始紧盯右肩。",
+    "stage_rs_intrabar_pierce_alert": "概要：盘中影线/现价已打穿右肩防线（未收盘即时预警），紧盯官方止损与本根小周期收盘。",
     "stage_fib_1.0": "概要：已到斐波那契 1.0，可作为止盈参考。",
     "stage_fib_1.272": "概要：已到斐波那契 1.272，可作为止盈参考。",
     "stage_fib_1.618": "概要：已到斐波那契 1.618，可作为止盈参考。",
@@ -1954,9 +1955,123 @@ def find_post_neck_extreme_break(
 # ---------------------------------------------------------------------------
 T85_KINDS = frozenset({
     "stage_ltf_neck_retest_start", "stage_ltf_neck_reclaim_success",
+    "stage_rs_intrabar_pierce_alert",
 })
+T86_INTRABAR_RS_KIND = "stage_rs_intrabar_pierce_alert"
 _T85_RS_EXIT_KINDS = frozenset({"stage_rs_reclaim_exit", "stage_retest_success_exit", "stage_rs_stop_exit"})
 _T85_RS_NEAR = 0.003
+_T86_OKX_BAR = {"3m": "3m", "5m": "5m", "15m": "15m", "1h": "1H", "4h": "4H"}
+
+
+def _t86_http_json(url: str, timeout_s: float = 4.0):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def _t86_fetch_live_ltf_and_ticker(exchange: str, symbol: str, ltf_tf: str, ltf_step: int,
+                                   now_ms: int, timeout_s: float = 4.0) -> tuple[list | None, float | None]:
+    """Fetch currently forming LTF candle (confirm=0) and real-time ticker last price. Read-only, fail-safe."""
+    forming = None
+    last_px = None
+    ex = str(exchange or "binance").lower()
+    sym = str(symbol or "").strip()
+    if not sym:
+        return None, None
+    if ex == "okx":
+        bar_code = _T86_OKX_BAR.get(ltf_tf, ltf_tf)
+        try:
+            data = _t86_http_json(
+                f"https://www.okx.com/api/v5/market/candles?instId={sym}&bar={bar_code}&limit=3",
+                timeout_s=timeout_s,
+            )
+            for row in (data.get("data") or []):
+                if len(row) < 5:
+                    continue
+                ts = int(row[0])
+                conf = str(row[8]) if len(row) >= 9 else ("0" if ts + ltf_step > now_ms else "1")
+                if conf == "0" or ts + ltf_step > now_ms:
+                    forming = [ts, float(row[1]), float(row[2]), float(row[3]), float(row[4]),
+                               float(row[5]) if len(row) > 5 else 0.0]
+                    break
+        except Exception:
+            pass
+        try:
+            tdata = _t86_http_json(
+                f"https://www.okx.com/api/v5/market/ticker?instId={sym}",
+                timeout_s=timeout_s,
+            )
+            items = tdata.get("data") or []
+            if items and items[0].get("last") is not None:
+                last_px = float(items[0]["last"])
+        except Exception:
+            pass
+    else:
+        try:
+            import binance_data
+            df = binance_data.fetch(sym, ltf_tf, 3, allow_okx_in_pool=True)
+            if df is not None and len(df):
+                for rec in df.itertuples(index=False):
+                    ts = int(rec.open_time)
+                    if ts + ltf_step > now_ms:
+                        forming = [ts, float(rec.open), float(rec.high), float(rec.low), float(rec.close),
+                                   float(getattr(rec, "volume", 0.0))]
+        except Exception:
+            pass
+        for u in (
+            f"https://fapi.binance.com/fapi/v1/ticker/price?symbol={sym}",
+            f"https://data-api.binance.vision/api/v3/ticker/price?symbol={sym}",
+        ):
+            try:
+                tdata = _t86_http_json(u, timeout_s=timeout_s)
+                if isinstance(tdata, dict) and tdata.get("price") is not None:
+                    last_px = float(tdata["price"])
+                    break
+            except Exception:
+                continue
+    return forming, last_px
+
+
+def _t86_resolve_live_ltf_and_ticker(x: dict, ltf_tf: str, ltf_step: int, now_ms: int) -> tuple[list | None, float | None]:
+    """Resolve current unclosed LTF bar and live ticker price (supports test injection & IHS mirror)."""
+    forming = x.get("_ltf_forming_bar")
+    live_last = x.get("_live_ticker_price")
+    # Also detect explicit confirm=0 bar injected inside _ltf_extreme_bars / _ltf_bars
+    if forming is None:
+        inj = x.get("_ltf_extreme_bars") if x.get("_ltf_extreme_bars") is not None else x.get("_ltf_bars")
+        if isinstance(inj, list):
+            for b in inj:
+                if len(b) >= 9 and (str(b[8]) == "0" or b[8] is False):
+                    forming = list(b)
+                    break
+    if forming is not None or live_last is not None:
+        f_out = list(forming) if forming is not None else None
+        l_out = float(live_last) if live_last is not None else None
+        return f_out, l_out
+    if x.get("_disable_ltf_live_fetch") or x.get("_disable_ltf_extreme_fetch"):
+        return None, None
+    if os.environ.get("PYTEST_CURRENT_TEST") and x.get("_ltf_live_force") is not True:
+        return None, None
+    f_raw, l_raw = _t86_fetch_live_ltf_and_ticker(
+        x.get("exchange") or "binance", x.get("symbol") or "", ltf_tf, int(ltf_step), now_ms
+    )
+    piv = x.get("_ltf_mirror_pivot")
+    if piv is not None:
+        p = float(piv)
+        if f_raw is not None:
+            f_raw = _mirror_bars([f_raw], p)[0]
+            if isinstance(x.get("_fetched_ltf_bars"), list):
+                x["_fetched_ltf_bars"].append(f_raw)
+            else:
+                x["_fetched_ltf_bars"] = [f_raw]
+        if l_raw is not None:
+            l_raw = p - float(l_raw)
+            if isinstance(x.get("_fetched_live_prices"), list):
+                x["_fetched_live_prices"].append(l_raw)
+            else:
+                x["_fetched_live_prices"] = [l_raw]
+    return f_raw, l_raw
 
 
 def _t85_tf_label(tf: str | None) -> str:
@@ -2007,7 +2122,11 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
     if not bars:
         return out
     ltf_tf, ltf_step, ltf_bars = _t85_resolve_ltf(x, bars)
-    if not ltf_tf or not ltf_step or not ltf_bars:
+    if not ltf_tf or not ltf_step:
+        return out
+    now_ms = int(x.get("_now_ms") or time.time() * 1000)
+    forming_bar, live_last = _t86_resolve_live_ltf_and_ticker(x, ltf_tf, int(ltf_step), now_ms)
+    if not ltf_bars and forming_bar is None and live_last is None:
         return out
     step = int(x["step"])
     tb = int(x["tb"])
@@ -2017,11 +2136,13 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
     rs_real = rs_val if x.get("_ltf_mirror_pivot") is None else float(x["_ltf_mirror_pivot"]) - rs_val
     lab = _t85_tf_label(ltf_tf)
     seq = []
-    for b in sorted(ltf_bars, key=lambda r: int(r[0])):
+    for b in sorted(ltf_bars or [], key=lambda r: int(r[0])):
+        if len(b) >= 9 and (str(b[8]) == "0" or b[8] is False):
+            continue
         t, o, h, l, cl = _ohlc(b)
         if int(t) >= start_ms:
             seq.append((int(t), float(o), float(h), float(l), float(cl)))
-    if not seq:
+    if not seq and forming_bar is None and live_last is None:
         return out
     side_word = "头肩顶做空"
     existing_kinds = {str(c.get("kind") or "") for c in existing or [] if isinstance(c, dict)}
@@ -2070,6 +2191,83 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
         ticket_state["terminal_reason"] = "rs_reclaim_failed"
         ticket_state["no_more_entry"] = True
         already_exit = True
+
+    # ---- 4b) 盘中未收盘小周期棒 / 实时现价打穿右肩即时预警（不等小周期收盘，不要求先3根回攻颈线）----
+    if not already_exit and not ticket_state.get("terminal_reason") and (forming_bar is not None or live_last is not None):
+        f_ts = f_h = f_cl = None
+        if forming_bar is not None:
+            _ft, _fo, _fh, _fl, _fcl = _ohlc(forming_bar)
+            if int(_ft) >= start_ms:
+                f_ts, f_h, f_cl = int(_ft), float(_fh), float(_fcl)
+        cands_px = [p for p in (f_h, float(live_last) if live_last is not None else None) if p is not None]
+        if cands_px:
+            pierce_px = max(cands_px)
+            bar_open_ms = f_ts if f_ts is not None else (now_ms // int(ltf_step)) * int(ltf_step)
+            if bar_open_ms >= start_ms and now_ms > cut_ms:
+                if pierce_px >= stop_val:
+                    # 盘中已触及官方止损：直接走原有 stage_rs_reclaim_exit，不降级成预警
+                    parts = []
+                    if f_h is not None:
+                        parts.append(f"最高 {f_h:.12g}")
+                    if live_last is not None:
+                        parts.append(f"现价 {float(live_last):.12g}")
+                    elif f_cl is not None:
+                        parts.append(f"当前价 {f_cl:.12g}")
+                    px_s = "，".join(parts)
+                    body = (
+                        f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 回攻右肩成功："
+                        f"{lab} {NRT.fmt(bar_open_ms)} 盘中触及官方止损（{px_s}，右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}）。"
+                        f"本笔持仓失败，建议止损离场；不等本根小周期收盘。只通知，不替他平仓。"
+                    )
+                    out.insert(0, build_stage_candidate(
+                        kind="stage_rs_reclaim_exit", x=x,
+                        stage="建议离场（反攻右肩失败/止损）",
+                        entry_hint="不再入场",
+                        situation="回攻右肩成功（盘中触及官方止损），建议止损离场",
+                        body=body, confirm_close_ms=now_ms,
+                        extra_key=f"rs_exit|{NRT.fmt(bar_open_ms)}", push=True,
+                    ))
+                    ticket_state["rs_reclaim_exit_emitted"] = True
+                    ticket_state["terminal_reason"] = "rs_reclaim_failed"
+                    ticket_state["no_more_entry"] = True
+                    already_exit = True
+                elif pierce_px >= rs_val:
+                    # 盘中打穿右肩但尚未触及官方止损：立即发出未收盘预警，每根小周期棒严格去重一次
+                    bar_key = str(bar_open_ms)
+                    done_pierce = [str(v) for v in (ticket_state.get("rs_intrabar_pierce_bars") or [])]
+                    if bar_key not in done_pierce:
+                        hit_by_bar = f_h is not None and f_h >= rs_val
+                        hit_by_last = live_last is not None and float(live_last) >= rs_val
+                        if hit_by_bar and hit_by_last:
+                            trig = "盘中影线及实时现价"
+                        elif hit_by_last:
+                            trig = "实时现价"
+                        else:
+                            trig = "盘中影线"
+                        parts = []
+                        if f_h is not None:
+                            parts.append(f"最高 {f_h:.12g}")
+                        if live_last is not None:
+                            parts.append(f"现价 {float(live_last):.12g}")
+                        elif f_cl is not None:
+                            parts.append(f"当前价 {f_cl:.12g}")
+                        px_s = "，".join(parts)
+                        body = (
+                            f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 盘中打穿右肩防线即时预警（未收盘）："
+                            f"小周期（{lab}）{NRT.fmt(bar_open_ms)} {trig}已打穿右肩防线"
+                            f"（{px_s}，右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}），暂未触及官方止损。"
+                            f"紧盯官方止损与本根小周期收盘；若收盘守住右肩安全侧将转回攻右肩失败，"
+                            f"若触止损或收盘破右肩将建议止损离场。暂不加仓，只通知不下单。"
+                        )
+                        out.insert(0, build_stage_candidate(
+                            kind=T86_INTRABAR_RS_KIND, x=x,
+                            stage="盘中打穿右肩防线（未收盘预警）",
+                            entry_hint="持仓紧盯止损、暂不加仓",
+                            situation="盘中影线/现价已打穿右肩防线（未收盘即时预警），紧盯官方止损与本根小周期收盘",
+                            body=body, confirm_close_ms=now_ms,
+                            extra_key=f"rs_pierce|{NRT.fmt(bar_open_ms)}", push=True,
+                        ))
+                        ticket_state["rs_intrabar_pierce_bars"] = done_pierce + [bar_key]
 
     # ---- 1) 小周期开始回攻颈线 ----
     departed = True  # 破位后第一次触及颈线区即算本轮开始回攻（无需先离开）
@@ -3220,8 +3418,13 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                     if isinstance(_s, dict):
                         _s["has_live_position"] = True
 
-    try:  # T-85：三栋 2026-12-19 15:38 小周期回攻颈线/右肩全节点通知（只加通知，不改既有判定）
-        out.extend(_t85_ltf_retest_nodes(x, bars, cut_ms, ticket_state, out))
+    try:  # T-85/T-86：小周期回攻颈线/右肩全节点 + 盘中打穿右肩即时预警（只加通知，不改既有判定）
+        _t85_nodes = _t85_ltf_retest_nodes(x, bars, cut_ms, ticket_state, out)
+        _urgent = [c for c in _t85_nodes if isinstance(c, dict) and c.get("kind") == T86_INTRABAR_RS_KIND]
+        _rest = [c for c in _t85_nodes if not (isinstance(c, dict) and c.get("kind") == T86_INTRABAR_RS_KIND)]
+        if _urgent:
+            out = _urgent + out
+        out.extend(_rest)
     except Exception:
         pass
     if not x.get("_skip_initial_sizing"):
@@ -3305,6 +3508,10 @@ def _mirror_x(x: dict, P: float) -> dict:
     for lk in ("_ltf_bars", "_ltf_extreme_bars"):
         if isinstance(m.get(lk), list):
             m[lk] = _mirror_bars(m[lk], P)
+    if isinstance(m.get("_ltf_forming_bar"), (list, tuple)) and len(m["_ltf_forming_bar"]) >= 5:
+        m["_ltf_forming_bar"] = _mirror_bars([m["_ltf_forming_bar"]], P)[0]
+    if m.get("_live_ticker_price") is not None:
+        m["_live_ticker_price"] = P - float(m["_live_ticker_price"])
     return m
 
 
@@ -3312,9 +3519,11 @@ def _pivot_for(x: dict, bars: list) -> float:
     vals = []
     for b in bars or []:
         vals.extend(float(v) for v in b[1:5])
-    for k in ("y1", "y2", "stop", "entry", "tp1", "tp2", "rs"):
+    for k in ("y1", "y2", "stop", "entry", "tp1", "tp2", "rs", "_live_ticker_price"):
         if x.get(k) is not None:
             vals.append(float(x[k]))
+    if isinstance(x.get("_ltf_forming_bar"), (list, tuple)) and len(x["_ltf_forming_bar"]) >= 5:
+        vals.extend(float(v) for v in x["_ltf_forming_bar"][1:5])
     hi = max(vals) if vals else 1.0
     return 2.0 * hi + 1.0
 
@@ -3507,6 +3716,18 @@ def _known_mirror_prices(mx: dict, mbars: list, ticket_state_m: dict) -> list[fl
             for b in mx[lk]:
                 ks.update(float(v) for v in b[1:5])
                 ks.add(neck_at(mx, b[0]))
+    if isinstance(mx.get("_ltf_forming_bar"), (list, tuple)) and len(mx["_ltf_forming_bar"]) >= 5:
+        ks.update(float(v) for v in mx["_ltf_forming_bar"][1:5])
+    if mx.get("_live_ticker_price") is not None:
+        try:
+            ks.add(float(mx["_live_ticker_price"]))
+        except (TypeError, ValueError):
+            pass
+    for pv in (mx.get("_fetched_live_prices") or []):
+        try:
+            ks.add(float(pv))
+        except (TypeError, ValueError):
+            pass
     for bk in ("post_neck_extreme_break", "branch_b_fourth_break"):
         bd = ticket_state_m.get(bk)
         if isinstance(bd, dict):
@@ -4316,9 +4537,23 @@ def apply_stale_backfill_guard(cands: list[dict], x: dict, now_ms: int,
 
 def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     """Dispatch: 头肩顶做空 uses the original logic; 倒头肩做多 uses the T-53 price mirror."""
-    if is_ihs_long(x):
-        return evaluate_ihs_long_ticket(x, bars, cut_ms, ticket_state)
-    return _evaluate_ticket_short(x, bars, cut_ms, ticket_state)
+    cands = (
+        evaluate_ihs_long_ticket(x, bars, cut_ms, ticket_state)
+        if is_ihs_long(x)
+        else _evaluate_ticket_short(x, bars, cut_ms, ticket_state)
+    )
+    pierce = [c for c in cands if isinstance(c, dict) and c.get("kind") == T86_INTRABAR_RS_KIND]
+    if pierce:
+        try:
+            import notify_rr_text as _RRT
+            _RRT.annotate_stage_candidates(x, bars, ticket_state, pierce)
+        except Exception:
+            pass
+        try:
+            attach_stage_chart_spec(x, pierce)
+        except Exception:
+            pass
+    return cands
 
 def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = False,
                  wake: bool = True, post_fn=None) -> dict:

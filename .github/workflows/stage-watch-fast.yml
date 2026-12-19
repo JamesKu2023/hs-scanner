@@ -1,0 +1,111 @@
+name: hs-stage-watch-fast
+
+# T-86: Dedicated high-frequency stage watcher for already-tracked active tickets.
+# Decoupled from the 12-15 min full-market hs-scan-chain so intrabar right-shoulder
+# pierce alerts and LTF neck/RS stage transitions fire within ~1 minute.
+#
+# - Self-chains via workflow_dispatch (same proven GITHUB_TOKEN pattern as scan_chain.yml),
+#   because GitHub Actions throttles */5 schedule crons to 3-5h intervals.
+# - Each run loops ~10 minutes polling ONLY active (non-terminal, non-expired) tickets
+#   every 60s; when no active tickets exist, skips exchange calls and backs off to 5m / exits early.
+# - Syncs state/stage_tracking/ via merge_stage_state.py on every state change so concurrent
+#   hs-scan-chain commits never lose each other's new tickets or emitted dedup records.
+
+on:
+  workflow_dispatch:
+    inputs:
+      chain:
+        description: "1=this run was started by the previous run"
+        required: false
+        default: "0"
+      stop_after:
+        description: "1=run this cycle but do not start another run"
+        required: false
+        default: "0"
+      dry_run:
+        description: "1=dry-run only (no webhook push, no state commit)"
+        required: false
+        default: "0"
+      duration_sec:
+        description: "Loop duration in seconds (default 600)"
+        required: false
+        default: "600"
+      interval_sec:
+        description: "Active poll interval in seconds (default 60)"
+        required: false
+        default: "60"
+  schedule:
+    # UTC. Self-heal reconnect ONLY when no chain run is queued or in progress.
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: hs-stage-watch-fast
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 10
+
+      - name: Link the next fast-watch run before install or loop
+        id: chain
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          WF_FILE: stage-watch-fast.yml
+          STOP_AFTER: ${{ github.event.inputs.stop_after || '0' }}
+          HS_CHAIN_STOP: ${{ vars.HS_CHAIN_STOP }}
+          CHAIN_HEAL: ${{ github.event_name == 'schedule' && '1' || '0' }}
+        run: bash backtest/gha_self_chain_dispatch.sh dispatch
+
+      - name: Refresh latest code and state from main
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
+        run: |
+          git fetch --no-tags origin "${GITHUB_REF_NAME}"
+          git checkout -B "${GITHUB_REF_NAME}" "origin/${GITHUB_REF_NAME}"
+
+      - uses: actions/setup-python@v6
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
+        run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+
+      - name: Run high-frequency stage watch loop (active tickets only, never scans full market)
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
+        env:
+          HS_PUSH_DISABLED: "0"
+          HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
+          HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
+          HS_STAGE_WATCH_DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          DURATION_SEC: ${{ github.event.inputs.duration_sec || '600' }}
+          INTERVAL_SEC: ${{ github.event.inputs.interval_sec || '60' }}
+          TZ: Asia/Shanghai
+          MPLBACKEND: Agg
+          GITHUB_ACTIONS: "true"
+        run: |
+          if [ -z "${HS_WEBHOOK_URL}" ]; then
+            echo "::warning::HS_WEBHOOK_URL secret is empty; stage watch will evaluate without webhook push."
+          fi
+          python backtest/gha_stage_watch.py \
+            --loop \
+            --duration-sec "${DURATION_SEC}" \
+            --interval-sec "${INTERVAL_SEC}" \
+            --idle-interval-sec 300 \
+            --git-sync \
+            --branch "${GITHUB_REF_NAME}"

@@ -1,18 +1,23 @@
 #!/usr/bin/env python
 """Lightweight high-frequency stage-tracking watcher for GitHub Actions (notify only, never places orders).
 
-Runs every ~5 minutes via .github/workflows/stage_watch.yml:
+Supports both single-shot mode (used by scan_chain.yml / manual runs) and high-frequency
+loop mode (used by .github/workflows/stage-watch-fast.yml):
 1. Restores stage_tracking state (and intrabar_watch_tickets.json) from ../state;
-2. Checks STF.list_active_tickets(); if empty, exits 0 immediately (0 API calls, no commit);
-3. Otherwise runs stage_tracking_followup.run_followup() only for active tickets and copies
-   updated stage_tracking state back to ../state for workflow commit.
+2. Checks STF.list_active_tickets(); if empty, exits/sleeps idle with 0 exchange requests and 0 commits;
+3. Otherwise runs stage_tracking_followup.run_followup() only for active tickets (TF + LTF + forming bar + ticker)
+   and copies updated stage_tracking state back to ../state for workflow commit/merge.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import shutil
+import subprocess
 import sys
+import tempfile
+import time
 import traceback
 from datetime import datetime
 from pathlib import Path
@@ -32,6 +37,7 @@ MAPPED_FILES = [
 READONLY_AUX_FILES = [
     ("scan_out/intrabar_watch_tickets.json", "scan_out/intrabar_watch_tickets.json"),
 ]
+STATE_REL = "state/stage_tracking/stage_tracking_followup_state.json"
 
 
 def log(msg: str) -> None:
@@ -56,6 +62,94 @@ def save_stage_state() -> None:
             dst = STATE / state_rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+
+
+def _file_sha256(p: Path) -> str:
+    if not p.exists():
+        return ""
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", *args], cwd=str(ROOT), text=True, capture_output=True, check=False,
+    )
+
+
+def _merge_with_remote_state(branch: str) -> None:
+    """Merge local state/stage_tracking_followup_state.json with origin/<branch> without dropping either side."""
+    local_p = ROOT / STATE_REL
+    res = _git("show", f"origin/{branch}:{STATE_REL}")
+    if res.returncode != 0 or not res.stdout.strip():
+        return
+    if not local_p.exists():
+        local_p.parent.mkdir(parents=True, exist_ok=True)
+        local_p.write_text(res.stdout, encoding="utf-8")
+        return
+    import merge_stage_state as MSS
+    with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as tf:
+        tf.write(res.stdout)
+        tmp_p = Path(tf.name)
+    try:
+        MSS.main(["merge_stage_state.py", str(local_p), str(tmp_p)])
+    finally:
+        tmp_p.unlink(missing_ok=True)
+
+
+def git_pull_latest_state(branch: str = "main") -> None:
+    """Fetch latest remote state/stage_tracking and intrabar_watch_tickets.json, merging stage state safely."""
+    fr = _git("fetch", "-q", "--no-tags", "origin", branch)
+    if fr.returncode != 0:
+        log(f"git fetch origin/{branch} failed (rc={fr.returncode}); continuing with local state")
+        return
+    _merge_with_remote_state(branch)
+    for rel in (
+        "state/stage_tracking/stage_tracking_cutover.json",
+        "state/scan_out/intrabar_watch_tickets.json",
+    ):
+        _git("checkout", f"origin/{branch}", "--", rel)
+
+
+def git_commit_and_push_state(branch: str = "main") -> bool:
+    """Commit ONLY state/stage_tracking/ with merge_stage_state conflict protection and 3x rebase retry."""
+    _git("config", "user.name", "hs-scanner-bot")
+    _git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+    _git("fetch", "-q", "--no-tags", "origin", branch)
+    _merge_with_remote_state(branch)
+    _git("add", "--", "state/stage_tracking")
+    staged = _git("diff", "--cached", "--name-only").stdout.splitlines()
+    if not staged:
+        return True
+    for p in staged:
+        if not p.startswith("state/stage_tracking/") or any(
+            bad in p.lower() for bad in ("webhook", "secret", ".env", "sqlite", "box_push", "notify_runtime")
+        ):
+            log(f"refusing to commit unexpected path: {p}")
+            _git("reset", "-q")
+            return False
+    ts_label = datetime.now(TZ).strftime("%m-%d %H:%M")
+    cr = _git("commit", "-q", "-m", f"stage-watch-fast {ts_label} Asia/Shanghai [skip ci]")
+    if cr.returncode != 0:
+        log(f"git commit failed: {cr.stderr.strip()[:160]}")
+        return False
+    for attempt in range(1, 4):
+        pr = _git("pull", "-q", "--rebase", "-X", "theirs", "origin", branch)
+        if pr.returncode == 0:
+            _merge_with_remote_state(branch)
+            if _git("diff", "--quiet", "--", STATE_REL).returncode != 0:
+                _git("add", "--", STATE_REL)
+                _git("commit", "-q", "--amend", "--no-edit")
+            push = _git("push", "-q", "origin", f"HEAD:{branch}")
+            if push.returncode == 0:
+                log(f"state pushed to origin/{branch} (attempt={attempt})")
+                return True
+            log(f"git push attempt {attempt} failed: {push.stderr.strip()[:160]}")
+        else:
+            log(f"git pull --rebase attempt {attempt} failed: {pr.stderr.strip()[:160]}")
+            _git("rebase", "--abort")
+        time.sleep(3)
+    log("state push failed after 3 tries")
+    return False
 
 
 def run_watch(*, dry_run: bool = False, push_disabled: bool | None = None, post_fn=None) -> dict:
@@ -92,12 +186,81 @@ def run_watch(*, dry_run: bool = False, push_disabled: bool | None = None, post_
     return rep
 
 
+def run_watch_loop(
+    *,
+    duration_sec: int = 600,
+    interval_sec: int = 60,
+    idle_interval_sec: int = 300,
+    dry_run: bool = False,
+    git_sync: bool = False,
+    branch: str = "main",
+    sleep_fn=time.sleep,
+) -> dict:
+    """High-frequency loop for stage-watch-fast.yml: polls active tickets every ~60s, backs off when idle."""
+    start = time.monotonic()
+    rounds = 0
+    total_new = 0
+    total_wakes = 0
+    state_path = ROOT / STATE_REL
+
+    while True:
+        rounds += 1
+        t0 = time.monotonic()
+        if git_sync and not dry_run:
+            git_pull_latest_state(branch)
+        before_hash = _file_sha256(state_path)
+        rep = run_watch(dry_run=dry_run)
+        elapsed = time.monotonic() - t0
+        n_new = len(rep.get("new_candidates") or [])
+        n_wakes = len(rep.get("wakes") or [])
+        total_new += n_new
+        total_wakes += n_wakes
+        log(
+            f"round={rounds} elapsed={elapsed:.1f}s active={rep.get('active')} "
+            f"idle={rep.get('skipped_idle')} new={n_new} wakes={n_wakes} "
+            f"errors={len(rep.get('errors') or [])} dry_run={dry_run}"
+        )
+        after_hash = _file_sha256(state_path)
+        if git_sync and not dry_run and after_hash != before_hash:
+            git_commit_and_push_state(branch)
+
+        spent = time.monotonic() - start
+        remaining = duration_sec - spent
+        if remaining <= 15:
+            break
+        wait = idle_interval_sec if rep.get("skipped_idle") else interval_sec
+        if rep.get("skipped_idle") and remaining < wait:
+            log(f"idle and remaining={remaining:.0f}s < idle_interval={wait}s; exiting early")
+            break
+        sleep_s = max(1.0, min(float(wait), remaining))
+        sleep_fn(sleep_s)
+
+    return {"rounds": rounds, "total_new": total_new, "total_wakes": total_wakes}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Lightweight stage-tracking watcher for GitHub Actions")
     ap.add_argument("--dry-run", action="store_true", help="Evaluate without enqueue/wake/state commit")
+    ap.add_argument("--loop", action="store_true", help="Run high-frequency watch loop")
+    ap.add_argument("--duration-sec", type=int, default=600, help="Total loop duration in seconds (default 600)")
+    ap.add_argument("--interval-sec", type=int, default=60, help="Active poll interval in seconds (default 60)")
+    ap.add_argument("--idle-interval-sec", type=int, default=300, help="Idle poll interval in seconds (default 300)")
+    ap.add_argument("--git-sync", action="store_true", help="Pull latest state each round and push changes immediately")
+    ap.add_argument("--branch", default=os.environ.get("GITHUB_REF_NAME") or "main", help="Git branch for --git-sync")
     args = ap.parse_args(argv)
     dry_run = bool(args.dry_run or os.environ.get("HS_STAGE_WATCH_DRY_RUN", "0") == "1")
     try:
+        if args.loop:
+            summary = run_watch_loop(
+                duration_sec=max(1, int(args.duration_sec)),
+                interval_sec=max(15, int(args.interval_sec)),
+                idle_interval_sec=max(60, int(args.idle_interval_sec)),
+                dry_run=dry_run,
+                git_sync=bool(args.git_sync),
+                branch=args.branch,
+            )
+            log(f"loop finished rounds={summary['rounds']} total_new={summary['total_new']} total_wakes={summary['total_wakes']}")
+            return 0
         rep = run_watch(dry_run=dry_run)
         log(
             f"done active={rep.get('active')} idle={rep.get('skipped_idle')} "

@@ -186,7 +186,10 @@ def other_active_run_ids(request, *, repo: str, token: str, workflow: str,
 
 def dispatch_once(request, *, repo: str, token: str, workflow: str, ref: str) -> tuple[int, str]:
     url = f"https://api.github.com/repos/{repo}/actions/workflows/{urllib.parse.quote(workflow, safe='')}/dispatches"
-    payload = {"ref": ref, "inputs": {"force_15m": "0", "chain": "1", "stop_after": "0"}}
+    inputs = {"chain": "1", "stop_after": "0"}
+    if workflow == "scan_chain.yml":
+        inputs = {"force_15m": "0", "chain": "1", "stop_after": "0"}
+    payload = {"ref": ref, "inputs": inputs}
     return request("POST", url, token, payload)
 
 

@@ -351,3 +351,43 @@ def test_t85_new_kinds_not_treated_as_position_exit():
     import notify_guard as NG
     for k in ("stage_ltf_neck_retest_start", "stage_ltf_neck_reclaim_success"):
         assert k not in NG.EXIT_KINDS
+
+
+# ---------------------------------------------------------------- 9. T-86 盘中破右肩即时预警与高频独立盯盘红线
+@pytest.mark.parametrize("tf", ["15m", "1h", "4h"])
+@pytest.mark.parametrize("side", ["short", "long"])
+def test_intrabar_rs_pierce_alert_redline_contract(tf, side):
+    step = STEP[tf]
+    ltf_step = {"15m": 300_000, "1h": 900_000, "4h": 3_600_000}[tf]
+    tb = _ms(2026, 12, 19, 0)
+    tk = _ticket(tf, side, chart_spec={"compact": True, "v": 1, "tf": tf, "side": side})
+    bars = _bars(tf, side)
+    f_open = tb + step + 2 * ltf_step
+    tk["_now_ms"] = f_open + ltf_step // 2
+    tk["_ltf_bars"] = []
+    if side == "short":
+        tk["_ltf_forming_bar"] = [f_open, 0.80, 0.8380, 0.799, 0.8360, 1000.0]
+    else:
+        tk["_ltf_forming_bar"] = [f_open, 0.74, 0.745, 0.7030, 0.7040, 1000.0]
+    ts = {}
+    with mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
+        cands = STF.evaluate_ticket(tk, bars, tb - step, ts)
+    assert cands and cands[0]["kind"] == "stage_rs_intrabar_pierce_alert"
+    c = cands[0]
+    assert c["_push"] is True
+    assert list(c.keys())[0] == "chart_spec"
+    assert list(c["signals"][0].keys())[0] == "chart_spec"
+    txt = c["text"]
+    assert txt.splitlines()[0].startswith("概要：盘中影线/现价已打穿右肩防线")
+    assert re.search(r"盈亏比\s*[:：]?\s*\d+\.\d+", txt), txt
+    assert "保证金" not in txt
+    assert NG.check_signal(c, c["signals"][0]) == []
+    assert NG.audit_notification_text(txt, "stage_rs_intrabar_pierce_alert", require_rr=True) == []
+    assert not ts.get("terminal_reason")
+
+
+def test_scan_yml_keeps_push_disabled_and_fast_watch_exists():
+    scan_yml = (ROOT / ".github" / "workflows" / "scan.yml").read_text(encoding="utf-8")
+    assert 'HS_PUSH_DISABLED: "1"' in scan_yml
+    fast_yml = (ROOT / ".github" / "workflows" / "stage-watch-fast.yml").read_text(encoding="utf-8")
+    assert "hs-stage-watch-fast" in fast_yml and "gha_stage_watch.py" in fast_yml

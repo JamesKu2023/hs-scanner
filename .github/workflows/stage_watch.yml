@@ -7,9 +7,9 @@ name: hs-stage-watch
 # - If active tickets exist, fetches only their TF + LTF klines and pushes any new
 #   stage transitions via the same HS_WEBHOOK_URL / HS_WEBHOOK_KEY secrets.
 
+# Superseded for continuous polling by stage-watch-fast.yml (self-chained 1-min loop).
+# Kept for manual single-shot runs only.
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
