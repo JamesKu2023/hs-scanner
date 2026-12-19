@@ -251,6 +251,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_time_floor_exit|9282cca4b5f4193ef77d96e2": {
+   "at": "2026-12-19T12:02:05+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_time_floor_exit_9282cca4b5f4193ef77d96e2.json",
+   "kind": "stage_time_floor_exit",
+   "push": true,
+   "source_event_id": "evt-78cfbc73efe7b1639f55d24af98c560e3d3fbeb93dfdc5da41b90dc5e9c660a8",
+   "notification_id": "notification-89282f47a3161e5f9881712c41232fc8",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-19T12:02:07+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -400,7 +413,7 @@
    "first_entry_close_ms": 1797624000000,
    "post_neck_extreme": 0.7729,
    "post_neck_extreme_bar": "12-19 04:00",
-   "retest_final": "窗口内未回攻颈线",
+   "retest_final": "回攻触及未决（窗口结束，未收盘站上也未整根回落）",
    "hv_warn_bars": [],
    "t57b_stages": {
     "15": {
@@ -410,7 +423,11 @@
      "locked": "5",
      "size": "22"
     }
-   }
+   },
+   "retest_started": true,
+   "retest_start_bar_ms": 1797638400000,
+   "retest_start_bar": "12-19 08:00",
+   "time_exit_emitted": true
   }
  },
  "delivered_tickets": {
