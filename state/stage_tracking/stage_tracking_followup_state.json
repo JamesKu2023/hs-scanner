@@ -604,6 +604,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reject_second_entry|a8cd4c520c42436e533c1b9c": {
+   "at": "2026-12-20T04:16:02+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reject_second_entry_a8cd4c520c42436e533c1b9c.json",
+   "kind": "stage_rs_reject_second_entry",
+   "push": true,
+   "source_event_id": "evt-5a12a886515379feb20efb3ed432540bee74f325f4f526c6fc5a493e9ece0a38",
+   "notification_id": "notification-c89b0e40688be5b4cba612e77c91b8fc",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T04:16:08+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -986,7 +999,26 @@
    "t85_rs_reject_bar": "12-20 03:55",
    "rs_intrabar_pierce_bars": [
     "1797710400000"
-   ]
+   ],
+   "branch_b_suggested_stop": {
+    "suggested": 0.7688285714285714,
+    "basis": "回退官方止损（回攻高点+缓冲不低于右肩止损）",
+    "official": 0.7688285714285714,
+    "retest_high": 0.7673,
+    "buffer": 0.0023785714285714282
+   },
+   "branch_b_second_suggested_stop": {
+    "suggested": 0.7688285714285714,
+    "basis": "回退官方止损（回攻高点+缓冲不低于右肩止损）",
+    "official": 0.7688285714285714,
+    "retest_high": 0.7673,
+    "buffer": 0.0023785714285714282
+   },
+   "rs_reject_bar": "12-20 04:00",
+   "branch_b_second_hinted": true,
+   "branch_b_rs_reject_i": 15,
+   "branch_b_rs_reject_close_ms": 1797711300000,
+   "second_entry_hinted": true
   }
  },
  "delivered_tickets": {
