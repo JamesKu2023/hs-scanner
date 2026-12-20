@@ -656,6 +656,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_three_close_left|140ab04765d2cb9b04e876f1": {
+   "at": "2026-12-20T15:30:48+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_three_close_left_140ab04765d2cb9b04e876f1.json",
+   "kind": "stage_three_close_left",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-ae39a2ccf7764b2f8d2eef69aeaca63a",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T15:30:56+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -1064,7 +1077,36 @@
    "terminal_at": "2026-12-20T04:47:55+08:00"
   },
   "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656": {
-   "t57b_stages": {}
+   "t57b_stages": {
+    "15": {
+     "price": 0.2884,
+     "confirm_close_ms": 1797751800000,
+     "stop": 0.30419999999999997,
+     "locked": "11",
+     "size": "615"
+    },
+    "1": {
+     "price": 0.2884,
+     "confirm_close_ms": 1797751800000,
+     "stop": 0.30419999999999997,
+     "locked": "11",
+     "size": "615"
+    }
+   },
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1797751800000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 0.3011,
+    "wave1_extreme": 0.2856,
+    "entry_618": 0.29517899999999997,
+    "entry_50": 0.29335
+   },
+   "left_recorded": true,
+   "post_neck_extreme": 0.2856,
+   "post_neck_extreme_bar": "12-20 15:00",
+   "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
+   "hv_warn_bars": []
   }
  },
  "delivered_tickets": {
@@ -1380,6 +1422,12 @@
    "at": "2026-12-20T12:05:37+08:00",
    "key": "stage|neckline_retest_failure|8004bfd54ef4f0ff74983976",
    "kind": "neckline_retest_failure",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_three_close_left|1797750900000": {
+   "at": "2026-12-20T15:30:48+08:00",
+   "key": "stage|stage_three_close_left|140ab04765d2cb9b04e876f1",
+   "kind": "stage_three_close_left",
    "push": true
   }
  }
