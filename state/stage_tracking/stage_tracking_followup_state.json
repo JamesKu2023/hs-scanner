@@ -643,6 +643,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|neckline_retest_failure|8004bfd54ef4f0ff74983976": {
+   "at": "2026-12-20T12:00:58+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_neckline_retest_failure_8004bfd54ef4f0ff74983976.json",
+   "kind": "neckline_retest_failure",
+   "push": true,
+   "source_event_id": "evt-78cfbc73efe7b1639f55d24af98c560e3d3fbeb93dfdc5da41b90dc5e9c660a8",
+   "notification_id": "notification-581b498424536bafe2e473cd2cacbc33",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T12:01:02+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -794,7 +807,7 @@
    "first_entry_close_ms": 1797624000000,
    "post_neck_extreme": 0.7729,
    "post_neck_extreme_bar": "12-19 04:00",
-   "retest_final": "回攻触及后回落（仅影线触及、未收盘站上，薄弱回落） → 未到颈线反弹进行中/未决（窗口结束）",
+   "retest_final": "回攻触及后回落（仅影线触及、未收盘站上，薄弱回落） → 回攻失败（未到颈线）",
    "hv_warn_bars": [],
    "t57b_stages": {
     "15": {
@@ -1308,6 +1321,14 @@
     },
     "valid_until_shanghai": "2026-12-20 08:00"
    }
+  }
+ },
+ "sent_dedup_keys": {
+  "evt-78cfbc73efe7b1639f55d24af98c560e3d3fbeb93dfdc5da41b90dc5e9c660a8|neckline_retest_failure|1797724800000": {
+   "at": "2026-12-20T12:00:58+08:00",
+   "key": "stage|neckline_retest_failure|8004bfd54ef4f0ff74983976",
+   "kind": "neckline_retest_failure",
+   "push": true
   }
  }
 }
