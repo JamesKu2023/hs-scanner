@@ -21,6 +21,8 @@ Usage: merge_stage_state.py LOCAL REMOTE_COPY
 """
 from __future__ import annotations
 
+import datetime as dt
+
 import json
 import sys
 from pathlib import Path
@@ -143,6 +145,56 @@ def _merge_ticket(local: dict, remote: dict) -> dict:
     return out
 
 
+# T-100: a deliberate reopen (manual or rule-based) stamps reopened_at_ms and removes the
+# close fields. A long run that loaded the ticket while it was still closed (e.g. 12-20 17:33
+# chain run) must not bring that old close back through the sticky-close merge. A close whose
+# own timestamp is at/after the reopen is a new close and is kept.
+_CLOSE_FIELDS = ("closed", "closed_reason", "closed_at_ms", "terminal_reason", "terminal_at", "no_more_entry")
+
+
+def _ts_ms(v) -> int | None:
+    if v is None or v == "" or isinstance(v, bool):
+        return None
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        pass
+    try:
+        d = dt.datetime.fromisoformat(str(v))
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=dt.timezone(dt.timedelta(hours=8)))
+        return int(d.timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def _close_stamp_ms(t: dict) -> int | None:
+    stamps = [m for m in (_ts_ms(t.get("terminal_at")), _ts_ms(t.get("closed_at_ms"))) if m is not None]
+    return max(stamps) if stamps else None
+
+
+def _is_closed_copy(t: dict) -> bool:
+    return bool(t.get("closed")) or bool(t.get("terminal_reason"))
+
+
+def _apply_reopen(out: dict, local: dict, remote: dict) -> dict:
+    stamps = [m for m in (_ts_ms(local.get("reopened_at_ms")), _ts_ms(remote.get("reopened_at_ms"))) if m]
+    if not stamps:
+        return out
+    reopen = max(stamps)
+    out["reopened_at_ms"] = reopen
+    closed_sides = [s for s in (local, remote) if _is_closed_copy(s)]
+    if not closed_sides:
+        return out
+    for s in closed_sides:
+        cs = _close_stamp_ms(s)
+        if cs is None or cs >= reopen:
+            return out  # a close at/after the reopen (or undated) wins
+    for f in _CLOSE_FIELDS:
+        out.pop(f, None)
+    return out
+
+
 def merge(local: dict, remote: dict) -> dict:
     out = dict(remote)
     out.update(local)
@@ -152,7 +204,7 @@ def merge(local: dict, remote: dict) -> dict:
     for tid in list(rt) + [t for t in lt if t not in rt]:
         a, b = lt.get(tid), rt.get(tid)
         if isinstance(a, dict) and isinstance(b, dict):
-            tickets[tid] = _merge_ticket(a, b)
+            tickets[tid] = _apply_reopen(_merge_ticket(a, b), a, b)
         else:
             tickets[tid] = a if isinstance(a, dict) else b
     out["tickets"] = tickets
