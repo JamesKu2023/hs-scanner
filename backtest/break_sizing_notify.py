@@ -155,13 +155,14 @@ def _prices(sig: dict):
         sig["wave1_fib618_entry"] = e618
         sig["wave1_fib50_entry"] = meta.get("entry_50") if isinstance(meta, dict) else None
         sig["wave1_fib618_meta"] = meta
+    # T-98 统一口径：主核算（盈亏比/最高安全整数杠杆）一律以官方入场参考价为准，0.618仅作括号参考
+    entry = sig.get("official_entry")
+    if entry is None:
+        entry = sig.get("entry")
+    if entry is None:
+        entry = sig.get("neck")
+    if entry is None:
         entry = e618
-    else:
-        entry = sig.get("official_entry")
-        if entry is None:
-            entry = sig.get("entry")
-        if entry is None:
-            entry = sig.get("neck")
     stop = sig.get("stop")
     if stop is None:
         stop = sig.get("official_stop")  # 盘中触线通知（T-57 附带）

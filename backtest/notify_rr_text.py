@@ -23,7 +23,46 @@ def _px(v) -> str:
     x = _f(v)
     if x is None:
         return "—"
-    return f"{x:.12g}" if abs(x) < 1e-3 else f"{x:.6g}"
+    ax = abs(x)
+    if ax >= 1000:
+        d = 2
+    elif ax >= 100:
+        d = 3
+    elif ax >= 1:
+        d = 4
+    elif ax >= 0.0001:
+        d = 6
+    else:
+        d = 8
+    s = f"{x:.{d}f}".rstrip("0").rstrip(".")
+    return s if s and s != "-0" else "0"
+
+
+def _safe_int_lev(entry, stop, buffer_mult: float = 1.25) -> int | None:
+    """Quick 1.25x-buffer max safe integer leverage estimate for 0.618 parenthetical reference."""
+    e, s = _f(entry), _f(stop)
+    if e is None or s is None or e <= 0:
+        return None
+    dist = abs(s - e) / e
+    if dist <= 0:
+        return None
+    raw = 1.0 / (buffer_mult * dist)
+    if not math.isfinite(raw) or raw < 1.0:
+        return None
+    return max(1, min(125, int(math.floor(raw))))
+
+
+def _fmt_0618_note(side: str, e618, off_entry, tp1, stop) -> str:
+    """Format parenthetical 0.618 reference when distinct from official entry."""
+    fe618, foff = _f(e618), _f(off_entry)
+    if fe618 is None:
+        return ""
+    if foff is not None and abs(fe618 - foff) <= abs(foff) * 1e-9:
+        return ""
+    rr618 = rr_value(side, fe618, tp1, stop)
+    lev618 = _safe_int_lev(fe618, stop)
+    lev_part = f" / {lev618}×" if lev618 is not None else ""
+    return f"（0.618回踩参考 {_px(fe618)}：盈亏比 {rr_str(rr618)}{lev_part}）"
 
 
 def rr_value(side: str, entry, tp1, stop):
@@ -50,31 +89,29 @@ def is_long_sig(sig: dict) -> bool:
 
 
 def first_notice_rr_line(sig: dict) -> str:
-    """首次破颈 / 盘中触线 / 倒头肩首次通知：按建议入场参考价（1浪0.618，缺则官方入场/触线颈线）。"""
+    """T-98 统一口径：主值一律以官方入场参考价为准，1浪0.618仅括号附注，防高估盈亏比/杠杆。"""
     side = "long" if is_long_sig(sig) else "short"
     meta = sig.get("wave1_fib618_meta")
-    entry, basis = None, ""
+    e618 = None
     if isinstance(meta, dict) and meta.get("entry_618") is not None:
-        entry, basis = meta.get("entry_618"), "1浪回调0.618"
+        e618 = meta.get("entry_618")
     elif sig.get("wave1_fib618_entry") is not None:
-        entry, basis = sig.get("wave1_fib618_entry"), "1浪回调0.618"
-    if entry is None:
-        if sig.get("official_entry") is not None:
-            entry, basis = sig.get("official_entry"), "官方入场"
-        elif sig.get("entry") is not None:
-            entry, basis = sig.get("entry"), "入场参考"
-        else:
-            entry, basis = sig.get("neck"), "触线颈线"
+        e618 = sig.get("wave1_fib618_entry")
+    if sig.get("official_entry") is not None:
+        entry, basis = sig.get("official_entry"), "官方入场"
+    elif sig.get("entry") is not None:
+        entry, basis = sig.get("entry"), "官方入场"
+    elif sig.get("neck") is not None:
+        entry, basis = sig.get("neck"), "触线颈线"
+    else:
+        entry, basis = e618, "1浪回调0.618"
     stop = sig.get("stop") if sig.get("stop") is not None else sig.get("official_stop")
     tp1 = sig.get("target_1h") if sig.get("target_1h") is not None else sig.get("tp1")
     rr = rr_value(side, entry, tp1, stop)
     line = (f"{RR_MARK}盈亏比 {rr_str(rr)}（入场参考 {_px(entry)}（{basis}）→ 官方 TP1 {_px(tp1)}，"
             f"官方止损 {_px(stop)}）")
-    off = sig.get("official_entry")
-    if basis == "1浪回调0.618" and off is not None and _f(off) is not None and _f(entry) is not None \
-            and abs(_f(off) - _f(entry)) > abs(_f(off)) * 1e-9:
-        rr_off = rr_value(side, off, tp1, stop)
-        line += f"｜按官方入场 {_px(off)} 盈亏比 {rr_str(rr_off)}"
+    if e618 is not None and basis != "1浪回调0.618":
+        line += _fmt_0618_note(side, e618, entry, tp1, stop)
     if rr is None:
         line += "（数据缺失或入场参考已越过止损，盈亏比不可用）" if _f(entry) is not None else ""
     return line
@@ -122,13 +159,16 @@ def stage_rr_line(x: dict, kind: str, ticket_state: dict, ref_close=None) -> str
     official_stop = x.get("stop") if x.get("stop") is not None else row.get("stop")
     rec = ticket_state.get("t57b_stages") if isinstance(ticket_state.get("t57b_stages"), dict) else {}
     cash = ADD_KINDS.get(kind)
+    e618_ref = None
     if kind in FIRST_ENTRY_KINDS:
+        # T-98 统一口径：主值一律用官方入场，0.618仅作括号附注
         w1 = ticket_state.get("wave1_fib618")
         if isinstance(w1, dict) and w1.get("entry_618") is not None:
-            entry, basis = w1["entry_618"], "1浪回调0.618"
-        else:
-            entry = x.get("entry") if x.get("entry") is not None else row.get("official_entry")
-            basis = "官方入场"
+            e618_ref = w1["entry_618"]
+        entry = row.get("official_entry") if row.get("official_entry") is not None else x.get("entry")
+        basis = "官方入场"
+        if entry is None and e618_ref is not None:
+            entry, basis = e618_ref, "1浪回调0.618"
     elif cash:
         _slot = {"30": "2", "50": "3", "20": "4"}.get(cash)
         r = (rec.get(_slot) if _slot and isinstance(rec.get(_slot), dict) else None) or (rec.get(cash) if isinstance(rec.get(cash), dict) else {})
@@ -151,6 +191,8 @@ def stage_rr_line(x: dict, kind: str, ticket_state: dict, ref_close=None) -> str
     if not cash:
         line = (f"{RR_MARK}盈亏比 {rr_str(rr)}（入场参考 {_px(entry)}（{basis}）→ 官方 TP1 {_px(tp1)}，"
                 f"{stop_lab} {_px(stop)}）")
+        if e618_ref is not None and basis != "1浪回调0.618":
+            line += _fmt_0618_note(side, e618_ref, entry, tp1, stop)
         return line
     line = (f"{RR_MARK}本次盈亏比 {rr_str(rr)}（本次入场参考 {_px(entry)}（{basis}）→ 官方 TP1 {_px(tp1)}，"
             f"{stop_lab} {_px(stop)}）")

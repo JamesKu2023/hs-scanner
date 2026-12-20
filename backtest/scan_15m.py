@@ -2290,12 +2290,32 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     _draw_segment_arrows(ax, df15, pref, adv, h, l, c)
     _draw_chart_contrast_peaks(ax, row)
 
-    # Entry / stop / TP1 only; labels on the right edge. No 1.5H, no legend box.
+    # Entry / stop / TP1 / reclaim line; labels on the right edge (clean precision, no float tails).
+    from render_ltf_status_chart import fmt_chart_px as _fmt_cpx
     xmin, xmax = left, right
-    _hline_right(ax, row.get("suggest_entry") or row.get("official_entry"),
-                 "#1d3557", f"入场  {row.get('suggest_entry') or row.get('official_entry')}", xmax, xmin, gid="hs_entry_label")
-    _hline_right(ax, row.get("stop"), "#c1121f", f"止损  {row.get('stop')}", xmax, xmin, gid="hs_stop_label")
-    _hline_right(ax, row.get("target_1h"), "#2a9d8f", f"TP1  {row.get('target_1h')}", xmax, xmin, gid="hs_tp1_label")
+    _ent_v = row.get("suggest_entry") or row.get("official_entry")
+    _stop_v = row.get("stop")
+    _tp1_v = row.get("target_1h")
+    _hline_right(ax, _ent_v, "#1d3557", f"入场  {_fmt_cpx(_ent_v)}", xmax, xmin, gid="hs_entry_label")
+    _hline_right(ax, _stop_v, "#c1121f", f"止损  {_fmt_cpx(_stop_v)}", xmax, xmin, gid="hs_stop_label")
+    _hline_right(ax, _tp1_v, "#2a9d8f", f"TP1  {_fmt_cpx(_tp1_v)}", xmax, xmin, gid="hs_tp1_label")
+    # T-98：在主周期图上画出并标注当前站回线价位
+    _rl_v = row.get("reclaim_line")
+    if _rl_v is None and lt is not None and rt is not None and rt != lt and row.get("y1") is not None and row.get("y2") is not None:
+        try:
+            _nk_end = float(row["y1"]) + (float(row["y2"]) - float(row["y1"])) / float(rt - lt) * float(xmax - lt)
+            _rl_v = max(_nk_end, float(_ent_v)) if _ent_v is not None else _nk_end
+        except Exception:
+            _rl_v = None
+    if _rl_v is not None:
+        ax.hlines(float(_rl_v), xmin, xmax, colors="#e07a00", linestyles="--", linewidth=1.1, alpha=0.88, zorder=4)
+        _an_rl = ax.annotate(
+            f"站回线  {_fmt_cpx(_rl_v)}",
+            xy=(xmax, float(_rl_v)), xytext=(4, 9), textcoords="offset points",
+            va="bottom", ha="left", fontsize=8.0, color="#b85d00", fontproperties=FONT, zorder=9,
+            bbox=dict(boxstyle="round,pad=0.12", fc="#fff3e0", ec="#e07a00", lw=0.6, alpha=0.92),
+        )
+        _an_rl.set_gid("hs_reclaim_label")
 
     # Time-span ticks on the formation, just above the volume pane (bottom of price pane).
     ymin = min(float(np.nanmin(l[idx])), float(row["target_1h"] or np.nanmin(l[idx])))

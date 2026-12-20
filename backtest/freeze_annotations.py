@@ -27,6 +27,7 @@ WEAK_MARK = "⚠️ 弱结构警示"
 VOL_MARK = "破颈分阶段量能："
 BTC_MARK = "大盘背景："
 NIGHT_MARK = "【夜盘免盯盘】"
+DEFECT_MARK = "⚠️ 形态/量能缺陷警示"
 NIGHT_LINE = ("【夜盘免盯盘】当前处于 00:00–08:59 睡眠时段，建议强制预挂官方止损与 TP1 并降仓处理，"
               "不依赖盘中动态早离。")
 
@@ -394,6 +395,240 @@ def is_night_window(ms) -> bool:
         return False
 
 
+# --------------------------------------------------------------------------- 5. T-98 左肩结构缺陷 + 成交量两项缺陷（纯警示不拦单，多空镜像）
+def _rsi14_series(closes: list[float], period: int = 14) -> list[float | None]:
+    n = len(closes)
+    out: list[float | None] = [None] * n
+    if n < period + 1:
+        return out
+    gains, losses = [], []
+    for i in range(1, period + 1):
+        d = closes[i] - closes[i - 1]
+        gains.append(max(d, 0.0))
+        losses.append(max(-d, 0.0))
+    ag = sum(gains) / period
+    al = sum(losses) / period
+    out[period] = 100.0 if al == 0 else 100.0 - 100.0 / (1.0 + ag / al)
+    for i in range(period + 1, n):
+        d = closes[i] - closes[i - 1]
+        ag = (ag * (period - 1) + max(d, 0.0)) / period
+        al = (al * (period - 1) + max(-d, 0.0)) / period
+        out[i] = 100.0 if al == 0 else 100.0 - 100.0 / (1.0 + ag / al)
+    return out
+
+
+def _macd_dif_series(closes: list[float], fast: int = 12, slow: int = 26) -> list[float | None]:
+    n = len(closes)
+    out: list[float | None] = [None] * n
+    if n < slow:
+        return out
+    kf, ks = 2.0 / (fast + 1), 2.0 / (slow + 1)
+    ef = sum(closes[:fast]) / fast
+    for i in range(fast, slow):
+        ef = closes[i] * kf + ef * (1.0 - kf)
+    es = sum(closes[:slow]) / slow
+    out[slow - 1] = ef - es
+    for i in range(slow, n):
+        ef = closes[i] * kf + ef * (1.0 - kf)
+        es = closes[i] * ks + es * (1.0 - ks)
+        out[i] = ef - es
+    return out
+
+
+def _mean_vol(bars: list, i0: int, i1: int) -> float | None:
+    if not bars or i0 is None or i1 is None:
+        return None
+    a, b = max(0, min(int(i0), int(i1))), min(len(bars) - 1, max(int(i0), int(i1)))
+    vals = []
+    for j in range(a, b + 1):
+        try:
+            v = float(bars[j][5])
+            if math.isfinite(v) and v >= 0:
+                vals.append(v)
+        except Exception:
+            continue
+    return (sum(vals) / len(vals)) if vals else None
+
+
+def _resolve_key_indices(x: dict, bars: list) -> dict:
+    ci = _chart_idx(x)
+    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+    li = _idx_of(bars, x.get("L_ms") if x.get("L_ms") is not None else ci.get("L"))
+    lti = _idx_of(bars, x.get("t1") if x.get("t1") is not None else ci.get("lt"))
+    hi = _idx_of(bars, ci.get("H"))
+    rti = _idx_of(bars, x.get("t2") if x.get("t2") is not None else ci.get("rt"))
+    ri = _idx_of(bars, x.get("rs_t") if x.get("rs_t") is not None else ci.get("R"))
+    bi = _idx_of(bars, x.get("tb") if x.get("tb") is not None else ci.get("break_i"))
+    p0 = _idx_of(bars, ci.get("p0")) if ci.get("p0") is not None else None
+    if hi is None and lti is not None and rti is not None and rti > lti + 1:
+        side = ticket_side(x)
+        seg = range(lti + 1, rti)
+        try:
+            if side == "long":
+                hi = min(seg, key=lambda j: float(bars[j][3]))
+            else:
+                hi = max(seg, key=lambda j: float(bars[j][2]))
+        except Exception:
+            hi = None
+    return {"p0": p0, "L": li, "lt": lti, "H": hi, "rt": rti, "R": ri, "break_i": bi, "row": row}
+
+
+def left_shoulder_and_span_defects(x: dict, bars: list) -> dict:
+    """Detect isolated single-wick left shoulder & overlong head span asymmetry (short & long mirrored).
+    Annotation-only; never culls or blocks.
+    """
+    out: dict = {
+        "has_defect": False,
+        "hits": [],
+        "pin_ls": False,
+        "ls_wick_ratio": None,
+        "ls_body_ratio": None,
+        "overlong_head": False,
+        "spans": None,
+    }
+    try:
+        side = ticket_side(x)
+        idx = _resolve_key_indices(x, bars or [])
+        row = idx["row"]
+        li = idx["L"]
+
+        # 1) 孤立长影线/单针左肩（空头看上影，多头看下影）
+        if li is not None and bars and 0 <= li < len(bars):
+            b = bars[li]
+            o, h, l, c = float(b[1]), float(b[2]), float(b[3]), float(b[4])
+            rng = h - l
+            if rng > 0:
+                body = abs(c - o)
+                adv_wick = (min(o, c) - l) if side == "long" else (h - max(o, c))
+                wr = adv_wick / rng
+                br = body / rng
+                out["ls_wick_ratio"] = round(wr, 3)
+                out["ls_body_ratio"] = round(br, 3)
+                if wr >= 0.55 and br <= 0.30:
+                    out["pin_ls"] = True
+                    w_lbl = "下影" if side == "long" else "上影"
+                    out["hits"].append(f"左肩偏单针（{w_lbl}占{wr*100:.0f}%、实体仅{br*100:.0f}%）")
+
+        # 2) 头部跨度相对左右肩过长不对称（如 9:24:7）
+        sl = _f(row.get("span_left"))
+        sh = _f(row.get("span_head"))
+        sr = _f(row.get("span_right"))
+        if None in (sl, sh, sr) and isinstance(row.get("time_span"), dict):
+            ts = row["time_span"]
+            sl = sl if sl is not None else _f(ts.get("span_left"))
+            sh = sh if sh is not None else _f(ts.get("span_head"))
+            sr = sr if sr is not None else _f(ts.get("span_right"))
+        if None in (sl, sh, sr):
+            lti, rti, bi, p0 = idx["lt"], idx["rt"], idx["break_i"], idx["p0"]
+            if lti is not None and rti is not None and bi is not None:
+                if sh is None and rti > lti:
+                    sh = float(rti - lti)
+                if sr is None and bi > rti:
+                    sr = float(bi - rti)
+                if sl is None:
+                    if p0 is not None and lti > p0:
+                        sl = float(lti - p0)
+                    elif li is not None and lti > li:
+                        sl = float((lti - li) * 2)
+        if sl is not None and sh is not None and sr is not None and sl > 0 and sh > 0 and sr > 0:
+            isl, ish, isr = int(round(sl)), int(round(sh)), int(round(sr))
+            out["spans"] = (isl, ish, isr)
+            if ish >= 12 and ish >= 2.0 * max(isl, isr):
+                out["overlong_head"] = True
+                out["hits"].append(f"头跨度偏长不对称（左{isl}:头{ish}:右{isr}）")
+
+        out["has_defect"] = bool(out["hits"])
+    except Exception:
+        pass
+    return out
+
+
+def volume_defects(x: dict, bars: list) -> dict:
+    """Detect two volume defects (short & long mirrored, annotation-only):
+      1) Head advance volume > left-shoulder advance volume AND no RSI/MACD divergence;
+      2) Right-shoulder reversal volume significantly weaker than head reversal volume.
+    """
+    out: dict = {
+        "has_defect": False,
+        "hits": [],
+        "head_vs_ls_adv_ratio": None,
+        "no_rsi_macd_div": None,
+        "rs_vs_head_rev_ratio": None,
+    }
+    try:
+        side = ticket_side(x)
+        idx = _resolve_key_indices(x, bars or [])
+        row = idx["row"]
+        li, lti, hi, rti, ri, bi, p0 = idx["L"], idx["lt"], idx["H"], idx["rt"], idx["R"], idx["break_i"], idx["p0"]
+
+        # 缺陷①：头部推进量 > 左肩推进量 且 RSI/MACD 均无背离
+        head_ls_ratio = _f(row.get("head_vs_ls_adv_ratio"))
+        if head_ls_ratio is None and bars and li is not None and lti is not None and hi is not None and hi >= lti:
+            ls_start = p0 if (p0 is not None and p0 <= li) else max(0, li - max(1, lti - li))
+            v_ls = _mean_vol(bars, ls_start, li)
+            v_hd = _mean_vol(bars, lti, hi)
+            if v_ls is not None and v_ls > 0 and v_hd is not None:
+                head_ls_ratio = v_hd / v_ls
+        if head_ls_ratio is not None:
+            out["head_vs_ls_adv_ratio"] = round(head_ls_ratio, 2)
+
+        no_div = None
+        if row.get("rsi_div") is False and row.get("macd_div") is False:
+            no_div = True
+        elif bars and li is not None and hi is not None and 0 <= li < hi < len(bars):
+            closes = [float(b[4]) for b in bars]
+            rsis = _rsi14_series(closes, 14)
+            difs = _macd_dif_series(closes, 12, 26)
+            rl, rh = rsis[li], rsis[hi]
+            dl, dh = difs[li], difs[hi]
+            if side == "long":
+                rsi_no_div = (rh <= rl) if (rl is not None and rh is not None) else None
+                macd_no_div = (dh <= dl) if (dl is not None and dh is not None) else None
+            else:
+                rsi_no_div = (rh >= rl) if (rl is not None and rh is not None) else None
+                macd_no_div = (dh >= dl) if (dl is not None and dh is not None) else None
+            if rsi_no_div is not None and macd_no_div is not None:
+                no_div = bool(rsi_no_div and macd_no_div)
+            elif rsi_no_div is not None:
+                no_div = bool(rsi_no_div)
+        out["no_rsi_macd_div"] = no_div
+
+        if head_ls_ratio is not None and head_ls_ratio >= 1.15 and no_div is True:
+            arr = "↓" if side == "long" else "↑"
+            out["hits"].append(f"头推进量高于左肩（头{arr}{head_ls_ratio:.2f}×左{arr}）且RSI/MACD均无背离")
+
+        # 缺陷②：右肩反转/下砸量能明显弱于头部反转量能
+        rs_hd_ratio = _f(row.get("rs_vs_head_rev_ratio"))
+        if rs_hd_ratio is None and bars and hi is not None and rti is not None and ri is not None and bi is not None:
+            v_hd_rev = _mean_vol(bars, hi, rti)
+            v_rs_rev = _mean_vol(bars, ri, bi)
+            if v_hd_rev is not None and v_hd_rev > 0 and v_rs_rev is not None:
+                rs_hd_ratio = v_rs_rev / v_hd_rev
+        if rs_hd_ratio is not None:
+            out["rs_vs_head_rev_ratio"] = round(rs_hd_ratio, 2)
+            if rs_hd_ratio <= 0.55:
+                if side == "long":
+                    out["hits"].append(f"右肩反攻量能明显弱于头部（右肩↑/头↑={rs_hd_ratio:.2f}×）")
+                else:
+                    out["hits"].append(f"右肩下砸量能明显弱于头部（右肩↓/头↓={rs_hd_ratio:.2f}×）")
+
+        out["has_defect"] = bool(out["hits"])
+    except Exception:
+        pass
+    return out
+
+
+def defect_warning_line(sd: dict | None, vd: dict | None) -> str | None:
+    hits = []
+    if isinstance(sd, dict):
+        hits.extend(sd.get("hits") or [])
+    if isinstance(vd, dict):
+        hits.extend(vd.get("hits") or [])
+    if not hits:
+        return None
+    return f"{DEFECT_MARK}：{'；'.join(hits)}（纯警示不拦单）"
+
+
 # --------------------------------------------------------------------------- mount
 def _confirm_ms(c: dict):
     for s in c.get("signals") or []:
@@ -428,6 +663,9 @@ def annotate_candidates(x: dict, bars: list, cands: list, *, btc_ctx=_UNSET, btc
         side = ticket_side(x)
         ws = weak_structure(x, bars or [])
         wline = weak_structure_line(x, ws)
+        sd = left_shoulder_and_span_defects(x, bars or [])
+        vd = volume_defects(x, bars or [])
+        dline = defect_warning_line(sd, vd)
         if btc_ctx is _UNSET:
             btc_ctx = get_btc_context(btc_fetch_fn)
         bline, brel = btc_line(side, btc_ctx)
@@ -436,7 +674,7 @@ def annotate_candidates(x: dict, bars: list, cands: list, *, btc_ctx=_UNSET, btc
             sv = staged_volume(x, bars or [], cms)
             vline = staged_volume_line(sv)
             night = is_night_window(cms) if cms is not None else False
-            lines = [ln for ln in (wline, vline, bline, NIGHT_LINE if night else None) if ln]
+            lines = [ln for ln in (wline, dline, vline, bline, NIGHT_LINE if night else None) if ln]
             _append(c, lines)
             fields = {
                 "t97_weak_structure": {"weak": ws.get("weak"), "hits": ws.get("hits"),
@@ -445,6 +683,8 @@ def annotate_candidates(x: dict, bars: list, cands: list, *, btc_ctx=_UNSET, btc
                 "t97_btc_context": ({"ctx": btc_ctx, "relation": brel} if btc_ctx else None),
                 "t97_night_unattended": bool(night),
                 "t97_annotation_only": True,
+                "t98_structure_defects": sd,
+                "t98_volume_defects": vd,
             }
             c.update(fields)
             for s in c.get("signals") or []:

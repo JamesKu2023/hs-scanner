@@ -1565,7 +1565,9 @@ def order_and_dedup_stage_candidates(
             break
         if ek == "stage_reclaim_early_exit":
             layer = ex.get("t90_reclaim_layer") if isinstance(ex.get("t90_reclaim_layer"), dict) else {}
-            if layer.get("action") == "full_exit" or layer.get("is_htf"):
+            # T-98（三栋 2026-12-20 17:00 t662s3242）：主周期破站回线只提醒持仓减仓/离场，不置整票终态；
+            # 仅真正破右肩（htf_close_beyond_rs / ltf_vol_body_beyond_rs）才属终态关闭。
+            if layer.get("rule") in ("htf_close_beyond_rs", "ltf_vol_body_beyond_rs"):
                 earliest_terminal_exit = ex
                 break
 
@@ -2900,7 +2902,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             ticket_state["too_late_recorded"] = True
             _mark_ticket_closed(ticket_state, "missed_reached_fib10", closed_at_ms=three["complete_close_ms"])
             return []
-        elif three["near"] and not first_hinted and not no_more_entry and not reached_fib and not in_band:
+        elif three["near"] and not first_hinted and not ticket_state.get("left_recorded") and not no_more_entry and not reached_fib and not in_band:
             # T-62: first-entry quant gate (HTF 3-close quality + LTF no strong reverse)
             q1 = _first_entry_quant_gate(x, bars, three)
             w1 = compute_wave1_fib618(x, bars, end_ms=three["complete_close_ms"], ltf_bars=three.get("_ltf_bars"))
@@ -2908,17 +2910,18 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 ticket_state["wave1_fib618"] = dict(w1)
             tf_lbl = t87_confirm_label(x, three) if three.get("t87_basis") else (f"小周期({three.get('tf_used')})" if three.get("is_ltf") else f"{x['tf']}")
             w1_txt = (
-                f"建议入场价（1浪回调0.618）：{w1['entry_618']:.12g}"
-                f"（1浪 {w1['rs_extreme']:.12g}→{w1['wave1_extreme']:.12g}），"
+                f"回踩参考价（1浪回调0.618）：{_fp(w1['entry_618'])}"
+                f"（1浪 {_fp(w1['rs_extreme'])}→{_fp(w1['wave1_extreme'])}），"
                 if w1 else ""
             )
             tp_txt = (
-                f"止盈 TP1 {x.get('tp1')}"
-                + (f" / TP2 {x.get('tp2')}" if x.get("tp2") is not None else "")
-                + f"，官方止损 {x['stop']}。"
-                if x.get("tp1") is not None else f"官方止损 {x['stop']}。"
+                f"止盈 TP1 {_fp(x.get('tp1'))}"
+                + (f" / TP2 {_fp(x.get('tp2'))}" if x.get("tp2") is not None else "")
+                + f"，官方止损 {_fp(x['stop'])}。"
+                if x.get("tp1") is not None else f"官方止损 {_fp(x['stop'])}。"
             )
-            x_sz1 = dict(x, entry=w1["entry_618"]) if w1 else x
+            # T-98 统一口径：主仓位/安全杠杆一律按官方入场核算，0.618仅括号附注
+            x_sz1 = x
             body = (
                 f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 有效突破确认通知（{tf_lbl}站稳颈线确认）。"
                 f"破颈后{tf_lbl}在颈下站稳，完成于 {three['complete_bar']}，"
@@ -2954,17 +2957,18 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 ticket_state["wave1_fib618"] = dict(w1)
             tf_lbl = t87_confirm_label(x, three) if three.get("t87_basis") else (f"小周期({three.get('tf_used')})" if three.get("is_ltf") else f"{x['tf']}")
             w1_txt = (
-                f"建议入场价（1浪回调0.618）：{w1['entry_618']:.12g}"
-                f"（1浪 {w1['rs_extreme']:.12g}→{w1['wave1_extreme']:.12g}），"
+                f"回踩参考价（1浪回调0.618）：{_fp(w1['entry_618'])}"
+                f"（1浪 {_fp(w1['rs_extreme'])}→{_fp(w1['wave1_extreme'])}），"
                 if w1 else ""
             )
             tp_txt = (
-                f"止盈 TP1 {x.get('tp1')}"
-                + (f" / TP2 {x.get('tp2')}" if x.get("tp2") is not None else "")
-                + f"，官方止损 {x['stop']}。"
-                if x.get("tp1") is not None else f"官方止损 {x['stop']}。"
+                f"止盈 TP1 {_fp(x.get('tp1'))}"
+                + (f" / TP2 {_fp(x.get('tp2'))}" if x.get("tp2") is not None else "")
+                + f"，官方止损 {_fp(x['stop'])}。"
+                if x.get("tp1") is not None else f"官方止损 {_fp(x['stop'])}。"
             )
-            x_sz_l = dict(x, entry=w1["entry_618"]) if w1 else x
+            # T-98 统一口径：主仓位/安全杠杆一律按官方入场核算，0.618仅括号附注
+            x_sz_l = x
             body = (
                 f"{x['exchange']} {x['symbol']} {x['tf']} · 有效突破确认通知（{tf_lbl}站稳颈线确认）："
                 f"{tf_lbl}在颈下站稳完成于 {three['complete_bar']}，收盘 {three['close']} < 官方入场 {three['entry']}，"
@@ -3745,7 +3749,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
     # --- T-66 Item 4 / T-71: third entry via valid post-neck extreme break (3 hard standards + HTF/LTF) ---
     if (first_hinted or second_hinted) and not third_hinted and not no_more_entry and ticket_state.get("branch") != "B" and bars and bi >= 0:
         pnb = find_post_neck_extreme_break(x, bars, bi, cut_ms, ticket_state=ticket_state)
-        if pnb is not None:
+        _vbc_ms = int(ticket_state.get("valid_break_confirm_ms") or 0)
+        if pnb is not None and (_vbc_ms <= 0 or int(pnb["confirm_close_ms"]) >= _vbc_ms):
             body = (
                 f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 跌破离开颈线后的第一波前低："
                 f"此前离开颈线创前低 {pnb['post_neck_extreme']:.12g}（{pnb['extreme_bar']}），"
@@ -4373,12 +4378,8 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
         c["text"] = _long_text(_unmirror_numbers(c.get("text") or "", P, known))
         cash = _STAGE_CASH_BY_KIND.get(c.get("kind"))
         if cash:
-            x_real_sz = x
-            if c.get("kind") in ("stage_first_entry_hint", "stage_three_close_left"):
-                _uw1_sz = ticket_state.get("wave1_fib618")
-                if isinstance(_uw1_sz, dict) and _uw1_sz.get("entry_618") is not None:
-                    x_real_sz = dict(x, entry=float(_uw1_sz["entry_618"]))
-            c = _replace_size_block(c, x_real_sz, cash)
+            # T-98 统一口径（多空镜像）：主仓位/安全杠杆一律按官方入场核算，0.618仅括号附注
+            c = _replace_size_block(c, x, cash)
         out.append(c)
     return enrich_stage_candidates(x, bars, out)
 
@@ -4802,6 +4803,18 @@ def attach_stage_chart_spec(x: dict, cands: list, bars: list | None = None) -> N
         cms = _cand_confirm_ms(c)
         trig_last = (((cms - 1) // step) * step) if (cms > 0 and step > 0) else 0
         c_spec["last_open_ms"] = max(base_last, bars_last, trig_last)
+        c_spec["live_refresh"] = True
+        try:
+            _side = _ticket_side(x)
+            _nk_now = neck_at(x, int(c_spec["last_open_ms"])) if (x.get("t1") and x.get("t2")) else None
+            _ent = x.get("entry") if x.get("entry") is not None else (x.get("row") or {}).get("official_entry")
+            if _nk_now is not None:
+                _rl = reclaim_line_for(_side, _nk_now, _ent)
+                _disp = dict(c_spec.get("display") or {}) if isinstance(c_spec.get("display"), dict) else {}
+                _disp["reclaim_line"] = float(_rl)
+                c_spec["display"] = _disp
+        except Exception:
+            pass
         _CPS.put_front(c, "chart_spec", c_spec)
         for sg in c.get("signals") or []:
             if isinstance(sg, dict):
@@ -5140,6 +5153,7 @@ def evaluate_post_entry_reclaim_layers(
     side: str | None = None,
     entry_price: float | None = None,
     start_ms: int | None = None,
+    skip_exit_keys: set[str] | None = None,
 ) -> dict:
     """Layered post-entry reclaim risk warning & decisive early-exit hard boundaries (short & long mirrored).
 
@@ -5211,12 +5225,15 @@ def evaluate_post_entry_reclaim_layers(
                     "evidence": {"vol_ratio": round(vratio, 2)},
                 }
 
-    # Priority 3: 主周期收盘越过站回线（含边界，影线不算）-> 全平离场，不看指标
+    # Priority 3: 主周期收盘越过站回线（含边界，影线不算）-> 回攻颈线成功提醒（已入场减仓/离场，空仓保留跟踪右肩，不置终态）
+    _skip = skip_exit_keys or set()
     for b in htf_seq:
         t, o, h, l, cl = _ohlc(b)
         nk = neck_at(x, int(t))
         rl = reclaim_line_for(sd, nk, entry_price)
         if _beyond(cl, rl):
+            if f"htf_close_beyond_reclaim_line|{int(t)}" in _skip:
+                continue
             return {
                 "level": "early_exit",
                 "action": "full_exit",
@@ -5226,7 +5243,7 @@ def evaluate_post_entry_reclaim_layers(
                 "close": cl,
                 "reclaim_line": rl,
                 "rs": rs_val,
-                "reason": f"主周期收盘（{cl:.12g}）越过站回线（{rl:.12g}），价格优先不看指标，直接建议全平离场",
+                "reason": f"主周期收盘（{_fp(cl)}）越过站回线（{_fp(rl)}），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩",
                 "evidence": {},
             }
 
@@ -5370,8 +5387,10 @@ def _append_post_entry_reclaim_candidates(
     rec = ticket_state.get("t57b_stages") if isinstance(ticket_state.get("t57b_stages"), dict) else {}
     r1 = rec.get("1") or rec.get("15") or {}
     entry_px = r1.get("price") if isinstance(r1, dict) and r1.get("price") is not None else x.get("entry")
+    done_exit_keys = set(ticket_state.get("t90_reclaim_exit_keys") or [])
     res = evaluate_post_entry_reclaim_layers(
-        x, bars, ltf_bars, side=side, entry_price=entry_px, start_ms=valid_ms
+        x, bars, ltf_bars, side=side, entry_price=entry_px, start_ms=valid_ms,
+        skip_exit_keys=done_exit_keys,
     )
     lvl = res.get("level")
     if lvl not in ("early_exit", "warn"):
@@ -5391,36 +5410,71 @@ def _append_post_entry_reclaim_candidates(
     dedup_key = f"{res.get('rule')}|{bar_ms}"
 
     if lvl == "early_exit":
-        done = set(ticket_state.get("t90_reclaim_exit_keys") or [])
-        if dedup_key in done:
+        if dedup_key in done_exit_keys:
             return cands
-        act_cn = "建议果断全平离场" if res.get("action") == "full_exit" else "建议果断减仓≥50%或全平"
-        body = (
-            f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 【{act_cn}】："
-            f"{res['reason']}。{ev_seg}"
-            f"严禁撤移交易所预挂官方止损（{_fp(x.get('stop'))}），只通知不下单。"
-        )
+        rule = str(res.get("rule") or "")
+        is_rs_break = rule in ("htf_close_beyond_rs", "ltf_vol_body_beyond_rs")
+        if rule == "htf_close_beyond_reclaim_line":
+            # T-98（三栋 2026-12-20 17:00 t662s3242）：主周期破站回线只提醒已入场减仓/离场，不置整票终态，
+            # 保留跟踪以捕捉后续「回攻右肩→回攻右肩失败」入场机会。
+            body = (
+                f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 【回攻颈线成功·持仓避险提醒（不关票）】："
+                f"{res['reason']}。{ev_seg}"
+                f"已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 {_fp(x.get('stop'))}）；"
+                f"空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。"
+            )
+            stage_cn = "回攻颈线成功（继续跟踪）"
+            entry_hint_cn = "已入场减仓或离场；空仓保留跟踪右肩机会"
+        else:
+            act_cn = "建议果断全平离场" if res.get("action") == "full_exit" else "建议果断减仓≥50%或全平"
+            body = (
+                f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 【{act_cn}】："
+                f"{res['reason']}。{ev_seg}"
+                f"严禁撤移交易所预挂官方止损（{_fp(x.get('stop'))}），只通知不下单。"
+            )
+            stage_cn = "建议离场"
+            entry_hint_cn = "禁加仓、按规则减仓或离场"
         cand = build_stage_candidate(
             kind="stage_reclaim_early_exit", x=x,
-            stage="建议离场",
-            entry_hint="禁加仓、按规则减仓或离场",
+            stage=stage_cn,
+            entry_hint=entry_hint_cn,
             situation=res["reason"],
             body=body, confirm_close_ms=cms,
-            extra_key=f"reclaim_exit|{res.get('rule')}|{NRT.fmt(bar_ms)}", push=True,
+            extra_key=f"reclaim_exit|{rule}|{NRT.fmt(bar_ms)}", push=True,
         )
         cand["t90_reclaim_layer"] = res
         cand["bar_open_ms"] = bar_ms
         for _sg in cand.get("signals") or []:
             if isinstance(_sg, dict):
                 _sg["bar_open_ms"] = bar_ms
-        ticket_state["t90_reclaim_exit_keys"] = list(done | {dedup_key})
-        if res.get("action") == "full_exit" or res.get("is_htf"):
+        ticket_state["t90_reclaim_exit_keys"] = list(done_exit_keys | {dedup_key})
+        # 仅真正破右肩防线时置终态关闭；主周期破站回线不再关闭整张票据
+        if is_rs_break:
             _mark_ticket_closed(ticket_state, "htf_reclaim_early_exit", closed_at_ms=cms)
         cands = list(cands) + [cand]
     elif lvl == "warn":
         done = set(ticket_state.get("t90_reclaim_warn_keys") or [])
         if dedup_key in done:
             return cands
+        # T-98 防抖去噪：同一波反攻内（<= 3根小周期棒）动作建议未变且风险等级未升级时不重复连推；
+        # 风险升级（影线→实体收盘、缩量→放量>=1.5x）或新一波反攻（间隔 > 3根小周期棒）立即放行。
+        ev = res.get("evidence") if isinstance(res.get("evidence"), dict) else {}
+        vol_exp = bool(ev.get("vol_expand"))
+        is_close = (res.get("rule") == "ltf_single_close_beyond_reclaim")
+        if is_close and vol_exp:
+            sev = 3
+        elif is_close or vol_exp:
+            sev = 2
+        else:
+            sev = 1
+        warn_st = ticket_state.get("t90_reclaim_warn_state")
+        if isinstance(warn_st, dict):
+            last_ms = int(warn_st.get("last_bar_ms") or 0)
+            last_sev = int(warn_st.get("last_severity") or 0)
+            cooldown_ms = int(bar_step) * 3
+            if last_ms > 0 and 0 <= (bar_ms - last_ms) <= cooldown_ms and sev <= last_sev:
+                ticket_state["t90_reclaim_warn_keys"] = list(done | {dedup_key})
+                return cands
         body = (
             f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 【风险警示·只预警不离场、禁加仓】："
             f"{res['reason']}。{ev_seg}"
@@ -5435,7 +5489,17 @@ def _append_post_entry_reclaim_candidates(
             extra_key=f"reclaim_warn|{res.get('rule')}|{NRT.fmt(bar_ms)}", push=True,
         )
         cand["t90_reclaim_layer"] = res
+        cand["bar_open_ms"] = bar_ms
+        for _sg in cand.get("signals") or []:
+            if isinstance(_sg, dict):
+                _sg["bar_open_ms"] = bar_ms
         ticket_state["t90_reclaim_warn_keys"] = list(done | {dedup_key})
+        ticket_state["t90_reclaim_warn_state"] = {
+            "last_bar_ms": bar_ms,
+            "last_severity": sev,
+            "last_rule": str(res.get("rule") or ""),
+            "last_vol_expand": vol_exp,
+        }
         cands = list(cands) + [cand]
     return cands
 

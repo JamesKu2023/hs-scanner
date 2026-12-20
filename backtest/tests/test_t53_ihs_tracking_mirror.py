@@ -84,7 +84,7 @@ def test_first_entry_sizing_uses_long_side():
         return "仓位核算 mock"
     with mock.patch.object(S, "format_size_block", side_effect=fake):
         S.evaluate_ticket(_long_x(), [_flip_bar(b) for b in bars], 0, {})
-    assert seen["side"] == "long" and seen["stop"] == 97.0 and seen["cash"] == "15" and abs(seen["entry"] - 100.0224) < 1e-4, seen
+    assert seen["side"] == "long" and seen["stop"] == 97.0 and seen["cash"] == "15" and abs(seen["entry"] - 100.5) < 1e-4, seen
 
 
 def test_second_entry_below_neck_bounce_fail_low_vol():

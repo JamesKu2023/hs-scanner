@@ -273,16 +273,21 @@ def test_htf_reclaim_early_exit_closes_ticket_and_stops_subsequent_pushes(side):
 
     kinds1 = [c["kind"] for c in cands1]
     assert "stage_reclaim_early_exit" in kinds1, kinds1
-    assert ts.get("closed") is True
-    assert ts.get("closed_reason") == "htf_reclaim_early_exit"
-    assert ts.get("terminal_reason") == "htf_reclaim_early_exit"
-    # None of the post-03:30 LTF spam notices may appear in the same run
-    for forbidden in ("stage_ltf_neck_reclaim_success", "stage_neck_reclaim_warn", "stage_rs_reject_second_entry", "stage_rs_reclaim_exit"):
-        assert forbidden not in kinds1, f"{side}: {forbidden} leaked after HTF full exit: {kinds1}"
+    # T-98（三栋 2026-12-20 17:00 t662s3242）：主周期破站回线只提醒已入场减仓/离场，不再置整票终态关闭
+    assert not ts.get("closed"), f"{side}: HTF reclaim-line close must NOT mark ticket terminal closed"
+    txt_exit = next(c["text"] for c in cands1 if c["kind"] == "stage_reclaim_early_exit")
+    assert "空仓" in txt_exit and "右肩" in txt_exit
 
-    # Next run with 03:30..04:30 bars skips closed ticket completely (0 spam notices!)
+    # Ticket stays open so subsequent bars can track RS retest / RS break, and ONLY closes when RS is breached
+    bars_rs_break_short = bars_step2_short + [
+        # 04:45 15m closes at 0.7720 > RS 0.7689 -> truly breaks right shoulder -> terminal closed!
+        [_cst(4, 45), 0.7669, 0.7730, 0.7665, 0.7720, 60000.0],
+    ]
+    bars_rs = bars_rs_break_short if side == "short" else [_mirror_bar(b) for b in bars_rs_break_short]
     with mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
-        assert STF.evaluate_ticket(x, bars2, _cst(0, 0), ts) == []
+        STF.evaluate_ticket(x, bars_rs, _cst(0, 0), ts)
+    assert ts.get("closed") is True, f"{side}: breaking right shoulder must mark ticket terminal closed"
+    assert STF.evaluate_ticket(x, bars_rs, _cst(0, 0), ts) == []
 
 
 # ---------------------------------------------------------------------------

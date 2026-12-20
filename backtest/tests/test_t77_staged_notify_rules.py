@@ -182,12 +182,12 @@ def test_second_notification_small_tf_three_closes_short_and_long():
 
     txt_s = left_s[0]["text"]
     txt_l = left_l[0]["text"]
-    assert "15m连续3根收盘" in txt_s and "建议入场价（1浪回调0.618）" in txt_s and "TP1" in txt_s
-    assert "15m连续3根收盘" in txt_l and "建议入场价（1浪回调0.618）" in txt_l and "TP1" in txt_l
+    assert "15m连续3根收盘" in txt_s and "回踩参考价（1浪回调0.618）" in txt_s and "TP1" in txt_s
+    assert "15m连续3根收盘" in txt_l and "回踩参考价（1浪回调0.618）" in txt_l and "TP1" in txt_l
     assert "保证金" not in txt_s and "保证金" not in txt_l
-    assert seen_s["entry"] == pytest.approx(100.944, rel=1e-4)
+    assert seen_s["entry"] == pytest.approx(100.0, rel=1e-4)
     # Long mirror: rs_low = 96.0, wave1_high = 104.0 => 104.0 - 0.618*(104.0 - 96.0) = 99.056
-    assert seen_l["entry"] == pytest.approx(99.056, rel=1e-4)
+    assert seen_l["entry"] == pytest.approx(100.0, rel=1e-4)
 
 
 # ---------------------------------------------------------------------------

@@ -56,11 +56,48 @@ def _signals(obj) -> list[dict]:
     return []
 
 
-def fetch_frame(sig: dict, spec: dict) -> pd.DataFrame:
+LTF_MAP = {"15m": "5m", "1h": "15m", "4h": "1h"}
+LTF_STEP_MS = {"5m": 5 * 60_000, "15m": 15 * 60_000, "1h": 3_600_000}
+LTF_OKX_BAR = {"5m": "5m", "15m": "15m", "1h": "1H"}
+LTF_STAGE_KINDS = frozenset({
+    "stage_ltf_neck_retest_start",
+    "stage_reclaim_warn_no_add",
+    "stage_ltf_neck_reclaim_success",
+    "stage_ltf_neck_reclaim_fail",
+    "stage_ltf_rs_retest_start",
+    "stage_ltf_rs_reclaim_success",
+    "stage_ltf_rs_reclaim_fail",
+    "stage_ltf_rs_strong_vol_warn",
+    "stage_reclaim_early_exit",
+    "stage_intrabar_rs_pierce",
+})
+
+
+def _live_target_last(spec: dict, step: int, *, live: bool = True) -> int:
+    """T-98: Always refresh right boundary to latest real-time kline unless explicitly frozen."""
+    base_last = int(spec["last_open_ms"])
+    if not live or spec.get("freeze_right_boundary"):
+        return base_last
+    now_ms = int(time.time() * 1000)
+    latest_open = (now_ms // step) * step
+    return max(base_last, latest_open)
+
+
+def fetch_frame(sig: dict, spec: dict, *, live: bool = True) -> pd.DataFrame:
     tf = spec["tf"]
     n = int(spec.get("n_bars") or 300)
-    last = int(spec["last_open_ms"])
     step = BAR_MS[tf]
+    last = _live_target_last(spec, step, live=live)
+    # Expand window n if advancing right boundary would push earliest pattern anchor out of range
+    idx_ms = spec.get("idx_ms") if isinstance(spec.get("idx_ms"), dict) else {}
+    if idx_ms:
+        try:
+            earliest = min(int(v) for v in idx_ms.values() if v is not None)
+            need_n = int((last - earliest) // step) + 45
+            if need_n > n:
+                n = min(need_n, 1000)
+        except Exception:
+            pass
     symbol = str(sig.get("symbol") or "")
     src = sig.get("data_source") or ("okx_swap" if sig.get("exchange") == "okx" else "binance_fapi")
     if src == "okx_swap" or src == BD.SRC_OKX_PROXY:
@@ -68,7 +105,7 @@ def fetch_frame(sig: dict, spec: dict) -> pd.DataFrame:
         elapsed = max(0, int((time.time() * 1000 - last) // step))
         df = okx_market.fetch_okx_klines(inst, OKX_BAR[tf], min(n + elapsed + 2, 5000))
     else:
-        params = {"interval": BIN_INTERVAL[tf], "limit": n, "endTime": last + step - 1}
+        params = {"interval": BIN_INTERVAL[tf], "limit": min(n, 1000), "endTime": last + step - 1}
         if src == BD.SRC_SPOT:
             df = BD._spot(symbol, params)
         else:
@@ -79,6 +116,83 @@ def fetch_frame(sig: dict, spec: dict) -> pd.DataFrame:
     df = df[df["open_time"].astype("int64") <= last].tail(n).copy()
     df["dt"] = pd.to_datetime(df["open_time"].astype("int64"), unit="ms", utc=True)
     return df.reset_index(drop=True)
+
+
+def fetch_ltf_frame(sig: dict, spec: dict, *, limit: int = 120, end_ms: int | None = None) -> pd.DataFrame:
+    """Fetch real-time small-timeframe klines (15m->5m, 1H->15m, 4H->1H) up to now (or end_ms)."""
+    htf = str(spec.get("tf") or sig.get("timeframe") or "15m").lower()
+    ltf = LTF_MAP.get(htf)
+    if not ltf:
+        raise ValueError(f"unsupported htf for LTF status chart: {htf}")
+    lstep = LTF_STEP_MS[ltf]
+    symbol = str(sig.get("symbol") or "")
+    src = sig.get("data_source") or ("okx_swap" if sig.get("exchange") == "okx" else "binance_fapi")
+    now_ms = int(end_ms) if end_ms is not None else int(time.time() * 1000)
+    if src == "okx_swap" or src == BD.SRC_OKX_PROXY:
+        inst = symbol if symbol.endswith("-SWAP") else BD.okx_inst(symbol)
+        df = okx_market.fetch_okx_klines(inst, LTF_OKX_BAR[ltf], min(limit + 10, 500))
+    else:
+        params = {"interval": ltf, "limit": min(limit, 500), "endTime": now_ms}
+        if src == BD.SRC_SPOT:
+            df = BD._spot(symbol, params)
+        else:
+            try:
+                df = BD._fapi(symbol, params)
+            except Exception:  # noqa: BLE001
+                df = BD._spot(symbol, params)
+    df = df[df["open_time"].astype("int64") <= now_ms].tail(limit).copy()
+    return df.reset_index(drop=True)
+
+
+def _needs_ltf_chart(sig: dict, *, force: bool = False) -> bool:
+    if force:
+        return True
+    kind = str(sig.get("kind") or sig.get("stage_kind") or "")
+    if kind in LTF_STAGE_KINDS:
+        return True
+    sid = str(sig.get("signal_id") or "")
+    return any(sid.startswith(k + "|") for k in LTF_STAGE_KINDS)
+
+
+def render_ltf_status_for_signal(sig: dict, out_dir: Path, payload_spec=None, *, end_ms: int | None = None) -> Path:
+    """Render the companion LTF real-time counter-attack status chart (2nd chart)."""
+    from render_ltf_status_chart import plot_ltf_status_chart
+    spec = _spec_of(sig, payload_spec)
+    if not isinstance(spec, dict):
+        raise ValueError("no chart_spec in payload")
+    htf = str(spec.get("tf") or sig.get("timeframe") or "15m").lower()
+    ltf = LTF_MAP.get(htf)
+    if not ltf:
+        raise ValueError(f"unsupported htf: {htf}")
+    df_ltf = fetch_ltf_frame(sig, spec, limit=120, end_ms=end_ms)
+    idx_ms = spec.get("idx_ms") if isinstance(spec.get("idx_ms"), dict) else {}
+    disp = spec.get("display") if isinstance(spec.get("display"), dict) else (spec.get("row") if isinstance(spec.get("row"), dict) else {})
+    layer = sig.get("t90_reclaim_layer") if isinstance(sig.get("t90_reclaim_layer"), dict) else {}
+    ev = layer.get("evidence") if isinstance(layer.get("evidence"), dict) else {}
+    meta = {
+        "exchange": sig.get("exchange") or "",
+        "symbol": sig.get("symbol") or "",
+        "htf_tf": htf,
+        "ltf_tf": ltf,
+        "side": "long" if _is_long(sig, spec) else "short",
+        "t1": idx_ms.get("lt"),
+        "t2": idx_ms.get("rt"),
+        "y1": spec.get("y1"),
+        "y2": spec.get("y2"),
+        "tb": idx_ms.get("break_i"),
+        "entry": disp.get("official_entry") or disp.get("suggest_entry") or disp.get("entry") or sig.get("entry"),
+        "stop": disp.get("stop") or sig.get("stop"),
+        "rs": layer.get("rs") or disp.get("rs") or sig.get("rs"),
+        "reclaim_line": layer.get("reclaim_line") or disp.get("reclaim_line"),
+        "trigger_bar_ms": layer.get("bar_ms") or sig.get("bar_open_ms"),
+        "vol_ratio": ev.get("vol_ratio"),
+        "judgment": layer.get("reason") or "",
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sid = sig.get("signal_id") or "|".join(str(sig.get(k) or "") for k in ("exchange", "symbol", "timeframe"))
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", str(sid)).strip("_")
+    out = out_dir / f"{safe}_ltf_{ltf}.png"
+    return plot_ltf_status_chart(df_ltf, meta, out)
 
 
 def _is_long(sig: dict, spec: dict) -> bool:
@@ -182,6 +296,7 @@ def main() -> int:
                     help="rebuild chart_spec from state/stage_tracking delivered tickets (truncated webhook)")
     ap.add_argument("--signal-id", default="", help="signal_id (or symbol) to look up with --from-repo-state")
     ap.add_argument("--state", default=None, help="override stage tracking state path")
+    ap.add_argument("--with-ltf", action="store_true", help="also render LTF real-time counter-attack status chart")
     a = ap.parse_args()
     payload_spec = None
     if a.from_repo_state:
@@ -195,6 +310,7 @@ def main() -> int:
         if isinstance(obj, dict) and isinstance(obj.get("chart_spec"), dict):
             payload_spec = obj["chart_spec"]
     charts = {}
+    ltf_charts = {}
     for s in sigs:
         sid = s.get("signal_id") or s.get("symbol")
         try:
@@ -203,7 +319,17 @@ def main() -> int:
             print(f"CHART {sid} {p}", flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"NOCHART {sid} {type(e).__name__}: {e}", flush=True)
-    print(json.dumps({"charts": charts}, ensure_ascii=False))
+        if _needs_ltf_chart(s, force=bool(a.with_ltf)):
+            try:
+                lp = render_ltf_status_for_signal(s, Path(a.out_dir), payload_spec)
+                ltf_charts[sid] = str(lp)
+                print(f"LTF_CHART {sid} {lp}", flush=True)
+            except Exception as e:  # noqa: BLE001
+                print(f"NOLTFCHART {sid} {type(e).__name__}: {e}", flush=True)
+    out_obj = {"charts": charts}
+    if ltf_charts:
+        out_obj["ltf_charts"] = ltf_charts
+    print(json.dumps(out_obj, ensure_ascii=False))
     return 0
 
 

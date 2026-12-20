@@ -34,8 +34,8 @@ def test_first_notice_rr_line_uses_0618_and_official():
     sig = dict(DGAI, note="x", rs_high=0.8355, wave1_low=0.7764)
     B.attach_to_payload({"signals": [sig]})
     body = sig["notify_body"]
-    assert "盈亏比参考：盈亏比 5.16" in body
-    assert "按官方入场 0.7787 盈亏比 1.98" in body
+    assert "盈亏比参考：盈亏比 1.98（入场参考 0.7787（官方入场）" in body
+    assert "0.618回踩参考 0.812924：盈亏比 5.16" in body
     B.attach_to_payload({"signals": [sig]})
     assert sig["notify_body"].count(R.RR_MARK) == 1  # 幂等
 

@@ -570,12 +570,30 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     ax.text(right + 0.6, float(y_neck[-1]), f"颈线 {ang_s}", color="#1d3557",
             fontproperties=FONT, fontsize=8.5, va="center", ha="left", zorder=7, clip_on=False)
 
+    from render_ltf_status_chart import fmt_chart_px as _fmt_cpx
     entry = row.get("entry") or row.get("official_entry") or row.get("break_level") or row.get("neck")
     stop = row.get("stop")
     tp1 = row.get("target_1h") or row.get("t1")
-    _hline(ax, entry, "#1d3557", f"入场  {entry}", right, left, "ihs_entry")
-    _hline(ax, stop, "#c1121f", f"止损  {stop}", right, left, "ihs_stop")
-    _hline(ax, tp1, "#2a9d8f", f"TP1  {tp1}", right, left, "ihs_tp1")
+    _hline(ax, entry, "#1d3557", f"入场  {_fmt_cpx(entry)}", right, left, "ihs_entry")
+    _hline(ax, stop, "#c1121f", f"止损  {_fmt_cpx(stop)}", right, left, "ihs_stop")
+    _hline(ax, tp1, "#2a9d8f", f"TP1  {_fmt_cpx(tp1)}", right, left, "ihs_tp1")
+    # T-98：在倒头肩主周期图上画出并标注当前站回线价位（多空镜像：min(外延颈线, 官方入场)）
+    _rl_v = row.get("reclaim_line")
+    if _rl_v is None and lt is not None and rt is not None and rt != lt and row.get("y1") is not None and row.get("y2") is not None:
+        try:
+            _nk_end = float(row["y1"]) + (float(row["y2"]) - float(row["y1"])) / float(rt - lt) * float(right - lt)
+            _rl_v = min(_nk_end, float(entry)) if entry is not None else _nk_end
+        except Exception:
+            _rl_v = None
+    if _rl_v is not None:
+        ax.hlines(float(_rl_v), left, right, colors="#e07a00", linestyles="--", linewidth=1.1, alpha=0.88, zorder=4)
+        _an_rl = ax.annotate(
+            f"站回线  {_fmt_cpx(_rl_v)}",
+            xy=(right, float(_rl_v)), xytext=(4, -9), textcoords="offset points",
+            va="top", ha="left", fontsize=8.0, color="#b85d00", fontproperties=FONT, zorder=9,
+            bbox=dict(boxstyle="round,pad=0.12", fc="#fff3e0", ec="#e07a00", lw=0.6, alpha=0.92),
+        )
+        _an_rl.set_gid("ihs_reclaim")
 
     rr = row.get("rr") if row.get("rr") is not None else row.get("rr_est")
     try:

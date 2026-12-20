@@ -479,9 +479,14 @@ def fetch_ltf_bars(
     rows: list = []
     if exchange == "binance":
         import binance_data
+        # T-98 fix: do NOT pass start_ms = end_ms - (limit + 2) * step together with limit to Binance,
+        # because Binance klines paginate forward from startTime and truncate the newest 1-2 completed bars
+        # (causing a deterministic +1 bar / +5m delay on every 5m LTF alert). Passing end_ms only returns
+        # the newest bars ending at end_ms.
+        fetch_limit = min(int(limit) + 2, 500)
         df = binance_data.fetch(
-            symbol, tf, min(limit, 500),
-            start_ms=start_ms, end_ms=end_ms, allow_okx_in_pool=True,
+            symbol, tf, fetch_limit,
+            start_ms=None, end_ms=end_ms, allow_okx_in_pool=True,
         )
         if df is not None and len(df):
             for rec in df.itertuples(index=False):
@@ -523,6 +528,8 @@ def fetch_ltf_bars(
             continue
         seen.add(r[0])
         uniq.append(r)
+    if len(uniq) > limit:
+        uniq = uniq[-limit:]
     _cache_set(key, uniq)
     return uniq
 
