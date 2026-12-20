@@ -695,6 +695,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|880a494e5b47767a44109c4f": {
+   "at": "2026-12-20T15:45:47+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_880a494e5b47767a44109c4f.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-63ac6a251bfb0aa934d8206a556c2659",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T15:45:51+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -1137,8 +1150,12 @@
     "1"
    ],
    "t90_reclaim_warn_keys": [
-    "ltf_single_close_beyond_reclaim|1797751800000"
-   ]
+    "ltf_single_close_beyond_reclaim|1797751800000",
+    "ltf_wick_pierce_reclaim|1797752100000"
+   ],
+   "retest_started": true,
+   "retest_start_bar_ms": 1797751800000,
+   "retest_start_bar": "12-20 15:30"
   }
  },
  "delivered_tickets": {
@@ -1471,6 +1488,12 @@
   "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_reclaim_warn_no_add|1797751200000": {
    "at": "2026-12-20T15:40:25+08:00",
    "key": "stage|stage_reclaim_warn_no_add|3afce6cb0b3b1bd37da27a75",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_reclaim_warn_no_add|1797751500000": {
+   "at": "2026-12-20T15:45:47+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|880a494e5b47767a44109c4f",
    "kind": "stage_reclaim_warn_no_add",
    "push": true
   }
