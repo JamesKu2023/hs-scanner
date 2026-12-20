@@ -721,6 +721,46 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_retest_fail_after_fib|db654ef5ada3b887692d24e2": {
+   "at": "2026-12-20T16:00:17+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_retest_fail_after_fib_db654ef5ada3b887692d24e2.json",
+   "kind": "stage_retest_fail_after_fib",
+   "push": false,
+   "source_event_id": "evt-78cfbc73efe7b1639f55d24af98c560e3d3fbeb93dfdc5da41b90dc5e9c660a8"
+  },
+  "stage|stage_retest_fail_after_fib|40ac60f6349a51504a6c437d": {
+   "at": "2026-12-20T16:00:17+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_retest_fail_after_fib_40ac60f6349a51504a6c437d.json",
+   "kind": "stage_retest_fail_after_fib",
+   "push": false,
+   "source_event_id": "evt-78cfbc73efe7b1639f55d24af98c560e3d3fbeb93dfdc5da41b90dc5e9c660a8"
+  },
+  "stage|stage_fib_1.0|93cbb78c77882e196b182333": {
+   "at": "2026-12-20T16:00:17+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_fib_1.0_93cbb78c77882e196b182333.json",
+   "kind": "stage_fib_1.0",
+   "push": true,
+   "source_event_id": "evt-78cfbc73efe7b1639f55d24af98c560e3d3fbeb93dfdc5da41b90dc5e9c660a8",
+   "notification_id": "notification-6cda752362efa344d284ea2e3445df98",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T16:00:23+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_third_entry_hint|b737392ab0e3f5365db11297": {
+   "at": "2026-12-20T16:00:17+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_third_entry_hint_b737392ab0e3f5365db11297.json",
+   "kind": "stage_third_entry_hint",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-1cf53e033d164b32a31e33151018ab42",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T16:00:24+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -963,7 +1003,12 @@
    "valid_break_confirm_ms": 1797624000000,
    "t90_reclaim_warn_keys": [
     "ltf_wick_pierce_reclaim|1797645600000"
-   ]
+   ],
+   "fib_emitted": [
+    "1.0"
+   ],
+   "reached_fib10": true,
+   "no_more_entry": true
   },
   "evt-c77e63e316617709ee141ead39d98c1d1afebe96c339340066fdc35b5c7f9710": {
    "wave1_fib618": {
@@ -1143,6 +1188,24 @@
      "stop": 0.30419999999999997,
      "locked": "12",
      "size": "692"
+    },
+    "50": {
+     "price": 0.2886,
+     "confirm_close_ms": 1797750000000,
+     "stop": 0.30419999999999997,
+     "locked": "12",
+     "standalone_size": "2182",
+     "combined_size": "2251",
+     "combined_avg": "0.2890918702798756108396268325188804975566"
+    },
+    "3": {
+     "price": 0.2886,
+     "confirm_close_ms": 1797750000000,
+     "stop": 0.30419999999999997,
+     "locked": "12",
+     "standalone_size": "2182",
+     "combined_size": "2251",
+     "combined_avg": "0.2890918702798756108396268325188804975566"
     }
    },
    "valid_break_confirmed": true,
@@ -1157,7 +1220,7 @@
    "left_recorded": true,
    "post_neck_extreme": 0.2856,
    "post_neck_extreme_bar": "12-20 15:00",
-   "retest_final": "回攻触及未决（窗口结束，未收盘站上也未整根回落）",
+   "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [],
    "t85_start_episodes": [
     "1"
@@ -1181,7 +1244,26 @@
     "ok_rr": false,
     "trigger_level": "htf",
     "trigger_tf": "15m"
-   }
+   },
+   "post_neck_extreme_break": {
+    "post_neck_extreme": 0.2893,
+    "extreme_bar": "12-20 14:15",
+    "break_i": 109,
+    "break_bar": "12-20 14:55",
+    "confirm_close_ms": 1797750000000,
+    "close": 0.2886,
+    "low": 0.2874,
+    "neck": 0.29085555555555553,
+    "trigger_level": "ltf",
+    "trigger_tf": "5m",
+    "trigger_label": "小级别(5m)实体放量突破",
+    "atr": 0.002492857142857138,
+    "wick_ratio": 0.38709677419356053,
+    "vol_ratio": 3.9925562348708823,
+    "moved_ratio": 0.05930431476905369,
+    "rr_inc": 1.3218482905983007
+   },
+   "third_entry_hinted": true
   }
  },
  "delivered_tickets": {
@@ -1527,6 +1609,18 @@
    "at": "2026-12-20T15:49:38+08:00",
    "key": "stage|stage_first_entry_hint|118b47007d4a826616d24ccf",
    "kind": "stage_first_entry_hint",
+   "push": true
+  },
+  "evt-78cfbc73efe7b1639f55d24af98c560e3d3fbeb93dfdc5da41b90dc5e9c660a8|stage_fib_1.0|1797739200000": {
+   "at": "2026-12-20T16:00:17+08:00",
+   "key": "stage|stage_fib_1.0|93cbb78c77882e196b182333",
+   "kind": "stage_fib_1.0",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_third_entry_hint|1797749100000": {
+   "at": "2026-12-20T16:00:17+08:00",
+   "key": "stage|stage_third_entry_hint|b737392ab0e3f5365db11297",
+   "kind": "stage_third_entry_hint",
    "push": true
   }
  }
