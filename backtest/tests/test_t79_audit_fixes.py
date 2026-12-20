@@ -79,6 +79,8 @@ def test_tp1_hit_does_not_terminate_tracking_and_fib1618_fires_both_sides():
                     x["event_id"]: {
                         "terminal_reason": "tp1_hit",
                         "terminal_at": "2026-12-18T19:18:08+08:00",
+                        "first_entry_hinted": True,
+                        "valid_break_confirmed": True,
                         "fib_emitted": ["1.0", "1.272"],
                         "reached_fib10": True,
                     }

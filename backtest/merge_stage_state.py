@@ -82,7 +82,8 @@ def _merge_ticket(local: dict, remote: dict) -> dict:
         merged_t57.update(l_t57)
         out["t57b_stages"] = merged_t57
     # Union monotonic list fields.
-    for lf in ("hv_warn_bars", "fib_emitted", "t85_start_episodes", "rs_intrabar_pierce_bars"):
+    for lf in ("hv_warn_bars", "fib_emitted", "t85_start_episodes", "rs_intrabar_pierce_bars",
+               "t90_reclaim_exit_keys", "t90_reclaim_warn_keys"):
         rl = remote.get(lf) if isinstance(remote.get(lf), list) else []
         ll = local.get(lf) if isinstance(local.get(lf), list) else []
         if rl or ll:
@@ -96,7 +97,7 @@ def _merge_ticket(local: dict, remote: dict) -> dict:
         out["branch"] = "B"
     for src in (remote, local):
         for f, v in src.items():
-            if (f == "terminal_reason" or f.endswith(STICKY_SUFFIXES)) and v and not out.get(f):
+            if (f in ("terminal_reason", "closed", "closed_reason", "closed_at_ms") or f.endswith(STICKY_SUFFIXES)) and v and not out.get(f):
                 out[f] = v
     for bf in ("neck_reclaim_bar", "neck_reclaim_complete_i", "neck_reclaim_close_ms",
                "retest_success_open", "invalidated_cleared_by_branch_b",
@@ -158,6 +159,10 @@ def merge(local: dict, remote: dict) -> dict:
     dd = dict(remote.get("delivered_tickets") or {})
     dd.update(local.get("delivered_tickets") or {})
     out["delivered_tickets"] = dd
+    sd = dict(remote.get("sent_dedup_keys") or {})
+    sd.update(local.get("sent_dedup_keys") or {})
+    if sd:
+        out["sent_dedup_keys"] = sd
     return out
 
 

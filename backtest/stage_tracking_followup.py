@@ -1329,10 +1329,280 @@ def _summary_for_stage(kind: str, stage: str, situation: str, x: dict | None = N
     return f"概要：{stage}，{situation}。"
 
 
+
+_EXIT_SEVERITY = {
+    "stage_rs_reclaim_exit": 100,
+    "stage_retest_success_exit": 80,
+    "stage_reclaim_early_exit": 70,
+    "stage_time_floor_exit": 50,
+    "stage_span_stall_exit": 50,
+}
+
+_ENTRY_CONFIRM_KINDS = frozenset({
+    "stage_first_entry_hint",
+    "stage_three_close_left",
+})
+
+_STAGE_PHASE_RANK = {
+    "stage_first_entry_hint": 10,
+    "stage_three_close_left": 11,
+    "stage_second_entry_hint": 20,
+    "stage_retest_fail_nonideal": 21,
+    "stage_rebreak_third_entry": 22,
+    "stage_third_entry_hint": 23,
+    "stage_rs_reject_third_entry": 24,
+    "stage_fourth_entry_hint": 25,
+    "stage_fib_1.0": 30,
+    "stage_fib_1.272": 31,
+    "stage_fib_1.618": 32,
+    "stage_ltf_neck_retest_start": 40,
+    "stage_reclaim_warn_no_add": 41,
+    "stage_ltf_neck_reclaim_success": 42,
+    "stage_neck_reclaim_warn": 43,
+    "stage_ltf_rs_strong_vol_warn": 44,
+    "stage_rs_reject_second_entry": 45,
+    "stage_retest_success_watch": 46,
+    "stage_retest_wick_only": 47,
+    "neckline_retest_failure": 48,
+    "stage_high_vol_up_warn": 49,
+    "stage_intrabar_rs_pierce_warn": 55,
+    "stage_time_floor_exit": 60,
+    "stage_span_stall_exit": 61,
+    "stage_reclaim_early_exit": 62,
+    "stage_retest_success_exit": 63,
+    "stage_rs_reclaim_exit": 64,
+}
+
+
+def _is_ticket_closed(ticket_state: dict | None) -> bool:
+    if not isinstance(ticket_state, dict):
+        return False
+    return bool(ticket_state.get("closed")) or _is_terminal_reason(ticket_state.get("terminal_reason"))
+
+
+def _mark_ticket_closed(
+    ticket_state: dict,
+    reason: str,
+    *,
+    closed_at_ms: int | None = None,
+) -> None:
+    ticket_state["closed"] = True
+    ticket_state["closed_reason"] = str(reason)
+    ticket_state["terminal_reason"] = str(reason)
+    ticket_state["no_more_entry"] = True
+    if closed_at_ms is not None:
+        prev = ticket_state.get("closed_at_ms")
+        ticket_state["closed_at_ms"] = int(closed_at_ms) if prev is None else min(int(prev), int(closed_at_ms))
+
+
+def compute_rs_ltf_vol_baseline(
+    x: dict,
+    htf_bars: list | None,
+    ltf_bars: list | None,
+    ltf_step: int,
+) -> float | None:
+    """Compute average LTF bar volume across the right-shoulder formation leg (t2 -> rs_t)."""
+    t2 = x.get("t2")
+    rs_t = x.get("rs_t")
+    if t2 is None or rs_t is None or not ltf_step:
+        return None
+    htf_step = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
+    lo_t = min(int(t2), int(rs_t))
+    hi_t = max(int(t2), int(rs_t)) + htf_step
+    vols: list[float] = []
+    for b in ltf_bars or []:
+        if len(b) >= 9 and (str(b[8]) == "0" or b[8] is False):
+            continue
+        bt = int(b[0])
+        if lo_t <= bt < hi_t:
+            v = _vol(b)
+            if v is not None and v > 0:
+                vols.append(float(v))
+    if vols:
+        return sum(vols) / len(vols)
+    htf_vols: list[float] = []
+    for b in htf_bars or []:
+        bt = int(b[0])
+        if lo_t <= bt <= max(int(t2), int(rs_t)):
+            v = _vol(b)
+            if v is not None and v > 0:
+                htf_vols.append(float(v))
+    if htf_vols:
+        ratio = max(1.0, float(htf_step) / float(ltf_step))
+        return (sum(htf_vols) / len(htf_vols)) / ratio
+    return None
+
+
+def analyze_ltf_retest_vol_and_body(
+    o: float,
+    h: float,
+    l: float,
+    cl: float,
+    vol: float | None,
+    rs_avg_vol: float | None,
+) -> dict:
+    """Evaluate LTF counter-attack volume ratio vs right-shoulder avg and candle body (short coords)."""
+    vol_ratio_rs = (
+        float(vol) / float(rs_avg_vol)
+        if (vol is not None and rs_avg_vol is not None and float(rs_avg_vol) > 0)
+        else None
+    )
+    rng = max(float(h) - float(l), 0.0)
+    body = float(cl) - float(o)  # positive = counter-attack direction in short coords
+    upper_wick = max(0.0, float(h) - max(float(o), float(cl)))
+    body_ratio = (body / rng) if rng > 0 else 0.0
+    body_holds = bool(body > 0 and body_ratio >= 0.4 and upper_wick <= body)
+    strong_vol_attack = bool(vol_ratio_rs is not None and vol_ratio_rs >= 1.5 and body_holds)
+    shrinking_rejected = bool(vol_ratio_rs is not None and vol_ratio_rs < 1.0 and not body_holds)
+    return {
+        "vol": float(vol) if vol is not None else None,
+        "rs_avg_vol": float(rs_avg_vol) if rs_avg_vol is not None else None,
+        "vol_ratio_rs": round(vol_ratio_rs, 4) if vol_ratio_rs is not None else None,
+        "body_ratio": round(body_ratio, 4),
+        "body_holds": body_holds,
+        "strong_vol_attack": strong_vol_attack,
+        "shrinking_rejected": shrinking_rejected,
+    }
+
+
+def _cand_confirm_ms(cand: dict) -> int:
+    for sg in cand.get("signals") or []:
+        if isinstance(sg, dict) and sg.get("confirm_close_ms") is not None:
+            try:
+                return int(sg["confirm_close_ms"])
+            except (TypeError, ValueError):
+                pass
+    if cand.get("confirm_close_ms") is not None:
+        try:
+            return int(cand["confirm_close_ms"])
+        except (TypeError, ValueError):
+            pass
+    return 0
+
+
+def _cand_bar_open_ms(cand: dict, *, fallback_step_ms: int | None = None) -> int:
+    if cand.get("bar_open_ms") is not None:
+        try:
+            return int(cand["bar_open_ms"])
+        except (TypeError, ValueError):
+            pass
+    for sg in cand.get("signals") or []:
+        if isinstance(sg, dict) and sg.get("bar_open_ms") is not None:
+            try:
+                return int(sg["bar_open_ms"])
+            except (TypeError, ValueError):
+                pass
+    cms = _cand_confirm_ms(cand)
+    step = fallback_step_ms
+    if step is None:
+        for sg in cand.get("signals") or []:
+            if isinstance(sg, dict) and sg.get("timeframe"):
+                step = STEP.get(str(sg["timeframe"]).lower())
+                if step:
+                    break
+    step = int(step or 900_000)
+    return max(0, cms - step) if cms > 0 else 0
+
+
+def stage_dedup_key(cand: dict, *, fallback_step_ms: int | None = None) -> str | None:
+    """Stable sender-side idempotency key: (ticket_id, kind, bar_open_ms)."""
+    if not isinstance(cand, dict):
+        return None
+    sigs = cand.get("signals") or []
+    sig = sigs[0] if sigs and isinstance(sigs[0], dict) else {}
+    ticket_id = str(sig.get("source_event_id") or cand.get("source_event_id") or "").strip()
+    kind = str(cand.get("kind") or sig.get("kind") or "").strip()
+    if not ticket_id or not kind:
+        return None
+    bar_open_ms = _cand_bar_open_ms(cand, fallback_step_ms=fallback_step_ms)
+    return f"{ticket_id}|{kind}|{bar_open_ms}"
+
+
+def order_and_dedup_stage_candidates(
+    cands: list[dict],
+    *,
+    ticket_id: str | None = None,
+    step_ms: int | None = None,
+) -> list[dict]:
+    """T-93: Same-round serial ordering, (ticket_id, kind, bar_open_ms) dedup, and same-bar exit mutex."""
+    if not cands:
+        return []
+    deduped: list[dict] = []
+    seen_dkeys: set[str] = set()
+    for c in cands:
+        if not isinstance(c, dict):
+            continue
+        dk = stage_dedup_key(c, fallback_step_ms=step_ms)
+        if dk:
+            if dk in seen_dkeys:
+                continue
+            seen_dkeys.add(dk)
+        deduped.append(c)
+
+    exits_by_bar: dict[int, dict] = {}
+    non_exits: list[dict] = []
+    for c in deduped:
+        kind = str(c.get("kind") or "")
+        sev = _EXIT_SEVERITY.get(kind)
+        if sev is not None:
+            cms = _cand_confirm_ms(c)
+            b_key = cms if cms > 0 else _cand_bar_open_ms(c, fallback_step_ms=step_ms)
+            prev = exits_by_bar.get(b_key)
+            if prev is None or sev > _EXIT_SEVERITY.get(str(prev.get("kind") or ""), 0):
+                exits_by_bar[b_key] = c
+        else:
+            non_exits.append(c)
+
+    exits = sorted(
+        exits_by_bar.values(),
+        key=lambda c: (_cand_confirm_ms(c), -_EXIT_SEVERITY.get(str(c.get("kind") or ""), 0)),
+    )
+    earliest_terminal_exit = None
+    for ex in exits:
+        ek = str(ex.get("kind") or "")
+        if ek in ("stage_rs_reclaim_exit", "stage_retest_success_exit"):
+            earliest_terminal_exit = ex
+            break
+        if ek == "stage_reclaim_early_exit":
+            layer = ex.get("t90_reclaim_layer") if isinstance(ex.get("t90_reclaim_layer"), dict) else {}
+            if layer.get("action") == "full_exit" or layer.get("is_htf"):
+                earliest_terminal_exit = ex
+                break
+
+    if earliest_terminal_exit is not None:
+        exit_cms = _cand_confirm_ms(earliest_terminal_exit)
+        if exit_cms > 0:
+            non_exits = [
+                c for c in non_exits
+                if str(c.get("kind") or "") in _ENTRY_CONFIRM_KINDS or _cand_confirm_ms(c) < exit_cms
+            ]
+            exits = [ex for ex in exits if ex is earliest_terminal_exit or _cand_confirm_ms(ex) < exit_cms]
+
+    combined = non_exits + exits
+
+    def _sort_key(c: dict):
+        kind = str(c.get("kind") or "")
+        cms = _cand_confirm_ms(c)
+        rank = _STAGE_PHASE_RANK.get(kind, 50)
+        if kind == T86_INTRABAR_RS_KIND:
+            grp = -1
+        elif kind in _ENTRY_CONFIRM_KINDS:
+            grp = 0
+        elif kind in _EXIT_SEVERITY:
+            grp = 2
+        else:
+            grp = 1
+        return (grp, cms, rank)
+
+    combined.sort(key=_sort_key)
+    return combined
+
+
 def build_stage_candidate(
     *, kind: str, x: dict, stage: str, entry_hint: str, situation: str,
     body: str, confirm_close_ms: int, extra_key: str = "",
     push: bool = True, stage_cash: str | None = None,
+    bar_open_ms: int | None = None,
 ) -> dict:
     night = _night(confirm_close_ms)
     key = stage_key(kind, x["event_id"], extra_key)
@@ -1354,9 +1624,15 @@ def build_stage_candidate(
         night_signal=night, text=text, push=False, new_entry=False, chase_allowed=False,
         not_a_break_neck_reissue=True, unverified=True,
         confirm_close_ms=confirm_close_ms,
+        bar_open_ms=(
+            int(bar_open_ms)
+            if bar_open_ms is not None
+            else max(0, int(confirm_close_ms) - int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000)))
+        ),
     )
     return dict(
         kind=kind, signals=[sig], text=text,
+        bar_open_ms=sig["bar_open_ms"],
         delivery_ack_required=True, delivery_status="candidate_review_not_delivery",
         push=False, send_performed=False, transport="none", night_signal=night,
         receipt_protocol="local_operator_v2; review -> send-intent -> actual SendToUser -> ack",
@@ -1511,6 +1787,11 @@ def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None 
     key = cand.pop("_key")
     do_push = bool(cand.pop("_push", True))
     promote_record_only = False
+    sent_dedup = state.setdefault("sent_dedup_keys", {})
+    if not isinstance(sent_dedup, dict):
+        sent_dedup = {}
+        state["sent_dedup_keys"] = sent_dedup
+    dkey = stage_dedup_key(cand)
     if key in state["emitted"]:
         prev = state["emitted"].get(key) or {}
         # A key first written as record-only (push=False, never enqueued) must not permanently
@@ -1528,6 +1809,8 @@ def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None 
             promote_record_only = True
         else:
             return None
+    elif do_push and dkey and dkey in sent_dedup:
+        return None
     # T-72: the written/woken candidate must carry the real push decision. It used to keep the
     # hard-coded push=False from build_stage_candidate, so the notify routine silently dropped
     # delivered-ticket stage notices (e.g. KAITO stage_neck_reclaim_warn 12-18 13:32).
@@ -1545,6 +1828,10 @@ def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None 
         "at": report["run_at"], "path": str(out_path), "kind": cand.get("kind"),
         "push": do_push,
     }
+    if do_push and dkey:
+        sent_dedup[dkey] = {
+            "at": report["run_at"], "key": key, "kind": cand.get("kind"), "push": True,
+        }
     _owner = next((sg.get("source_event_id") for sg in (cand.get("signals") or [])
                    if isinstance(sg, dict) and sg.get("source_event_id")), None)
     if _owner:
@@ -2249,9 +2536,10 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
             continue
         t, o, h, l, cl = _ohlc(b)
         if int(t) >= start_ms:
-            seq.append((int(t), float(o), float(h), float(l), float(cl)))
+            seq.append((int(t), float(o), float(h), float(l), float(cl), _vol(b)))
     if not seq and forming_bar is None and live_last is None:
         return out
+    rs_avg_vol = compute_rs_ltf_vol_baseline(x, bars, ltf_bars, int(ltf_step))
     side_word = "头肩顶做空"
     existing_kinds = {str(c.get("kind") or "") for c in existing or [] if isinstance(c, dict)}
 
@@ -2262,7 +2550,7 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
     already_exit = bool(ticket_state.get("rs_reclaim_exit_emitted")) or bool(existing_kinds & _T85_RS_EXIT_KINDS)
     hit = None
     hit_is_ltf = True
-    for (t, o, h, l, cl) in seq:
+    for (t, o, h, l, cl, _v) in seq:
         if h >= stop_val or cl >= rs_val:
             hit = (t, o, h, l, cl)
             break
@@ -2296,8 +2584,7 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
                 extra_key=f"rs_exit|{NRT.fmt(t)}", push=True,
             ))
             ticket_state["rs_reclaim_exit_emitted"] = True
-        ticket_state["terminal_reason"] = "rs_reclaim_failed"
-        ticket_state["no_more_entry"] = True
+        _mark_ticket_closed(ticket_state, "rs_reclaim_failed", closed_at_ms=cms)
         already_exit = True
 
     # ---- 4b) 盘中未收盘小周期棒 / 实时现价打穿右肩即时预警（不等小周期收盘，不要求先3根回攻颈线）----
@@ -2336,8 +2623,7 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
                         extra_key=f"rs_exit|{NRT.fmt(bar_open_ms)}", push=True,
                     ))
                     ticket_state["rs_reclaim_exit_emitted"] = True
-                    ticket_state["terminal_reason"] = "rs_reclaim_failed"
-                    ticket_state["no_more_entry"] = True
+                    _mark_ticket_closed(ticket_state, "rs_reclaim_failed", closed_at_ms=now_ms)
                     already_exit = True
                 elif pierce_px >= rs_val:
                     # 盘中打穿右肩但尚未触及官方止损：立即发出未收盘预警，每根小周期棒严格去重一次
@@ -2386,9 +2672,20 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
     reclaim_bar = None
     if ticket_state.get("neck_reclaim_confirmed") and ticket_state.get("neck_reclaim_close_ms"):
         reclaim_cms = int(ticket_state["neck_reclaim_close_ms"])
-    for idx, (t, o, h, l, cl) in enumerate(seq):
+    def _vol_note(vi: dict) -> str:
+        vr = vi.get("vol_ratio_rs")
+        if vr is None:
+            return ""
+        if vi.get("strong_vol_attack"):
+            return f" ⚠️ 强放量反攻警示（当前小周期量能为右肩均量 {vr:.2f} 倍且实体站稳）。"
+        if vi.get("shrinking_rejected"):
+            return f" 量能佐证：小周期缩量受阻（量能为右肩均量 {vr:.2f} 倍，收回归突破方向）。"
+        return f" 量能佐证：当前小周期量能为右肩均量 {vr:.2f} 倍。"
+
+    for idx, (t, o, h, l, cl, v_bar) in enumerate(seq):
         nk = neck_at(x, t)
         cms = _cms(t)
+        vi = analyze_ltf_retest_vol_and_body(o, h, l, cl, v_bar, rs_avg_vol)
         if h < nk:
             departed = True
             in_episode = False
@@ -2401,16 +2698,18 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
                 body = (
                     f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 小周期（{lab}）已开始回攻颈线："
                     f"{lab} {NRT.fmt(t)} 最高 {h:.12g} 触及/进入颈线区（外延颈 {nk:.12g}）。"
-                    f"正在观察是回攻成功还是失败，暂不加仓。只通知不下单。"
+                    f"正在观察是回攻成功还是失败，暂不加仓。{_vol_note(vi)}只通知不下单。"
                 )
-                out.append(build_stage_candidate(
+                c_st = build_stage_candidate(
                     kind="stage_ltf_neck_retest_start", x=x,
                     stage="回攻颈线",
                     entry_hint="暂不加仓",
                     situation="正在观察是回攻成功还是失败，暂不加仓",
-                    body=body, confirm_close_ms=cms,
+                    body=body, confirm_close_ms=cms, bar_open_ms=t,
                     extra_key=key_ep, push=True,
-                ))
+                )
+                c_st["ltf_vol_vs_rs"] = vi
+                out.append(c_st)
             if str(episode) not in done:
                 ticket_state["t85_start_episodes"] = list(done) + [str(episode)]
         # ---- 2) 小周期连续3根收盘站回颈线内侧 ----
@@ -2433,21 +2732,23 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
                         f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 小周期（{lab}）回攻颈线成功："
                         f"小周期（{lab}）连续3根收盘站回颈线内侧，完成于 {NRT.fmt(cms)}，"
                         f"收盘 {cl:.12g}，外延颈 {nk:.12g}。"
-                        f"持仓预警、不加仓，开始紧盯右肩（右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}）。只通知不下单。"
+                        f"持仓预警、不加仓，开始紧盯右肩（右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}）。{_vol_note(vi)}只通知不下单。"
                     )
-                    out.append(build_stage_candidate(
+                    c_rc = build_stage_candidate(
                         kind="stage_ltf_neck_reclaim_success", x=x,
                         stage="回攻颈线成功（持仓风险警告）",
                         entry_hint="持仓预警、不加仓",
                         situation="连续3根收盘站回颈线内侧，回攻颈线成功，开始紧盯右肩",
-                        body=body, confirm_close_ms=cms,
+                        body=body, confirm_close_ms=cms, bar_open_ms=t,
                         extra_key=f"ltf_reclaim|{NRT.fmt(t)}", push=True,
-                    ))
+                    )
+                    c_rc["ltf_vol_vs_rs"] = vi
+                    out.append(c_rc)
 
-    # ---- 5) 回攻颈线成功后：回攻右肩失败 ----
-    if reclaim_cms is not None and not ticket_state.get("t85_rs_reject_emitted") and not already_exit:
+    # ---- 5) 回攻颈线成功后：回攻右肩（区分强放量反攻警示 vs 缩量受阻回攻右肩失败）----
+    if reclaim_cms is not None and not ticket_state.get("t85_rs_reject_emitted") and not ticket_state.get("t85_rs_strong_vol_warned") and not already_exit:
         prior_reject = bool(ticket_state.get("branch_b_second_hinted")) or "stage_rs_reject_second_entry" in existing_kinds
-        for (t, o, h, l, cl) in seq:
+        for (t, o, h, l, cl, v_bar) in seq:
             cms = _cms(t)
             if cms < reclaim_cms:
                 continue
@@ -2456,6 +2757,30 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
             touched = h >= rs_val or (rs_real > 0 and 0 <= (rs_val - h) <= _T85_RS_NEAR * rs_real)
             if not touched:
                 continue
+            vi = analyze_ltf_retest_vol_and_body(o, h, l, cl, v_bar, rs_avg_vol)
+            if vi.get("strong_vol_attack"):
+                ticket_state["t85_rs_strong_vol_warned"] = True
+                ticket_state["t85_rs_strong_vol_bar"] = NRT.fmt(t)
+                if cms > cut_ms:
+                    vr = vi["vol_ratio_rs"]
+                    body = (
+                        f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · ⚠️ 强放量反攻警示："
+                        f"回攻颈线成功后，小周期（{lab}）{NRT.fmt(t)} 逼近/测试右肩区域"
+                        f"（最高 {h:.12g}，收盘 {cl:.12g}，右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}），"
+                        f"当前小周期量能为右肩均量 {vr:.2f} 倍且实体站稳，严禁视为回攻右肩失败！"
+                        f"禁加仓，高度警惕扫右肩/打损风险，紧盯官方止损。只通知不下单。"
+                    )
+                    c_sv = build_stage_candidate(
+                        kind="stage_ltf_rs_strong_vol_warn", x=x,
+                        stage="回攻颈线成功（持仓风险警告）",
+                        entry_hint="禁加仓、警惕打损",
+                        situation=f"⚠️ 强放量反攻警示（当前小周期量能为右肩均量 {vr:.2f} 倍且实体站稳），禁加仓",
+                        body=body, confirm_close_ms=cms, bar_open_ms=t,
+                        extra_key=f"t85rssv|{NRT.fmt(t)}", push=True,
+                    )
+                    c_sv["ltf_vol_vs_rs"] = vi
+                    out.append(c_sv)
+                break
             ticket_state["t85_rs_reject_emitted"] = True
             ticket_state["t85_rs_reject_bar"] = NRT.fmt(t)
             if cms > cut_ms and not prior_reject:
@@ -2464,16 +2789,18 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
                     f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 回攻右肩失败："
                     f"回攻颈线成功后，小周期（{lab}）{NRT.fmt(t)} {pierced}未触及官方止损"
                     f"（最高 {h:.12g}，收盘 {cl:.12g}，右肩 {rs_val:.12g}，官方止损 {stop_val:.12g}），收盘守在右肩安全侧。"
-                    f"回攻右肩失败（右肩防线守住、未触及官方止损），仅观察、不加仓，等待二次破颈再看正式仓。只通知不下单。"
+                    f"回攻右肩失败（右肩防线守住、未触及官方止损），仅观察、不加仓，等待二次破颈再看正式仓。{_vol_note(vi)}只通知不下单。"
                 )
-                out.append(build_stage_candidate(
+                c_rj = build_stage_candidate(
                     kind="stage_rs_reject_second_entry", x=x,
                     stage="回攻颈线成功（继续跟踪）",
                     entry_hint="仅观察、不加仓",
                     situation="回攻右肩失败（右肩防线守住、未触及官方止损），仅观察、不加仓，等待二次破颈再看正式仓",
-                    body=body, confirm_close_ms=cms,
+                    body=body, confirm_close_ms=cms, bar_open_ms=t,
                     extra_key=f"t85rsrej|{NRT.fmt(t)}", push=True,
-                ))
+                )
+                c_rj["ltf_vol_vs_rs"] = vi
+                out.append(c_rj)
             break
     return out
 
@@ -2482,6 +2809,8 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
 def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     x = _ensure_fib_ext(x)
     """Return stage candidate dicts (may include push=False record-only)."""
+    if _is_ticket_closed(ticket_state):
+        return []
     # resolve RS high from bars at rs_t if needed
     rs = x.get("rs")
     if bars:
@@ -2504,13 +2833,16 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
     if ticket_state.get("first_entry_hinted") and not ticket_state.get("valid_break_confirmed"):
         ticket_state["valid_break_confirmed"] = True
     if not ticket_state.get("valid_break_confirmed"):
+        if bars and path_reached_fib10(x, bars):
+            ticket_state["reached_fib10"] = True
+            _mark_ticket_closed(ticket_state, "missed_reached_fib10")
+            return []
         hit_stop = False
         if bars:
             for _b in bars:
                 _bt, _bo, _bh, _bl, _bc = _ohlc(_b)
                 if int(_bt) > int(x["tb"]) and _bh >= float(x["stop"]):
-                    ticket_state["terminal_reason"] = "invalidated_before_valid_break"
-                    ticket_state["no_more_entry"] = True
+                    _mark_ticket_closed(ticket_state, "invalidated_before_valid_break")
                     hit_stop = True
                     break
         if not hit_stop:
@@ -2556,24 +2888,18 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             lo, hi = min(float(f1), float(f1272)), max(float(f1), float(f1272))
             in_band = lo <= float(three["close"]) <= hi
         too_late = reached_fib or (in_band and reached_fib) or (reached_fib and in_band)
-        # t540: 三根完成时已经走到 fib 1～1.272 → 不入场
-        if three["near"] and (reached_fib or in_band) and not first_hinted and not ticket_state.get("too_late_recorded"):
-            body = (
-                f"{x['exchange']} {x['symbol']} {x['tf']}："
-                f"连续3根收盘在颈下完成于 {three['complete_bar']}，但当时已到斐波那契1.0或收盘落在1.0～1.272，"
-                f"来不及入场。收盘 {three['close']}。只记录/通知说明，不提示入场。只通知不下单。"
-            )
-            out.append(build_stage_candidate(
-                kind="stage_three_close_too_late", x=x,
-                stage="不入场（三根确认时已到斐波那契1.0～1.272）",
-                entry_hint="不再入场",
-                situation="三根站稳但已到指引区间，来不及入场",
-                body=body, confirm_close_ms=three["complete_close_ms"],
-                extra_key=three["complete_bar"], push=True,
-            ))
+        # T-93（三栋 2026-12-20 09:46 拍板）：未入场前先触及斐波那契 1.0，直接视为错失机会静默作废终结，
+        # 不推送任何通知、不进入小周期跟踪池（无论收盘离颈线近或远）。
+        if not (first_hinted or second_hinted or third_hinted) and (reached_fib or (not three["near"] and path_reached_fib10(x, bars))):
+            ticket_state["reached_fib10"] = True
             ticket_state["too_late_recorded"] = True
-            ticket_state["no_more_entry"] = True
-            no_more_entry = True
+            _mark_ticket_closed(ticket_state, "missed_reached_fib10", closed_at_ms=three["complete_close_ms"])
+            return []
+        if three["near"] and in_band and not first_hinted and not ticket_state.get("too_late_recorded"):
+            ticket_state["reached_fib10"] = True
+            ticket_state["too_late_recorded"] = True
+            _mark_ticket_closed(ticket_state, "missed_reached_fib10", closed_at_ms=three["complete_close_ms"])
+            return []
         elif three["near"] and not first_hinted and not no_more_entry and not reached_fib and not in_band:
             # T-62: first-entry quant gate (HTF 3-close quality + LTF no strong reverse)
             q1 = _first_entry_quant_gate(x, bars, three)
@@ -2745,17 +3071,31 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
         ticket_state["neck_reclaim_close_ms"] = above["complete_close_ms"]
         ticket_state["retest_success_open"] = True
 
-    # --- fib guides ---
+    # T-93：若仍未提示任何入场但实时 K 线已先触及 fib 1.0，直接静默作废终结，不发后续通知、不进小周期池
+    if not (first_hinted or second_hinted or third_hinted) and path_reached_fib10(x, bars):
+        ticket_state["reached_fib10"] = True
+        _mark_ticket_closed(ticket_state, "missed_reached_fib10")
+        return []
+
+    # --- fib guides (仅已入场/已提示入场后推送) ---
     for hit in fib_hits(x, bars):
         if hit["name"] in fib_done:
             continue
         if hit["confirm_close_ms"] <= cut_ms:
             continue
+        if not (first_hinted or second_hinted or third_hinted):
+            if hit["name"] == "1.0":
+                ticket_state["reached_fib10"] = True
+                _mark_ticket_closed(ticket_state, "missed_reached_fib10", closed_at_ms=hit["confirm_close_ms"])
+            break
         partial = ""
-        if hit["name"] == "1.0" and (first_hinted or second_hinted or third_hinted):
-            partial = "已提示入场，可考虑部分止盈（只通知，不替他减仓）。"
-        elif hit["name"] == "1.0" and not first_hinted:
-            partial = "尚未入场；此后若再回攻，不再入场。"
+        if hit["name"] == "1.0":
+            partial = (
+                "已提示入场，未到官方 TP1 前触及斐波那契 1.0："
+                "可先部分止盈落袋并将剩余仓位止损移至保本（或紧盯站回线）；"
+                "若小周期出现放量实体反攻颈线，建议果断全平保利润"
+                "（官方 TP1/TP2 与官方止损底线不动，只通知不下单）。"
+            )
         body = (
             f"{x['exchange']} {x['symbol']} {x['tf']} 斐波那契 {hit['name']}："
             f"{hit['word']}。{hit['bar']} 最低 {hit['low']} 触及指引位 {hit['level']}。"
@@ -2997,6 +3337,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         body=body, confirm_close_ms=confirm_close_ms,
                         extra_key=f"{ep.get('n')}|{ep.get('start_bar')}", push=True,
                     ))
+                    _mark_ticket_closed(ticket_state, "retest_success_exit", closed_at_ms=confirm_close_ms)
                 else:
                     body = (
                         f"{x['exchange']} {x['symbol']} {x['tf']} 回攻颈线成功（学习案例）：{detail}。"
@@ -3130,8 +3471,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                               "hit_stop": bool(_h >= stop_val), "broke_rs": bool(_cl >= rs_val)}
                     break
         if b1_hit is not None:
-            ticket_state["terminal_reason"] = "rs_reclaim_failed"
-            ticket_state["no_more_entry"] = True
+            _mark_ticket_closed(ticket_state, "rs_reclaim_failed", closed_at_ms=b1_hit["cms"])
             no_more_entry = True
             if b1_hit["cms"] > cut_ms and not ticket_state.get("rs_reclaim_exit_emitted"):
                 why_b1 = "触及官方止损" if b1_hit["hit_stop"] else "对应周期收盘站破右肩"
@@ -4441,21 +4781,31 @@ def ticket_from_signal_row(
     }
 
 
-def attach_stage_chart_spec(x: dict, cands: list) -> None:
-    """T-84: put a compact chart_spec (front key) on every stage candidate + its signal."""
+def attach_stage_chart_spec(x: dict, cands: list, bars: list | None = None) -> None:
+    """T-84/T-93: attach compact chart_spec (front key) with dynamically refreshed last_open_ms."""
     import chart_payload_spec as _CPS
     spec = x.get("chart_spec") if isinstance(x.get("chart_spec"), dict) else None
     if spec is None:
         spec = _CPS.spec_from_ticket(x)
     if not isinstance(spec, dict):
         return
+    tf = str(spec.get("tf") or x.get("tf") or "15m").lower()
+    step = int(x.get("step") or STEP.get(tf, 900_000))
+    if bars is None and isinstance(x.get("_eval_bars"), list):
+        bars = x.get("_eval_bars")
+    base_last = int(spec.get("last_open_ms") or 0)
+    bars_last = int(bars[-1][0]) if bars else 0
     for c in cands or []:
         if not isinstance(c, dict):
             continue
-        _CPS.put_front(c, "chart_spec", spec)
+        c_spec = dict(spec)
+        cms = _cand_confirm_ms(c)
+        trig_last = (((cms - 1) // step) * step) if (cms > 0 and step > 0) else 0
+        c_spec["last_open_ms"] = max(base_last, bars_last, trig_last)
+        _CPS.put_front(c, "chart_spec", c_spec)
         for sg in c.get("signals") or []:
             if isinstance(sg, dict):
-                _CPS.attach_front(sg, spec)
+                _CPS.attach_front(sg, dict(c_spec))
 
 
 def register_delivered_tickets(
@@ -4527,7 +4877,7 @@ def list_active_tickets(now_ms: int | None = None) -> list[dict]:
     for x in tracked:
         tid = str(x.get("event_id") or "")
         st_rec = tickets_st.get(tid) or {}
-        if _is_terminal_reason(st_rec.get("terminal_reason")):
+        if _is_ticket_closed(st_rec):
             continue
         if not _is_contract_tradable(x.get("exchange"), x.get("symbol")):
             continue
@@ -5001,10 +5351,17 @@ def _append_post_entry_reclaim_candidates(
 ) -> list[dict]:
     """Emit T-90 layered reclaim warning / decisive early-exit candidates after valid break confirmation."""
     valid_ms = int(ticket_state.get("valid_break_confirm_ms") or 0)
-    if valid_ms <= 0 or ticket_state.get("terminal_reason"):
+    if valid_ms <= 0:
+        return cands
+    if ticket_state.get("closed_reason") == "missed_reached_fib10":
         return cands
     existing_kinds = {str(c.get("kind") or "") for c in cands or [] if isinstance(c, dict)}
-    if existing_kinds & _T85_RS_EXIT_KINDS:
+    _rs_exit_cms = [
+        _cand_confirm_ms(c) for c in (cands or [])
+        if isinstance(c, dict) and str(c.get("kind") or "") in _T85_RS_EXIT_KINDS
+    ]
+    _earliest_rs_exit = min(_rs_exit_cms) if _rs_exit_cms else None
+    if _is_ticket_closed(ticket_state) and _earliest_rs_exit is None:
         return cands
 
     side = _ticket_side(x)
@@ -5024,6 +5381,8 @@ def _append_post_entry_reclaim_candidates(
     bar_step = step if res.get("is_htf") else int(ltf_step or step)
     cms = bar_ms + bar_step
     if cms <= cut_ms:
+        return cands
+    if _earliest_rs_exit is not None and cms >= _earliest_rs_exit:
         return cands
 
     side_word = "倒头肩做多" if side == "long" else "头肩顶做空"
@@ -5050,7 +5409,13 @@ def _append_post_entry_reclaim_candidates(
             extra_key=f"reclaim_exit|{res.get('rule')}|{NRT.fmt(bar_ms)}", push=True,
         )
         cand["t90_reclaim_layer"] = res
+        cand["bar_open_ms"] = bar_ms
+        for _sg in cand.get("signals") or []:
+            if isinstance(_sg, dict):
+                _sg["bar_open_ms"] = bar_ms
         ticket_state["t90_reclaim_exit_keys"] = list(done | {dedup_key})
+        if res.get("action") == "full_exit" or res.get("is_htf"):
+            _mark_ticket_closed(ticket_state, "htf_reclaim_early_exit", closed_at_ms=cms)
         cands = list(cands) + [cand]
     elif lvl == "warn":
         done = set(ticket_state.get("t90_reclaim_warn_keys") or [])
@@ -5132,6 +5497,8 @@ def evaluate_tier34_add_gate(
 
 def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     """Dispatch: 头肩顶做空 uses the original logic; 倒头肩做多 uses the T-53 price mirror."""
+    if _is_ticket_closed(ticket_state):
+        return []
     cands = (
         evaluate_ihs_long_ticket(x, bars, cut_ms, ticket_state)
         if is_ihs_long(x)
@@ -5139,9 +5506,40 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
     )
     cands = t87_annotate_low_volume_break(x, bars, cands)
     cands = _append_post_entry_reclaim_candidates(x, bars, cut_ms, ticket_state, cands)
+    # T-93 大小周期分工去重：已由小周期覆盖的回攻颈线/右肩观察，大周期不再重复发同类观察通知
+    _has_ltf_reclaim = bool(
+        ticket_state.get("t85_ltf_reclaim_emitted")
+        or ticket_state.get("ltf_neck_reclaim_confirmed")
+        or any(isinstance(c, dict) and c.get("kind") == "stage_ltf_neck_reclaim_success" for c in cands)
+    )
+    _has_ltf_strong_vol = bool(
+        ticket_state.get("t85_rs_strong_vol_warned")
+        or any(isinstance(c, dict) and c.get("kind") == "stage_ltf_rs_strong_vol_warn" for c in cands)
+    )
+    _has_ltf_rs_reject = bool(ticket_state.get("t85_rs_reject_emitted"))
+    filtered = []
+    for c in cands:
+        if not isinstance(c, dict):
+            continue
+        k = str(c.get("kind") or "")
+        if _has_ltf_reclaim and k == "stage_neck_reclaim_warn":
+            continue
+        if _has_ltf_strong_vol and k == "stage_rs_reject_second_entry":
+            continue
+        if _has_ltf_rs_reject and k == "stage_rs_reject_second_entry":
+            _key_s = str(c.get("_key") or "")
+            _sid_s = str(((c.get("signals") or [{}])[0]).get("signal_id") or "")
+            if "rsrej35|" in _key_s or "rsrej35|" in _sid_s:
+                continue
+        filtered.append(c)
+    step_ms = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
+    cands = order_and_dedup_stage_candidates(filtered, ticket_id=str(x.get("event_id") or ""), step_ms=step_ms)
     _extra_annotate = [
         c for c in cands
-        if isinstance(c, dict) and c.get("kind") in (T86_INTRABAR_RS_KIND, "stage_reclaim_warn_no_add", "stage_reclaim_early_exit")
+        if isinstance(c, dict) and c.get("kind") in (
+            T86_INTRABAR_RS_KIND, "stage_reclaim_warn_no_add", "stage_reclaim_early_exit",
+            "stage_ltf_rs_strong_vol_warn",
+        )
     ]
     if _extra_annotate:
         try:
@@ -5149,10 +5547,10 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
             _RRT.annotate_stage_candidates(x, bars, ticket_state, _extra_annotate)
         except Exception:
             pass
-        try:
-            attach_stage_chart_spec(x, _extra_annotate)
-        except Exception:
-            pass
+    try:
+        attach_stage_chart_spec(x, cands, bars=bars)
+    except Exception:
+        pass
     return cands
 
 def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = False,
@@ -5266,7 +5664,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             ticket_state["tp1_hit_recorded"] = True
             ticket_state.pop("terminal_reason", None)
             ticket_state.pop("terminal_at", None)
-        if _is_terminal_reason(ticket_state.get("terminal_reason")):
+        if _is_ticket_closed(ticket_state):
             skipped_terminal += 1
             continue
         if now_ms > int(x["tb"]) + (NRT.HORIZON_BARS + 8) * int(x["step"]):
@@ -5296,11 +5694,19 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
         except Exception:
             pass
         cands = t87_annotate_low_volume_break(x, bars, cands)  # T-87：评分行补齐后再核一次量能分（幂等，只标注）
-        try:  # T-84：阶段通知附图——精简 chart_spec 放 signal 最前（截断也不丢），只画图不改判定
+        try:  # T-84/T-93：阶段通知附图——精简 chart_spec 放 signal 最前并动态刷新 last_open_ms
+            x["_eval_bars"] = bars
             attach_stage_chart_spec(x, cands)
         except Exception:
             pass
+        finally:
+            x.pop("_eval_bars", None)
         cands = apply_stale_backfill_guard(cands, x, now_ms, bars=bars)
+        cands = order_and_dedup_stage_candidates(
+            cands,
+            ticket_id=str(tid),
+            step_ms=int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000)),
+        )
         cur_term = ticket_state.get("terminal_reason")
         term = cur_term if _is_terminal_reason(cur_term) else _detect_terminal_reason(x, bars, now_ms)
         if term:

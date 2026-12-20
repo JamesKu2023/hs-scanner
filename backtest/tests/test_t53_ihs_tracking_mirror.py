@@ -165,7 +165,7 @@ def test_retest_success_without_hint_is_learning_case():
 def test_fib_guides_upward_and_computed_when_missing():
     bars = _pre(5) + [_bar(TB, 100, 100.1, 98.0, 98.5), _bar(TB + STEP, 98.5, 98.6, 94.5, 95.0),
                       _bar(TB + 2 * STEP, 95.0, 95.2, 91.5, 92.0)]
-    cs, cl, _, _ = _run_pair(bars, {})
+    cs, cl, _, _ = _run_pair(bars, {"first_entry_hinted": True, "valid_break_confirmed": True})
     assert "stage_fib_1.0" in _kinds(cs) and "stage_fib_1.0" in _kinds(cl)
     t = next(k["text"] for k in cl if k["kind"] == "stage_fib_1.0")
     assert "恭喜" in t and "最高 105.5 触及指引位 105" in t, t
@@ -177,7 +177,7 @@ def test_fib_guides_upward_and_computed_when_missing():
     x = _long_x(fib_ext=None, row={"side": "long", "pattern": "ihs", "head_low": 96.0, "y2": 100.0, "rs_low": 98.0})
     lb = [_flip_bar(b) for b in bars]
     with mock.patch.object(S, "format_size_block", return_value="仓位核算"):
-        cl2 = S.evaluate_ticket(x, lb, 0, {})
+        cl2 = S.evaluate_ticket(x, lb, 0, {"first_entry_hinted": True, "valid_break_confirmed": True})
     assert "stage_fib_1.0" in _kinds(cl2), _kinds(cl2)
 
 

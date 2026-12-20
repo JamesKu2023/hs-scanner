@@ -143,7 +143,7 @@ def _stale_cands(x):
         ("stage_neck_reclaim_warn", "回攻颈线成功", _cst(18, 15), "18:00"),
         ("stage_second_entry_hint", "回攻颈线失败（提示第二次入场，加仓，可亏30）", _cst(18, 30), "18:15"),
         ("stage_rs_reject_second_entry", "回攻颈线成功（继续跟踪）", _cst(18, 45), "18:30"),
-        ("stage_rs_reclaim_exit", "建议离场（反攻右肩失败/止损）", _cst(19, 0), "18:45"),
+        ("stage_rs_reclaim_exit", "建议离场（反攻右肩失败/止损）", _cst(20, 30), "20:15"),
         ("stage_time_floor_exit", "建议离场（时间托底）", _cst(19, 45), "19:30"),
         ("stage_fib_1.0", "第一指引位（斐波那契1.0）", _cst(19, 0), "18:45"),
         ("stage_fib_1.272", "第二指引位（斐波那契1.272）", _cst(19, 15), "19:00"),

@@ -179,7 +179,7 @@ def test_fib_guidance_pushed_when_ltf_fails_both_sides():
         _bar(T0 + 2 * STEP, 95.5, 95.8, 89.5, 90.5),   # short: low 89.5 <= fib 1.0 90.0
         _bar(T0 + 3 * STEP, 90.5, 90.8, 83.0, 84.0),   # passes 1.272 / 1.618
     ]
-    cs, cl = _eval_both(bars, {}, {})
+    cs, cl = _eval_both(bars, {"first_entry_hinted": True, "valid_break_confirmed": True}, {"first_entry_hinted": True, "valid_break_confirmed": True})
     for cands in (cs, cl):
         fibs = [c for c in cands if str(c.get("kind", "")).startswith("stage_fib_")]
         assert fibs, [c.get("kind") for c in cands]
