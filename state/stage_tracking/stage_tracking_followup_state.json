@@ -800,6 +800,65 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_reclaim_success|1c7ca82f82bfcdb99ec6bd77": {
+   "at": "2026-12-20T17:45:57+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_reclaim_success_1c7ca82f82bfcdb99ec6bd77.json",
+   "kind": "stage_ltf_neck_reclaim_success",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-b23fdbbe2c84cc925d25f1d38d771894",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T17:46:02+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_high_vol_up_warn|08c9ecdc21dd28c56b1341d9": {
+   "at": "2026-12-20T17:45:57+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_08c9ecdc21dd28c56b1341d9.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": false,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656"
+  },
+  "stage|stage_ltf_neck_retest_start|641e103c1dd843135f369147": {
+   "at": "2026-12-20T17:45:57+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_641e103c1dd843135f369147.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-55467db657442798a264abd348a5933f",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T17:46:03+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|0fc8acfa323fbe354e7e6f3d": {
+   "at": "2026-12-20T17:45:57+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_0fc8acfa323fbe354e7e6f3d.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-0685f9cf8686419ae9fdfa5a9bf6fb3f",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T17:46:03+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|75ce30fba00a5249ef5cbce0": {
+   "at": "2026-12-20T17:45:57+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_75ce30fba00a5249ef5cbce0.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-5788405015ace3d2375231ee266bfe9d",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T17:46:04+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -1261,11 +1320,14 @@
    "post_neck_extreme_bar": "12-20 15:00",
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [
-    "12-20 16:00"
+    "12-20 16:00",
+    "12-20 16:30"
    ],
    "t85_start_episodes": [
     "1",
-    "2"
+    "2",
+    "3",
+    "4"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_single_close_beyond_reclaim|1797751800000",
@@ -1309,8 +1371,13 @@
    "third_entry_hinted": true,
    "retest_dip_observed": true,
    "t90_reclaim_exit_keys": [
-    "htf_close_beyond_reclaim_line|1797753600000"
-   ]
+    "htf_close_beyond_reclaim_line|1797753600000",
+    "htf_close_beyond_reclaim_line|1797758100000"
+   ],
+   "t85_ltf_reclaim_emitted": true,
+   "ltf_neck_reclaim_confirmed": true,
+   "ltf_neck_reclaim_close_ms": 1797754500000,
+   "ltf_neck_reclaim_bar": "12-20 16:10"
   }
  },
  "delivered_tickets": {
@@ -1685,6 +1752,30 @@
   "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_reclaim_early_exit|1797753600000": {
    "at": "2026-12-20T16:17:42+08:00",
    "key": "stage|stage_reclaim_early_exit|d5058060494a311fd2622b62",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_ltf_neck_reclaim_success|1797754200000": {
+   "at": "2026-12-20T17:45:57+08:00",
+   "key": "stage|stage_ltf_neck_reclaim_success|1c7ca82f82bfcdb99ec6bd77",
+   "kind": "stage_ltf_neck_reclaim_success",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_ltf_neck_retest_start|1797757500000": {
+   "at": "2026-12-20T17:45:57+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|641e103c1dd843135f369147",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_ltf_neck_retest_start|1797758100000": {
+   "at": "2026-12-20T17:45:57+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|0fc8acfa323fbe354e7e6f3d",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_reclaim_early_exit|1797758100000": {
+   "at": "2026-12-20T17:45:57+08:00",
+   "key": "stage|stage_reclaim_early_exit|75ce30fba00a5249ef5cbce0",
    "kind": "stage_reclaim_early_exit",
    "push": true
   }
