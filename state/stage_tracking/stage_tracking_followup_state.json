@@ -761,6 +761,32 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|a574e21d94ff42bc143b0fa0": {
+   "at": "2026-12-20T16:09:58+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_a574e21d94ff42bc143b0fa0.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-1f97f09aac48a97803e5fac107ed12bf",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T16:10:04+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|f9e1fb7d835e92b9f8348c6e": {
+   "at": "2026-12-20T16:09:58+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_f9e1fb7d835e92b9f8348c6e.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-0629c19b2c6c9010740833af79592943",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T16:10:05+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -1223,11 +1249,13 @@
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [],
    "t85_start_episodes": [
-    "1"
+    "1",
+    "2"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_single_close_beyond_reclaim|1797751800000",
-    "ltf_wick_pierce_reclaim|1797752100000"
+    "ltf_wick_pierce_reclaim|1797752100000",
+    "ltf_single_close_beyond_reclaim|1797753600000"
    ],
    "retest_started": true,
    "retest_start_bar_ms": 1797751800000,
@@ -1621,6 +1649,18 @@
    "at": "2026-12-20T16:00:17+08:00",
    "key": "stage|stage_third_entry_hint|b737392ab0e3f5365db11297",
    "kind": "stage_third_entry_hint",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_ltf_neck_retest_start|1797753600000": {
+   "at": "2026-12-20T16:09:58+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|a574e21d94ff42bc143b0fa0",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_reclaim_warn_no_add|1797753000000": {
+   "at": "2026-12-20T16:09:58+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|f9e1fb7d835e92b9f8348c6e",
+   "kind": "stage_reclaim_warn_no_add",
    "push": true
   }
  }
