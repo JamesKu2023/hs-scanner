@@ -708,6 +708,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_first_entry_hint|118b47007d4a826616d24ccf": {
+   "at": "2026-12-20T15:49:38+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_first_entry_hint_118b47007d4a826616d24ccf.json",
+   "kind": "stage_first_entry_hint",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-70fd0c3e3a6609bdb0a484ba35a11153",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T15:49:45+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -1118,33 +1131,33 @@
   "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656": {
    "t57b_stages": {
     "15": {
-     "price": 0.2884,
-     "confirm_close_ms": 1797751800000,
+     "price": 0.2902,
+     "confirm_close_ms": 1797749100000,
      "stop": 0.30419999999999997,
-     "locked": "11",
-     "size": "615"
+     "locked": "12",
+     "size": "692"
     },
     "1": {
-     "price": 0.2884,
-     "confirm_close_ms": 1797751800000,
+     "price": 0.2902,
+     "confirm_close_ms": 1797749100000,
      "stop": 0.30419999999999997,
-     "locked": "11",
-     "size": "615"
+     "locked": "12",
+     "size": "692"
     }
    },
    "valid_break_confirmed": true,
    "valid_break_confirm_ms": 1797751800000,
    "valid_break_basis": "htf_3_close",
    "wave1_fib618": {
-    "rs_extreme": 0.3011,
-    "wave1_extreme": 0.2856,
-    "entry_618": 0.29517899999999997,
-    "entry_50": 0.29335
+    "rs_extreme": 0.3008,
+    "wave1_extreme": 0.2883,
+    "entry_618": 0.296025,
+    "entry_50": 0.29455
    },
    "left_recorded": true,
    "post_neck_extreme": 0.2856,
    "post_neck_extreme_bar": "12-20 15:00",
-   "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
+   "retest_final": "回攻触及未决（窗口结束，未收盘站上也未整根回落）",
    "hv_warn_bars": [],
    "t85_start_episodes": [
     "1"
@@ -1155,7 +1168,20 @@
    ],
    "retest_started": true,
    "retest_start_bar_ms": 1797751800000,
-   "retest_start_bar": "12-20 15:30"
+   "retest_start_bar": "12-20 15:30",
+   "first_entry_hinted": true,
+   "first_entry_bar": "12-20 14:30",
+   "first_entry_close_ms": 1797749100000,
+   "post_neck_extreme_blocked": {
+    "bar": "12-20 15:00",
+    "close": 0.2859,
+    "moved_ratio": 0.18247481467401605,
+    "rr_inc": 0.9792805100182187,
+    "ok_75": true,
+    "ok_rr": false,
+    "trigger_level": "htf",
+    "trigger_tf": "15m"
+   }
   }
  },
  "delivered_tickets": {
@@ -1495,6 +1521,12 @@
    "at": "2026-12-20T15:47:51+08:00",
    "key": "stage|stage_reclaim_warn_no_add|880a494e5b47767a44109c4f",
    "kind": "stage_reclaim_warn_no_add",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_first_entry_hint|1797748200000": {
+   "at": "2026-12-20T15:49:38+08:00",
+   "key": "stage|stage_first_entry_hint|118b47007d4a826616d24ccf",
+   "kind": "stage_first_entry_hint",
    "push": true
   }
  }
