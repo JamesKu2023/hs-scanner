@@ -787,6 +787,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|d5058060494a311fd2622b62": {
+   "at": "2026-12-20T16:15:05+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_d5058060494a311fd2622b62.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656",
+   "notification_id": "notification-3482710723b4048a48eb0650c526d971",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-20T16:15:10+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -1247,7 +1260,9 @@
    "post_neck_extreme": 0.2856,
    "post_neck_extreme_bar": "12-20 15:00",
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
-   "hv_warn_bars": [],
+   "hv_warn_bars": [
+    "12-20 16:00"
+   ],
    "t85_start_episodes": [
     "1",
     "2"
@@ -1291,7 +1306,17 @@
     "moved_ratio": 0.05930431476905369,
     "rr_inc": 1.3218482905983007
    },
-   "third_entry_hinted": true
+   "third_entry_hinted": true,
+   "retest_dip_observed": true,
+   "t90_reclaim_exit_keys": [
+    "htf_close_beyond_reclaim_line|1797753600000"
+   ],
+   "closed": true,
+   "closed_reason": "htf_reclaim_early_exit",
+   "terminal_reason": "htf_reclaim_early_exit",
+   "no_more_entry": true,
+   "closed_at_ms": 1797754500000,
+   "terminal_at": "2026-12-20T16:15:10+08:00"
   }
  },
  "delivered_tickets": {
@@ -1661,6 +1686,12 @@
    "at": "2026-12-20T16:09:58+08:00",
    "key": "stage|stage_reclaim_warn_no_add|f9e1fb7d835e92b9f8348c6e",
    "kind": "stage_reclaim_warn_no_add",
+   "push": true
+  },
+  "evt-6ea664ea5951d850efe86d6a7d0b05ffee2758c39244569d6131567ab4fa6656|stage_reclaim_early_exit|1797753600000": {
+   "at": "2026-12-20T16:15:05+08:00",
+   "key": "stage|stage_reclaim_early_exit|d5058060494a311fd2622b62",
+   "kind": "stage_reclaim_early_exit",
    "push": true
   }
  }
