@@ -5694,6 +5694,11 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
         except Exception:
             pass
         cands = t87_annotate_low_volume_break(x, bars, cands)  # T-87：评分行补齐后再核一次量能分（幂等，只标注）
+        try:  # T-97：封版前轻量标注（弱结构黄灯/分阶段量能/BTC 大盘/夜盘免盯盘），只标注不拦单
+            import freeze_annotations as _FZA
+            cands = _FZA.annotate_candidates(x, bars, cands)
+        except Exception:
+            pass
         try:  # T-84/T-93：阶段通知附图——精简 chart_spec 放 signal 最前并动态刷新 last_open_ms
             x["_eval_bars"] = bars
             attach_stage_chart_spec(x, cands)
