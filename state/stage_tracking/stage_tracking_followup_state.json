@@ -1377,6 +1377,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|20ecd03466102d1074368e27": {
+   "at": "2026-12-22T05:16:24+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_20ecd03466102d1074368e27.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-6e8ad5d90d7250dacb36ad64441357861b1aa18d75e017e2729e583d9f613aee",
+   "notification_id": "notification-89da99cab4cb7d9583bfcfc9d0a77b7d",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T05:16:26+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2110,9 +2123,9 @@
     "ltf_wick_pierce_reclaim|1797887400000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1797886800000,
-    "last_severity": 2,
-    "last_rule": "ltf_single_close_beyond_reclaim",
+    "last_bar_ms": 1797887400000,
+    "last_severity": 1,
+    "last_rule": "ltf_wick_pierce_reclaim",
     "last_vol_expand": false
    },
    "retest_started": true,
@@ -3037,7 +3050,7 @@
    "push": true
   },
   "ihs-long|okx|PIEVERSE-USDT-SWAP|15m|long|1797867000000|1797884100000|1797878700000|stage_ltf_neck_retest_start|1797886800000": {
-   "at": "2026-12-22T05:05:26+08:00",
+   "at": "2026-12-22T05:16:07+08:00",
    "key": "stage|stage_ltf_neck_retest_start|2059c7e6a6495d5ac20eab17",
    "kind": "stage_ltf_neck_retest_start",
    "push": true
@@ -3049,9 +3062,15 @@
    "push": true
   },
   "okx|PIEVERSE-USDT-SWAP|15m|short|1797867000000|1797884100000|1797878700000|stage_reclaim_early_exit|1797886800000": {
-   "at": "2026-12-22T05:15:03+08:00",
+   "at": "2026-12-22T05:16:07+08:00",
    "key": "stage|stage_reclaim_early_exit|61d89bd352f286aa374dbbe4",
    "kind": "stage_reclaim_early_exit",
+   "push": true
+  },
+  "okx|PIEVERSE-USDT-SWAP|15m|short|1797867000000|1797884100000|1797878700000|stage_reclaim_warn_no_add|1797887400000": {
+   "at": "2026-12-22T05:16:24+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|20ecd03466102d1074368e27",
+   "kind": "stage_reclaim_warn_no_add",
    "push": true
   }
  },
