@@ -641,10 +641,17 @@ def attach(row, df, df_htf=None, htf_ts=None, htf_bar_delta=None, *, require_htf
             rec = rewrite_row_to_jia(row, df, audit["jia_structure"])
             audit["jia_rewrite"] = rec
             if not rec.get("applied"):
-                audit["notify_structure"] = None
-                audit.setdefault("wave_blocks", []).extend(rec.get("live_blocks") or ["第三浪套改写未执行"])
-                audit["blocks"] = list(audit.get("blocks") or []) + list(rec.get("live_blocks") or ["第三浪套改写未执行"])
-                audit["passes"] = False
+                # 2026-12-21：五浪仅纯标注。情形甲改写失败不得拦单；保留原合格形态放行。
+                fail_notes = list(rec.get("live_blocks") or ["第三浪套改写未执行"])
+                audit["notify_structure"] = "row"
+                audit["rewrite_to_jia"] = False
+                audit["jia_rewrite_failed"] = True
+                audit["jia_rewrite_notes"] = fail_notes
+                notes = list(audit.get("wave_notes") or [])
+                notes.extend(f"{n}（仅标注，不扣发）" for n in fail_notes)
+                audit["wave_notes"] = notes
+                audit["blocks"] = list(audit.get("row_blocks") or []) + list(audit.get("wave_blocks") or [])
+                audit["passes"] = not audit["blocks"]
             else:
                 audit["rewritten"] = True
     except Exception as exc:  # never break scanning; t516：异常/未评估一律不放行做空通知

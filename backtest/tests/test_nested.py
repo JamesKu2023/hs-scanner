@@ -1,6 +1,7 @@
 """Nested (complex) H&S, 2026-11-12 三栋 UNI 4H case. Never POSTs."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -106,7 +107,9 @@ def _nested_sig(status="可入场", tf="4h"):
             "nested_role": "inner", "H_time": "2026-11-08 08:00", "L_time": "2026-11-06 20:00",
             "R_time": "2026-11-10 00:00", "official_entry": 6.5, "official_entry_time": "2026-11-11 16:00",
             "stop": 7.2, "target_1h": 5.8, "target_15h": 5.5, "tier": "htf", "exchange": "binance",
-            "nested_text": "大头肩的右肩内又成一个小头肩", "parent": {"neck_now": 6.2}}
+            "nested_text": "大头肩的右肩内又成一个小头肩", "parent": {"neck_now": 6.2},
+            # 通知入口要求结构门已评估且放行；夹角缺字段不发明否决。
+            "notify_structure_gate": {"evaluated": True, "passes": True, "blocks": []}}
 
 
 def test_pattern_id_namespaces_match():
@@ -164,9 +167,12 @@ def test_run_nested_skips_prebreak_watch(tmp_path, monkeypatch):
     entry = _nested_sig(status="可入场")
     rc = scan_runner.run_nested([entry], "4h", {"signals": [entry], "asof_shanghai": "2026-11-12 16:02"},
                                 journal_paths=paths)
-    assert rc == 0 and len(posts) == 1
-    assert posts[0]["nested"] is True and posts[0]["n_entry"] == 1 and posts[0]["n_watch"] == 0
-    assert posts[0]["signals"][0]["status"] == "可入场"
+    # T-89：单根破颈不直接推送，仅静默登记待有效突破确认票据。
+    assert rc == 0 and posts == []
+    state = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))["pushed"]
+    assert state
+    assert all(v.get("pending_valid_break") is True for v in state.values())
+    assert all(v.get("status") == "可入场" for v in state.values())
 
 
 def test_run_nested_dry_run_no_post(tmp_path, monkeypatch):

@@ -196,6 +196,11 @@ def runner_env(tmp_path, monkeypatch):
 
     monkeypatch.setattr(scan_runner, "post_webhook", fake_post)
     monkeypatch.setattr(scan_runner, "remembered_auth_style", lambda: "bearer")
+    # run_once 会顺带跑倒头肩全池扫描；单测只覆盖 15m runner 记账，禁止联网扫池。
+    import ihs_long_notify_path as IHS
+    monkeypatch.setattr(IHS, "run_ihs_long_notify", lambda **k: {
+        "enabled": False, "n_eligible": 0, "n_fresh": 0, "posted": False, "rc": 0,
+    })
     return tmp_path, posts
 
 
@@ -210,15 +215,14 @@ def test_run_once_posts_formal_then_watch(runner_env):
     write_signals(tmp, [sig("F1USDT", status="可入场"), sig("W1USDT"), sig("W2USDT"), sig("W3USDT"),
                         sig("W4USDT")])
     assert scan_runner.run_once() == 0
-    assert [p["tier"] for p in posts] == ["formal", "watch"]
-    assert len(posts[1]["signals"]) == 4  # no daily cap; all 观察 are sent
-    assert posts[1]["watch_daily_cap"] is None
-    assert posts[1]["watch_alerts_today"] == 4
+    # T-89：可入场 / 观察均先静默登记，确认有效突破前不推 webhook。
+    assert posts == []
     state = json.loads((tmp / "pushed_state.json").read_text(encoding="utf-8"))["pushed"]
     assert sum(1 for v in state.values() if v.get("suppressed") == "daily_cap") == 0
+    assert sum(1 for v in state.values() if v.get("tier") == "formal" and v.get("pending_valid_break")) == 1
+    assert sum(1 for v in state.values() if v.get("tier") == "watch" and v.get("pending_valid_break")) == 4
     wj = json.loads((tmp / "paper_watch_journal.json").read_text(encoding="utf-8"))
     assert len(wj["trades"]) == 4
-    assert sum(1 for t in wj["trades"] if t.get("alerted")) == 4
     fj = json.loads((tmp / "paper_journal.json").read_text(encoding="utf-8"))
     assert [t["symbol"] for t in fj["trades"]] == ["F1USDT"]
     # second run: nothing new
@@ -237,9 +241,12 @@ def test_run_once_breaker_suppresses_watch(runner_env):
     (tmp / "paper_v6_15m_journal.json").write_text(json.dumps(j, ensure_ascii=False), encoding="utf-8")
     write_signals(tmp, [sig("W1USDT")])
     assert scan_runner.run_once() == 0
-    assert all(p.get("kind") == "circuit_breaker" for p in posts)  # only the breaker notice
+    # 2026-12-01 起 15m 熔断不再压制通知；T-89 下观察档仍只静默登记、不推 webhook。
+    assert posts == []
     wj = json.loads((tmp / "paper_watch_journal.json").read_text(encoding="utf-8"))
-    assert len(wj["trades"]) == 1 and not wj["trades"][0].get("alerted")
+    assert len(wj["trades"]) == 1
+    state = json.loads((tmp / "pushed_state.json").read_text(encoding="utf-8"))["pushed"]
+    assert any(v.get("tier") == "watch" and v.get("pending_valid_break") for v in state.values())
 
 
 def test_dry_run_never_posts(runner_env):
@@ -263,12 +270,12 @@ def test_15m_prebreak_watch_is_not_posted(runner_env):
         sig("W1USDT"),  # 观察
     ])
     assert scan_runner.run_once() == 0
-    assert [p["tier"] for p in posts] == ["formal", "watch"]
-    assert [s["symbol"] for s in posts[0]["signals"]] == ["F1USDT"]
-    assert [s["symbol"] for s in posts[1]["signals"]] == ["W1USDT"]
+    assert posts == []
     state = json.loads((tmp / "pushed_state.json").read_text(encoding="utf-8"))["pushed"]
     assert not any("观望" in k or v.get("status") == "观望" for k, v in state.items())
-    # later the same LS/H/RS breaks -> 可入场 is a new pattern_id and is pushed
+    assert any(v.get("symbol") == "F1USDT" and v.get("pending_valid_break") for v in state.values())
+    assert any(v.get("symbol") == "W1USDT" and v.get("pending_valid_break") for v in state.values())
+    # later the same LS/H/RS breaks -> 可入场 is a new pattern_id and is registered
     posts.clear()
     write_signals(tmp, [
         sig("F1USDT", status="可入场"),
@@ -276,8 +283,9 @@ def test_15m_prebreak_watch_is_not_posted(runner_env):
         sig("W1USDT"),
     ])
     assert scan_runner.run_once() == 0
-    assert len(posts) == 1 and posts[0]["tier"] == "formal"
-    assert [s["symbol"] for s in posts[0]["signals"]] == ["WATCHUSDT"]
+    assert posts == []
+    state = json.loads((tmp / "pushed_state.json").read_text(encoding="utf-8"))["pushed"]
+    assert any(v.get("symbol") == "WATCHUSDT" and v.get("status") == "可入场" for v in state.values())
 
 
 
@@ -333,13 +341,17 @@ def test_run_once_pushes_v6_tier_and_journals_it(runner_env):
               "confirm_x3_text": "确认 2/3：RSI背离√ MACD柱背离√ 量能递减×"})
     write_signals(tmp, [r])
     assert scan_runner.run_once() == 0
-    assert [p["tier"] for p in posts] == ["v6"]
-    p = posts[0]
-    assert p["validated"] is False and p["suggested_risk_pct"] == 0.5 and p["tier_cn"] == "15m·v6 三栋认肩·未验证"
-    s = p["signals"][0]
-    assert s["signal_id"] == "binance|V6USDT|v6-15m|2026-11-11 07:15|可入场"
+    # T-89：v6 可入场同样先静默登记，不推 webhook。
+    assert posts == []
+    state = json.loads((tmp / "pushed_state.json").read_text(encoding="utf-8"))["pushed"]
+    assert any(v.get("tier") == "v6" and v.get("pending_valid_break") for v in state.values())
+    s = scan_runner.summarize(r)
+    assert s["signal_id"] == scan_runner.signal_id(r)
+    assert "可入场" not in s["signal_id"]
     assert s["prop_score"] == 80 and s["confirm_n"] == 2 and s["tier"] == "v6"
+    p = scan_runner.build_payload([r], "v6", "2026-11-11 11:02", "2026-11-11 10:45")
+    assert p["validated"] is False and p["suggested_risk_pct"] == 0.5 and p["tier_cn"] == "15m·v6 三栋认肩·未验证"
     vj = json.loads((tmp / "paper_v6_15m_journal.json").read_text(encoding="utf-8"))
-    assert len(vj["trades"]) == 1 and vj["trades"][0]["alerted"]
+    assert len(vj["trades"]) == 1
     fj = tmp / "paper_journal.json"
     assert not fj.exists() or not json.loads(fj.read_text(encoding="utf-8"))["trades"]

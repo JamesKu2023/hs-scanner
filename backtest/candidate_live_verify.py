@@ -55,7 +55,7 @@ def live_frames(exchange: str, symbol: str, tf: str) -> tuple[pd.DataFrame, pd.D
     return df, df_up
 
 
-def _redraw_short(sig: dict, df: pd.DataFrame) -> None:
+def _redraw_short(sig: dict, df: pd.DataFrame, *, log=print) -> None:
     import scan_15m as SC
     from hs_backtest import add_indicators
 
@@ -74,8 +74,15 @@ def _redraw_short(sig: dict, df: pd.DataFrame) -> None:
     sig["chart"] = str(path)
     try:
         sig["chart_spec"] = SC.chart_spec(dfi, sig, str(sig.get("timeframe") or "15m"))
-    except Exception:
-        pass
+    except Exception as e:  # noqa: BLE001
+        sig["chart_spec"] = None
+        sig["chart_spec_error"] = f"{type(e).__name__}: {e}"
+        sig["live_verified"] = False
+        log(
+            f"live-verify short chart_spec failed {sig.get('exchange')}:{sig.get('symbol')} "
+            f"{sig.get('timeframe')}: {type(e).__name__}: {e}"
+        )
+        raise
     sig["live_verified"] = True
 
 
@@ -129,8 +136,12 @@ def verify_short_candidates(signals: list[dict], *, log=print) -> list[dict]:
                 continue
             merged = dict(sig)
             merged.update({k: match[k] for k in match if k not in ("chart",)})
-            _redraw_short(merged, df)
-            merged["live_verified"] = True
+            _redraw_short(merged, df, log=log)
+            if merged.get("live_verified") is not True or not merged.get("chart_spec"):
+                log(
+                    f"live-verify drop {exchange}:{symbol} {tf}: short redraw/chart_spec incomplete"
+                )
+                continue
             kept.append(merged)
         except Exception as e:  # noqa: BLE001
             log(f"live-verify error {exchange}:{symbol} {tf}: {type(e).__name__}: {e}")

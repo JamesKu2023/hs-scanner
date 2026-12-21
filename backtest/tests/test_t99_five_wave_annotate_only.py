@@ -298,6 +298,54 @@ def test_pattern_cull_and_link_malformed_still_reject():
     assert SC.live_v6("LINKUSDT", d15, d1, now) == []
 
 
+@pytest.mark.parametrize("tf", TFS)
+def test_short_jia_rewrite_failure_annotates_and_keeps_original_pass(tf, monkeypatch):
+    """情形甲改写失败只写标注，原合格头肩仍放行，不得写入阻断 block 或 passes=False。"""
+    df, row = _ena_short_frame_and_row(tf)
+    original = {k: row[k] for k in ("L", "H", "R", "lt", "rt", "status")}
+
+    def fake_eval(r, d):
+        return dict(
+            evaluated=True, passes=True, blocks=[], wave_blocks=[], row_blocks=[],
+            rewrite_to_jia=True, notify_structure="jia",
+            jia_structure=dict(L=1, H=2, R=3, lt=1, rt=2, break_i=3),
+            wave_notes=[], wave_case=FWG.CASE_JIA, angle_passes=True,
+        )
+
+    monkeypatch.setattr(FWG, "evaluate_row", fake_eval)
+    monkeypatch.setattr(
+        FWG, "rewrite_row_to_jia",
+        lambda *a, **k: dict(
+            applied=False,
+            live_blocks=["第三浪套交易数值无法计算（入场棒缺失或止损不高于入场）"],
+        ),
+    )
+    FWG.attach(row, df)
+    gate = row["notify_structure_gate"]
+    assert gate["jia_rewrite_failed"] is True
+    assert gate["rewrite_to_jia"] is False
+    assert gate["notify_structure"] == "row"
+    assert gate["passes"] is True
+    assert gate["blocks"] == []
+    assert "第三浪套改写未执行" not in (gate.get("blocks") or [])
+    assert any("仅标注，不扣发" in n for n in (gate.get("wave_notes") or []))
+    assert any("入场棒缺失" in n for n in (gate.get("wave_notes") or []))
+    assert {k: row[k] for k in original} == original
+    assert FWG.structure_gate_passes(row) is True
+    assert NSP.may_enter_neck_break_notify_review(row) is True
+
+
+def test_ihs_signal_id_excludes_dynamic_status():
+    df, row = _ena_long_frame_and_row("15m")
+    a = ILN.ihs_row_to_signal(dict(row, status="可入场"), df, exchange="okx", symbol=ENA, timeframe="15m")
+    b = ILN.ihs_row_to_signal(dict(row, status="已破位·等回踩"), df, exchange="okx", symbol=ENA, timeframe="15m")
+    assert a["signal_id"] == b["signal_id"]
+    assert a["signal_id"].startswith("ihs-long|okx|ENA-USDT-SWAP|15m|")
+    assert "可入场" not in a["signal_id"]
+    assert "已破位" not in b["signal_id"]
+    assert a["status"] == "可入场" and b["status"] == "已破位·等回踩"
+
+
 def test_rr_min_and_angle_bands_untouched():
     import same_hr_ls as SHLS
     import ihs_same_hr_ls as IHLS

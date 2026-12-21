@@ -289,7 +289,8 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         valid_until = vu.strftime("%Y-%m-%d %H:%M")
     h_time = _idx_time(df, row.get("H"))
     status = row.get("status")
-    sig_id = "|".join(["ihs-long", exchange, symbol, tf, str(h_time or ""), str(status or "")])
+    # P0-1：物理形态主键不含动态 status，同一倒头肩不随「可入场 / 已破位·等回踩」漂移。
+    sig_id = "|".join(["ihs-long", exchange, symbol, tf, str(h_time or "")])
     gate = row.get("notify_structure_gate") or {}
     out = {
         "signal_id": sig_id,

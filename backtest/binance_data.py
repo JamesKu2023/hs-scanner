@@ -30,9 +30,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FAPI_BASE = "https://fapi.binance.com"
 FAPI_FALLBACK_BASE = "https://www.binance.com"
-SPOT_BASE = "https://data-api.binance.vision"
-PERP_LIST_PATH = ROOT / "perp_symbols.json"
-SPOT_MAX_LIMIT = 1000
 FAPI_MAX_LIMIT = 1500
 
 SRC_FAPI = "binance_fapi"
@@ -66,7 +63,6 @@ STATE = {
     "fapi_www_block_reason": "",
 }
 SOURCE_BY_SYMBOL: dict[str, str] = {}
-NO_SPOT: set[str] = set()
 
 
 class SourceUnavailable(RuntimeError):
@@ -152,25 +148,6 @@ def _fapi_www(symbol: str, params: dict) -> pd.DataFrame:
         STATE["fapi_www_blocked"] = True
         STATE["fapi_www_block_reason"] = str(e)
         raise
-
-
-def _spot(symbol: str, params: dict) -> pd.DataFrame:
-    pair, mult = spot_symbol(symbol)
-    if pair in NO_SPOT:
-        raise SourceUnavailable(f"no spot pair {pair}")
-    p = {**params, "symbol": pair, "limit": min(int(params.get("limit") or 500), SPOT_MAX_LIMIT)}
-    r = SESSION.get(f"{SPOT_BASE}/api/v3/klines", params=p, timeout=(8, 30))
-    if r.status_code == 400:
-        NO_SPOT.add(pair)
-        raise SourceUnavailable(f"no spot pair {pair}")
-    r.raise_for_status()
-    df = _frame(r.json())
-    if mult != 1.0 and len(df):
-        for c in ("open", "high", "low", "close"):
-            df[c] = df[c] * mult
-        for c in ("volume",):
-            df[c] = df[c] / mult
-    return df
 
 
 _OKX_POOL_CACHE: dict = {}
@@ -269,7 +246,7 @@ def fetch_paged_15m(symbol: str, start_ms: int | None) -> pd.DataFrame:
         src = SOURCE_BY_SYMBOL.get(symbol)
         if cur is None or is_okx_proxy_source(src):
             break  # okx proxy already pages internally from start_ms
-        page_cap = FAPI_MAX_LIMIT if src in (SRC_FAPI, SRC_FAPI_WEB) else SPOT_MAX_LIMIT
+        page_cap = FAPI_MAX_LIMIT
         last_open = int(df["open_time"].iloc[-1])
         if len(df) < page_cap:
             break
@@ -296,67 +273,3 @@ def summary() -> dict:
             "fapi_www_blocked": STATE.get("fapi_www_blocked"),
             "fapi_www_block_reason": STATE.get("fapi_www_block_reason"),
             "binance_sources": srcs, "mode": mode()}
-
-
-def load_perp_list(path: Path = PERP_LIST_PATH) -> set[str]:
-    try:
-        return set(json.loads(path.read_text(encoding="utf-8")).get("symbols") or [])
-    except (OSError, ValueError):
-        return set()
-
-
-def build_pool_from_spot(top_n: int = 100, perps: set[str] | None = None, stable: set[str] | None = None) -> dict:
-    """Fallback core pool: spot 24h quote volume, restricted to coins with a USDT perp.
-
-    Perp-only coins (no spot pair) cannot be ranked here and are dropped. Funding and listing
-    age filters of build_core_pool.py need fapi and are skipped.
-    """
-    perps = perps if perps is not None else load_perp_list()
-    try:  # T-76：现货回退建池也只保留 TRADING 的 USDT 永续
-        import contract_trading_filter as CTF
-        perps = set(CTF.filter_symbols("binance", sorted(perps)))
-    except Exception:  # noqa: BLE001
-        pass
-    if not perps:
-        raise SourceUnavailable("perp_symbols.json missing/empty")
-    if stable is None:
-        try:
-            from build_core_pool import STABLE_BASES as stable  # type: ignore
-        except Exception:  # noqa: BLE001
-            stable = {"USDC", "FDUSD", "TUSD", "BUSD", "DAI", "USDE", "USD1", "PYUSD", "EUR"}
-    spot_to_perp: dict[str, str] = {}
-    for p in perps:
-        pair, _ = spot_symbol(p)
-        if pair not in spot_to_perp or p == pair:
-            spot_to_perp[pair] = p
-    r = SESSION.get(f"{SPOT_BASE}/api/v3/ticker/24hr", timeout=(8, 30))
-    r.raise_for_status()
-    rows = []
-    for t in r.json():
-        pair = t.get("symbol", "")
-        if pair not in spot_to_perp:
-            continue
-        base = pair[:-4]
-        if base in stable:
-            continue
-        # t505/t508：现货回退也不得把黄金锚定加回来
-        if base in {"PAXG", "XAUT"} or pair in {"PAXGUSDT", "XAUTUSDT"}:
-            continue
-        try:
-            qv = float(t.get("quoteVolume") or 0)
-        except ValueError:
-            continue
-        rows.append((qv, spot_to_perp[pair], base))
-    rows.sort(reverse=True)
-    now = pd.Timestamp.now(tz="UTC")
-    syms = [{"symbol": p, "base_asset": b, "quote_volume_24h_spot": qv, "rank": i + 1,
-             "slippage_bps": 2 if p in ("BTCUSDT", "ETHUSDT") else 5}
-            for i, (qv, p, b) in enumerate(rows[:top_n])]
-    return {
-        "asof_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "asof_shanghai": now.tz_convert("Asia/Shanghai").strftime("%Y-%m-%d %H:%M"),
-        "rules": {"market": "Binance USDT-M perpetual (ranked by SPOT 24h quote volume; fapi unreachable)",
-                  "top_n_by_24h_quote_volume": top_n, "source": "spot_fallback"},
-        "n": len(syms),
-        "symbols": syms,
-    }
