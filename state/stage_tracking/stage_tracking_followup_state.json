@@ -1305,6 +1305,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_retest_wick_only|82785e857b5bad5b56021708": {
+   "at": "2026-12-21T23:30:43+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_retest_wick_only_82785e857b5bad5b56021708.json",
+   "kind": "stage_retest_wick_only",
+   "push": true,
+   "source_event_id": "evt-cecde6be965d1c164d0d5d2cf41a8fcbf1623e92574917678d997ac3827733b0",
+   "notification_id": "notification-ed366c0a45bba55ec73f444435989099",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-21T23:30:53+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -1876,7 +1889,7 @@
    "left_recorded": true,
    "post_neck_extreme": 0.12124,
    "post_neck_extreme_bar": "12-21 20:45",
-   "retest_final": "回攻失败（未到颈线） → 回攻失败（未到颈线） → 回攻失败（未到颈线） → 回攻触及未决（窗口结束，未收盘站上也未整根回落）",
+   "retest_final": "回攻失败（未到颈线） → 回攻失败（未到颈线） → 回攻失败（未到颈线） → 回攻触及后回落（仅影线触及、未收盘站上，薄弱回落）",
    "hv_warn_bars": [],
    "t57b_stages": {
     "15": {
@@ -2771,6 +2784,12 @@
    "at": "2026-12-21T23:20:00+08:00",
    "key": "stage|stage_ltf_neck_retest_start|cb60c99c68ba14ee8d736e41",
    "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "binance|ENAUSDT|15m|short||1797846300000|1797844500000|stage_retest_wick_only|1797866100000": {
+   "at": "2026-12-21T23:30:43+08:00",
+   "key": "stage|stage_retest_wick_only|82785e857b5bad5b56021708",
+   "kind": "stage_retest_wick_only",
    "push": true
   }
  },
