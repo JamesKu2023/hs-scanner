@@ -1318,6 +1318,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_three_close_left|0198e7acb81e0dce3c81c821": {
+   "at": "2026-12-22T05:00:54+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_three_close_left_0198e7acb81e0dce3c81c821.json",
+   "kind": "stage_three_close_left",
+   "push": true,
+   "source_event_id": "evt-6e8ad5d90d7250dacb36ad64441357861b1aa18d75e017e2729e583d9f613aee",
+   "notification_id": "notification-0f42aeeb08cec2274d34ff7ad9e1d9ba",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T05:01:03+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2012,7 +2025,37 @@
    "terminal_at": "2026-12-22T04:16:38+08:00"
   },
   "evt-6e8ad5d90d7250dacb36ad64441357861b1aa18d75e017e2729e583d9f613aee": {
-   "t57b_stages": {}
+   "t57b_stages": {
+    "15": {
+     "price": 3.8082,
+     "confirm_close_ms": 1797886800000,
+     "stop": 3.6653857142857142,
+     "locked": "16",
+     "size": "6.7"
+    },
+    "1": {
+     "price": 3.8082,
+     "confirm_close_ms": 1797886800000,
+     "stop": 3.6653857142857142,
+     "locked": "16",
+     "size": "6.7"
+    }
+   },
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1797886800000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 3.6907999999999994,
+    "wave1_extreme": 3.8484999999999996,
+    "entry_618": 3.751041399999999,
+    "entry_50": 3.7696499999999995,
+    "_unmirrored": true
+   },
+   "left_recorded": true,
+   "post_neck_extreme": 3.8484999999999996,
+   "post_neck_extreme_bar": "12-22 04:30",
+   "retest_final": "回攻触及未决（窗口结束，未收盘站上也未整根回落）",
+   "hv_warn_bars": []
   }
  },
  "delivered_tickets": {
@@ -2918,6 +2961,12 @@
    "at": "2026-12-21T23:31:26+08:00",
    "key": "stage|stage_retest_wick_only|82785e857b5bad5b56021708",
    "kind": "stage_retest_wick_only",
+   "push": true
+  },
+  "ihs-long|okx|PIEVERSE-USDT-SWAP|15m|long|1797867000000|1797884100000|1797878700000|stage_three_close_left|1797885900000": {
+   "at": "2026-12-22T05:00:54+08:00",
+   "key": "stage|stage_three_close_left|0198e7acb81e0dce3c81c821",
+   "kind": "stage_three_close_left",
    "push": true
   }
  },
