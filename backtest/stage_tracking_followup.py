@@ -2415,18 +2415,40 @@ def _t86_fetch_live_ltf_and_ticker(exchange: str, symbol: str, ltf_tf: str, ltf_
                                    float(getattr(rec, "volume", 0.0))]
         except Exception:
             pass
-        for u in (
-            f"https://fapi.binance.com/fapi/v1/ticker/price?symbol={sym}",
-            f"https://data-api.binance.vision/api/v3/ticker/price?symbol={sym}",
-        ):
-            try:
-                tdata = _t86_http_json(u, timeout_s=timeout_s)
-                if isinstance(tdata, dict) and tdata.get("price") is not None:
-                    last_px = float(tdata["price"])
-                    break
-            except Exception:
-                continue
+        last_px = _t86_binance_futures_last_price(sym, timeout_s=timeout_s)
     return forming, last_px
+
+
+def _t86_binance_futures_last_price(sym: str, timeout_s: float = 4.0) -> float | None:
+    """Latest Binance USDT-M last price: fapi, then www fapi, then OKX same-name perp.
+
+    Never falls back to a Binance spot ticker. Returns None when every futures source fails.
+    """
+    for u in (
+        f"https://fapi.binance.com/fapi/v1/ticker/price?symbol={sym}",
+        f"https://www.binance.com/fapi/v1/ticker/price?symbol={sym}",
+    ):
+        try:
+            tdata = _t86_http_json(u, timeout_s=timeout_s)
+            if isinstance(tdata, dict) and tdata.get("price") is not None:
+                return float(tdata["price"])
+        except Exception:
+            continue
+    try:
+        import binance_data
+        inst = binance_data.okx_inst(sym)
+        tdata = _t86_http_json(
+            f"https://www.okx.com/api/v5/market/ticker?instId={inst}",
+            timeout_s=timeout_s,
+        )
+        items = tdata.get("data") or []
+        if items and items[0].get("last") is not None:
+            return float(items[0]["last"])
+    except Exception as e:
+        print(f"  stage ticker futures fallback failed {sym}: {type(e).__name__}: {e}", flush=True)
+        return None
+    print(f"  stage ticker futures fallback failed {sym}: OKX perp last price missing", flush=True)
+    return None
 
 
 def _t86_resolve_live_ltf_and_ticker(x: dict, ltf_tf: str, ltf_step: int, now_ms: int) -> tuple[list | None, float | None]:

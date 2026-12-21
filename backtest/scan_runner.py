@@ -262,8 +262,8 @@ def decorate_payload(payload: dict) -> dict:
     notes = []
     if any(x == "binance_spot" for x in srcs):
         notes.append(DATA_SOURCE_NOTE_SPOT)
-    if any(x == "okx_swap_proxy" for x in srcs):
-        notes.append("部分币安币种用欧易永续K线代替（币安现货无此币，GitHub 无法访问币安合约接口）")
+    if any(x in ("okx_perp_proxy", "okx_swap_proxy") for x in srcs):
+        notes.append("部分币安币种用欧易同名永续K线代替（币安合约主备源均不可用）")
     payload["data_source_note"] = "；".join(notes)
     return payload
 

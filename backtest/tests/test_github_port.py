@@ -51,26 +51,28 @@ def test_spot_symbol_mapping():
     assert BD.okx_inst("EDGEUSDT") == "EDGE-USDT-SWAP"
 
 
-def test_fapi_451_falls_back_to_spot_and_sticks(monkeypatch):
+def test_fapi_451_falls_back_to_okx_perp_and_sticks(monkeypatch):
     monkeypatch.setenv("HS_SIM_FAPI_451", "1")
     monkeypatch.setenv("HS_SIM_FAPI_WWW_451", "1")
     calls = []
-    monkeypatch.setattr(BD, "_spot", lambda s, p: calls.append(s) or _raw_frame())
+    monkeypatch.setattr(BD, "_spot", lambda *a, **k: pytest.fail("spot klines must not be used"))
+    monkeypatch.setattr(BD, "_okx_proxy", lambda s, *a, **k: calls.append(s) or _raw_frame())
     df = BD.fetch("BTCUSDT", "15m", 800)
     assert len(df) == 5 and BD.STATE["fapi_blocked"]
-    assert BD.source_of("BTCUSDT") == BD.SRC_SPOT
+    assert BD.source_of("BTCUSDT") == BD.SRC_OKX_PROXY
     monkeypatch.setattr(BD, "_fapi", lambda *a: pytest.fail("fapi must not be retried after 451"))
     BD.fetch("ETHUSDT", "1h", 300)
     assert calls == ["BTCUSDT", "ETHUSDT"]
 
 
-def test_fapi_451_uses_www_futures_before_spot(monkeypatch):
+def test_fapi_451_uses_www_futures_before_okx(monkeypatch):
     monkeypatch.setenv("HS_SIM_FAPI_451", "1")
     monkeypatch.setattr(BD, "_fapi_www", lambda s, p: _raw_frame())
     monkeypatch.setattr(BD, "_spot", lambda *a, **k: pytest.fail("spot must not run when www futures works"))
+    monkeypatch.setattr(BD, "_okx_proxy", lambda *a, **k: pytest.fail("okx must not run when www futures works"))
     df = BD.fetch("FIGHTUSDT", "15m", 800)
     assert len(df) == 5
-    assert BD.source_of("FIGHTUSDT") == BD.SRC_FAPI
+    assert BD.source_of("FIGHTUSDT") == BD.SRC_FAPI_WEB
 
 
 def test_spot_scales_1000_prefix(monkeypatch):
@@ -86,19 +88,17 @@ def test_spot_scales_1000_prefix(monkeypatch):
     assert df["volume"].iloc[0] == pytest.approx(5000.0)
 
 
-def test_perp_only_coin_uses_okx_proxy_unless_in_okx_pool(monkeypatch):
-    monkeypatch.setenv("HS_BINANCE_SOURCE", "spot")
-    def no_spot(s, p):
-        raise BD.SourceUnavailable("no spot pair")
-    monkeypatch.setattr(BD, "_spot", no_spot)
+def test_okx_proxy_used_even_when_coin_already_in_okx_pool(monkeypatch):
+    monkeypatch.setenv("HS_SIM_FAPI_451", "1")
+    monkeypatch.setenv("HS_SIM_FAPI_WWW_451", "1")
+    monkeypatch.setattr(BD, "_spot", lambda *a, **k: pytest.fail("spot klines must not be used"))
     import okx_market
     monkeypatch.setattr(okx_market, "fetch_okx_klines", lambda inst, bar, limit, start_ms=None: _raw_frame())
-    monkeypatch.setattr(BD, "okx_pool_set", lambda: set())
+    monkeypatch.setattr(BD, "okx_pool_set", lambda: {"EDGE-USDT-SWAP", "ARIA-USDT-SWAP"})
     BD.fetch("ARIAUSDT", "15m", 800)
     assert BD.source_of("ARIAUSDT") == BD.SRC_OKX_PROXY
-    monkeypatch.setattr(BD, "okx_pool_set", lambda: {"EDGE-USDT-SWAP"})
-    with pytest.raises(BD.SourceUnavailable):
-        BD.fetch("EDGEUSDT", "15m", 800)
+    BD.fetch("EDGEUSDT", "15m", 800)
+    assert BD.source_of("EDGEUSDT") == BD.SRC_OKX_PROXY
 
 
 def test_post_webhook_skips_without_secret(monkeypatch, tmp_path):

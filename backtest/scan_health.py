@@ -68,8 +68,68 @@ def coverage_warnings(coverage: dict | None) -> list[str]:
     return warnings
 
 
+SPOT_SOURCE = "binance_spot"
+FUTURES_SOURCES = frozenset({"binance_fapi", "binance_fapi_web", "okx_perp_proxy", "okx_swap_proxy", "okx_swap"})
+
+
+def _add_source_count(bucket: dict, src: str, n: int = 1) -> None:
+    name = str(src or "").strip()
+    if not name:
+        return
+    try:
+        bucket[name] = int(bucket.get(name) or 0) + int(n or 0)
+    except (TypeError, ValueError):
+        bucket[name] = int(bucket.get(name) or 0)
+
+
+def _ingest_binance_sources(bucket: dict, payload: dict) -> None:
+    bd = payload.get("binance_data") if isinstance(payload, dict) else None
+    srcs = bd.get("binance_sources") if isinstance(bd, dict) else None
+    if not isinstance(srcs, dict):
+        return
+    for src, symbols in srcs.items():
+        if isinstance(symbols, (list, tuple, set)):
+            _add_source_count(bucket, src, len(symbols))
+        else:
+            try:
+                _add_source_count(bucket, src, int(symbols or 0))
+            except (TypeError, ValueError):
+                _add_source_count(bucket, src, 1)
+
+
+def collect_kline_sources(fetch_stats: dict | None = None, extra: dict | None = None) -> dict:
+    """Merge fetch-side and cache-side source counters for this round."""
+    fetch_counts: dict[str, int] = {}
+    cache_counts: dict[str, int] = {}
+    if isinstance(fetch_stats, dict):
+        raw = fetch_stats.get("kline_sources")
+        if isinstance(raw, dict):
+            for src, n in raw.items():
+                _add_source_count(fetch_counts, src, n)
+        raw_fetch = fetch_stats.get("sources")
+        if isinstance(raw_fetch, dict):
+            for src, n in raw_fetch.items():
+                _add_source_count(fetch_counts, src, n)
+        _ingest_binance_sources(fetch_counts, fetch_stats)
+    cache = None
+    if isinstance(extra, dict):
+        cache = extra.get("cache")
+    if cache is None and isinstance(fetch_stats, dict):
+        cache = fetch_stats.get("cache")
+    if isinstance(cache, dict):
+        raw_cache = cache.get("sources")
+        if isinstance(raw_cache, dict):
+            for src, n in raw_cache.items():
+                _add_source_count(cache_counts, src, n)
+    merged: dict[str, int] = {}
+    for bucket in (fetch_counts, cache_counts):
+        for src, n in bucket.items():
+            _add_source_count(merged, src, n)
+    return {"fetch": fetch_counts, "cache": cache_counts, "merged": merged}
+
+
 def collect_fetch_stats() -> dict:
-    out = {"failed": 0, "scanned": 0, "sources": [], "coverage": {}}
+    out = {"failed": 0, "scanned": 0, "sources": [], "coverage": {}, "kline_sources": {}}
     p15 = HERE / "scan_out" / "signals.json"
     d15 = _read_json(p15)
     if d15:
@@ -80,6 +140,7 @@ def collect_fetch_stats() -> dict:
         out["scanned"] += scanned
         out["sources"].append({"tf": "15m", "failed": failed, "scanned": scanned, "pool": pool})
         out["coverage"]["15m"] = _exchange_coverage(d15)
+        _ingest_binance_sources(out["kline_sources"], d15)
     for tf in ("1h", "4h"):
         d = _read_json(HERE / "scan_out" / "htf" / tf / "signals.json")
         if not d:
@@ -91,6 +152,7 @@ def collect_fetch_stats() -> dict:
         out["scanned"] += scanned
         out["sources"].append({"tf": tf, "failed": failed, "scanned": scanned})
         out["coverage"][tf] = _exchange_coverage(d)
+        _ingest_binance_sources(out["kline_sources"], d)
     for tf, rel in (("15m", "ihs_long_signals.json"),
                     ("1h", "htf/1h/ihs_long_signals.json"),
                     ("4h", "htf/4h/ihs_long_signals.json")):
@@ -127,6 +189,14 @@ def evaluate(*, scan_seconds: float, htf_tfs: list[str] | None = None,
         reasons.append(f"scan_seconds={scan_seconds:.1f} exceeds {limit:.0f}s")
     if webhook_errors:
         reasons.append(f"webhook errors={len(webhook_errors)}")
+    source_report = collect_kline_sources(fetch_stats, extra)
+    fetch_spot = int((source_report.get("fetch") or {}).get(SPOT_SOURCE) or 0)
+    cache_spot = int((source_report.get("cache") or {}).get(SPOT_SOURCE) or 0)
+    if fetch_spot or cache_spot:
+        reasons.append(
+            f"binance_spot kline source detected fetch={fetch_spot} cache={cache_spot}; "
+            "futures scan must not use spot klines"
+        )
     warnings = coverage_warnings(fetch_stats.get("coverage") if isinstance(fetch_stats, dict) else None)
     if warnings:
         print("health warning: " + "; ".join(warnings), flush=True)
@@ -138,6 +208,7 @@ def evaluate(*, scan_seconds: float, htf_tfs: list[str] | None = None,
         "scan_seconds_limit": limit,
         "htf_tfs": htf_tfs,
         "fetch": {**fetch_stats, "fail_rate": round(rate, 4)},
+        "kline_sources": source_report,
         "webhook_errors": webhook_errors,
         "push_disabled": os.environ.get("HS_PUSH_DISABLED", ""),
     }

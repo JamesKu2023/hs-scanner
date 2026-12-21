@@ -110,7 +110,7 @@ def now_utc() -> pd.Timestamp:
 
 
 def fetch_klines(symbol: str, interval: str, limit: int) -> pd.DataFrame:
-    """Binance klines: fapi first, spot / OKX-perp fallback where fapi is blocked (binance_data.py).
+    """Binance klines: fapi first, www fapi, then OKX same-name perp (binance_data.py).
 
     Full-market scans reuse the incremental closed-bar cache. Live verification sets
     kline_cache.live_mode() and always pulls a fresh window.

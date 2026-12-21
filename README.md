@@ -25,11 +25,13 @@
 - 推送过的信号的图表备份在 `charts/日期/`。
 
 ## 三、数据源说明（重要）
-GitHub 的服务器在美国，币安合约接口（fapi）对美国 IP 返回 451。所以在 GitHub 上：
-- 币安的币改用**币安现货K线**（data-api.binance.vision），1000PEPE 这类自动换算成 PEPE 现货价格 ×1000。
-- 币安只有合约、没有现货的币（如 EDGE、AKE、ON、PIEVERSE），如果欧易有这个永续，就用**欧易永续K线代替**；欧易池子里已经有的不重复扫。币安现货和欧易都没有的币（目前是 JCT、ARIA）在 GitHub 上扫不到。
+GitHub 的服务器在美国，币安合约接口（fapi）对美国 IP 返回 451。所以在 GitHub 上币安永续按纯合约链路取 K 线：
+- 先试 `fapi.binance.com` 合约 K 线（`data_source=binance_fapi`）；
+- 主源 451/失败时改用 `www.binance.com/fapi` 同一套合约 K 线（`data_source=binance_fapi_web`）；
+- 币安主备合约源都失败时，用欧易同名永续 `<BASE>-USDT-SWAP` 兜底（`data_source=okx_perp_proxy`），即使该币已在欧易池中也不拒绝；
+- 三条合约源都失败则该币本轮取数失败并告警。默认/`auto` 模式不再用 `data-api.binance.vision` 现货 K 线冒充合约。
 - 欧易照常用永续合约K线。
-- 推送里每个信号带 `data_source`，用现货时整条推送带 `data_source_note`：「Binance 数据源：现货K线（GitHub 无法访问合约接口）」。现货价格和合约基本一致，但**成交量是现货的**，量能确认会有出入。
+- 推送里每个信号带 `data_source`。若异常路径出现 `binance_spot`，健康检查会硬性报红。
 
 ## 四、费用
 私有仓库的 GitHub Actions 每月有免费额度（Free 计划 $12，约等于 1 核 runner 6000 分钟）。本工作流用最便宜的 `ubuntu-slim`（每分钟 $0.002），每天约 96 次 15m 扫描 + 24 次 1H 扫描，**估计每月会接近或略超免费额度**。超出后默认会停跑（Free 计划默认花费上限是 $0），不会自动扣钱。把仓库改成公开（Public）则 Actions 完全免费，但代码和纸面账本会公开（Secret 仍然保密）。

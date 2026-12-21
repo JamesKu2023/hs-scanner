@@ -1,18 +1,20 @@
-"""Binance kline source with a fallback for networks where fapi.binance.com is blocked.
+"""Binance USDT-M perpetual kline source with futures-only fallbacks.
 
 GitHub-hosted runners sit in the US, and Binance USDT-M futures (fapi.binance.com) answers HTTP 451 there.
 Order per symbol (HS_BINANCE_SOURCE=auto, the default):
   1. fapi.binance.com USDT-M perpetual klines (unchanged behaviour on the box);
   2. www.binance.com/fapi USDT-M perpetual klines (same futures series; reachable when 1 is 451);
-  3. data-api.binance.vision spot klines for the same coin (1000PEPEUSDT -> PEPEUSDT with
-     price x1000 and volume /1000);
-  4. OKX USDT perpetual (<COIN>-USDT-SWAP) as a proxy, for perp-only coins that have no spot pair.
+  3. OKX same-name USDT perpetual (<BASE>-USDT-SWAP) as a proxy, including coins already in okx_pool;
+  4. raise SourceUnavailable. Spot klines are never used to impersonate futures.
 After the first 451/403 from fapi.binance.com the module stops asking that host for the rest of
-the process, and goes straight to www.binance.com futures. Spot fallback never reintroduces PAXG/XAUT.
-HS_BINANCE_SOURCE=fapi forces futures hosts only (raise on failure); =spot skips futures.
+the process, and goes straight to www.binance.com futures.
+HS_BINANCE_SOURCE=fapi forces Binance futures hosts only (raise on failure).
+HS_BINANCE_SOURCE=spot is rejected: default/auto must never silently fetch spot klines.
 
 Every successful fetch records which source was used in SOURCE_BY_SYMBOL so the scanner can
-mark rows/payloads with data_source. Public market data only; no keys, no orders.
+mark rows/payloads with data_source (binance_fapi / binance_fapi_web / okx_perp_proxy).
+If any exceptional path still produced binance_spot, that identifier remains recognizable.
+Public market data only; no keys, no orders.
 """
 from __future__ import annotations
 
@@ -34,12 +36,18 @@ SPOT_MAX_LIMIT = 1000
 FAPI_MAX_LIMIT = 1500
 
 SRC_FAPI = "binance_fapi"
+SRC_FAPI_WEB = "binance_fapi_web"
 SRC_SPOT = "binance_spot"
-SRC_OKX_PROXY = "okx_swap_proxy"
+SRC_OKX_PROXY = "okx_perp_proxy"
+SRC_OKX_PROXY_LEGACY = "okx_swap_proxy"
+OKX_PROXY_SOURCES = frozenset({SRC_OKX_PROXY, SRC_OKX_PROXY_LEGACY})
+FUTURES_KLINE_SOURCES = frozenset({SRC_FAPI, SRC_FAPI_WEB, SRC_OKX_PROXY})
 SOURCE_CN = {
     SRC_FAPI: "币安合约K线",
-    SRC_SPOT: "币安现货K线（GitHub 无法访问合约接口）",
-    SRC_OKX_PROXY: "欧易永续K线代替（币安现货无此币，GitHub 无法访问币安合约接口）",
+    SRC_FAPI_WEB: "币安合约K线（www.binance.com/fapi）",
+    SRC_SPOT: "币安现货K线（禁止用于合约扫描）",
+    SRC_OKX_PROXY: "欧易同名永续K线代替（币安合约主备源均不可用）",
+    SRC_OKX_PROXY_LEGACY: "欧易同名永续K线代替（旧标识 okx_swap_proxy）",
 }
 COLS = [
     "open_time", "open", "high", "low", "close", "volume", "close_time",
@@ -68,6 +76,10 @@ class SourceUnavailable(RuntimeError):
 def mode() -> str:
     m = os.environ.get("HS_BINANCE_SOURCE", "auto").strip().lower()
     return m if m in ("auto", "fapi", "spot") else "auto"
+
+
+def is_okx_proxy_source(src: str | None) -> bool:
+    return str(src or "") in OKX_PROXY_SOURCES
 
 
 def spot_symbol(perp: str) -> tuple[str, float]:
@@ -176,11 +188,11 @@ def okx_pool_set() -> set[str]:
 
 
 def _okx_proxy(symbol: str, interval: str, limit: int, start_ms: int | None,
-               end_ms: int | None = None, allow_okx_in_pool: bool = False) -> pd.DataFrame:
+               end_ms: int | None = None, allow_okx_in_pool: bool = True) -> pd.DataFrame:
     import okx_market
     bar = OKX_BAR.get(interval)
-    if not allow_okx_in_pool and okx_inst(symbol) in okx_pool_set():
-        raise SourceUnavailable(f"okx proxy: {okx_inst(symbol)} already scanned in the OKX pool")
+    # Dual Binance futures outage must still cover every Binance perp, including coins
+    # already listed in okx_pool. allow_okx_in_pool is kept for call-site compatibility.
     if bar is None:
         raise SourceUnavailable(f"okx proxy: unsupported interval {interval}")
     df = okx_market.fetch_okx_klines(okx_inst(symbol), bar, limit, start_ms=start_ms)
@@ -203,6 +215,11 @@ def fetch(symbol: str, interval: str, limit: int, start_ms: int | None = None,
     if not _tradable:
         raise SourceUnavailable(f"{symbol}: Binance contract not trading (settling/delisted); no spot fallback")
     m = mode()
+    if m == "spot":
+        raise SourceUnavailable(
+            f"{symbol}: HS_BINANCE_SOURCE=spot is disabled; futures klines only "
+            f"(fapi -> www fapi -> OKX perp)"
+        )
     params: dict = {"interval": interval, "limit": limit}
     if start_ms is not None:
         params["startTime"] = int(start_ms)
@@ -221,25 +238,21 @@ def fetch(symbol: str, interval: str, limit: int, start_ms: int | None = None,
     if m in ("auto", "fapi") and not STATE.get("fapi_www_blocked"):
         try:
             df = _fapi_www(symbol, params)
-            SOURCE_BY_SYMBOL[symbol] = SRC_FAPI
+            SOURCE_BY_SYMBOL[symbol] = SRC_FAPI_WEB
             return df
         except (SourceUnavailable, requests.RequestException) as e:
             if m == "fapi":
                 raise
             errors.append(f"fapi-www: {type(e).__name__} {e}")
-    try:
-        df = _spot(symbol, params)
-        SOURCE_BY_SYMBOL[symbol] = SRC_SPOT
-        return df
-    except (SourceUnavailable, requests.RequestException) as e:
-        errors.append(f"spot: {type(e).__name__} {e}")
-    try:
-        df = _okx_proxy(symbol, interval, limit, start_ms, end_ms=end_ms, allow_okx_in_pool=allow_okx_in_pool)
-        SOURCE_BY_SYMBOL[symbol] = SRC_OKX_PROXY
-        return df
-    except Exception as e:  # noqa: BLE001
-        errors.append(f"okx: {type(e).__name__} {e}")
-    raise SourceUnavailable(f"{symbol} {interval}: no source ({'; '.join(errors)})")
+    if m == "auto":
+        try:
+            df = _okx_proxy(symbol, interval, limit, start_ms, end_ms=end_ms,
+                            allow_okx_in_pool=True)
+            SOURCE_BY_SYMBOL[symbol] = SRC_OKX_PROXY
+            return df
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"okx: {type(e).__name__} {e}")
+    raise SourceUnavailable(f"{symbol} {interval}: no futures source ({'; '.join(errors)})")
 
 
 def fetch_paged_15m(symbol: str, start_ms: int | None) -> pd.DataFrame:
@@ -253,9 +266,10 @@ def fetch_paged_15m(symbol: str, start_ms: int | None) -> pd.DataFrame:
         if df is None or not len(df):
             break
         frames.append(df)
-        if cur is None or SOURCE_BY_SYMBOL.get(symbol) == SRC_OKX_PROXY:
+        src = SOURCE_BY_SYMBOL.get(symbol)
+        if cur is None or is_okx_proxy_source(src):
             break  # okx proxy already pages internally from start_ms
-        page_cap = FAPI_MAX_LIMIT if SOURCE_BY_SYMBOL.get(symbol) == SRC_FAPI else SPOT_MAX_LIMIT
+        page_cap = FAPI_MAX_LIMIT if src in (SRC_FAPI, SRC_FAPI_WEB) else SPOT_MAX_LIMIT
         last_open = int(df["open_time"].iloc[-1])
         if len(df) < page_cap:
             break
