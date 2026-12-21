@@ -37,7 +37,7 @@ def atomic(path,value):
     temp=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp')
     fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,'w') as f:
-        json.dump(value,f,ensure_ascii=False,indent=2);f.flush();os.fsync(f.fileno())
+        json.dump(value,f,ensure_ascii=False,indent=2,default=str);f.flush();os.fsync(f.fileno())
     os.replace(temp,path)
 
 def missed_slot_catchup(recovery):
@@ -357,7 +357,7 @@ def timed(log,name,wall=time.time,mono=time.monotonic):
     w,m=wall(),mono()
     try:yield
     finally:
-        w1,m1=wall(),mono();log('stage_timing='+json.dumps(dict(stage=name,wall_epoch_start=w,wall_epoch_end=w1,wall_seconds=w1-w,monotonic_seconds=m1-m,wall_minus_mono_seconds=(w1-w)-(m1-m))))
+        w1,m1=wall(),mono();log('stage_timing='+json.dumps(dict(stage=name,wall_epoch_start=w,wall_epoch_end=w1,wall_seconds=w1-w,monotonic_seconds=m1-m,wall_minus_mono_seconds=(w1-w)-(m1-m)),default=str))
 
 def queue_journal(store,data,paths,book):
     atomic(store.root/'jobs'/(book+'.json'),dict(data=data,paths={k:str(v) for k,v in asdict(paths).items()},book=book,queued_at=stamp()))
@@ -396,5 +396,5 @@ def cli():
     elif a.cmd=='failure':s.failure(a.notification_id,a.outcome,a.evidence);result={'recorded':True}
     elif a.cmd=='retry':s.retry(a.notification_id,a.not_sent_evidence);result={'authorized':True,'send_performed':False}
     else:drain_journals(s);result={'drained':True}
-    print(json.dumps(result,ensure_ascii=False))
+    print(json.dumps(result,ensure_ascii=False,default=str))
 if __name__=='__main__':cli()
