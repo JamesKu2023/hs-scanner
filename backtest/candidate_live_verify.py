@@ -173,13 +173,20 @@ def verify_ihs_candidates(signals: list[dict], *, log=print) -> list[dict]:
             merged.update(match)
             try:
                 from render_ihs_long_chart import plot_ihs_long
+                import chart_payload_spec as CPS
                 chart_dir = HERE / "scan_out" / "charts"
                 chart_dir.mkdir(parents=True, exist_ok=True)
                 cpath = plot_ihs_long(df, merged, chart_dir / f"{exchange}_{symbol}_{tf}_ihs.png",
                                       tf_label=IHS._tf_cfg(tf)["label"])
                 merged["chart"] = str(cpath)
+                spec = CPS.build_compact_spec(
+                    df, merged, tf, side="long",
+                    tf_label=IHS._tf_cfg(tf)["label"],
+                )
+                CPS.put_front(merged, "chart_spec", spec)
             except Exception as e:  # noqa: BLE001
-                log(f"live-verify ihs redraw skip {symbol}: {type(e).__name__}: {e}")
+                log(f"live-verify ihs redraw failed {symbol}: {type(e).__name__}: {e}")
+                continue
             merged["live_verified"] = True
             kept.append(merged)
         except Exception as e:  # noqa: BLE001

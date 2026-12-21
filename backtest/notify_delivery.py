@@ -56,12 +56,75 @@ def missed_slot_catchup(recovery):
         'missed_slot_catchup_valid_window',
     }
 
+_STATUS_TAILS=frozenset({
+    '观望','观察','可入场','已破位·等回踩','已破位','等回踩',
+})
+
+def _row_get(row,*keys):
+    nested=row.get('row') if isinstance(row.get('row'),dict) else {}
+    spec=row.get('chart_spec') if isinstance(row.get('chart_spec'),dict) else {}
+    idx=spec.get('idx_ms') if isinstance(spec.get('idx_ms'),dict) else {}
+    for k in keys:
+        for src in (row,nested,idx):
+            if isinstance(src,dict) and src.get(k) not in (None,''):
+                return src.get(k)
+    return ''
+
+def _tf_token(row):
+    tf=str(_row_get(row,'timeframe','tf') or '15m')
+    if row.get('nested_signal') and not tf.startswith('nested-'):
+        tf='nested-'+tf
+    elif row.get('tier')=='v6' and not str(tf).startswith('v6-'):
+        tf='v6-'+tf
+    return tf
+
+def _side_token(row):
+    side=str(_row_get(row,'side') or '').strip().lower()
+    if side in {'long','short'}:
+        return side
+    sid0=str(row.get('signal_id') or '')
+    pattern=str(_row_get(row,'pattern') or '').lower()
+    direction=str(_row_get(row,'direction') or '').lower()
+    if sid0.startswith('ihs-long') or pattern in {'ihs','ihs_long'} or direction=='long':
+        return 'long'
+    return 'short'
+
+def _strip_status_suffix(signal_id):
+    parts=str(signal_id or '').split('|')
+    if len(parts)>=2 and parts[-1] in _STATUS_TAILS:
+        return '|'.join(parts[:-1])
+    return str(signal_id or '')
+
+def physical_pattern_key(row):
+    """Stable identity of one physical H&S / IHS pattern. Dynamic status is excluded."""
+    if not isinstance(row,dict):
+        return ''
+    exchange=str(_row_get(row,'exchange') or 'binance')
+    symbol=str(_row_get(row,'symbol') or '')
+    tf=_tf_token(row)
+    side=_side_token(row)
+    h_time=str(_row_get(row,'H_time','H_ms','H') or '')
+    tb=str(_row_get(row,'tb','break_i','break_bar_shanghai') or '')
+    rs_t=str(_row_get(row,'rs_t','R_time','R') or '')
+    if not symbol:
+        return _strip_status_suffix(row.get('signal_id') or '')
+    prefix='ihs-long|' if side=='long' and (
+        str(row.get('signal_id') or '').startswith('ihs-long')
+        or str(_row_get(row,'pattern') or '').lower() in {'ihs','ihs_long'}
+    ) else ''
+    return prefix+'|'.join([exchange,symbol,tf,side,h_time,tb,rs_t])
+
 def sid(row):
-    if row.get('signal_id'):return row['signal_id']
+    """Physical pattern id. Pre-stamped signal_id values that still carry status are ignored."""
+    key=physical_pattern_key(row)
+    if key:
+        return key
+    if row.get('signal_id'):
+        return _strip_status_suffix(row['signal_id'])
     tf=row.get('timeframe') or '15m'
     if row.get('nested_signal'):tf='nested-'+tf
     elif row.get('tier')=='v6':tf='v6-'+tf
-    return '|'.join([row.get('exchange') or 'binance',row['symbol'],tf,str(row.get('H_time') or ''),str(row.get('status') or '')])
+    return '|'.join([row.get('exchange') or 'binance',str(row.get('symbol') or ''),tf,str(row.get('H_time') or '')])
 
 def eid(row):return 'evt-'+hashlib.sha256(sid(row).encode()).hexdigest()
 
@@ -149,7 +212,7 @@ class Store:
             if legacy_key in pushed:
                 state,reason='legacy_unknown','legacy_pushed_is_not_receipt'
                 delivery_delay=None
-            structure=sid(row).rsplit('|',1)[0]
+            structure=sid(row)
             related=[json.loads(r[0]) for r in c.execute('SELECT body FROM events')]
             related=[v for v in related if v.get('structure')==structure]
             legacy_related=any(str(k).endswith('|'+str(row.get('H_time'))) and v.get('symbol')==row.get('symbol') and (v.get('exchange') or 'binance')==(row.get('exchange') or 'binance') for k,v in pushed.items() if isinstance(v,dict))
@@ -172,7 +235,7 @@ class Store:
                     e=self.get(c,'events',eid(row))
                     if not e:
                         # Direct calls from old notice/test path still get a durable identity.
-                        e=dict(id=eid(row),signal_id=sid(row),structure=sid(row).rsplit('|',1)[0],row=row,phase=row.get('status'),state='ready',attempts=0,created_at=stamp(t),receipt=None,requires_substantive_review=False,first_structure_disclosure=True)
+                        e=dict(id=eid(row),signal_id=sid(row),structure=sid(row),row=row,phase=row.get('status'),state='ready',attempts=0,created_at=stamp(t),receipt=None,requires_substantive_review=False,first_structure_disclosure=True)
                     if e['state'] not in {'ready','blocked','retry_ready'}:continue
                     expiry=e.get('row',{}).get('valid_until_shanghai')
                     if expiry and parse(expiry)<=t:
@@ -232,7 +295,7 @@ class Store:
                 if e:
                     # Same ticket + same conclusion only once; do not re-queue.
                     continue
-                e=dict(id=key,signal_id=sid(row),structure=sid(row).rsplit('|',1)[0],row=row,
+                e=dict(id=key,signal_id=sid(row),structure=sid(row),row=row,
                        phase=row.get('kind') or row.get('status') or 'adverse_in_position_alert',
                        state='candidate_review_not_delivery',attempts=0,created_at=stamp(t),
                        receipt=None,requires_substantive_review=False,first_structure_disclosure=True,

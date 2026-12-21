@@ -95,12 +95,18 @@ def test_rate_limiter_caps_calls():
 
 def test_okx_pool_filters(monkeypatch):
     tickers = [
-        {"instId": "BTC-USDT-SWAP", "volCcy24h": "1000", "last": "70000"},
-        {"instId": "NVDA-USDT-SWAP", "volCcy24h": "1e9", "last": "100"},   # stock -> drop
-        {"instId": "USDC-USDT-SWAP", "volCcy24h": "1e9", "last": "1"},     # stable -> drop
-        {"instId": "ETH-USD-SWAP", "volCcy24h": "1e9", "last": "3000"},    # coin-margined -> drop
-        {"instId": "NEW-USDT-SWAP", "volCcy24h": "1e9", "last": "1"},      # listed 1 day ago -> drop
-        {"instId": "DOGE-USDT-SWAP", "volCcy24h": "1e6", "last": "0.2"},
+        {"instId": "BTC-USDT-SWAP", "volCcy24h": "1000", "last": "70000",
+         "bidPx": "69990", "askPx": "70010", "high24h": "71000", "low24h": "69000"},
+        {"instId": "NVDA-USDT-SWAP", "volCcy24h": "1e9", "last": "100",
+         "bidPx": "99.9", "askPx": "100.1", "high24h": "101", "low24h": "99"},   # stock -> drop
+        {"instId": "USDC-USDT-SWAP", "volCcy24h": "1e9", "last": "1",
+         "bidPx": "0.999", "askPx": "1.001", "high24h": "1.01", "low24h": "0.99"},     # stable -> drop
+        {"instId": "ETH-USD-SWAP", "volCcy24h": "1e9", "last": "3000",
+         "bidPx": "2999", "askPx": "3001", "high24h": "3100", "low24h": "2900"},    # coin-margined -> drop
+        {"instId": "NEW-USDT-SWAP", "volCcy24h": "1e9", "last": "1",
+         "bidPx": "0.999", "askPx": "1.001", "high24h": "1.01", "low24h": "0.99"},      # listed 1 day ago -> drop
+        {"instId": "DOGE-USDT-SWAP", "volCcy24h": "2e7", "last": "0.2",
+         "bidPx": "0.1999", "askPx": "0.2001", "high24h": "0.21", "low24h": "0.19"},
     ]
     now_ms = int(pd.Timestamp.now(tz="UTC").timestamp() * 1000)
     old = str(now_ms - 400 * 86400000)

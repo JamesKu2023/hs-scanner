@@ -122,8 +122,8 @@ jobs:
           # schedule/manual heal scans immediately. A run started by dispatch
           # (chain=1) waits until 45s after the next close if the bar is current.
           CHAINED: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.chain == '1' && '1' || '0' }}
-          # T-72/T-89: run stage watch (~5m) during wait (intrabar first-touch push removed).
-          HS_CHAIN_STAGE_WATCH: "1"
+          # High-frequency stage watch is owned solely by stage-watch-fast.yml.
+          HS_CHAIN_STAGE_WATCH: "0"
           HS_PUSH_DISABLED: "0"
           HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
           HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
@@ -153,18 +153,6 @@ jobs:
           fi
           echo "::notice::hs-scan-chain primary live mode: HS_PUSH_DISABLED=${HS_PUSH_DISABLED} (scan.yml remains disabled to prevent double-push)."
           python backtest/gha_runner.py
-
-      - name: Lightweight stage watch after scan
-        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
-        continue-on-error: true
-        env:
-          HS_PUSH_DISABLED: "0"
-          HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
-          HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
-          TZ: Asia/Shanghai
-          MPLBACKEND: Agg
-          GITHUB_ACTIONS: "true"
-        run: python backtest/gha_stage_watch.py
 
       - name: Commit state
         if: ${{ always() && steps.chain.outputs.scan != '0' }}

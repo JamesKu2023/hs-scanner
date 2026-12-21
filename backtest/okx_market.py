@@ -426,7 +426,7 @@ def load_okx_pool(path: Path = OKX_POOL_PATH, max_age: float = OKX_POOL_MAX_AGE_
             pool = build_okx_pool()
             if pool["symbols"]:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps(pool, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                path.write_text(json.dumps(pool, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
                 log(f"okx pool rebuilt: {len(pool['symbols'])} symbols")
                 os.environ["HS_OKX_POOL_READY"] = "1"
         except Exception as e:

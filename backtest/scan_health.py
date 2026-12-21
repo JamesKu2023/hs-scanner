@@ -197,7 +197,45 @@ def evaluate(*, scan_seconds: float, htf_tfs: list[str] | None = None,
             f"binance_spot kline source detected fetch={fetch_spot} cache={cache_spot}; "
             "futures scan must not use spot klines"
         )
-    warnings = coverage_warnings(fetch_stats.get("coverage") if isinstance(fetch_stats, dict) else None)
+    extra = extra if isinstance(extra, dict) else {}
+    skipped_close_gate = bool(extra.get("skipped_close_gate"))
+    scanned_tfs = extra.get("scanned_tfs")
+    if scanned_tfs is None:
+        scanned_tfs = (["15m"] if extra.get("need_15m") else []) + list(htf_tfs)
+        if extra.get("need_15m") is None and not htf_tfs and not skipped_close_gate:
+            scanned_tfs = None
+    coverage = fetch_stats.get("coverage") if isinstance(fetch_stats, dict) else None
+    if not skipped_close_gate:
+        actually_scanned = True
+        if extra.get("need_15m") is False and not htf_tfs:
+            actually_scanned = False
+        if actually_scanned and scanned == 0:
+            reasons.append("scanned=0 after this round actually ran a scan")
+        if isinstance(coverage, dict):
+            for tf, cov in coverage.items():
+                if scanned_tfs is not None and tf not in scanned_tfs:
+                    continue
+                if not isinstance(cov, dict):
+                    continue
+                binance_scanned = cov.get("binance_scanned")
+                okx_scanned = cov.get("okx_scanned")
+                okx_ok = cov.get("okx_ok")
+                if binance_scanned is not None and int(binance_scanned or 0) == 0:
+                    reasons.append(f"{tf} binance_scanned=0")
+                if okx_ok is False and int(okx_scanned or 0) == 0:
+                    reasons.append(f"{tf} okx_ok=False and okx_scanned=0")
+                elif okx_scanned is not None and int(okx_scanned or 0) == 0 and okx_ok is not True:
+                    reasons.append(f"{tf} okx_scanned=0")
+    core_errors = extra.get("core_errors") or fetch_stats.get("core_errors") or []
+    for err in core_errors:
+        reasons.append(f"core substep error: {err}")
+    stage_errors = extra.get("stage_followup_errors") or []
+    if stage_errors:
+        reasons.append(f"stage_followup errors={len(stage_errors)}")
+    warnings = coverage_warnings(coverage)
+    extra_warnings = extra.get("warnings") or []
+    if extra_warnings:
+        warnings.extend(str(w) for w in extra_warnings)
     if warnings:
         print("health warning: " + "; ".join(warnings), flush=True)
     report = {
@@ -214,11 +252,12 @@ def evaluate(*, scan_seconds: float, htf_tfs: list[str] | None = None,
     }
     if extra:
         report["extra"] = extra
+    report["ok"] = not reasons
     return report
 
 
 def write_report(report: dict, path: Path | None = None) -> Path:
     path = path or HEALTH_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
     return path

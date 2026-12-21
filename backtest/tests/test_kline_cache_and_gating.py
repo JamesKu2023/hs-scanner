@@ -338,12 +338,18 @@ def test_live_verify_keeps_matching_ihs_and_short(monkeypatch):
     monkeypatch.setattr(SIL, "detect", lambda df, max_age_bars=None: [{"t": 10, "kind": "entry"}])
     monkeypatch.setattr(IHS, "ihs_row_to_signal", lambda *a, **k: {
         "H_time": "2026-12-01 01:00", "status": "可入场", "symbol": "ETH-USDT-SWAP",
+        "side": "long", "pattern": "ihs", "y1": 1.0, "y2": 1.0,
+        "L": 1, "H": 2, "R": 3, "lt": 1, "rt": 3, "t": 10, "break_i": 10,
     })
+    import render_ihs_long_chart as RIC
+    monkeypatch.setattr(RIC, "plot_ihs_long", lambda *a, **k: "ihs.png")
     kept_ihs = CLV.verify_ihs_candidates([{
         "exchange": "okx", "symbol": "ETH-USDT-SWAP", "timeframe": "15m",
         "H_time": "2026-12-01 01:00", "status": "可入场",
     }], log=lambda *_: None)
     assert len(kept_ihs) == 1
+    assert kept_ihs[0].get("chart_spec")
+    assert kept_ihs[0]["live_verified"] is True
 
 
 def test_health_thresholds_and_chain_protection():

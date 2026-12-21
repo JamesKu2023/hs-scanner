@@ -858,12 +858,12 @@ def main():
         if args.text:
             print(format_scenario_text(sp, args.exchange, market.instrument.symbol))
         else:
-            print(json.dumps(sp, ensure_ascii=False, indent=2))
+            print(json.dumps(sp, ensure_ascii=False, indent=2, default=str))
         return
     if args.text:
         print(format_cumulative_text(out, stage_cash=args.stage, tier_index=args.tier_index))
     else:
-        print(json.dumps(out, ensure_ascii=False, indent=2))
+        print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
 
 
 # --------------------------------------------------------------------------- T-57b / T-79 scenario

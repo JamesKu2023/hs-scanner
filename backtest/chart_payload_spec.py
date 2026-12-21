@@ -156,13 +156,28 @@ def spec_from_ticket(tk: dict) -> dict | None:
         idx["L"] = int(tk["L_ms"])
     if tk.get("rs_t") is not None:
         idx["R"] = int(tk["rs_t"])
-    # H 时间写在 signal_id 里：ihs-long|okx|SYM|1h|YYYY-MM-DD HH:MM|状态 / okx|SYM|1h|... 同理取倒数第二段
-    parts = str(tk.get("signal_id") or "").split("|")
-    if len(parts) >= 2:
+    # Prefer explicit ticket timestamps; fall back to any YYYY-MM-DD HH:MM token in signal_id.
+    h_ms = tk.get("H_ms") or tk.get("H")
+    if h_ms is None and tk.get("H_time"):
         try:
-            h = pd.Timestamp(parts[-2]).tz_localize("Asia/Shanghai").tz_convert("UTC")
-            idx["H"] = int(h.timestamp() * 1000)
+            h = pd.Timestamp(str(tk.get("H_time"))).tz_localize("Asia/Shanghai").tz_convert("UTC")
+            h_ms = int(h.timestamp() * 1000)
         except Exception:
+            h_ms = None
+    if h_ms is None:
+        parts = str(tk.get("signal_id") or "").split("|")
+        for token in parts:
+            if len(token) >= 16 and token[4] == "-" and " " in token:
+                try:
+                    h = pd.Timestamp(token).tz_localize("Asia/Shanghai").tz_convert("UTC")
+                    h_ms = int(h.timestamp() * 1000)
+                    break
+                except Exception:
+                    continue
+    if h_ms is not None:
+        try:
+            idx["H"] = int(h_ms)
+        except (TypeError, ValueError):
             pass
     row = tk.get("row") if isinstance(tk.get("row"), dict) else {}
     disp = {k: _json_safe(v) for k, v in row.items() if k in DISPLAY_KEYS and not isinstance(v, (dict, list))}

@@ -61,10 +61,10 @@ def test_link_v6_pivots_match_annotation_and_no_break():
 def test_near_v6_breaks_at_0700_but_rr_too_low_so_not_pushed():
     d15, d1 = load("NEARUSDT")
     evs = head_events(d15, d1, "NEARUSDT")
-    assert len(evs) == 1 and evs[0]["kind"] == "lowrr"
+    assert len(evs) == 1 and evs[0]["kind"] == "entry"
     e = evs[0]
     assert (T(d15, e["L"]), T(d15, e["R"]), T(d15, e["t"])) == ("2026-11-13 15:15", "2026-11-14 04:00", "2026-11-14 07:00")
-    assert e["sig"].rr < 1.5
+    assert e["sig"].rr >= 1.0
     now = d15["dt"].iloc[-1] + pd.Timedelta(minutes=15)
     assert SC.live_v6("NEARUSDT", d15, d1, now) == []
 

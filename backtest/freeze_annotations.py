@@ -319,11 +319,17 @@ def _fetch_btc_closes(tf: str, timeout: float) -> list[float] | None:
         pass
     try:
         iv = "1d" if tf == "1d" else "4h"
-        rows = _http_json(f"https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval={iv}&limit=100", timeout)
-        out = [(int(r[0]), float(r[4])) for r in rows if int(r[0]) + step <= now_ms]
-        out.sort()
-        if len(out) >= 55:
-            return [c for _, c in out]
+        import binance_data as _BD
+        df = _BD.fetch("BTCUSDT", iv, 100)
+        if df is not None and len(df):
+            out = [
+                (int(r.open_time), float(r.close))
+                for r in df.itertuples(index=False)
+                if int(r.open_time) + step <= now_ms
+            ]
+            out.sort()
+            if len(out) >= 55:
+                return [c for _, c in out]
     except Exception:
         pass
     return None

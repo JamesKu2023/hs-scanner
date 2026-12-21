@@ -232,13 +232,13 @@ def apply_runtime_guard(payload: dict, *, log=None, strict: bool = False) -> dic
                 report["blocked_signals"].append({"kind": payload.get("kind"), "symbol": payload.get("symbol"),
                                                  "reasons": reasons})
         if report["blocked_signals"]:
-            report["reason"] = json.dumps(report["blocked_signals"], ensure_ascii=False)
+            report["reason"] = json.dumps(report["blocked_signals"], ensure_ascii=False, default=str)
             _log(log, "notify_guard BLOCK " + json.dumps(
                 {"blocked_all": report["blocked"], "items": report["blocked_signals"],
-                 "kind": payload.get("kind")}, ensure_ascii=False))
+                 "kind": payload.get("kind")}, ensure_ascii=False, default=str))
         if report["audit"]:
             _log(log, "notify_guard AUDIT(text, not blocked) " + json.dumps(
-                {"kind": payload.get("kind"), "items": report["audit"]}, ensure_ascii=False))
+                {"kind": payload.get("kind"), "items": report["audit"]}, ensure_ascii=False, default=str))
         if strict and report["audit"]:
             report["strict_failed"] = True
     except Exception as e:  # noqa: BLE001

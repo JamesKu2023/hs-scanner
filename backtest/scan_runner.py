@@ -116,6 +116,11 @@ CURSOR_PATH = HERE / "scan_out" / "scan_cursor.json"
 BRIEF_LOG_PATH = HERE / "scan_out" / "scan_brief.log"
 BRIEF_JSON_PATH = HERE / "scan_out" / "scan_brief.json"
 ROUND_STATS: dict = {}
+
+
+def _note_core_error(name: str, exc: BaseException | None = None, detail: str = "") -> None:
+    msg = detail or (f"{name}:{type(exc).__name__}:{exc}" if exc is not None else name)
+    ROUND_STATS.setdefault("core_errors", []).append(str(msg)[:240])
 QUIET_END_HOUR = 9          # 00:00-08:59 Beijing: scan+POST, but payload quiet/night=True
 EXCHANGE_CN = {"binance": "币安", "okx": "欧易"}
 ENV_FILE = Path.home() / ".config" / "hs-scanner" / "webhook.env"
@@ -285,6 +290,9 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
             return 0, "guard_blocked", "blocked by notify_guard"
     except Exception as _ge:  # noqa: BLE001
         log(f"notify_guard skip: {type(_ge).__name__}: {_ge}")
+        ROUND_STATS.setdefault("warnings", []).append(
+            f"notify_guard skip: {type(_ge).__name__}: {_ge}"
+        )
     if push_disabled():
         log(f"push disabled (standby: {PUSH_DISABLED_FLAG.name} / HS_PUSH_DISABLED); webhook not sent "
             f"kind={payload.get('kind')} n={len(payload.get('signals') or [])}")
@@ -300,32 +308,45 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
         return 0, "no-url", "webhook url missing"
     styles = styles or [remembered_auth_style() or "bearer"]
     last_status, last_style, last_excerpt = 0, styles[0], ""
+    retry_delays = (1.0, 2.0, 4.0)
+    sleep_fn = globals().get("_WEBHOOK_SLEEP") or time.sleep
     for style in styles:
-        try:
-            r = requests.post(
-                url,
-                json=payload,
-                headers={
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                    **auth_headers(style, key),
-                },
-                timeout=30,
-            )
-        except requests.RequestException as e:
-            last_status, last_style, last_excerpt = 0, style, f"{type(e).__name__}"
-            log(f"webhook error style={style} err={type(e).__name__}")
-            return last_status, last_style, last_excerpt
-        excerpt = (r.text or "").replace("\n", " ")[:200]
-        last_status, last_style, last_excerpt = r.status_code, style, excerpt
-        log(f"webhook HTTP {r.status_code} style={style} body={excerpt!r}")
-        if 200 <= r.status_code < 300:
-            remember_auth_style(style)
+        attempt = 0
+        while True:
+            try:
+                r = requests.post(
+                    url,
+                    json=payload,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                        **auth_headers(style, key),
+                    },
+                    timeout=30,
+                )
+            except requests.RequestException as e:
+                last_status, last_style, last_excerpt = 0, style, f"{type(e).__name__}"
+                log(f"webhook error style={style} err={type(e).__name__} attempt={attempt + 1}")
+                if attempt < len(retry_delays):
+                    sleep_fn(retry_delays[attempt])
+                    attempt += 1
+                    continue
+                return last_status, last_style, last_excerpt
+            excerpt = (r.text or "").replace("\n", " ")[:200]
+            last_status, last_style, last_excerpt = r.status_code, style, excerpt
+            log(f"webhook HTTP {r.status_code} style={style} body={excerpt!r}")
+            if 200 <= r.status_code < 300:
+                remember_auth_style(style)
+                return r.status_code, style, excerpt
+            # Only explicit authentication rejection permits another auth style.
+            if r.status_code in (401, 403):
+                break
+            if r.status_code == 429 or r.status_code >= 500:
+                if attempt < len(retry_delays):
+                    sleep_fn(retry_delays[attempt])
+                    attempt += 1
+                    continue
             return r.status_code, style, excerpt
-        # Only explicit authentication rejection permits another auth style.
-        if r.status_code in (401, 403):
-            continue
-        return r.status_code, style, excerpt
     return last_status, last_style, last_excerpt
 
 
@@ -391,40 +412,22 @@ def ensure_core_pool() -> None:
         _mark_core_pool_ready()
         return
     except Exception as e:  # noqa: BLE001  (fapi blocked on GitHub runners)
-        log(f"core pool rebuild via fapi failed: {type(e).__name__}; trying spot-ticker fallback")
-    # Keep a previously qualified USDT-M pool instead of replacing it with a spot-ranked pool.
-    # Spot ranking drops perp-only coins (including USELESS) and changes the scanned universe.
+        log(f"core pool rebuild via fapi failed: {type(e).__name__}; keeping previous futures pool")
+    # Never rebuild the core pool from spot tickers. Spot ranking drops perp-only coins
+    # and would impersonate a USDT-M universe.
     if not missing:
         try:
             prev_pool = json.loads(POOL_PATH.read_text(encoding="utf-8"))
             prev_src = ((prev_pool.get("rules") or {}).get("source") or "")
             prev_n = len(prev_pool.get("symbols") or [])
             if prev_src != "spot_fallback" and prev_n >= 1:  # t543: anomaly filter may leave n<100
-                log("keeping the previous qualified USDT-M core pool; not replacing it with spot-ticker fallback")
+                log("keeping the previous qualified USDT-M core pool; spot ranking is disabled")
                 _mark_core_pool_ready()
                 return
         except (OSError, ValueError, TypeError):
             pass
-    try:
-        import binance_data
-        pool = binance_data.build_pool_from_spot(top_n=100)
-        syms = list(pool.get("symbols") or [])
-        bases = {(s.get("base_asset") or str(s.get("symbol") or "")[:-4]).upper() for s in syms}
-        gold = bases & {"PAXG", "XAUT"}
-        if gold:
-            log(f"spot pool fallback rejected: contains gold {sorted(gold)}; keeping previous pool")
-        elif len(syms) < 1:
-            log(f"spot pool fallback rejected: empty; keeping previous pool")
-        elif syms:
-            POOL_PATH.parent.mkdir(parents=True, exist_ok=True)
-            POOL_PATH.write_text(json.dumps(pool, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            log(f"core pool rebuilt from spot tickers: {len(syms)} symbols (perp-only coins dropped; gold excluded)")
-            _mark_core_pool_ready()
-            return
-    except Exception as e:  # noqa: BLE001
-        log(f"spot pool fallback failed: {type(e).__name__}: {e}")
     if missing:
-        raise RuntimeError("core pool missing and could not be rebuilt")
+        raise RuntimeError("core pool missing and could not be rebuilt from futures sources")
     log("keeping the previous qualified core pool")
     _mark_core_pool_ready()
 
@@ -442,14 +445,9 @@ def run_scan() -> int:
 
 
 def signal_id(sig: dict) -> str:
-    """Stable cross-runner id (box daemon and GitHub Actions): exchange|symbol|tf|head_time|status."""
-    tf = sig.get("timeframe") or "15m"
-    if sig.get("nested_signal"):
-        tf = f"nested-{tf}"
-    elif sig.get("tier") == TIER_V6:
-        tf = f"v6-{tf}"
-    return "|".join([str(sig.get("exchange") or "binance"), str(sig.get("symbol") or ""), str(tf),
-                     str(sig.get("H_time") or ""), str(sig.get("status") or "")])
+    """Stable physical-pattern id. Dynamic status is excluded so one pattern cannot twin-ticket."""
+    import notify_delivery as notify
+    return notify.sid(sig)
 
 
 def pattern_id(sig: dict) -> str:
@@ -941,16 +939,21 @@ def _flush_stage_confirms(reason: str) -> None:
         return
     try:
         import stage_tracking_followup as STF
-        STF.run_followup(
+        rep = STF.run_followup(
             log=log,
             enqueue=True,
             wake=not push_disabled(),
             post_fn=_post_webhook_http,
         )
+        errs = list((rep or {}).get("errors") or [])
+        if errs:
+            ROUND_STATS.setdefault("stage_followup_errors", []).extend(errs)
+            _note_core_error("stage_followup", detail=f"stage_followup:{reason}:errors={len(errs)}")
         log(f"stage confirm flush {reason}")
     except Exception:
         log(f"stage confirm flush {reason} error:\n" + traceback.format_exc())
         ROUND_STATS.setdefault("webhook_errors", []).append(f"stage-flush:{reason}")
+        _note_core_error("stage_followup", detail=f"stage_followup:{reason}")
 
 
 def run_once(dry_run: bool = False, journal_paths: dict | None = None,
@@ -986,8 +989,9 @@ def run_once(dry_run: bool = False, journal_paths: dict | None = None,
                 ROUND_STATS["ihs_long"] = {
                     k: ihs_summary.get(k) for k in ("enabled", "n_eligible", "n_fresh", "posted", "rc")
                 }
-            except Exception:
+            except Exception as _ihs_ex:
                 log("ihs-long notify path error (short path unaffected):\n" + traceback.format_exc())
+                _note_core_error("ihs_long", _ihs_ex)
         # T-82 补齐 1H / 4H 倒头肩做多收盘扫描（复用 scan_htf 刚写入的周期 K 线缓存，零重复拉行情）
         if htf_tfs:
             _ihs_catchup = (plan or {}).get("mode") == "catchup_valid_window"
@@ -1005,8 +1009,9 @@ def run_once(dry_run: bool = False, journal_paths: dict | None = None,
                     ROUND_STATS[f"ihs_long_{_htf_l}"] = {
                         k: _ihs_h.get(k) for k in ("enabled", "timeframe", "n_eligible", "n_fresh", "posted", "rc")
                     }
-                except Exception:
+                except Exception as _ihs_h_ex:
                     log(f"ihs-long({_htf_l}) notify path error (short path unaffected):\n" + traceback.format_exc())
+                    _note_core_error(f"ihs_long_{_htf_l}", _ihs_h_ex)
         if not dry_run:
             _flush_stage_confirms("after-ihs")
         # T-89：已取消盘中首次触颈直推（须先确认有效突破颈线才推送与进入小周期跟踪）
@@ -1091,8 +1096,9 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                 verified_nested = CLV.verify_short_candidates(nested_rows, log=log) if nested_rows else []
                 data = {**data, "signals": verified}
                 nested_rows = verified_nested
-            except Exception:
+            except Exception as _lv_ex:
                 log("15m live-verify error; refusing to ticket unverified candidates:\n" + traceback.format_exc())
+                _note_core_error("live_verify", _lv_ex)
                 data = {**data, "signals": []}
                 nested_rows = []
         if nested_box is not None:
@@ -1179,6 +1185,7 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                     )
                 except Exception as _ex:
                     log(f"stage-tracking pending register skip ({_tier}): {type(_ex).__name__}: {_ex}")
+                    _note_core_error("register_tickets", _ex)
                 for s in _rows:
                     pushed[pattern_id(s)] = {
                         "first_pushed": ts,
@@ -1311,7 +1318,7 @@ def write_cursor(now: datetime, last_bars: dict, mode: str, next_slot_dt: dateti
         payload["incomplete_tfs"] = list(incomplete_tfs)
     dest = path or CURSOR_PATH
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    dest.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
 
 
 def cursor_last_bar(tf: str, now: datetime | None = None, signals_dir: Path | None = None,
@@ -1474,7 +1481,7 @@ def write_scan_brief(summary: dict, path: Path | None = None, json_path: Path | 
     payload = dict(summary)
     payload["brief"] = text_out
     jdest = json_path or BRIEF_JSON_PATH
-    jdest.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    jdest.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
     return text_out
 
 
@@ -1701,8 +1708,9 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
                     log=log,
                 )}
                 nested_rows = CLV.verify_short_candidates(nested_rows, log=log) if nested_rows else []
-            except Exception:
+            except Exception as _lv_h_ex:
                 log(f"htf {tf} live-verify error; refusing to ticket unverified candidates:\n" + traceback.format_exc())
+                _note_core_error("live_verify", _lv_h_ex, detail=f"live_verify:{tf}:{type(_lv_h_ex).__name__}:{_lv_h_ex}")
                 data = {**data, "signals": []}
                 nested_rows = []
         pending_nested.append((nested_rows, tf, data))
@@ -1753,6 +1761,7 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
             )
         except Exception as _ex:
             log(f"stage-tracking pending register skip (htf {tf}): {type(_ex).__name__}: {_ex}")
+            _note_core_error("register_tickets", _ex)
         ts = now_sh().strftime("%Y-%m-%d %H:%M:%S")
         for s in fresh:
             pushed[pattern_id(s)] = {
@@ -1852,8 +1861,9 @@ def run_nested(rows: list[dict], tf: str, data: dict, dry_run: bool = False,
         try:
             import candidate_live_verify as CLV
             rows = CLV.verify_short_candidates(rows or [], log=log)
-        except Exception:
+        except Exception as _lv_n_ex:
             log(f"nested {tf} live-verify error; refusing to ticket unverified candidates:\n" + traceback.format_exc())
+            _note_core_error("live_verify", _lv_n_ex, detail=f"live_verify:nested-{tf}:{type(_lv_n_ex).__name__}:{_lv_n_ex}")
             rows = []
     rows = [s for s in (rows or []) if notify_eligible(s, NESTED_ACTIONABLE)]
     for s in rows:
@@ -1891,6 +1901,7 @@ def run_nested(rows: list[dict], tf: str, data: dict, dry_run: bool = False,
         )
     except Exception as _ex:
         log(f"stage-tracking pending register skip (nested {tf}): {type(_ex).__name__}: {_ex}")
+        _note_core_error("register_tickets", _ex)
     ts = now_sh().strftime("%Y-%m-%d %H:%M:%S")
     for s in fresh:
         pushed[pattern_id(s)] = {
@@ -2137,7 +2148,7 @@ def write_heartbeat(state: str, next_slot_dt: datetime | None = None, extra: dic
         data.update(extra)
     tmp = HEARTBEAT_PATH.with_name(HEARTBEAT_PATH.name + ".tmp")
     try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
         tmp.replace(HEARTBEAT_PATH)
     except OSError:
         pass
@@ -2552,6 +2563,7 @@ def post_webhook(payload, styles=None):
             _STF.register_delivered_tickets(payload["signals"], source="main_scan", notification_id=batch["id"], log=log)
         except Exception as _e:
             log(f"stage-tracking register skip: {type(_e).__name__}: {_e}")
+            _note_core_error("register_tickets", _e)
     log(f"notification_id={batch['id']} transport_status={status}; accepted is NOT delivered")
     return status,style,excerpt
 

@@ -1,5 +1,5 @@
 """T-79 audit fixes:
-1. TP1 hit must NOT terminate tracking within validity (so Fib 1.618 & stage notices still fire, short & long).
+1. TP1 hit MUST terminate tracking (restore close-on-TP1; Fib 1.618 after TP1 no longer keeps the ticket open).
 2. stage_retest_wick_only before first entry pushes with clear no-add wording (short & long).
 3. Single-close soft reclaim remains record-only (push=False); 3-close reclaim pushes.
 4. neckline_retest_failure summary does not falsely suggest 30U add.
@@ -47,7 +47,7 @@ def _ticket(side: str = "long", eid: str = "evt-t79-test"):
     }
 
 
-def test_tp1_hit_does_not_terminate_tracking_and_fib1618_fires_both_sides():
+def test_tp1_hit_terminates_tracking_and_fib1618_does_not_keep_ticket_open():
     for side in ("long", "short"):
         x = _ticket(side=side, eid=f"evt-tp1-{side}")
         if side == "long":
@@ -97,21 +97,20 @@ def test_tp1_hit_does_not_terminate_tracking_and_fib1618_fires_both_sides():
             ):
                 mtime.time.return_value = (T0 + 3 * STEP) / 1000.0
                 active = S.list_active_tickets(now_ms=T0 + 3 * STEP)
-                assert any(a["event_id"] == x["event_id"] for a in active), f"{side}: tp1_hit ticket should stay active"
+                assert not any(a["event_id"] == x["event_id"] for a in active), f"{side}: tp1_hit ticket should close"
 
                 rep = S.run_followup(enqueue=False, dry_report_only=True, wake=False)
                 kinds = [c["kind"] for c in rep["new_candidates"]]
-                assert "stage_fib_1.618" in kinds, f"{side}: expected stage_fib_1.618, got {kinds}"
+                assert "stage_fib_1.618" not in kinds, f"{side}: closed TP1 ticket must not emit later fib notices, got {kinds}"
                 st_after = json.loads(st_path.read_text())["tickets"][x["event_id"]]
-                assert not st_after.get("terminal_reason"), f"{side}: tp1_hit should not remain terminal: {st_after}"
-                assert st_after.get("tp1_hit_recorded") is True
+                assert st_after.get("terminal_reason") == "tp1_hit", f"{side}: tp1_hit should remain terminal: {st_after}"
 
 
 def test_stop_hit_and_rs_reclaim_still_terminate():
     assert S._is_terminal_reason("stop_hit") is True
     assert S._is_terminal_reason("rs_reclaim_failed") is True
     assert S._is_terminal_reason("horizon_expired") is True
-    assert S._is_terminal_reason("tp1_hit") is False
+    assert S._is_terminal_reason("tp1_hit") is True
     assert S._is_terminal_reason(None) is False
 
 

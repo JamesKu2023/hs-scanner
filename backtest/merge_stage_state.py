@@ -215,6 +215,11 @@ def merge(local: dict, remote: dict) -> dict:
     sd.update(local.get("sent_dedup_keys") or {})
     if sd:
         out["sent_dedup_keys"] = sd
+    try:
+        import stage_tracking_followup as STF
+        out = STF.merge_twin_tickets_in_state(out)
+    except Exception:
+        pass
     return out
 
 
@@ -227,7 +232,7 @@ def main(argv: list[str]) -> int:
         print(f"[merge-stage-state] skip: local={local_p.exists()} remote={remote_p.exists()}")
         return 0
     merged = merge(_load(local_p), _load(remote_p))
-    local_p.write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    local_p.write_text(json.dumps(merged, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
     print(f"[merge-stage-state] emitted={len(merged['emitted'])} tickets={len(merged['tickets'])} "
           f"delivered={len(merged['delivered_tickets'])}")
     return 0

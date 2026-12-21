@@ -16,4 +16,4 @@ if __name__ == "__main__":
     args = a.parse_args()
     rep = run_followup(enqueue=not args.no_enqueue and not args.dry_report_only,
                        dry_report_only=args.dry_report_only, wake=not args.no_wake)
-    print(json.dumps({k: rep[k] for k in rep if k != "results"}, ensure_ascii=False, indent=2))
+    print(json.dumps({k: rep[k] for k in rep if k != "results"}, ensure_ascii=False, indent=2, default=str))

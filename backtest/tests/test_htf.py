@@ -236,25 +236,24 @@ def test_run_htf_posts_once_dedups_and_ignores_15m_breaker(tmp_path, monkeypatch
     monkeypatch.setattr(scan_runner, "post_webhook", lambda payload, styles=None: (posts.append(payload) or (200, "bearer", "")))
     monkeypatch.setattr(scan_runner, "remembered_auth_style", lambda: "bearer")
     assert scan_runner.run_htf(["1h"]) == 0
-    assert len(posts) == 1
-    p = posts[0]
-    assert p["tier"] == "htf" and p["timeframe"] == "1h" and len(p["signals"]) == 1
-    assert p["signals"][0]["symbol"] == "BTCUSDT" and p["n_entry"] == 1 and p["n_watch"] == 0
+    assert posts == []  # T-89: first HTF break is registered silently, no webhook
     assert scan_runner.run_htf(["1h"]) == 0
-    assert len(posts) == 1  # same heads: not pushed again
-    assert (tmp_path / "paper_htf_1h_journal.json").exists()
+    assert posts == []  # same heads: not registered/pushed again
+    # HTF journal is queued after notifications; the json book is drained later.
     st = json.loads((tmp_path / "state.json").read_text())
     assert all(v["tier"] == "htf" for v in st["pushed"].values())
     assert all(v["status"] == "可入场" for v in st["pushed"].values())
-    # pre-break 观望 was not marked pushed; when the same head later breaks, 可入场 is sent
+    assert all(v.get("pending_valid_break") is True for v in st["pushed"].values())
+    # pre-break 观望 was not marked pushed; when the same head later breaks, it is registered pending
     broken = htf_sig(status="可入场", symbol="ETHUSDT", H="2026-11-12 05:00")
     data2 = dict(data)
     data2["signals"] = [htf_sig(), broken]
     data2["n_entry"], data2["n_watch"] = 2, 0
     (out / "1h" / "signals.json").write_text(json.dumps(data2, ensure_ascii=False), encoding="utf-8")
     assert scan_runner.run_htf(["1h"]) == 0
-    assert len(posts) == 2
-    assert [s["symbol"] for s in posts[1]["signals"]] == ["ETHUSDT"]
+    assert posts == []
+    st2 = json.loads((tmp_path / "state.json").read_text())
+    assert any(v.get("symbol") == "ETHUSDT" for v in st2["pushed"].values())
 
 
 def test_run_htf_dry_run_never_posts(tmp_path, monkeypatch):

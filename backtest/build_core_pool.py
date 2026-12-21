@@ -282,7 +282,7 @@ def main(config: PoolFilterConfig = BINANCE_CONFIG) -> int:
         "symbols": picked,
     }
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
     lines = [
         "# 头肩扫描核心池（动态流动性与市场健康度筛选）",
