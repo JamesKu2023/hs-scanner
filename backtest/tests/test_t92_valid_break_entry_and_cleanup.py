@@ -286,7 +286,7 @@ def test_cleanup_and_active_state_contracts():
     assert 'HS_PUSH_DISABLED: "1"' in scan_yml
     chain_yml = (REPO / ".github/workflows/scan_chain.yml").read_text(encoding="utf-8")
     assert "HS_CHAIN_INTRABAR_WATCH" not in chain_yml
-    assert 'HS_CHAIN_STAGE_WATCH: "1"' in chain_yml
+    assert 'HS_CHAIN_STAGE_WATCH: "0"' in chain_yml
 
     assert "intrabar_touch_disabled_t89" in NG.check_signal({"kind": "intrabar_touch"}, {"symbol": "BTCUSDT"})
     assert "intrabar_touch_disabled_t89" in NG.check_signal({"kind": "touch"}, {"symbol": "BTCUSDT"})

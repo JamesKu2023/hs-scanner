@@ -79,7 +79,7 @@ def _http_json_cached(url: str, cache_name: str, ttl_s: float = _SPEC_CACHE_TTL_
         data = http_json(url)
         try:
             tmp = cpath.with_suffix(cpath.suffix + ".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            tmp.write_text(json.dumps(data, ensure_ascii=False, default=str), encoding="utf-8")
             _os.replace(tmp, cpath)
         except Exception:
             pass
@@ -280,17 +280,20 @@ def fetch_okx(inst_id: str) -> MarketBundle:
     )
 
 
-def _binance_spot_ticker_price(symbol: str) -> tuple[Decimal, str]:
-    spot_sym = symbol
-    scale = Decimal("1")
-    for pref in ("1000000", "10000", "1000"):
-        if symbol.startswith(pref) and len(symbol) > len(pref) + 4:
-            spot_sym = symbol[len(pref):]
-            scale = Decimal(pref)
-            break
-    url = f"https://data-api.binance.vision/api/v3/ticker/price?symbol={spot_sym}"
-    px = http_json(url)
-    return D(px["price"]) * scale, url
+def _binance_futures_ticker_price(symbol: str) -> tuple[Decimal, str]:
+    """USDT-M last price: fapi.binance.com, then www.binance.com/fapi. Never uses spot."""
+    urls = (
+        f"https://fapi.binance.com/fapi/v1/ticker/price?symbol={symbol}",
+        f"https://www.binance.com/fapi/v1/ticker/price?symbol={symbol}",
+    )
+    last_err: CalcError | None = None
+    for url in urls:
+        try:
+            px = http_json(url)
+            return D(px["price"]), url
+        except CalcError as e:
+            last_err = e
+    raise last_err or CalcError("UPSTREAM", f"Binance futures ticker unavailable for {symbol}")
 
 
 def fetch_binance(symbol: str, fallback_price: Decimal | None = None) -> MarketBundle:
@@ -317,19 +320,14 @@ def fetch_binance(symbol: str, fallback_price: Decimal | None = None) -> MarketB
         raise CalcError("UPSTREAM", "Binance filters incomplete")
     min_notional = D(notion.get("notional") or notion.get("minNotional") or "0") if notion else None
 
-    ticker_src = f"https://fapi.binance.com/fapi/v1/ticker/price?symbol={symbol}"
     try:
-        px = http_json(ticker_src)
-        last = D(px["price"])
+        last, ticker_src = _binance_futures_ticker_price(symbol)
     except CalcError:
-        try:
-            last, ticker_src = _binance_spot_ticker_price(symbol)
-        except CalcError:
-            if fallback_price is not None:
-                last = D(fallback_price)
-                ticker_src = "fallback:entry_price"
-            else:
-                raise
+        if fallback_price is not None:
+            last = D(fallback_price)
+            ticker_src = "fallback:entry_price"
+        else:
+            raise
 
     prem_src = f"https://fapi.binance.com/fapi/v1/premiumIndex?symbol={symbol}"
     try:
@@ -808,9 +806,9 @@ def main(argv: list[str] | None = None) -> int:
     except CalcError as e:
         out = {"ok": False, "error": {"code": e.code, "message": e.message, "detail": e.detail}, "fetched_at_bj": now_bj()}
     if args.json or not sys.stdout.isatty():
-        print(json.dumps(out, ensure_ascii=False, indent=2))
+        print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
     else:
-        print(json.dumps(out, ensure_ascii=False, indent=2))
+        print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
     return 0 if out.get("ok") else 2
 
 

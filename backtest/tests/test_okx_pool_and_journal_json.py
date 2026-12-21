@@ -108,7 +108,7 @@ def test_queue_journal_atomic_accepts_timestamp_payload(tmp_path):
     assert "2026-12-21" in str(saved["data"]["asof_utc"])
 
 
-def test_okx_skip_warns_without_failing_health():
+def test_okx_skip_fails_health_when_okx_scanned_zero():
     report = SH.evaluate(
         scan_seconds=40,
         htf_tfs=[],
@@ -126,8 +126,8 @@ def test_okx_skip_warns_without_failing_health():
         },
         webhook_errors=[],
     )
-    assert report["ok"] is True
-    assert report["reasons"] == []
+    assert report["ok"] is False
+    assert any("okx_ok=False and okx_scanned=0" in r for r in report["reasons"])
     assert any("OKX side skipped" in w for w in report["warnings"])
     assert SH.FETCH_FAIL_COUNT_MAX == 12
     assert SH.FETCH_FAIL_RATE_MAX == 0.12

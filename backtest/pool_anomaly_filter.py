@@ -389,7 +389,7 @@ def apply_anomaly_to_top_n(
     }
     try:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        cache_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     except OSError as e:
         log(f"anomaly cache write failed: {e}")
     return kept, kicked_rows, payload

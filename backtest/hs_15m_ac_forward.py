@@ -28,7 +28,7 @@ PREV_LAST_BAR = pd.Timestamp("2026-10-31 23:45:00", tz="UTC")
 FORWARD_START = pd.Timestamp("2026-11-01 00:00:00", tz="UTC")
 # Official entry of last historical bar would be at PREV_LAST_BAR itself if it were an entry.
 # Forward = entries at or after the first unseen bar.
-FAPI = "https://fapi.binance.com/fapi/v1/klines"
+FAPI = "https://fapi.binance.com/fapi/v1/klines"  # primary; fetch uses binance_data futures fallback
 SESSION = requests.Session()
 SESSION.headers["User-Agent"] = "hs-15m-ac-forward/1.0"
 BAR_15 = pd.Timedelta(minutes=15)
@@ -40,35 +40,10 @@ def now_utc() -> pd.Timestamp:
 
 
 def fetch_15m_since(symbol: str, start_ms: int) -> pd.DataFrame:
-    rows = []
-    cursor = start_ms
-    end_ms = int(now_utc().timestamp() * 1000)
-    while cursor < end_ms:
-        r = SESSION.get(
-            FAPI,
-            params={"symbol": symbol, "interval": "15m", "startTime": cursor, "limit": 1500},
-            timeout=(8, 30),
-        )
-        r.raise_for_status()
-        batch = r.json()
-        if not batch:
-            break
-        rows.extend(batch)
-        last_open = int(batch[-1][0])
-        nxt = last_open + int(BAR_15.total_seconds() * 1000)
-        if len(batch) < 1500 or nxt <= cursor:
-            break
-        cursor = nxt
-    if not rows:
+    import binance_data as _BD
+    df = _BD.fetch_paged_15m(symbol, start_ms)
+    if df is None or not len(df):
         return pd.DataFrame()
-    df = pd.DataFrame(rows, columns=[
-        "open_time", "open", "high", "low", "close", "volume", "close_time",
-        "quote_volume", "count", "taker_buy_volume", "taker_buy_quote_volume", "ignore",
-    ])
-    for c in ["open", "high", "low", "close", "volume", "quote_volume"]:
-        df[c] = df[c].astype("float64")
-    df["open_time"] = df["open_time"].astype("int64")
-    # drop unclosed bar
     now_ms = int(now_utc().timestamp() * 1000)
     df = df[df["close_time"].astype("int64") < now_ms].copy()
     return df

@@ -339,7 +339,7 @@ def main() -> int:
     out_obj = {"charts": charts}
     if ltf_charts:
         out_obj["ltf_charts"] = ltf_charts
-    print(json.dumps(out_obj, ensure_ascii=False))
+    print(json.dumps(out_obj, ensure_ascii=False, default=str))
     return 0
 
 

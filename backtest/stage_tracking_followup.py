@@ -97,8 +97,127 @@ def _atomic_write(path: Path, obj) -> None:
             except OSError:
                 pass
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
     tmp.replace(path)
+
+
+def physical_ticket_key(tk: dict | None) -> str:
+    """Physical pattern key used to collapse twin tickets that only differ by status."""
+    if not isinstance(tk, dict):
+        return ""
+    try:
+        import notify_delivery as _nd
+        key = _nd.physical_pattern_key(tk)
+        if key:
+            return key
+    except Exception:
+        pass
+    exch = str(tk.get("exchange") or "binance")
+    sym = str(tk.get("symbol") or "")
+    tf = str(tk.get("tf") or tk.get("timeframe") or "15m")
+    side = str(tk.get("side") or ("long" if str(tk.get("signal_id") or "").startswith("ihs-long") else "short"))
+    h_time = str(tk.get("H_time") or "")
+    if not h_time:
+        parts = str(tk.get("signal_id") or "").split("|")
+        for p in parts:
+            if len(p) >= 16 and p[4] == "-" and p[10] == " ":
+                h_time = p
+                break
+    return "|".join([exch, sym, tf, side, h_time, str(tk.get("tb") or ""), str(tk.get("rs_t") or "")])
+
+
+def _ticket_rank(tk: dict) -> tuple:
+    status = ""
+    sid = str(tk.get("signal_id") or "")
+    if sid:
+        status = sid.split("|")[-1]
+    status = str((tk.get("row") or {}).get("status") or tk.get("status") or status)
+    advanced = 1 if status == "可入场" else 0
+    return (int(tk.get("delivered_ms") or 0), advanced)
+
+
+def merge_twin_tickets_in_state(state: dict) -> dict:
+    """Collapse already-persisted twin tickets that share one physical pattern.
+
+    Keeps the latest valid snapshot, unions emitted / sent_dedup history, and
+    rewrites ticket-state onto the surviving event_id. Safe to run on every load.
+    """
+    if not isinstance(state, dict):
+        return state
+    deliv = state.get("delivered_tickets") if isinstance(state.get("delivered_tickets"), dict) else {}
+    tickets = state.get("tickets") if isinstance(state.get("tickets"), dict) else {}
+    groups: dict[str, list[tuple[str, dict]]] = {}
+    for eid, snap in list(deliv.items()):
+        if not isinstance(snap, dict):
+            continue
+        key = physical_ticket_key(snap)
+        if not key or key.endswith("||||") or not snap.get("symbol"):
+            continue
+        groups.setdefault(key, []).append((str(eid), snap))
+    alias_to_canon: dict[str, str] = {}
+    for key, items in groups.items():
+        if len(items) < 2:
+            continue
+        items_sorted = sorted(items, key=lambda it: _ticket_rank(it[1]))
+        canon_eid, canon_snap = items_sorted[0][0], dict(items_sorted[0][1])
+        latest_snap = dict(items_sorted[-1][1])
+        merged_snap = dict(canon_snap)
+        for _, snap in items_sorted:
+            for k, v in snap.items():
+                if v is not None:
+                    merged_snap[k] = v
+        merged_snap["event_id"] = canon_eid
+        aliases = [eid for eid, _ in items_sorted if eid != canon_eid]
+        merged_snap["alias_event_ids"] = sorted(set(list(merged_snap.get("alias_event_ids") or []) + aliases))
+        try:
+            import notify_delivery as _nd
+            merged_snap["signal_id"] = _nd.physical_pattern_key(merged_snap) or merged_snap.get("signal_id")
+        except Exception:
+            pass
+        deliv[canon_eid] = merged_snap
+        merged_ticket_state = {}
+        for eid, _snap in items_sorted:
+            rec = tickets.get(eid)
+            if isinstance(rec, dict):
+                merged_ticket_state.update(rec)
+        if merged_ticket_state:
+            tickets[canon_eid] = merged_ticket_state
+        for eid in aliases:
+            alias_to_canon[eid] = canon_eid
+            deliv.pop(eid, None)
+            tickets.pop(eid, None)
+        _ = latest_snap
+    if alias_to_canon:
+        emitted = state.get("emitted") if isinstance(state.get("emitted"), dict) else {}
+        for ek, ev in list(emitted.items()):
+            if not isinstance(ev, dict):
+                continue
+            src = str(ev.get("source_event_id") or "")
+            if src in alias_to_canon:
+                ev = dict(ev)
+                ev["source_event_id"] = alias_to_canon[src]
+                ev["alias_source_event_id"] = src
+                emitted[ek] = ev
+        state["emitted"] = emitted
+        sent = state.get("sent_dedup_keys") if isinstance(state.get("sent_dedup_keys"), dict) else {}
+        extra = {}
+        for dk, dv in list(sent.items()):
+            for alias, canon in alias_to_canon.items():
+                if str(dk).startswith(alias + "|"):
+                    extra[canon + str(dk)[len(alias):]] = dv
+        sent.update(extra)
+        state["sent_dedup_keys"] = sent
+        state["twin_ticket_aliases"] = {**(state.get("twin_ticket_aliases") or {}), **alias_to_canon}
+    state["delivered_tickets"] = deliv
+    state["tickets"] = tickets
+    return state
+
+
+def _load_stage_state(default=None):
+    state = _load_json(STATE_PATH, default or {"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+    if not isinstance(state, dict):
+        state = {"emitted": {}, "tickets": {}, "delivered_tickets": {}}
+    return merge_twin_tickets_in_state(state)
 
 
 def ensure_cutover(now: dt.datetime | None = None) -> dict:
@@ -1505,17 +1624,19 @@ def _cand_bar_open_ms(cand: dict, *, fallback_step_ms: int | None = None) -> int
 
 
 def stage_dedup_key(cand: dict, *, fallback_step_ms: int | None = None) -> str | None:
-    """Stable sender-side idempotency key: (ticket_id, kind, bar_open_ms)."""
+    """Stable sender-side idempotency key: (physical_pattern_key, kind, bar_open_ms)."""
     if not isinstance(cand, dict):
         return None
     sigs = cand.get("signals") or []
     sig = sigs[0] if sigs and isinstance(sigs[0], dict) else {}
-    ticket_id = str(sig.get("source_event_id") or cand.get("source_event_id") or "").strip()
     kind = str(cand.get("kind") or sig.get("kind") or "").strip()
-    if not ticket_id or not kind:
+    phys = physical_ticket_key(sig) or physical_ticket_key(cand)
+    ticket_id = str(sig.get("source_event_id") or cand.get("source_event_id") or "").strip()
+    ident = phys or ticket_id
+    if not ident or not kind:
         return None
     bar_open_ms = _cand_bar_open_ms(cand, fallback_step_ms=fallback_step_ms)
-    return f"{ticket_id}|{kind}|{bar_open_ms}"
+    return f"{ident}|{kind}|{bar_open_ms}"
 
 
 def order_and_dedup_stage_candidates(
@@ -1662,7 +1783,7 @@ def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
         entry.update(wake_attempted=True, wake_status="candidate_file_missing")
         return {"key": key, "status": "candidate_file_missing"}
     cand = json.loads(path.read_text(encoding="utf-8"))
-    payload = json.loads(json.dumps(cand, ensure_ascii=False))
+    payload = json.loads(json.dumps(cand, ensure_ascii=False, default=str))
     payload.pop("_key", None)
     _had_push = "_push" in payload
     _inner_push = payload.pop("_push", None)
@@ -4855,7 +4976,7 @@ def register_delivered_tickets(
     if not rows:
         return 0
     try:
-        state = _load_json(STATE_PATH, {"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+        state = _load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
         state.setdefault("emitted", {})
         state.setdefault("tickets", {})
         deliv = state.setdefault("delivered_tickets", {})
@@ -4870,16 +4991,28 @@ def register_delivered_tickets(
             if isinstance(r.get("chart_spec"), dict) and r["chart_spec"].get("compact"):
                 tk["chart_spec"] = r["chart_spec"]  # T-84：阶段通知据此带附图坐标
             eid = str(tk["event_id"])
-            if eid not in deliv:
+            phys = physical_ticket_key(tk)
+            existing_eid = None
+            if eid in deliv:
+                existing_eid = eid
+            elif phys:
+                for old_eid, snap in deliv.items():
+                    if isinstance(snap, dict) and physical_ticket_key(snap) == phys:
+                        existing_eid = str(old_eid)
+                        break
+            if existing_eid is None:
                 deliv[eid] = tk
                 added += 1
             else:
                 # Merge any newly populated non-null fields without clobbering existing delivered_ms
-                cur = dict(deliv[eid])
+                cur = dict(deliv[existing_eid])
                 for k, v in tk.items():
-                    if v is not None and (k not in cur or cur.get(k) is None):
+                    if k == "event_id":
+                        continue
+                    if v is not None:
                         cur[k] = v
-                deliv[eid] = cur
+                cur["event_id"] = existing_eid
+                deliv[existing_eid] = cur
         if added or rows:
             _atomic_write(STATE_PATH, state)
         if log and added:
@@ -4894,7 +5027,7 @@ def register_delivered_tickets(
 def list_active_tickets(now_ms: int | None = None) -> list[dict]:
     """Return non-terminal, non-expired tickets across load_tracked() and persisted delivered_tickets."""
     now_t = int(now_ms if now_ms is not None else time.time() * 1000)
-    state = _load_json(STATE_PATH, {"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+    state = _load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
     tickets_st = state.get("tickets") if isinstance(state.get("tickets"), dict) else {}
     tracked, _skipped = load_tracked(now_t)
     seen = {str(x.get("event_id")) for x in tracked}
@@ -4924,7 +5057,7 @@ def list_active_tickets(now_ms: int | None = None) -> list[dict]:
     return active
 
 
-_NON_TERMINAL_REASONS = frozenset({"tp1_hit"})
+_NON_TERMINAL_REASONS = frozenset()
 
 # 迟发阶段通知：不因延迟扣下三栋要求发送的阶段通知。仍在有效期内、尚未发出过的阶段通知，
 # 延迟时照发，并在概要标明【补发】、实际触发棒与确认时间，以及当前是否已远离颈线、不追。
@@ -5650,7 +5783,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     cut = ensure_cutover()
     cut_ms = int(cut["cutover_start_ms"])
     now_ms = int(time.time() * 1000)
-    state = _load_json(STATE_PATH, {"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+    state = _load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
     state.setdefault("emitted", {})
     state.setdefault("tickets", {})
     state.setdefault("delivered_tickets", {})
@@ -5718,6 +5851,12 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             if stop_v is not None:
                 if (side_t == "short" and hi_v >= float(stop_v)) or (side_t == "long" and lo_v <= float(stop_v)):
                     return "stop_hit"
+            tp1_v = x_item.get("tp1")
+            if tp1_v is None and isinstance(x_item.get("row"), dict):
+                tp1_v = (x_item.get("row") or {}).get("target_1h")
+            if tp1_v is not None:
+                if (side_t == "short" and lo_v <= float(tp1_v)) or (side_t == "long" and hi_v >= float(tp1_v)):
+                    return "tp1_hit"
         if now_t > tb_ms + (NRT.HORIZON_BARS + 2) * int(x_item["step"]):
             return "horizon_expired"
         return None
@@ -5746,10 +5885,6 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             skipped_terminal += 1
             continue
         _reopen_record_only_left(state, ticket_state, tid)
-        if ticket_state.get("terminal_reason") in _NON_TERMINAL_REASONS:
-            ticket_state["tp1_hit_recorded"] = True
-            ticket_state.pop("terminal_reason", None)
-            ticket_state.pop("terminal_at", None)
         if _is_ticket_closed(ticket_state):
             skipped_terminal += 1
             continue
@@ -5772,24 +5907,24 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             continue
         try:
             cands = t57b_apply(x, bars, ticket_state, cands)  # T-57b：记录各档参考价并按真实触发价双情景核算
-        except Exception:
-            pass
+        except Exception as ex:
+            report["errors"].append({"event_id": tid, "error": f"t57b:{type(ex).__name__}:{ex}"[:160]})
         try:  # 三栋 2026-12-19 09:57：每条阶段通知带具体盈亏比；加仓节点带加仓后合并盈亏比。只展示。
             import notify_rr_text as _RRT
             cands = _RRT.annotate_stage_candidates(x, bars, ticket_state, cands)
-        except Exception:
-            pass
+        except Exception as ex:
+            report["errors"].append({"event_id": tid, "error": f"rr_text:{type(ex).__name__}:{ex}"[:160]})
         cands = t87_annotate_low_volume_break(x, bars, cands)  # T-87：评分行补齐后再核一次量能分（幂等，只标注）
         try:  # T-97：封版前轻量标注（弱结构黄灯/分阶段量能/BTC 大盘/夜盘免盯盘），只标注不拦单
             import freeze_annotations as _FZA
             cands = _FZA.annotate_candidates(x, bars, cands)
-        except Exception:
-            pass
+        except Exception as ex:
+            report["errors"].append({"event_id": tid, "error": f"freeze_annotations:{type(ex).__name__}:{ex}"[:160]})
         try:  # T-84/T-93：阶段通知附图——精简 chart_spec 放 signal 最前并动态刷新 last_open_ms
             x["_eval_bars"] = bars
             attach_stage_chart_spec(x, cands)
-        except Exception:
-            pass
+        except Exception as ex:
+            report["errors"].append({"event_id": tid, "error": f"chart_spec:{type(ex).__name__}:{ex}"[:160]})
         finally:
             x.pop("_eval_bars", None)
         cands = apply_stale_backfill_guard(cands, x, now_ms, bars=bars)
@@ -5864,7 +5999,7 @@ if __name__ == "__main__":
     args = a.parse_args()
     rep = run_followup(enqueue=not args.no_enqueue and not args.dry_report_only,
                        dry_report_only=args.dry_report_only, wake=not args.no_wake)
-    print(json.dumps({k: rep[k] for k in rep if k != "results"}, ensure_ascii=False, indent=2))
+    print(json.dumps({k: rep[k] for k in rep if k != "results"}, ensure_ascii=False, indent=2, default=str))
 
 
 # --------------------------------------------------------------------------- T-57b

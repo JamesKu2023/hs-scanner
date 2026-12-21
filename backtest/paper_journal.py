@@ -58,7 +58,7 @@ BOOK_STATUS = {BOOK_V6_15M: "可入场", BOOK_FORMAL: "可入场", BOOK_WATCH: "
 BOOK_TIMEFRAME = {BOOK_HTF_1H: "1h", BOOK_HTF_4H: "4h"}
 WATCH_RISK_PCT = 0.005
 
-FAPI = "https://fapi.binance.com/fapi/v1/klines"
+FAPI = "https://fapi.binance.com/fapi/v1/klines"  # primary host; live fetch uses binance_data futures fallback
 UA = {"User-Agent": "hs-paper-journal/1.0"}
 SESSION = requests.Session()
 SESSION.headers.update(UA)
@@ -317,52 +317,8 @@ def default_fetch_klines(symbol: str, start_utc: pd.Timestamp | None = None) -> 
 
 
 def _legacy_fapi_fetch_klines(symbol: str, start_utc: pd.Timestamp | None = None) -> pd.DataFrame:
-    """Pre-2026-11-13 direct fapi fetcher (kept for reference; unused)."""
-    frames: list[pd.DataFrame] = []
-    start_ms = None
-    if start_utc is not None:
-        t = pd.Timestamp(start_utc)
-        if t.tzinfo is None:
-            t = t.tz_localize("UTC")
-        start_ms = int(t.timestamp() * 1000)
-    now_ms = int(pd.Timestamp.now(tz="UTC").timestamp() * 1000)
-    while True:
-        params: dict = {"symbol": symbol, "interval": "15m", "limit": 1500}
-        if start_ms is not None:
-            params["startTime"] = start_ms
-        r = SESSION.get(FAPI, params=params, timeout=(8, 30))
-        r.raise_for_status()
-        raw = r.json()
-        if not raw:
-            break
-        df = pd.DataFrame(
-            raw,
-            columns=[
-                "open_time", "open", "high", "low", "close", "volume", "close_time",
-                "quote_volume", "count", "taker_buy_volume", "taker_buy_quote_volume", "ignore",
-            ],
-        )
-        for c in ("open", "high", "low", "close", "volume", "quote_volume"):
-            df[c] = df[c].astype("float64")
-        df["open_time"] = df["open_time"].astype("int64")
-        df["close_time"] = df["close_time"].astype("int64")
-        frames.append(df)
-        last_open = int(df["open_time"].iloc[-1])
-        if len(df) < 1500:
-            break
-        start_ms = last_open + 15 * 60 * 1000
-        if start_ms >= now_ms:
-            break
-        if start_utc is None:
-            break
-    if not frames:
-        return pd.DataFrame()
-    df = pd.concat(frames, ignore_index=True)
-    df = df.drop_duplicates("open_time").sort_values("open_time").reset_index(drop=True)
-    now_ms = int(pd.Timestamp.now(tz="UTC").timestamp() * 1000)
-    df = df[df["close_time"] < now_ms].copy()
-    df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
-    return df.reset_index(drop=True)
+    """Futures klines via binance_data (fapi -> www.binance.com/fapi -> OKX). Never uses spot."""
+    return default_fetch_klines(symbol, start_utc)
 
 
 def simulate_live_short(
@@ -891,7 +847,7 @@ def _simulate_trade(trade: dict, df: pd.DataFrame | None) -> dict:
             "t1_time": None,
             "remaining": 1.0,
             "bars_used": 0,
-            "note": why or "缺少官方入场、止损或目标，无法记账路径。",
+            "note": "缺少官方入场、止损或目标，无法记账路径。",
             "last_px": None,
             "last_time": None,
         }
@@ -1288,7 +1244,7 @@ def save_journal(journal: dict, paths: JournalPaths | None = None, now: datetime
     paths.out_dir.mkdir(parents=True, exist_ok=True)
     payload = deepcopy(journal)
     payload["updated_shanghai"] = journal.get("updated_shanghai") or fmt_sh(now_sh(now), with_seconds=True)
-    _atomic_write(paths.json_path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+    _atomic_write(paths.json_path, json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n")
 
     with paths.csv_path.open("w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction="ignore")

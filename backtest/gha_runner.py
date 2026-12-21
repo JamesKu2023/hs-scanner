@@ -83,7 +83,7 @@ def restore_state() -> None:
         if bars.get(tf) and not dst.exists():
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_text(json.dumps({"last_bar_shanghai": bars[tf], "signals": [], "restored_stub": True},
-                                      ensure_ascii=False) + "\n", encoding="utf-8")
+                                      ensure_ascii=False, default=str) + "\n", encoding="utf-8")
     log(f"state restored: last_bars={bars}")
 
 
@@ -107,7 +107,7 @@ def save_state() -> dict:
             bars[tf] = json.loads((HERE / rel).read_text(encoding="utf-8")).get("last_bar_shanghai") or ""
         except (OSError, ValueError):
             bars[tf] = ""
-    (STATE / "last_bars.json").write_text(json.dumps(bars, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (STATE / "last_bars.json").write_text(json.dumps(bars, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
     return bars
 
 
@@ -231,11 +231,23 @@ def main() -> int:
         cache_stats = {}
     try:
         import scan_health as SH
+        stats = getattr(SR, "ROUND_STATS", {}) or {}
+        skipped = not (need_15m or htf)
+        scanned_tfs = (["15m"] if need_15m else []) + list(htf or [])
         report = SH.evaluate(
             scan_seconds=scan_seconds,
             htf_tfs=htf if (need_15m or htf) else [],
-            webhook_errors=list(getattr(SR, "ROUND_STATS", {}).get("webhook_errors") or []),
-            extra={"cache": cache_stats, "run_once_rc": rc, "need_15m": need_15m},
+            webhook_errors=list(stats.get("webhook_errors") or []),
+            extra={
+                "cache": cache_stats,
+                "run_once_rc": rc,
+                "need_15m": need_15m,
+                "skipped_close_gate": skipped,
+                "scanned_tfs": scanned_tfs,
+                "core_errors": list(stats.get("core_errors") or []),
+                "stage_followup_errors": list(stats.get("stage_followup_errors") or []),
+                "warnings": list(stats.get("warnings") or []),
+            },
         )
         SH.write_report(report)
         log(f"health ok={report['ok']} reasons={report['reasons'] or '-'} scan_s={scan_seconds:.1f}")

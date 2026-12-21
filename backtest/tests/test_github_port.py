@@ -126,7 +126,8 @@ def test_signal_id_and_summary_fields():
     sig = {"exchange": "binance", "symbol": "SOLUSDT", "timeframe": "1h", "H_time": "2026-11-12 01:00",
            "status": "已破位·等回踩", "data_source": "binance_spot", "chart_spec": {"v": 1}}
     d = SR.summarize_htf(sig)
-    assert d["signal_id"] == "binance|SOLUSDT|1h|2026-11-12 01:00|已破位·等回踩"
+    assert d["signal_id"] == "binance|SOLUSDT|1h|short|2026-11-12 01:00||"
+    assert "已破位·等回踩" not in d["signal_id"]
     assert d["data_source"] == "binance_spot" and d["chart_spec"] == {"v": 1}
     p = SR.decorate_payload({"signals": [d]})
     assert p["data_source_note"] == SR.DATA_SOURCE_NOTE_SPOT

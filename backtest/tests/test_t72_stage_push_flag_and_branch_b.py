@@ -212,8 +212,8 @@ def test_chain_wait_runs_stage_watch_about_every_5_minutes():
 def test_scan_chain_workflow_hosts_stage_watch_and_keeps_push_gates():
     root = BT.parent
     text = (root / ".github" / "workflows" / "scan_chain.yml").read_text(encoding="utf-8")
-    assert 'HS_CHAIN_STAGE_WATCH: "1"' in text
-    assert "python backtest/gha_stage_watch.py" in text
+    assert 'HS_CHAIN_STAGE_WATCH: "0"' in text
+    assert "python backtest/gha_stage_watch.py" not in text
     assert 'HS_PUSH_DISABLED: "0"' in text
     scan_yml = (root / ".github" / "workflows" / "scan.yml").read_text(encoding="utf-8")
     assert 'HS_PUSH_DISABLED: "1"' in scan_yml

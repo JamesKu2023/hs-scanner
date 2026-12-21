@@ -232,5 +232,5 @@ def test_chain_wait_runs_stage_every_300s_and_no_intrabar_watch():
 
     text = (REPO / ".github" / "workflows" / "scan_chain.yml").read_text(encoding="utf-8")
     assert "HS_CHAIN_INTRABAR_WATCH" not in text
-    assert 'HS_CHAIN_STAGE_WATCH: "1"' in text
+    assert 'HS_CHAIN_STAGE_WATCH: "0"' in text
     assert 'git checkout -B' in text

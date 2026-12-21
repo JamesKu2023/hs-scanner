@@ -1,10 +1,6 @@
 name: hs-scan
 
 on:
-  schedule:
-    # UTC cron, same minutes as the box daemon (:02 :17 :32 :47). GitHub may start a run late.
-    # (re-registered 2026-11-13 19:2x Beijing)
-    - cron: "3,18,33,48 * * * *"
   workflow_dispatch:
     inputs:
       force_15m:
@@ -13,7 +9,7 @@ on:
         default: "0"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: hs-scan
@@ -21,7 +17,7 @@ concurrency:
 
 jobs:
   scan:
-    # 1 vCPU runner: $0.002/min (about 1/3 of ubuntu-latest) for private repos; 15 min job cap.
+    # Manual read-only trial. scan_chain.yml is the only writer of state/.
     runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
@@ -65,27 +61,6 @@ jobs:
           echo "::notice::trial: HS_PUSH_DISABLED=1, webhook env empty. Box daemon remains the notifier."
           python backtest/gha_runner.py
 
-      - name: Commit state
-        if: always()
-        run: |
-          git config user.name "hs-scanner-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state charts core_pool.json core_pool.md okx_pool.json 2>/dev/null || true
-          if git diff --cached --quiet; then
-            echo "state unchanged"; exit 0
-          fi
-          git commit -q -m "state $(TZ=Asia/Shanghai date '+%m-%d %H:%M') Asia/Shanghai [skip ci]"
-          echo "tracked status after commit (untracked files omitted):"
-          git status --short --untracked-files=no || true
-          git checkout -- .
-          echo "tracked status after isolating non-whitelist files:"
-          git status --short --untracked-files=no || true
-          for i in 1 2 3; do
-            git pull -q --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
-            sleep 5
-          done
-          echo "::warning::state push failed after 3 tries"
-
       - name: Audit incremental kline cache
         if: always()
         run: |
@@ -94,10 +69,3 @@ jobs:
           files="$(find "$dir" -type f | wc -l | tr -d ' ')"
           bytes="$(du -sb "$dir" | awk '{print $1}')"
           echo "kline cache audit dir=$dir files=$files bytes=$bytes"
-
-      - name: Save incremental kline cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: data/kline_cache
-          key: hs-kline-${{ runner.os }}-${{ github.run_id }}
