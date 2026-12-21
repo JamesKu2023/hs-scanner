@@ -109,7 +109,7 @@ jobs:
 
       - name: Restore incremental kline cache
         if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: data/kline_cache
           key: hs-kline-${{ runner.os }}-${{ github.run_id }}
@@ -140,7 +140,7 @@ jobs:
           HS_FORCE_15M: ${{ github.event.inputs.force_15m || '0' }}
           HS_FORCE_ALL: ${{ (github.event_name == 'workflow_dispatch' && (github.event.inputs.chain || '0') != '1') && '1' || '0' }}
           HS_KLINE_CACHE: "1"
-          HS_KLINE_CACHE_DIR: data/kline_cache
+          HS_KLINE_CACHE_DIR: ${{ github.workspace }}/data/kline_cache
           HS_LIVE_VERIFY: "1"
           HS_STAGE_FLUSH: "1"
           HS_BINANCE_SOURCE: auto
@@ -177,8 +177,8 @@ jobs:
           if [ -f /tmp/remote_stage_state.json ]; then
             python backtest/merge_stage_state.py state/stage_tracking/stage_tracking_followup_state.json /tmp/remote_stage_state.json || true
           fi
-          git add -- state charts core_pool.json okx_pool.json
-          bad="$(git diff --cached --name-only | grep -Ev '^(state/|charts/|core_pool.json$|okx_pool.json$)' || true)"
+          git add -- state charts core_pool.json core_pool.md okx_pool.json
+          bad="$(git diff --cached --name-only | grep -Ev '^(state/|charts/|core_pool.json$|core_pool.md$|okx_pool.json$)' || true)"
           secretish="$(git diff --cached --name-only | grep -Ei 'webhook|secret|\.env|sqlite|box_push|notify_runtime' || true)"
           if [ -n "$bad" ] || [ -n "$secretish" ]; then
             echo "::error::refusing to commit unexpected paths"
@@ -189,6 +189,13 @@ jobs:
           fi
           if git diff --cached --quiet; then echo "state unchanged"; exit 0; fi
           git commit -q -m "state $(TZ=Asia/Shanghai date '+%m-%d %H:%M') Asia/Shanghai [skip ci]"
+          echo "tracked status after commit (untracked files omitted):"
+          git status --short --untracked-files=no || true
+          # Drop leftover tracked dirt so rebase can run. Do not touch untracked
+          # data/kline_cache/; the next step saves that directory.
+          git checkout -- .
+          echo "tracked status after isolating non-whitelist files:"
+          git status --short --untracked-files=no || true
           for i in 1 2 3; do
             if git pull -q --rebase -X theirs origin "${GITHUB_REF_NAME}"; then
               git show "origin/${GITHUB_REF_NAME}:state/stage_tracking/stage_tracking_followup_state.json" > /tmp/remote_stage_state.json 2>/dev/null || rm -f /tmp/remote_stage_state.json
@@ -204,6 +211,16 @@ jobs:
             sleep 5
           done
           echo "::warning::state push failed after 3 tries"
+
+      - name: Audit incremental kline cache
+        if: ${{ always() && steps.chain.outputs.scan != '0' }}
+        run: |
+          dir="${GITHUB_WORKSPACE}/data/kline_cache"
+          mkdir -p "$dir"
+          files="$(find "$dir" -type f | wc -l | tr -d ' ')"
+          bytes="$(du -sb "$dir" | awk '{print $1}')"
+          echo "kline cache audit dir=$dir files=$files bytes=$bytes"
+          ls -la "$dir" | head
 
       - name: Save incremental kline cache
         if: ${{ always() && steps.chain.outputs.scan != '0' }}

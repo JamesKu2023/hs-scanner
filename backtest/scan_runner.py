@@ -329,6 +329,25 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
     return last_status, last_style, last_excerpt
 
 
+_CORE_POOL_READY = False
+
+
+def _scan_child_env() -> dict:
+    """Absolute cache dir + same-round pool flags for scan_15m / scan_htf children."""
+    env = os.environ.copy()
+    try:
+        import kline_cache as KC
+        env["HS_KLINE_CACHE"] = env.get("HS_KLINE_CACHE") or "1"
+        env["HS_KLINE_CACHE_DIR"] = str(KC.cache_dir())
+    except Exception as e:  # noqa: BLE001
+        log(f"kline_cache env setup failed: {type(e).__name__}: {e}")
+    if _CORE_POOL_READY:
+        env["HS_CORE_POOL_READY"] = "1"
+    if os.environ.get("HS_OKX_POOL_READY") == "1":
+        env["HS_OKX_POOL_READY"] = "1"
+    return env
+
+
 def pool_age_sec(path: Path) -> float | None:
     """Age from the file's asof_utc (git checkouts reset mtimes), else mtime; None if missing."""
     if not path.exists():
@@ -343,10 +362,22 @@ def pool_age_sec(path: Path) -> float | None:
     return time.time() - path.stat().st_mtime
 
 
+def _mark_core_pool_ready() -> None:
+    global _CORE_POOL_READY
+    if POOL_PATH.exists():
+        _CORE_POOL_READY = True
+        os.environ["HS_CORE_POOL_READY"] = "1"
+
+
 def ensure_core_pool() -> None:
+    global _CORE_POOL_READY
+    if (_CORE_POOL_READY or os.environ.get("HS_CORE_POOL_READY") == "1") and POOL_PATH.exists():
+        _mark_core_pool_ready()
+        return
     age = pool_age_sec(POOL_PATH)
     missing = age is None
     if not missing and age <= POOL_MAX_AGE_SEC:
+        _mark_core_pool_ready()
         return
     reason = "missing" if missing else f"age={int(age // 86400)}d"
     log(f"rebuilding core pool ({reason})")
@@ -357,6 +388,7 @@ def ensure_core_pool() -> None:
             check=True,
             timeout=300,
         )
+        _mark_core_pool_ready()
         return
     except Exception as e:  # noqa: BLE001  (fapi blocked on GitHub runners)
         log(f"core pool rebuild via fapi failed: {type(e).__name__}; trying spot-ticker fallback")
@@ -369,6 +401,7 @@ def ensure_core_pool() -> None:
             prev_n = len(prev_pool.get("symbols") or [])
             if prev_src != "spot_fallback" and prev_n >= 1:  # t543: anomaly filter may leave n<100
                 log("keeping the previous qualified USDT-M core pool; not replacing it with spot-ticker fallback")
+                _mark_core_pool_ready()
                 return
         except (OSError, ValueError, TypeError):
             pass
@@ -386,12 +419,14 @@ def ensure_core_pool() -> None:
             POOL_PATH.parent.mkdir(parents=True, exist_ok=True)
             POOL_PATH.write_text(json.dumps(pool, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             log(f"core pool rebuilt from spot tickers: {len(syms)} symbols (perp-only coins dropped; gold excluded)")
+            _mark_core_pool_ready()
             return
     except Exception as e:  # noqa: BLE001
         log(f"spot pool fallback failed: {type(e).__name__}: {e}")
     if missing:
         raise RuntimeError("core pool missing and could not be rebuilt")
     log("keeping the previous qualified core pool")
+    _mark_core_pool_ready()
 
 
 def run_scan() -> int:
@@ -400,7 +435,9 @@ def run_scan() -> int:
         [str(VENV_PY), str(SCAN_PY)],
         cwd=str(HERE),
         timeout=SCAN_TIMEOUT_SEC,
+        env=_scan_child_env(),
     )
+    os.environ["HS_OKX_POOL_READY"] = "1"
     return proc.returncode
 
 
@@ -1566,7 +1603,9 @@ def run_htf_scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
         cmd,
         cwd=str(HERE),
         timeout=SCAN_TIMEOUT_SEC,
+        env=_scan_child_env(),
     )
+    os.environ["HS_OKX_POOL_READY"] = "1"
     return proc.returncode
 
 

@@ -99,7 +99,12 @@ def _fetch_up_frame(exchange: str, sym: str, tf: str):
             df = KC.fetch_okx_closed(sym, up_bin, limit)
         else:
             df = KC.fetch_binance_closed(sym, up_bin, limit)
-    except Exception:
+    except Exception as e:
+        try:
+            import kline_cache as KC
+            KC.note_error(f"htf_board_fill {exchange}:{sym} {tf}", e)
+        except Exception:
+            print(f"  kline_cache error htf_board_fill {exchange}:{sym}: {type(e).__name__}: {e}", flush=True)
         if exchange == "okx":
             import okx_market
             df = okx_market.fetch_okx_klines(sym, up_okx, limit)

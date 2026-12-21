@@ -240,7 +240,12 @@ def fetch_closed_tf(exchange: str, sym: str, timeframe: str = "15m") -> pd.DataF
             df = KC.fetch_okx_closed(sym, cfg["tf"], cfg["limit"])
         else:
             df = KC.fetch_binance_closed(sym, cfg["tf"], cfg["limit"])
-    except Exception:
+    except Exception as e:
+        try:
+            import kline_cache as KC
+            KC.note_error(f"ihs.fetch_closed_tf {exchange}:{sym} {timeframe}", e)
+        except Exception:
+            print(f"  kline_cache error ihs {exchange}:{sym}: {type(e).__name__}: {e}", flush=True)
         if exchange == "okx":
             import okx_market
             df = okx_market.fetch_okx_klines(sym, cfg["okx_bar"], cfg["limit"])

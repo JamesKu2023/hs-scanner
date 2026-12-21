@@ -98,9 +98,9 @@ class Store:
     def get(self,c,table,key):
         r=c.execute(f'SELECT body FROM {table} WHERE id=?',(key,)).fetchone()
         return json.loads(r[0]) if r else None
-    def put(self,c,table,e):c.execute(f'INSERT OR REPLACE INTO {table} VALUES(?,?)',(e['id'],json.dumps(e,ensure_ascii=False)))
+    def put(self,c,table,e):c.execute(f'INSERT OR REPLACE INTO {table} VALUES(?,?)',(e['id'],json.dumps(e,ensure_ascii=False,default=str)))
     def audit(self,c,action,**kw):
-        c.execute('INSERT INTO audit(body) VALUES(?)',(json.dumps(dict(at=stamp(),action=action,operator_uid=os.getuid(),pid=os.getpid(),**kw),ensure_ascii=False),))
+        c.execute('INSERT INTO audit(body) VALUES(?)',(json.dumps(dict(at=stamp(),action=action,operator_uid=os.getuid(),pid=os.getpid(),**kw),ensure_ascii=False,default=str),))
     def event(self,key):
         with self.db() as c:return self.get(c,'events',key)
     def status(self):

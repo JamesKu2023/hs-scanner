@@ -172,6 +172,15 @@ def backup_charts(before: set[str], after: dict) -> int:
 
 
 def main() -> int:
+    try:
+        import kline_cache as KC
+        os.environ["HS_KLINE_CACHE"] = os.environ.get("HS_KLINE_CACHE") or "1"
+        os.environ["HS_KLINE_CACHE_DIR"] = str(KC.cache_dir())
+        KC.ensure_cache_dir()
+        KC.reset_runtime()
+        log(f"kline cache ready dir={KC.cache_dir()}")
+    except Exception:
+        log("kline cache init error:\n" + traceback.format_exc())
     restore_state()
     import scan_runner as SR
     now = SR.now_sh()
@@ -212,9 +221,13 @@ def main() -> int:
     log(f"state saved: last_bars={bars} run_once_rc={rc}")
     try:
         import kline_cache as KC
+        cache_root = KC.ensure_cache_dir()
         KC.cleanup_cache()
         cache_stats = KC.stats()
+        n_files = sum(1 for p in cache_root.rglob("*.pkl") if p.is_file())
+        log(f"kline cache dir={cache_root} files={n_files} stats={cache_stats}")
     except Exception:
+        log("kline cache stats error:\n" + traceback.format_exc())
         cache_stats = {}
     try:
         import scan_health as SH
