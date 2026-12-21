@@ -6,16 +6,17 @@ Locks (must match short current production):
   Head-span audit retained for display; NOT a notify veto
   Case-乙 mirror: confirmed 5th-wave low not below 3rd → that low IS RS;
     do not withhold a neck-break solely to wait for a confirmed rebound high
-  Case-甲 mirror (T-33 顾问复验): 五浪已低于第三浪低点 → 通知结构应为
-    第三浪左肩 + 第五浪头 + 五浪之后回落右肩；本行不是该套则 blocks / 不放行
-    （本候选最小可用：拦错套 + 审计字段；完整改写行留待后续）
+  Case-甲 mirror (T-33 顾问复验): 五浪已低于第三浪低点 → 通知结构记录
+    第三浪左肩 + 第五浪头 + 五浪之后回落右肩；本行不是该套时只标注，不拦单
+    （完整改写行留待后续）
   Volume / RSI / MACD / unfinished five-wave must NOT veto an already-qualified
     case-乙 neck break (五浪只用来认准肩)
+  2026-12-21 三栋拍板：五浪未完成 / 五浪计数与做空镜像，一律纯标注放行。
 
 观望 never enters review. Notify-only; never places orders.
 
 
-t543：高周期支持做多镜像 + 信号周期下降五浪硬门（缺失/不支持不放行）。
+t543：高周期支持做多镜像（缺失/不支持不放行）。下降五浪只标注，不作为通知硬门。
 """
 from __future__ import annotations
 
@@ -164,8 +165,8 @@ def evaluate_ihs_row(row, df) -> dict:
     """IHS structure audit mirroring short five_wave_notify_gate.evaluate_row.
 
     Minimal viable 情形甲: if case is 情形甲 and this row is NOT the third-wave
-    left-shoulder suite (L==w3 and H==w5), block notify (拦错套). Full price
-    rewrite of the third-wave suite is deferred; audit fields record the miss.
+    left-shoulder suite (L==w3 and H==w5), record the miss as annotation only.
+    Full price rewrite of the third-wave suite is deferred.
     """
     import hs_shoulder_v3_core as V
 
@@ -254,12 +255,12 @@ def evaluate_ihs_row(row, df) -> dict:
     audit["wave_eval_end"] = wave_end
     audit["wave_eval_asof"] = "break_bar_inclusive" if wave_end is not None else None
     if wave_end is None:
-        audit["note"] = "缺破位棒：五浪不按帧末判定，不放行（t543）"
+        audit["note"] = "缺破位棒：五浪不按帧末判定（t543）；缺破位棒仍不通知"
         waves = None
         audit["wave_case"] = CASE_UNKNOWN
         audit["missing_break_bar"] = True
     elif p0 is None:
-        audit["note"] = "缺 p0：五浪情形记未判定，不放行（t543）"
+        audit["note"] = "缺 p0：五浪情形记未判定（仅标注，不扣发）"
         waves = None
         audit["wave_case"] = CASE_UNKNOWN
     else:
@@ -311,6 +312,7 @@ def evaluate_ihs_row(row, df) -> dict:
 
     blocks = list(row_blocks)
     wave_blocks = []
+    wave_notes = []
     if audit.get("missing_break_bar"):
         wave_blocks.append("缺破位棒：不通知")
 
@@ -324,39 +326,34 @@ def evaluate_ihs_row(row, df) -> dict:
     audit["jia_match"] = bool(jia_match)
 
     if case == CASE_JIA and not jia_match:
-        audit["notify_structure"] = None
+        audit["notify_structure"] = "row"
         audit["jia_structure"] = dict(
             L=waves.get("w3") if waves else None,
             H=waves.get("w5") if waves else None,
             R=None,
             passes=False,
-            reasons=["IHS 情形甲最小可用：仅拦错套，未做第三浪套完整改写"],
-            mvp_block_only=True,
+            reasons=["IHS 情形甲最小可用：记录错套，未做第三浪套完整改写；五浪计数仅标注，不扣发"],
+            mvp_block_only=False,
         )
-        wave_blocks.append(
-            "情形甲（五浪已低于三浪）：本行不是第三浪左肩套，不作通知结构；"
-            "不改用另一种浪型硬套，不退回第一浪左肩"
+        wave_notes.append(
+            "情形甲（五浪已低于三浪）：本行不是第三浪左肩套；五浪计数仅标注，不扣发"
         )
     elif audit.get("row_ls_wave") == "其他":
-        audit["notify_structure"] = None
-        wave_blocks.append("左肩不是第一浪或情形甲第三浪（中间反弹）：不通知")
+        wave_notes.append("左肩不是第一浪或情形甲第三浪（中间反弹）：仅标注，不扣发")
         if case == CASE_INCOMPLETE:
-            wave_blocks.append("五浪未完成：不得放行")
+            wave_notes.append("五浪未完成（仅标注，不扣发）")
         elif case == CASE_UNKNOWN:
-            wave_blocks.append("五浪未判定：不得放行")
+            wave_notes.append("五浪未判定（仅标注，不扣发）")
     elif case == CASE_INCOMPLETE:
-        audit["notify_structure"] = None
-        wave_blocks.append("五浪未完成：不得放行")
+        wave_notes.append("五浪未完成（仅标注，不扣发）")
     elif case == CASE_UNKNOWN:
-        audit["notify_structure"] = None
         reason = None
         if isinstance(waves, dict):
             reason = waves.get("invalid_reason")
-        wave_blocks.append(reason or "五浪未判定：不得放行")
+        wave_notes.append((reason or "五浪未判定") + "（仅标注，不扣发）")
     elif case == CASE_YI:
         if audit.get("row_ls_wave") != "第一浪":
-            audit["notify_structure"] = None
-            wave_blocks.append("情形乙：左肩须为第一浪，否则不通知")
+            wave_notes.append("情形乙：左肩未标为第一浪（仅标注，不扣发）")
         else:
             audit["notify_structure"] = "row"
     elif case == CASE_JIA and jia_match:
@@ -373,6 +370,7 @@ def evaluate_ihs_row(row, df) -> dict:
         else:
             audit["htf_support_ok"] = True
 
+    audit["wave_notes"] = wave_notes
     audit["wave_blocks"] = wave_blocks
     audit["blocks"] = blocks + wave_blocks
     audit["passes"] = not audit["blocks"]
@@ -483,9 +481,9 @@ def is_far_or_stale_ihs(row) -> bool:
 def may_enter_ihs_neck_break_notify_review(row, band=None) -> bool:
     """Whether an IHS long row may enter neck-break notify review.
 
-    Gates: status not 观望; rounded standard angle in [-6,+9];
-    t543 declining five-wave + HTF long-support structure gate (缺失/未评估不放行);
-    case-甲 wrong suite blocks. Head-span hard gate is NOT applied
+    Gates: status not 观望; rounded standard angle in [-9.0, +6.0];
+    t543 HTF long-support structure gate (缺失/未评估不放行).
+    五浪未完成 / 五浪计数差异只标注，不拦截。Head-span hard gate is NOT applied
     (display only). S2 never gates. Volume/RSI/MACD never gate here.
     """
     if not isinstance(row, dict):
@@ -526,15 +524,8 @@ def may_enter_ihs_neck_break_notify_review(row, band=None) -> bool:
 
     gate = row.get("notify_structure_gate") or {}
     waves = gate.get("waves") or row.get("waves")
-    row_ls_wave = row.get("row_ls_wave") or gate.get("row_ls_wave")
 
-    if waves and waves.get("case") == CASE_INCOMPLETE:
-        # Mirror short: incomplete five-wave with 第一浪 LS / 第三浪 head must not
-        # prematurely notify as case 乙.
-        if row_ls_wave == "第一浪" and row.get("H") is not None \
-                and waves.get("w3") is not None and int(row["H"]) == int(waves["w3"]):
-            return False
-    # Explicit: case 乙 with confirmed w5 MUST be allowed past the unfinished-pullback concern.
+    # 2026-12-21：五浪未完成 / 计数差异只标注，不得在此拒推。
     if waves and case_yi_rs_is_w5_low(waves):
         pass
 

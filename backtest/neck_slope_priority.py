@@ -9,7 +9,8 @@
   θ ∈ [-6.0, +6.0]（2026-12-04 约 20:03 三栋确认，上沿由 +9.0° 改为 +6.0°；
   规格 /workspace/trading/coordination/20261204_neck_angle_first_wave_ls_span_gate_spec.md）。
   超出不进入既有破颈通知审核。
-同一入口另叠加五浪认肩情形甲/乙（five_wave_notify_gate.py）。见 may_enter_neck_break_notify_review。
+同一入口另叠加五浪认肩情形甲/乙标注（five_wave_notify_gate.py）。见 may_enter_neck_break_notify_review。
+2026-12-21 三栋拍板：五浪未完成 / 五浪计数只标注、不拦截通知审核。
 2026-12-05 统筹交办：取消通知入口的头跨度硬门 span_H ≤ 2×max(span_L, span_R)；跨度数字仍可展示/审计，但不得再因此否决通知。
 量法锁参（唯一可改常数集中本模块）：P=8，Q=0.20，A=2.60。
 形态高度 = 头部高点 − 两谷较低者。高度 ≤ 0 或缺少谷/头字段时，本门不做度数判断、不发明否决。
@@ -228,7 +229,8 @@ def may_enter_neck_break_notify_review(row, band=None) -> bool:
     """Whether a row may enter the existing neck-break notify review.
 
     Gate is the locked standard angle, rounded to 0.1°, inclusive band from standard_angle_band()
-    (currently [-6.0, +9.0]), plus t516 five-wave / HTF-support structure_gate（缺失/未评估不放行）。
+    (currently [-6.0, +9.0]), plus structure_gate（夹角 / 高周期支持 / 缺破位棒；缺失/未评估不放行）。
+    五浪未完成与五浪计数差异只写入标注，不拦截本入口。
     Ignores s2, neck_angle_deg, quality tier, divergence, and R:R.
     The unused `band` argument is kept for call-site compatibility; it does not
     retune the standard-angle band and is not an s2 notify gate.
@@ -246,7 +248,7 @@ def may_enter_neck_break_notify_review(row, band=None) -> bool:
             return False
     # 2026-12-05 统筹交办：取消头跨度硬门否决（head_span_gate 仍可审计/展示，不再在此否决）。
     import five_wave_notify_gate as FWG
-    # 2026-12-04 规格第 4 条（t432u）+ t516：五浪情形甲/乙、未判定/未完成/中间反弹不放行；
+    # 2026-12-21：五浪情形甲/乙/未完成/未判定/计数差异只标注，不拦截。
     # 高周期不支持或缺失不放行。做空：审计缺失/未评估/异常一律不放行（倒头肩不走本门）。
     # （头跨度失败不再写入 structure blocks；见 five_wave_notify_gate.evaluate_row）
     if not FWG.structure_gate_passes(row):
@@ -502,7 +504,7 @@ def attach_scoreboard(row, df=None, conf=None, df_htf=None, htf_ts=None, htf_bar
         return row
     attach_standard_angle(row, df=df)
     if df is not None:
-        # 2026-12-04 规格：五浪情形甲/乙；t516：上升五浪硬门 + 高周期支持做空。
+        # 2026-12-04 规格：五浪情形甲/乙（2026-12-21 起只标注）；t516：高周期支持做空仍为硬门。
         import five_wave_notify_gate as FWG
         FWG.attach(row, df, df_htf=df_htf, htf_ts=htf_ts, htf_bar_delta=htf_bar_delta,
                    require_htf=require_htf)
