@@ -1,13 +1,15 @@
 """Binance kline source with a fallback for networks where fapi.binance.com is blocked.
 
-GitHub-hosted runners sit in the US, and Binance USDT-M futures (fapi) answers HTTP 451 there.
+GitHub-hosted runners sit in the US, and Binance USDT-M futures (fapi.binance.com) answers HTTP 451 there.
 Order per symbol (HS_BINANCE_SOURCE=auto, the default):
   1. fapi.binance.com USDT-M perpetual klines (unchanged behaviour on the box);
-  2. data-api.binance.vision spot klines for the same coin (1000PEPEUSDT -> PEPEUSDT with
+  2. www.binance.com/fapi USDT-M perpetual klines (same futures series; reachable when 1 is 451);
+  3. data-api.binance.vision spot klines for the same coin (1000PEPEUSDT -> PEPEUSDT with
      price x1000 and volume /1000);
-  3. OKX USDT perpetual (<COIN>-USDT-SWAP) as a proxy, for perp-only coins that have no spot pair.
-After the first 451/403 from fapi the module stops asking fapi for the rest of the process.
-HS_BINANCE_SOURCE=fapi forces 1 only (raise on failure); =spot skips fapi.
+  4. OKX USDT perpetual (<COIN>-USDT-SWAP) as a proxy, for perp-only coins that have no spot pair.
+After the first 451/403 from fapi.binance.com the module stops asking that host for the rest of
+the process, and goes straight to www.binance.com futures. Spot fallback never reintroduces PAXG/XAUT.
+HS_BINANCE_SOURCE=fapi forces futures hosts only (raise on failure); =spot skips futures.
 
 Every successful fetch records which source was used in SOURCE_BY_SYMBOL so the scanner can
 mark rows/payloads with data_source. Public market data only; no keys, no orders.
@@ -25,6 +27,7 @@ import requests
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FAPI_BASE = "https://fapi.binance.com"
+FAPI_FALLBACK_BASE = "https://www.binance.com"
 SPOT_BASE = "https://data-api.binance.vision"
 PERP_LIST_PATH = ROOT / "perp_symbols.json"
 SPOT_MAX_LIMIT = 1000
@@ -48,7 +51,12 @@ INTERVAL_MS = {"5m": 5 * 60_000, "15m": 15 * 60_000, "1h": 3_600_000, "4h": 4 * 
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "hs-scan-15m/1.0"})
 
-STATE = {"fapi_blocked": False, "fapi_block_reason": ""}
+STATE = {
+    "fapi_blocked": False,
+    "fapi_block_reason": "",
+    "fapi_www_blocked": False,
+    "fapi_www_block_reason": "",
+}
 SOURCE_BY_SYMBOL: dict[str, str] = {}
 NO_SPOT: set[str] = set()
 
@@ -88,19 +96,50 @@ def _frame(raw: list) -> pd.DataFrame:
     return df
 
 
-def _fapi(symbol: str, params: dict) -> pd.DataFrame:
+def _fapi_get(base: str, symbol: str, params: dict) -> pd.DataFrame:
     p = {**params, "symbol": symbol, "limit": min(int(params.get("limit") or 500), FAPI_MAX_LIMIT)}
+    r = SESSION.get(f"{base}/fapi/v1/klines", params=p, timeout=(8, 30))
+    if r.status_code in (451, 403):
+        raise SourceUnavailable(f"fapi HTTP {r.status_code} host={base}")
+    # fapi1-4.binance.com currently answer HTTP 202 with an empty body from this network.
+    if r.status_code != 200:
+        raise SourceUnavailable(f"fapi HTTP {r.status_code} host={base}")
+    r.raise_for_status()
+    data = r.json()
+    if not isinstance(data, list):
+        raise SourceUnavailable(f"fapi non-kline payload host={base}")
+    return _frame(data)
+
+
+def _fapi(symbol: str, params: dict) -> pd.DataFrame:
     if os.environ.get("HS_SIM_FAPI_451") == "1":  # tests / local simulation of a US runner
         STATE["fapi_blocked"] = True
         STATE["fapi_block_reason"] = "HTTP 451 (simulated)"
         raise SourceUnavailable("fapi HTTP 451 (simulated)")
-    r = SESSION.get(f"{FAPI_BASE}/fapi/v1/klines", params=p, timeout=(8, 30))
-    if r.status_code in (451, 403):
+    if STATE["fapi_blocked"]:
+        raise SourceUnavailable(STATE.get("fapi_block_reason") or "fapi blocked")
+    try:
+        return _fapi_get(FAPI_BASE, symbol, params)
+    except SourceUnavailable as e:
         STATE["fapi_blocked"] = True
-        STATE["fapi_block_reason"] = f"HTTP {r.status_code}"
-        raise SourceUnavailable(f"fapi HTTP {r.status_code}")
-    r.raise_for_status()
-    return _frame(r.json())
+        STATE["fapi_block_reason"] = str(e)
+        raise
+
+
+def _fapi_www(symbol: str, params: dict) -> pd.DataFrame:
+    """Same USDT-M futures klines via www.binance.com, used after fapi.binance.com 451/403."""
+    if os.environ.get("HS_SIM_FAPI_WWW_451") == "1":
+        STATE["fapi_www_blocked"] = True
+        STATE["fapi_www_block_reason"] = "HTTP 451 (simulated www)"
+        raise SourceUnavailable("fapi www HTTP 451 (simulated)")
+    if STATE.get("fapi_www_blocked"):
+        raise SourceUnavailable(STATE.get("fapi_www_block_reason") or "fapi www blocked")
+    try:
+        return _fapi_get(FAPI_FALLBACK_BASE, symbol, params)
+    except SourceUnavailable as e:
+        STATE["fapi_www_blocked"] = True
+        STATE["fapi_www_block_reason"] = str(e)
+        raise
 
 
 def _spot(symbol: str, params: dict) -> pd.DataFrame:
@@ -176,9 +215,18 @@ def fetch(symbol: str, interval: str, limit: int, start_ms: int | None = None,
             SOURCE_BY_SYMBOL[symbol] = SRC_FAPI
             return df
         except (SourceUnavailable, requests.RequestException) as e:
-            if m == "fapi":
+            if m == "fapi" and STATE.get("fapi_www_blocked"):
                 raise
             errors.append(f"fapi: {type(e).__name__} {e}")
+    if m in ("auto", "fapi") and not STATE.get("fapi_www_blocked"):
+        try:
+            df = _fapi_www(symbol, params)
+            SOURCE_BY_SYMBOL[symbol] = SRC_FAPI
+            return df
+        except (SourceUnavailable, requests.RequestException) as e:
+            if m == "fapi":
+                raise
+            errors.append(f"fapi-www: {type(e).__name__} {e}")
     try:
         df = _spot(symbol, params)
         SOURCE_BY_SYMBOL[symbol] = SRC_SPOT
@@ -231,6 +279,8 @@ def summary() -> dict:
     for s, src in sorted(SOURCE_BY_SYMBOL.items()):
         srcs.setdefault(src, []).append(s)
     return {"fapi_blocked": STATE["fapi_blocked"], "fapi_block_reason": STATE["fapi_block_reason"],
+            "fapi_www_blocked": STATE.get("fapi_www_blocked"),
+            "fapi_www_block_reason": STATE.get("fapi_www_block_reason"),
             "binance_sources": srcs, "mode": mode()}
 
 

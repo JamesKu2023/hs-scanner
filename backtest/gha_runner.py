@@ -175,14 +175,23 @@ def main() -> int:
     restore_state()
     import scan_runner as SR
     now = SR.now_sh()
-    need_15m = SR.bar_unscanned("15m", now=now) or os.environ.get("HS_FORCE_15M") == "1"
-    htf = SR.resolve_htf_tfs([], now=now)  # catch-up rule == "a new 1H/4H bar closed since last scan"
-    log(f"plan: 15m={need_15m} htf={htf or '-'} night={SR.is_quiet_hours(now)} "
+    force_all = os.environ.get("HS_FORCE_ALL") == "1"
+    need_15m = (
+        SR.bar_unscanned("15m", now=now)
+        or os.environ.get("HS_FORCE_15M") == "1"
+        or force_all
+    )
+    if force_all or os.environ.get("HS_FORCE_HTF") == "1":
+        htf = ["1h", "4h"]
+    else:
+        htf = SR.resolve_htf_tfs([], now=now)  # catch-up rule == "a new 1H/4H bar closed since last scan"
+    log(f"plan: 15m={need_15m} htf={htf or '-'} force_all={force_all} night={SR.is_quiet_hours(now)} "
         f"webhook_secrets={'set' if os.environ.get('HS_WEBHOOK_KEY') and os.environ.get('HS_WEBHOOK_URL') else 'missing'} "
         f"push_disabled={SR.push_disabled()}")
     before = set((SR.load_state().get("pushed") or {}).keys())
     ihs_before = _ihs_pushed_ids()
     rc = 0
+    t0 = __import__("time").monotonic()
     if need_15m or htf:
         try:
             rc = SR.run_once(htf_tfs=htf, skip_15m=not need_15m)
@@ -191,6 +200,7 @@ def main() -> int:
             rc = 1
     else:
         log("nothing to scan (latest closed bars already scanned)")
+    scan_seconds = __import__("time").monotonic() - t0
     after = SR.load_state().get("pushed") or {}
     try:
         n = backup_charts(before, after) + backup_ihs_charts(ihs_before)
@@ -200,8 +210,35 @@ def main() -> int:
         log("chart backup error:\n" + traceback.format_exc())
     bars = save_state()
     log(f"state saved: last_bars={bars} run_once_rc={rc}")
-    # rc 3 = webhook not sent (e.g. secrets missing) -> not a workflow failure
-    return 1 if rc == 1 else 0
+    try:
+        import kline_cache as KC
+        KC.cleanup_cache()
+        cache_stats = KC.stats()
+    except Exception:
+        cache_stats = {}
+    try:
+        import scan_health as SH
+        report = SH.evaluate(
+            scan_seconds=scan_seconds,
+            htf_tfs=htf if (need_15m or htf) else [],
+            webhook_errors=list(getattr(SR, "ROUND_STATS", {}).get("webhook_errors") or []),
+            extra={"cache": cache_stats, "run_once_rc": rc, "need_15m": need_15m},
+        )
+        SH.write_report(report)
+        log(f"health ok={report['ok']} reasons={report['reasons'] or '-'} scan_s={scan_seconds:.1f}")
+        health_rc = 0 if report["ok"] and rc != 1 else 1
+    except Exception:
+        log("health check error:\n" + traceback.format_exc())
+        health_rc = 1
+    # Persist health rc for the workflow step that runs AFTER state commit.
+    try:
+        (HERE / "scan_out").mkdir(parents=True, exist_ok=True)
+        (HERE / "scan_out" / "health_rc.txt").write_text(str(health_rc) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    # Always return 0 here so the workflow can commit state / save cache first.
+    # The dedicated health step fails the job afterwards without dropping the chain.
+    return 0
 
 
 if __name__ == "__main__":

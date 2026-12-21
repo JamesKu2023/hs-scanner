@@ -110,13 +110,22 @@ def now_utc() -> pd.Timestamp:
 
 
 def fetch_klines(symbol: str, interval: str, limit: int) -> pd.DataFrame:
-    """Binance klines: fapi first, spot / OKX-perp fallback where fapi is blocked (binance_data.py)."""
-    df = binance_data.fetch(symbol, interval, limit)
+    """Binance klines: fapi first, spot / OKX-perp fallback where fapi is blocked (binance_data.py).
+
+    Full-market scans reuse the incremental closed-bar cache. Live verification sets
+    kline_cache.live_mode() and always pulls a fresh window.
+    """
+    try:
+        import kline_cache as KC
+        df = KC.fetch_binance_closed(symbol, interval, limit)
+    except Exception:
+        df = binance_data.fetch(symbol, interval, limit)
     if df is None or not len(df):
         return pd.DataFrame()
     df = df.copy()
     now_ms = int(now_utc().timestamp() * 1000)
-    df = df[df["close_time"] < now_ms].copy()
+    if "close_time" in df.columns:
+        df = df[df["close_time"] < now_ms].copy()
     df["dt"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
     return df.reset_index(drop=True)
 
@@ -2901,7 +2910,11 @@ def run_exchange(exchange: str, symbols: list[str], fetch, now: pd.Timestamp, ro
 
 
 def fetch_okx(sym: str, interval: str, limit: int) -> pd.DataFrame:
-    return okx_market.fetch_okx_klines(sym, "1H" if interval == "1h" else interval, limit)
+    try:
+        import kline_cache as KC
+        return KC.fetch_okx_closed(sym, interval, limit)
+    except Exception:
+        return okx_market.fetch_okx_klines(sym, "1H" if interval == "1h" else interval, limit)
 
 
 OKX_MAX_CONSEC_FAIL = 5  # e.g. OKX down: stop hammering it this slot

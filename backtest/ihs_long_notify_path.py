@@ -234,12 +234,19 @@ def _ensure_closed_bars(df: pd.DataFrame, bar_delta: pd.Timedelta) -> pd.DataFra
 def fetch_closed_tf(exchange: str, sym: str, timeframe: str = "15m") -> pd.DataFrame:
     """Closed bars for 15m / 1h / 4h (same rule as scan_15m / scan_htf / okx_market)."""
     cfg = _tf_cfg(timeframe)
-    if exchange == "okx":
-        import okx_market
-        df = okx_market.fetch_okx_klines(sym, cfg["okx_bar"], cfg["limit"])
-    else:
-        import binance_data
-        df = binance_data.fetch(sym, cfg["tf"], cfg["limit"])
+    try:
+        import kline_cache as KC
+        if exchange == "okx":
+            df = KC.fetch_okx_closed(sym, cfg["tf"], cfg["limit"])
+        else:
+            df = KC.fetch_binance_closed(sym, cfg["tf"], cfg["limit"])
+    except Exception:
+        if exchange == "okx":
+            import okx_market
+            df = okx_market.fetch_okx_klines(sym, cfg["okx_bar"], cfg["limit"])
+        else:
+            import binance_data
+            df = binance_data.fetch(sym, cfg["tf"], cfg["limit"])
     return _ensure_closed_bars(df, cfg["bar"])
 
 
@@ -725,6 +732,13 @@ def run_ihs_long_notify(*, dry_run: bool = False, log=None, post_fn=None,
         _write_json(_sig_out, {"asof_shanghai": scan_time, "timeframe": tf, "stats": stats, "signals": signals})
         state = _load_state(STATE_PATH)
         fresh = _fresh(signals, state, now)
+        if fresh and os.environ.get("HS_LIVE_VERIFY", "1").strip().lower() not in {"0", "false", "off", "no"}:
+            try:
+                import candidate_live_verify as CLV
+                fresh = CLV.verify_ihs_candidates(fresh, log=log)
+            except Exception as _e:  # noqa: BLE001
+                log(f"ihs-long({tf}) live-verify error; refusing unverified tickets: {type(_e).__name__}: {_e}")
+                fresh = []
         summary.update(n_eligible=len(signals), n_fresh=len(fresh))
         log(f"ihs-long({tf}) (做多·倒头肩) eligible={len(signals)} fresh={len(fresh)} quiet={quiet} "
             f"scanned={stats.get('scanned')} cache_hits={stats.get('cache_hits')} failed={stats.get('failed')} "

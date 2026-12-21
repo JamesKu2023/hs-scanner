@@ -35,10 +35,12 @@ def _raw_frame(n=5, start=1_700_000_000_000, step=900_000, px=1.0):
 @pytest.fixture(autouse=True)
 def _reset_bd(monkeypatch):
     monkeypatch.setitem(BD.STATE, "fapi_blocked", False)
+    monkeypatch.setitem(BD.STATE, "fapi_www_blocked", False)
     BD.SOURCE_BY_SYMBOL.clear()
     BD.NO_SPOT.clear()
     monkeypatch.delenv("HS_BINANCE_SOURCE", raising=False)
     monkeypatch.delenv("HS_SIM_FAPI_451", raising=False)
+    monkeypatch.delenv("HS_SIM_FAPI_WWW_451", raising=False)
     yield
 
 
@@ -51,6 +53,7 @@ def test_spot_symbol_mapping():
 
 def test_fapi_451_falls_back_to_spot_and_sticks(monkeypatch):
     monkeypatch.setenv("HS_SIM_FAPI_451", "1")
+    monkeypatch.setenv("HS_SIM_FAPI_WWW_451", "1")
     calls = []
     monkeypatch.setattr(BD, "_spot", lambda s, p: calls.append(s) or _raw_frame())
     df = BD.fetch("BTCUSDT", "15m", 800)
@@ -59,6 +62,15 @@ def test_fapi_451_falls_back_to_spot_and_sticks(monkeypatch):
     monkeypatch.setattr(BD, "_fapi", lambda *a: pytest.fail("fapi must not be retried after 451"))
     BD.fetch("ETHUSDT", "1h", 300)
     assert calls == ["BTCUSDT", "ETHUSDT"]
+
+
+def test_fapi_451_uses_www_futures_before_spot(monkeypatch):
+    monkeypatch.setenv("HS_SIM_FAPI_451", "1")
+    monkeypatch.setattr(BD, "_fapi_www", lambda s, p: _raw_frame())
+    monkeypatch.setattr(BD, "_spot", lambda *a, **k: pytest.fail("spot must not run when www futures works"))
+    df = BD.fetch("FIGHTUSDT", "15m", 800)
+    assert len(df) == 5
+    assert BD.source_of("FIGHTUSDT") == BD.SRC_FAPI
 
 
 def test_spot_scales_1000_prefix(monkeypatch):

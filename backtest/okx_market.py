@@ -408,9 +408,15 @@ def _pool_age(path: Path) -> float:
     return time.time() - path.stat().st_mtime
 
 
+_POOL_MEMO: dict = {"key": None, "syms": None}
+
+
 def load_okx_pool(path: Path = OKX_POOL_PATH, max_age: float = OKX_POOL_MAX_AGE_SEC,
                   log=print) -> list[str]:
     """Return OKX instIds. Rebuild daily; on failure fall back to a stale cache; else []."""
+    memo_key = (str(path), float(max_age))
+    if _POOL_MEMO.get("key") == memo_key and _POOL_MEMO.get("syms") is not None:
+        return list(_POOL_MEMO["syms"])
     fresh = path.exists() and _pool_age(path) <= max_age
     if not fresh:
         try:
@@ -433,4 +439,6 @@ def load_okx_pool(path: Path = OKX_POOL_PATH, max_age: float = OKX_POOL_MAX_AGE_
         syms = CTF.filter_symbols("okx", syms)
     except Exception:  # noqa: BLE001
         pass
+    _POOL_MEMO["key"] = memo_key
+    _POOL_MEMO["syms"] = list(syms)
     return syms
