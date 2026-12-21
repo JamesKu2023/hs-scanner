@@ -417,7 +417,9 @@ def load_okx_pool(path: Path = OKX_POOL_PATH, max_age: float = OKX_POOL_MAX_AGE_
     memo_key = (str(path), float(max_age))
     if _POOL_MEMO.get("key") == memo_key and _POOL_MEMO.get("syms") is not None:
         return list(_POOL_MEMO["syms"])
-    fresh = path.exists() and _pool_age(path) <= max_age
+    # Same scan round: 15m child already rebuilt; HTF child must not rebuild again.
+    same_round = os.environ.get("HS_OKX_POOL_READY") == "1" and path.exists()
+    fresh = same_round or (path.exists() and _pool_age(path) <= max_age)
     if not fresh:
         try:
             pool = build_okx_pool()
@@ -425,6 +427,7 @@ def load_okx_pool(path: Path = OKX_POOL_PATH, max_age: float = OKX_POOL_MAX_AGE_
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps(pool, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                 log(f"okx pool rebuilt: {len(pool['symbols'])} symbols")
+                os.environ["HS_OKX_POOL_READY"] = "1"
         except Exception as e:
             log(f"okx pool rebuild failed: {type(e).__name__}: {e}")
     if not path.exists():

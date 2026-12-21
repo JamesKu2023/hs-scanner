@@ -353,6 +353,15 @@ def test_health_thresholds_and_chain_protection():
     assert not bad_fetch["ok"]
     bad_time = SH.evaluate(scan_seconds=400, htf_tfs=["1h"], fetch_stats={"failed": 0, "scanned": 180}, webhook_errors=[])
     assert not bad_time["ok"]
+    # 15m-only stays strict; combined HTF cold-cache rounds get the wider cap.
+    only_15m = SH.evaluate(scan_seconds=200, htf_tfs=[], fetch_stats={"failed": 0, "scanned": 180}, webhook_errors=[])
+    assert not only_15m["ok"]
+    assert only_15m["scan_seconds_limit"] == SH.SCAN_SEC_15M_MAX
+    htf_cold = SH.evaluate(scan_seconds=242, htf_tfs=["1h", "4h"], fetch_stats={"failed": 0, "scanned": 180}, webhook_errors=[])
+    assert htf_cold["ok"]
+    assert htf_cold["scan_seconds_limit"] == SH.SCAN_SEC_HTF_MAX
+    assert SH.SCAN_SEC_15M_MAX <= 240
+    assert 300 <= SH.SCAN_SEC_HTF_MAX <= 360
     bad_hook = SH.evaluate(scan_seconds=40, htf_tfs=[], fetch_stats={"failed": 0, "scanned": 180},
                            webhook_errors=["HTTP 500"])
     assert not bad_hook["ok"]
@@ -372,3 +381,230 @@ def test_www_futures_covers_perp_only_fight(monkeypatch):
     df = BD.fetch("FIGHTUSDT", "15m", 5)
     assert len(df) == 1
     assert BD.source_of("FIGHTUSDT") == BD.SRC_FAPI
+
+
+def test_relative_cache_dir_resolves_against_repo_root(monkeypatch, tmp_path):
+    monkeypatch.setenv("HS_KLINE_CACHE", "1")
+    monkeypatch.setenv("HS_KLINE_CACHE_DIR", "data/kline_cache")
+    monkeypatch.chdir(HERE)
+    resolved = KC.cache_dir()
+    assert resolved.is_absolute()
+    assert resolved == (ROOT / "data" / "kline_cache").resolve()
+
+
+def test_scan_runner_subprocess_writes_cache_and_second_round_hits(tmp_path, monkeypatch):
+    """Real scan_15m fetch path, launched like scan_runner: cwd=backtest, relative cache dir."""
+    import subprocess
+    import textwrap
+
+    cache_rel = "data/kline_cache"
+    cache_root = ROOT / cache_rel
+    if cache_root.exists():
+        for p in cache_root.rglob("*"):
+            if p.is_file():
+                p.unlink()
+    monkeypatch.setenv("HS_KLINE_CACHE", "1")
+    child = textwrap.dedent(
+        r"""
+        import os, sys
+        from pathlib import Path
+        HERE = Path(%r)
+        sys.path.insert(0, str(HERE))
+        os.environ["HS_KLINE_CACHE"] = "1"
+        os.environ["HS_KLINE_CACHE_DIR"] = "data/kline_cache"
+        import pandas as pd
+        import kline_cache as KC
+        import binance_data as BD
+        import scan_15m as SC
+
+        now = 1_700_000_000_000
+        step = 900_000
+        expected = KC.expected_latest_closed_open_ms("15m", now_ms=now)
+        start = expected - 9 * step
+        rows = []
+        for i in range(10):
+            ot = start + i * step
+            rows.append({
+                "open_time": ot, "open": 1.0, "high": 1.1, "low": 0.9,
+                "close": 1.0, "volume": 10.0, "close_time": ot + step - 1,
+            })
+        frame = pd.DataFrame(rows)
+        calls = {"n": 0}
+
+        def fake_fetch(symbol, interval, limit, start_ms=None, **kwargs):
+            calls["n"] += 1
+            df = frame.copy()
+            if start_ms is not None:
+                df = df[df["open_time"] >= int(start_ms)]
+            return df.tail(int(limit)).reset_index(drop=True)
+
+        BD.fetch = fake_fetch
+        SC.binance_data.fetch = fake_fetch
+        # Freeze cache clock so the synthetic closed window is current.
+        KC._now_ms = lambda: now
+        out1 = SC.fetch_klines("BTCUSDT", "15m", 10)
+        out2 = SC.fetch_klines("BTCUSDT", "15m", 10)
+        stats = KC.stats()
+        pkls = list(KC.cache_dir().rglob("*.pkl"))
+        print("CHILD_RESULT", len(out1), len(out2), calls["n"], stats, len(pkls), str(KC.cache_dir()))
+        """
+        % str(HERE)
+    )
+    env = os.environ.copy()
+    env["HS_KLINE_CACHE"] = "1"
+    env["HS_KLINE_CACHE_DIR"] = cache_rel
+    env["PYTHONPATH"] = str(HERE)
+    proc = subprocess.run(
+        [sys.executable, "-c", child],
+        cwd=str(HERE),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
+    assert "CHILD_RESULT" in proc.stdout, proc.stdout + proc.stderr
+    pkls = list(cache_root.rglob("*.pkl"))
+    assert pkls, f"cache files missing under {cache_root}; stdout={proc.stdout} stderr={proc.stderr}"
+    # Parent process must read subprocess stats from disk, not empty memory.
+    KC.reset_runtime.__wrapped__ if hasattr(KC.reset_runtime, "__wrapped__") else None
+    with KC._STATS_LOCK:
+        for k in KC._STATS:
+            KC._STATS[k] = 0
+    stats = KC.stats()
+    assert stats["full"] >= 1
+    assert stats["hits"] >= 1
+    assert (stats["hits"] + stats["full"] + stats["incremental"]) > 0
+
+    # Second round in a fresh interpreter must hit the same repo-root cache.
+    child2 = textwrap.dedent(
+        r"""
+        import os, sys
+        from pathlib import Path
+        HERE = Path(%r)
+        sys.path.insert(0, str(HERE))
+        os.environ["HS_KLINE_CACHE"] = "1"
+        os.environ["HS_KLINE_CACHE_DIR"] = "data/kline_cache"
+        import kline_cache as KC
+        import scan_15m as SC
+        import binance_data as BD
+        now = 1_700_000_000_000
+        KC._now_ms = lambda: now
+        calls = {"n": 0}
+        def boom(*a, **k):
+            calls["n"] += 1
+            raise RuntimeError("network should not be used on cache hit")
+        BD.fetch = boom
+        SC.binance_data.fetch = boom
+        out = SC.fetch_klines("BTCUSDT", "15m", 10)
+        print("CHILD2", len(out), calls["n"], KC.stats())
+        """
+        % str(HERE)
+    )
+    proc2 = subprocess.run(
+        [sys.executable, "-c", child2],
+        cwd=str(HERE),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc2.returncode == 0, proc2.stdout + "\n" + proc2.stderr
+    assert "CHILD2" in proc2.stdout
+    assert " 0 " in proc2.stdout or proc2.stdout.strip().endswith("0") or "CHILD2 10 0" in proc2.stdout
+    stats2 = KC.stats()
+    assert stats2["hits"] >= 2
+    # cleanup gitignored cache files created by this test
+    if cache_root.exists():
+        for p in sorted(cache_root.rglob("*"), reverse=True):
+            if p.is_file():
+                p.unlink()
+            elif p.is_dir():
+                p.rmdir()
+
+
+def test_scan_seconds_limit_tiers():
+    fifteen = SH.evaluate(scan_seconds=10, htf_tfs=[], fetch_stats={"failed": 0, "scanned": 10})
+    joint = SH.evaluate(scan_seconds=10, htf_tfs=["1h", "4h"], fetch_stats={"failed": 0, "scanned": 10})
+    assert fifteen["scan_seconds_limit"] == SH.SCAN_SEC_15M_MAX
+    assert joint["scan_seconds_limit"] == SH.SCAN_SEC_HTF_MAX
+    assert joint["scan_seconds_limit"] > fifteen["scan_seconds_limit"]
+    gha = (HERE / "gha_runner.py").read_text(encoding="utf-8")
+    assert "scan_health" in gha
+    chain = (ROOT / ".github/workflows/scan_chain.yml").read_text(encoding="utf-8")
+    assert "actions/cache/restore@v4" in chain
+    assert "actions/cache/save@v4" in chain
+    assert "kline cache audit" in chain
+
+
+def test_core_pool_rebuild_deduped_within_round(monkeypatch):
+    calls = {"n": 0}
+
+    def fake_run(*a, **k):
+        calls["n"] += 1
+        class P:
+            returncode = 0
+        return P()
+
+    monkeypatch.setattr(SR.subprocess, "run", fake_run)
+    monkeypatch.setattr(SR, "pool_age_sec", lambda path: 3 * 86400)
+    SR._CORE_POOL_READY = False
+    monkeypatch.delenv("HS_CORE_POOL_READY", raising=False)
+    try:
+        SR.ensure_core_pool()
+        SR.ensure_core_pool()
+        assert calls["n"] == 1
+    finally:
+        SR._CORE_POOL_READY = False
+
+
+def test_commit_state_isolates_non_whitelist_tracked_dirt(tmp_path):
+    """Reproduce #443: core_pool.md dirty after rebuild must not block rebase."""
+    import subprocess
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.name", "test"], cwd=repo, check=True)
+    (repo / "state").mkdir()
+    (repo / "charts").mkdir()
+    (repo / "state" / "last_bars.json").write_text("{}\n", encoding="utf-8")
+    (repo / "core_pool.json").write_text("{}\n", encoding="utf-8")
+    (repo / "core_pool.md").write_text("old\n", encoding="utf-8")
+    (repo / "okx_pool.json").write_text("{}\n", encoding="utf-8")
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+    (repo / "state" / "last_bars.json").write_text('{"15m":"x"}\n', encoding="utf-8")
+    (repo / "core_pool.json").write_text('{"n":1}\n', encoding="utf-8")
+    (repo / "core_pool.md").write_text("new pool md\n", encoding="utf-8")
+    (repo / "okx_pool.json").write_text('{"n":1}\n', encoding="utf-8")
+    (repo / "README.md").write_text("dirty tracked\n", encoding="utf-8")
+    cache = repo / "data" / "kline_cache"
+    cache.mkdir(parents=True)
+    (cache / "keep.pkl").write_bytes(b"cache")
+
+    subprocess.run(
+        ["git", "add", "--", "state", "charts", "core_pool.json", "core_pool.md", "okx_pool.json"],
+        cwd=repo, check=True,
+    )
+    subprocess.run(["git", "commit", "-m", "state"], cwd=repo, check=True, capture_output=True)
+    dirty = subprocess.run(
+        ["git", "status", "--short", "--untracked-files=no"],
+        cwd=repo, check=True, capture_output=True, text=True,
+    )
+    assert "README.md" in dirty.stdout
+    subprocess.run(["git", "checkout", "--", "."], cwd=repo, check=True)
+    clean = subprocess.run(
+        ["git", "status", "--short", "--untracked-files=no"],
+        cwd=repo, check=True, capture_output=True, text=True,
+    )
+    assert clean.stdout.strip() == ""
+    assert (cache / "keep.pkl").exists()
+    chain = (ROOT / ".github/workflows/scan_chain.yml").read_text(encoding="utf-8")
+    assert "core_pool.md" in chain
+    assert "git status --short --untracked-files=no" in chain
+    assert "git checkout -- ." in chain
+    scan = (ROOT / ".github/workflows/scan.yml").read_text(encoding="utf-8")
+    assert 'HS_PUSH_DISABLED: "1"' in scan

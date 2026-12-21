@@ -13,10 +13,12 @@ Safety:
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
 import pickle
+import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -49,6 +51,8 @@ _STATS = {
     "write_fail": 0, "live": 0,
 }
 _STATS_LOCK = threading.Lock()
+_STATS_NAME = "_stats.json"
+_ERROR_LOGGED = {"n": 0}
 
 
 def cache_enabled() -> bool:
@@ -57,8 +61,35 @@ def cache_enabled() -> bool:
 
 
 def cache_dir() -> Path:
+    """Resolve the cache directory against the repo root, never the process cwd.
+
+    scan_runner launches scan_15m.py / scan_htf.py with cwd=backtest/. A relative
+    HS_KLINE_CACHE_DIR such as data/kline_cache must still land in <repo>/data/kline_cache
+    so GitHub Actions restore/save and later rounds see the same files.
+    """
     raw = os.environ.get("HS_KLINE_CACHE_DIR", "").strip()
-    return Path(raw) if raw else (ROOT / "data" / "kline_cache")
+    path = Path(raw) if raw else (ROOT / "data" / "kline_cache")
+    if not path.is_absolute():
+        path = ROOT / path
+    return path.resolve()
+
+
+def ensure_cache_dir() -> Path:
+    path = cache_dir()
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def note_error(where: str, exc: BaseException) -> None:
+    """Never swallow cache failures silently; keep scan going after a loud log."""
+    _ERROR_LOGGED["n"] = int(_ERROR_LOGGED.get("n") or 0) + 1
+    n = _ERROR_LOGGED["n"]
+    if n <= 8 or n % 50 == 0:
+        print(
+            f"  kline_cache error #{n} in {where}: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+            flush=True,
+        )
 
 
 def live_bypass() -> bool:
@@ -75,22 +106,82 @@ def live_mode():
         _LIVE.on = prev
 
 
+def _stats_path() -> Path:
+    return cache_dir() / _STATS_NAME
+
+
+def _empty_stats() -> dict:
+    return {k: 0 for k in _STATS}
+
+
+def _read_stats_file() -> dict:
+    path = _stats_path()
+    if not path.exists():
+        return _empty_stats()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return _empty_stats()
+    out = _empty_stats()
+    if isinstance(data, dict):
+        for k in out:
+            try:
+                out[k] = int(data.get(k) or 0)
+            except (TypeError, ValueError):
+                out[k] = 0
+    return out
+
+
+def _write_stats_file(data: dict) -> None:
+    path = _stats_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def reset_runtime() -> None:
     with _MEM_LOCK:
         _MEM.clear()
     with _STATS_LOCK:
         for k in _STATS:
             _STATS[k] = 0
+        try:
+            path = _stats_path()
+            if path.exists():
+                path.unlink()
+        except OSError:
+            pass
 
 
 def stats() -> dict:
+    """Return cross-process cache counters persisted next to the cache files."""
+    file_stats = _read_stats_file()
     with _STATS_LOCK:
-        return dict(_STATS)
+        mem = dict(_STATS)
+    # File is the source of truth across scan_15m / scan_htf subprocesses.
+    if any(file_stats.values()):
+        return file_stats
+    return mem
 
 
 def _bump(key: str) -> None:
     with _STATS_LOCK:
         _STATS[key] = int(_STATS.get(key) or 0) + 1
+        path = _stats_path()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            lock_path = path.with_suffix(path.suffix + ".lock")
+            with open(lock_path, "a+", encoding="utf-8") as lf:
+                fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+                try:
+                    data = _read_stats_file()
+                    data[key] = int(data.get(key) or 0) + 1
+                    _write_stats_file(data)
+                finally:
+                    fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+        except OSError as e:
+            note_error("stats", e)
 
 
 def normalize_interval(interval: str) -> str:
@@ -284,7 +375,8 @@ def save_cached(exchange: str, symbol: str, interval: str, df: pd.DataFrame,
         with _MEM_LOCK:
             _MEM[cache_key(exchange, symbol, interval)] = clean
         return True
-    except Exception:
+    except Exception as e:
+        note_error("save_cached", e)
         _bump("write_fail")
         try:
             if "tmp" in locals() and tmp.exists():

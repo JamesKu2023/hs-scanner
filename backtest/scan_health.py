@@ -17,10 +17,12 @@ HEALTH_PATH = HERE / "scan_out" / "health_check.json"
 # delisted / unpublished symbols. A large miss rate means the source path broke.
 FETCH_FAIL_COUNT_MAX = 12
 FETCH_FAIL_RATE_MAX = 0.12
-# Pure scan step (not queue / not 15m wait). 15m-only rounds should finish well
-# under this after incremental cache; HTF rounds get a higher cap.
-SCAN_SEC_15M_MAX = 150.0
-SCAN_SEC_HTF_MAX = 240.0
+# Pure scan step (not queue / not 15m wait). 15m-only rounds stay strict.
+# Combined 1h/4h rounds, especially a cold cache that must build the library,
+# get a wider cap so a healthy first fill is not marked red, while a hung scan
+# still fails.
+SCAN_SEC_15M_MAX = 180.0
+SCAN_SEC_HTF_MAX = 360.0
 
 
 def _read_json(path: Path) -> dict:

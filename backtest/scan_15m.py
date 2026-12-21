@@ -118,7 +118,12 @@ def fetch_klines(symbol: str, interval: str, limit: int) -> pd.DataFrame:
     try:
         import kline_cache as KC
         df = KC.fetch_binance_closed(symbol, interval, limit)
-    except Exception:
+    except Exception as e:
+        try:
+            import kline_cache as KC
+            KC.note_error(f"scan_15m.fetch_klines {symbol} {interval}", e)
+        except Exception:
+            print(f"  kline_cache error scan_15m.fetch_klines {symbol} {interval}: {type(e).__name__}: {e}", flush=True)
         df = binance_data.fetch(symbol, interval, limit)
     if df is None or not len(df):
         return pd.DataFrame()
@@ -2913,7 +2918,12 @@ def fetch_okx(sym: str, interval: str, limit: int) -> pd.DataFrame:
     try:
         import kline_cache as KC
         return KC.fetch_okx_closed(sym, interval, limit)
-    except Exception:
+    except Exception as e:
+        try:
+            import kline_cache as KC
+            KC.note_error(f"scan_15m.fetch_okx {sym} {interval}", e)
+        except Exception:
+            print(f"  kline_cache error scan_15m.fetch_okx {sym} {interval}: {type(e).__name__}: {e}", flush=True)
         return okx_market.fetch_okx_klines(sym, "1H" if interval == "1h" else interval, limit)
 
 
