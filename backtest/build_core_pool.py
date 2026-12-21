@@ -58,8 +58,13 @@ REQUIRE_UNDERLYING_TYPE = "COIN"
 
 MAJORS = {"BTCUSDT", "ETHUSDT"}
 
-_ANOMALY_DIR = Path(__file__).resolve().parent / "scan_out"
-ANOMALY_CACHE = _ANOMALY_DIR / "anomaly_cache_binance.json"
+def anomaly_cache_file() -> Path:
+    """Binance anomaly cache: HS_KLINE_CACHE_DIR/anomaly when set, else scan_out."""
+    from pool_anomaly_filter import anomaly_cache_path
+
+    path = anomaly_cache_path("binance")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def _fetch_bn_15m(symbol: str):
@@ -221,6 +226,7 @@ def main(config: PoolFilterConfig = BINANCE_CONFIG) -> int:
     anomaly_meta = {"n_kicked": 0, "kicked": [], "no_backfill": True}
     try:
         from pool_anomaly_filter import apply_anomaly_to_top_n
+        anomaly_cache = anomaly_cache_file()
         vols = {r["symbol"]: float(r["quote_volume_24h"]) for r in picked}
         ordered = [r["symbol"] for r in picked]
         kept_syms, kicked_rows, _payload = apply_anomaly_to_top_n(
@@ -228,7 +234,7 @@ def main(config: PoolFilterConfig = BINANCE_CONFIG) -> int:
             ordered_symbols=ordered,
             volumes=vols,
             fetch_fn=_fetch_bn_15m,
-            cache_path=ANOMALY_CACHE,
+            cache_path=anomaly_cache,
             log=print,
         )
         kept_set = set(kept_syms)
@@ -272,7 +278,7 @@ def main(config: PoolFilterConfig = BINANCE_CONFIG) -> int:
             "exclude_contract_types": ["TRADIFI_PERPETUAL"],
             "slippage_bps": {"BTCUSDT": 2, "ETHUSDT": 2, "others": 5},
             "t513_anomaly_filter": "Layer-2 7d 15m kline AEON/pump-dump/spike/flat kick; no backfill",
-            "anomaly_cache": str(ANOMALY_CACHE),
+            "anomaly_cache": str(anomaly_cache_file()),
         },
         "anomaly_excluded": anomaly_meta,
         "excluded_counts": res.excluded_counts,

@@ -14,6 +14,7 @@ Already-pushed / watchlist tracking continues outside this module (watchlist != 
 from __future__ import annotations
 
 import json
+import os
 import time
 from dataclasses import dataclass, asdict
 from pathlib import Path
@@ -36,6 +37,28 @@ MARKET_WIDE_RANGE = 8.0
 MARKET_WIDE_FRAC = 0.20
 # Re-evaluate anomaly at most this often (pool volume rank may refresh more often).
 ANOMALY_CACHE_MAX_AGE_SEC = 6 * 3600
+
+_HERE = Path(__file__).resolve().parent
+_ROOT = _HERE.parent
+
+
+def anomaly_cache_path(exchange: str) -> Path:
+    """Resolve the 6h anomaly-filter cache file.
+
+    When HS_KLINE_CACHE_DIR is set, persist under <cache>/anomaly/ so GitHub
+    Actions restore/save of data/kline_cache reuses the cache across chained
+    scans. Relative HS_KLINE_CACHE_DIR values resolve against the repo root,
+    matching kline_cache.cache_dir(). Unset or empty falls back to
+    backtest/scan_out/.
+    """
+    name = f"anomaly_cache_{exchange}.json"
+    raw = os.environ.get("HS_KLINE_CACHE_DIR", "").strip()
+    if not raw:
+        return _HERE / "scan_out" / name
+    base = Path(raw)
+    if not base.is_absolute():
+        base = _ROOT / base
+    return (base / "anomaly" / name).resolve()
 
 
 @dataclass
