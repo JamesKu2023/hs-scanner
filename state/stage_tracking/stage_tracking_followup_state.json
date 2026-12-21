@@ -1331,6 +1331,32 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|2059c7e6a6495d5ac20eab17": {
+   "at": "2026-12-22T05:05:26+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_2059c7e6a6495d5ac20eab17.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-6e8ad5d90d7250dacb36ad64441357861b1aa18d75e017e2729e583d9f613aee",
+   "notification_id": "notification-34c595933f1d7db1e5f9e552580b961f",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T05:05:33+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|4e00a2a552efa105d71de73e": {
+   "at": "2026-12-22T05:05:26+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_4e00a2a552efa105d71de73e.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-6e8ad5d90d7250dacb36ad64441357861b1aa18d75e017e2729e583d9f613aee",
+   "notification_id": "notification-da9aaccd978d4d22ea2c7fa1978322f1",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T05:05:33+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2055,7 +2081,19 @@
    "post_neck_extreme": 3.8484999999999996,
    "post_neck_extreme_bar": "12-22 04:30",
    "retest_final": "回攻触及未决（窗口结束，未收盘站上也未整根回落）",
-   "hv_warn_bars": []
+   "hv_warn_bars": [],
+   "t85_start_episodes": [
+    "1"
+   ],
+   "t90_reclaim_warn_keys": [
+    "ltf_single_close_beyond_reclaim|1797886800000"
+   ],
+   "t90_reclaim_warn_state": {
+    "last_bar_ms": 1797886800000,
+    "last_severity": 2,
+    "last_rule": "ltf_single_close_beyond_reclaim",
+    "last_vol_expand": false
+   }
   }
  },
  "delivered_tickets": {
@@ -2967,6 +3005,18 @@
    "at": "2026-12-22T05:01:20+08:00",
    "key": "stage|stage_three_close_left|0198e7acb81e0dce3c81c821",
    "kind": "stage_three_close_left",
+   "push": true
+  },
+  "ihs-long|okx|PIEVERSE-USDT-SWAP|15m|long|1797867000000|1797884100000|1797878700000|stage_ltf_neck_retest_start|1797886800000": {
+   "at": "2026-12-22T05:05:26+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|2059c7e6a6495d5ac20eab17",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "okx|PIEVERSE-USDT-SWAP|15m|short|1797867000000|1797884100000|1797878700000|stage_reclaim_warn_no_add|1797886800000": {
+   "at": "2026-12-22T05:05:26+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|4e00a2a552efa105d71de73e",
+   "kind": "stage_reclaim_warn_no_add",
    "push": true
   }
  },
