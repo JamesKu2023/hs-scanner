@@ -14,7 +14,7 @@ the spec from state/stage_tracking/stage_tracking_followup_state.json delivered 
   render_from_payload.py --from-repo-state --signal-id '<signal_id or symbol>' [--out-dir DIR]
 
 For every signal carrying chart_spec it re-fetches public klines from the same source the scan
-used (binance_fapi / binance_spot / okx_swap / okx_swap_proxy), ending at the same last bar,
+used (binance_fapi / binance_fapi_web / okx_swap / okx_perp_proxy), ending at the same last bar,
 and calls scan_15m.plot_setup with the same row. Prints one line per signal:
   CHART <signal_id> <png path>     or     NOCHART <signal_id> <reason>
 and finally a JSON line {"charts": {signal_id: path}}. Public market data only, no keys.
@@ -83,6 +83,27 @@ def _live_target_last(spec: dict, step: int, *, live: bool = True) -> int:
     return max(base_last, latest_open)
 
 
+def _binance_futures_frame(symbol: str, params: dict, *, prefer_web: bool = False,
+                          ltf_limit: int | None = None) -> pd.DataFrame:
+    """Re-fetch Binance klines from the futures chain only. Never calls spot."""
+    errors = []
+    hosts = (BD._fapi_www, BD._fapi) if prefer_web else (BD._fapi, BD._fapi_www)
+    for fn in hosts:
+        try:
+            return fn(symbol, params)
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{fn.__name__}: {type(e).__name__} {e}")
+    interval = str(params.get("interval") or "")
+    limit = int(ltf_limit or params.get("limit") or 500)
+    try:
+        return BD._okx_proxy(symbol, interval, limit, None, allow_okx_in_pool=True)
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"okx: {type(e).__name__} {e}")
+    raise BD.SourceUnavailable(
+        f"{symbol} {interval}: no futures source for chart ({'; '.join(errors)})"
+    )
+
+
 def fetch_frame(sig: dict, spec: dict, *, live: bool = True) -> pd.DataFrame:
     tf = spec["tf"]
     n = int(spec.get("n_bars") or 300)
@@ -100,19 +121,13 @@ def fetch_frame(sig: dict, spec: dict, *, live: bool = True) -> pd.DataFrame:
             pass
     symbol = str(sig.get("symbol") or "")
     src = sig.get("data_source") or ("okx_swap" if sig.get("exchange") == "okx" else "binance_fapi")
-    if src == "okx_swap" or src == BD.SRC_OKX_PROXY:
+    if src == "okx_swap" or BD.is_okx_proxy_source(src):
         inst = symbol if symbol.endswith("-SWAP") else BD.okx_inst(symbol)
         elapsed = max(0, int((time.time() * 1000 - last) // step))
         df = okx_market.fetch_okx_klines(inst, OKX_BAR[tf], min(n + elapsed + 2, 5000))
     else:
         params = {"interval": BIN_INTERVAL[tf], "limit": min(n, 1000), "endTime": last + step - 1}
-        if src == BD.SRC_SPOT:
-            df = BD._spot(symbol, params)
-        else:
-            try:
-                df = BD._fapi(symbol, params)
-            except Exception:  # noqa: BLE001  fapi blocked here too -> spot
-                df = BD._spot(symbol, params)
+        df = _binance_futures_frame(symbol, params, prefer_web=(src == BD.SRC_FAPI_WEB))
     df = df[df["open_time"].astype("int64") <= last].tail(n).copy()
     df["dt"] = pd.to_datetime(df["open_time"].astype("int64"), unit="ms", utc=True)
     return df.reset_index(drop=True)
@@ -128,18 +143,13 @@ def fetch_ltf_frame(sig: dict, spec: dict, *, limit: int = 120, end_ms: int | No
     symbol = str(sig.get("symbol") or "")
     src = sig.get("data_source") or ("okx_swap" if sig.get("exchange") == "okx" else "binance_fapi")
     now_ms = int(end_ms) if end_ms is not None else int(time.time() * 1000)
-    if src == "okx_swap" or src == BD.SRC_OKX_PROXY:
+    if src == "okx_swap" or BD.is_okx_proxy_source(src):
         inst = symbol if symbol.endswith("-SWAP") else BD.okx_inst(symbol)
         df = okx_market.fetch_okx_klines(inst, LTF_OKX_BAR[ltf], min(limit + 10, 500))
     else:
         params = {"interval": ltf, "limit": min(limit, 500), "endTime": now_ms}
-        if src == BD.SRC_SPOT:
-            df = BD._spot(symbol, params)
-        else:
-            try:
-                df = BD._fapi(symbol, params)
-            except Exception:  # noqa: BLE001
-                df = BD._spot(symbol, params)
+        df = _binance_futures_frame(symbol, params, prefer_web=(src == BD.SRC_FAPI_WEB),
+                                    ltf_limit=limit)
     df = df[df["open_time"].astype("int64") <= now_ms].tail(limit).copy()
     return df.reset_index(drop=True)
 

@@ -29,7 +29,10 @@ import pandas as pd
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
+SRC_SPOT = "binance_spot"
+SRC_OKX_SWAP = "okx_swap"
+DEFAULT_BINANCE_SOURCE = "binance_fapi"
 INTERVAL_MS = {
     "15m": 15 * 60_000,
     "1h": 3_600_000,
@@ -44,12 +47,14 @@ REQUIRED_COLS = ("open_time", "open", "high", "low", "close", "volume")
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 _MEM: dict[tuple, pd.DataFrame] = {}
+_MEM_SOURCE: dict[tuple, str] = {}
 _MEM_LOCK = threading.Lock()
 _LIVE = threading.local()
 _STATS = {
     "hits": 0, "incremental": 0, "full": 0, "fallback": 0,
     "write_fail": 0, "live": 0,
 }
+_SOURCE_STATS: dict[str, int] = {}
 _STATS_LOCK = threading.Lock()
 _STATS_NAME = "_stats.json"
 _ERROR_LOGGED = {"n": 0}
@@ -111,7 +116,26 @@ def _stats_path() -> Path:
 
 
 def _empty_stats() -> dict:
-    return {k: 0 for k in _STATS}
+    out = {k: 0 for k in _STATS}
+    out["sources"] = {}
+    return out
+
+
+def _normalize_sources(raw) -> dict[str, int]:
+    out: dict[str, int] = {}
+    if not isinstance(raw, dict):
+        return out
+    for key, val in raw.items():
+        name = str(key or "").strip()
+        if not name:
+            continue
+        try:
+            n = int(val or 0)
+        except (TypeError, ValueError):
+            n = 0
+        if n:
+            out[name] = n
+    return out
 
 
 def _read_stats_file() -> dict:
@@ -124,11 +148,12 @@ def _read_stats_file() -> dict:
         return _empty_stats()
     out = _empty_stats()
     if isinstance(data, dict):
-        for k in out:
+        for k in _STATS:
             try:
                 out[k] = int(data.get(k) or 0)
             except (TypeError, ValueError):
                 out[k] = 0
+        out["sources"] = _normalize_sources(data.get("sources"))
     return out
 
 
@@ -143,9 +168,11 @@ def _write_stats_file(data: dict) -> None:
 def reset_runtime() -> None:
     with _MEM_LOCK:
         _MEM.clear()
+        _MEM_SOURCE.clear()
     with _STATS_LOCK:
         for k in _STATS:
             _STATS[k] = 0
+        _SOURCE_STATS.clear()
         try:
             path = _stats_path()
             if path.exists():
@@ -154,13 +181,21 @@ def reset_runtime() -> None:
             pass
 
 
+def _mem_stats_snapshot() -> dict:
+    mem = dict(_STATS)
+    mem["sources"] = dict(_SOURCE_STATS)
+    return mem
+
+
 def stats() -> dict:
     """Return cross-process cache counters persisted next to the cache files."""
     file_stats = _read_stats_file()
     with _STATS_LOCK:
-        mem = dict(_STATS)
+        mem = _mem_stats_snapshot()
     # File is the source of truth across scan_15m / scan_htf subprocesses.
-    if any(file_stats.values()):
+    if _stats_path().exists():
+        return file_stats
+    if any(int(file_stats.get(k) or 0) for k in _STATS) or file_stats.get("sources"):
         return file_stats
     return mem
 
@@ -177,11 +212,56 @@ def _bump(key: str) -> None:
                 try:
                     data = _read_stats_file()
                     data[key] = int(data.get(key) or 0) + 1
+                    data["sources"] = _normalize_sources(data.get("sources"))
                     _write_stats_file(data)
                 finally:
                     fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
         except OSError as e:
             note_error("stats", e)
+
+
+def _bump_source(source: str | None) -> None:
+    src = str(source or "").strip()
+    if not src:
+        return
+    with _STATS_LOCK:
+        _SOURCE_STATS[src] = int(_SOURCE_STATS.get(src) or 0) + 1
+        path = _stats_path()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            lock_path = path.with_suffix(path.suffix + ".lock")
+            with open(lock_path, "a+", encoding="utf-8") as lf:
+                fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+                try:
+                    data = _read_stats_file()
+                    sources = _normalize_sources(data.get("sources"))
+                    sources[src] = int(sources.get(src) or 0) + 1
+                    data["sources"] = sources
+                    _write_stats_file(data)
+                finally:
+                    fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+        except OSError as e:
+            note_error("stats_source", e)
+
+
+def resolve_source(exchange: str, symbol: str, explicit: str | None = None) -> str:
+    src = str(explicit or "").strip()
+    if src:
+        return src
+    if str(exchange or "").strip().lower() == "okx":
+        return SRC_OKX_SWAP
+    try:
+        import binance_data
+        return str(binance_data.source_of(symbol) or DEFAULT_BINANCE_SOURCE)
+    except Exception:
+        return DEFAULT_BINANCE_SOURCE
+
+
+def cached_source(exchange: str, symbol: str, interval: str) -> str | None:
+    key = cache_key(exchange, symbol, interval)
+    with _MEM_LOCK:
+        src = _MEM_SOURCE.get(key)
+    return src
 
 
 def normalize_interval(interval: str) -> str:
@@ -305,7 +385,7 @@ def _checksum(df: pd.DataFrame) -> str:
     return hashlib.sha1(blob).hexdigest()
 
 
-def _validate_payload(payload, exchange: str, symbol: str, interval: str) -> pd.DataFrame:
+def _validate_payload(payload, exchange: str, symbol: str, interval: str) -> tuple[pd.DataFrame, str]:
     if not isinstance(payload, dict):
         raise ValueError("cache payload is not a dict")
     if int(payload.get("v") or 0) != CACHE_VERSION:
@@ -313,6 +393,11 @@ def _validate_payload(payload, exchange: str, symbol: str, interval: str) -> pd.
     ex, sym, iv = cache_key(exchange, symbol, interval)
     if payload.get("exchange") != ex or payload.get("symbol") != sym or payload.get("interval") != iv:
         raise ValueError("cache key mismatch")
+    source = str(payload.get("source") or "").strip()
+    if not source:
+        raise ValueError("cache missing source")
+    if source == SRC_SPOT:
+        raise ValueError("cache source binance_spot rejected")
     bars = payload.get("bars")
     if not isinstance(bars, pd.DataFrame):
         raise ValueError("cache bars missing")
@@ -326,7 +411,7 @@ def _validate_payload(payload, exchange: str, symbol: str, interval: str) -> pd.
     saved_at = float(payload.get("saved_at") or 0)
     if saved_at and time.time() - saved_at > MAX_AGE_SEC:
         raise ValueError("cache expired")
-    return clean
+    return clean, source
 
 
 def load_cached(exchange: str, symbol: str, interval: str) -> pd.DataFrame | None:
@@ -338,8 +423,13 @@ def load_cached(exchange: str, symbol: str, interval: str) -> pd.DataFrame | Non
         if not raw:
             raise ValueError("empty cache file")
         payload = pickle.loads(raw)
-        return _validate_payload(payload, exchange, symbol, interval)
-    except Exception:
+        clean, source = _validate_payload(payload, exchange, symbol, interval)
+        with _MEM_LOCK:
+            _MEM_SOURCE[cache_key(exchange, symbol, interval)] = source
+        return clean
+    except Exception as e:
+        if "binance_spot" in str(e):
+            note_error("load_cached_spot", e)
         try:
             path.unlink(missing_ok=True)
         except OSError:
@@ -348,8 +438,12 @@ def load_cached(exchange: str, symbol: str, interval: str) -> pd.DataFrame | Non
 
 
 def save_cached(exchange: str, symbol: str, interval: str, df: pd.DataFrame,
-                *, now_ms: int | None = None) -> bool:
+                *, now_ms: int | None = None, source: str | None = None) -> bool:
     try:
+        src = resolve_source(exchange, symbol, source)
+        if src == SRC_SPOT:
+            note_error("save_cached_spot", ValueError("refuse to persist binance_spot klines"))
+            return False
         clean = sanitize_bars(df, interval, now_ms=now_ms)
         if not len(clean) or has_gap(clean, interval):
             return False
@@ -362,6 +456,7 @@ def save_cached(exchange: str, symbol: str, interval: str, df: pd.DataFrame,
             "interval": cache_key(exchange, symbol, interval)[2],
             "saved_at": time.time(),
             "checksum": _checksum(clean),
+            "source": src,
             "bars": clean,
         }
         tmp = path.with_suffix(path.suffix + f".{os.getpid()}.{threading.get_ident()}.tmp")
@@ -373,7 +468,9 @@ def save_cached(exchange: str, symbol: str, interval: str, df: pd.DataFrame,
                 os.fsync(f.fileno())
             os.replace(tmp, path)
         with _MEM_LOCK:
-            _MEM[cache_key(exchange, symbol, interval)] = clean
+            key = cache_key(exchange, symbol, interval)
+            _MEM[key] = clean
+            _MEM_SOURCE[key] = src
         return True
     except Exception as e:
         note_error("save_cached", e)
@@ -457,17 +554,30 @@ def fetch_closed(
     store_n = max(want, STORE_LIMIT.get(iv, want))
     now_ms = _now_ms() if now_ms is None else int(now_ms)
 
+    def _source_now() -> str:
+        return resolve_source(exchange, symbol)
+
+    def _reject_spot(src: str) -> None:
+        if src == SRC_SPOT:
+            raise RuntimeError(f"{exchange} {symbol} {iv}: binance_spot klines refused")
+
     def _full() -> pd.DataFrame:
         df = full_fetch(store_n)
+        src = _source_now()
+        _reject_spot(src)
+        _bump_source(src)
         clean = sanitize_bars(df, iv, now_ms=now_ms)
         if cache_enabled() and not live_bypass() and len(clean) and not has_gap(clean, iv):
-            save_cached(exchange, symbol, iv, clean, now_ms=now_ms)
+            save_cached(exchange, symbol, iv, clean, now_ms=now_ms, source=src)
         return _tail(clean, want)
 
     if live_bypass() or not cache_enabled():
         if live_bypass():
             _bump("live")
         df = full_fetch(want)
+        src = _source_now()
+        _reject_spot(src)
+        _bump_source(src)
         return _tail(sanitize_bars(df, iv, now_ms=now_ms), want)
 
     mem_key = cache_key(exchange, symbol, iv)
@@ -478,6 +588,8 @@ def fetch_closed(
         try:
             cached = sanitize_bars(mem, iv, now_ms=now_ms)
             if has_gap(cached, iv):
+                cached = None
+            elif cached_source(exchange, symbol, iv) == SRC_SPOT:
                 cached = None
         except Exception:
             cached = None
@@ -496,9 +608,15 @@ def fetch_closed(
         return _full()
 
     if last_open == expected and len(cached) >= want:
+        src = cached_source(exchange, symbol, iv) or _source_now()
+        if src == SRC_SPOT:
+            _bump("fallback")
+            return _full()
         _bump("hits")
+        _bump_source(src)
         with _MEM_LOCK:
             _MEM[mem_key] = cached
+            _MEM_SOURCE[mem_key] = src
         return _tail(cached, want)
 
     # Need new bars, or cache shorter than requested window.
@@ -513,7 +631,12 @@ def fetch_closed(
             if last_open < expected:
                 _bump("fallback")
                 return _full()
+            src = cached_source(exchange, symbol, iv) or _source_now()
+            if src == SRC_SPOT:
+                _bump("fallback")
+                return _full()
             _bump("hits")
+            _bump_source(src)
             return _tail(cached, want)
         spliced = _splice(cached, fresh, iv)
         if not len(spliced) or has_gap(spliced, iv):
@@ -527,8 +650,11 @@ def fetch_closed(
         if len(spliced) < want and len(spliced) <= len(cached):
             _bump("fallback")
             return _full()
-        save_cached(exchange, symbol, iv, spliced, now_ms=now_ms)
+        src = _source_now()
+        _reject_spot(src)
+        save_cached(exchange, symbol, iv, spliced, now_ms=now_ms, source=src)
         _bump("incremental")
+        _bump_source(src)
         return _tail(spliced, want)
     except Exception:
         _bump("fallback")
@@ -541,10 +667,18 @@ def fetch_binance_closed(symbol: str, interval: str, limit: int, *, live: bool =
     iv = normalize_interval(interval)
 
     def full(n: int) -> pd.DataFrame:
-        return binance_data.fetch(symbol, iv, n)
+        df = binance_data.fetch(symbol, iv, n)
+        src = binance_data.source_of(symbol)
+        if src == binance_data.SRC_SPOT:
+            raise RuntimeError(f"{symbol} {iv}: binance_spot klines refused")
+        return df
 
     def incr(start_ms: int, n: int) -> pd.DataFrame:
-        return binance_data.fetch(symbol, iv, n, start_ms=int(start_ms))
+        df = binance_data.fetch(symbol, iv, n, start_ms=int(start_ms))
+        src = binance_data.source_of(symbol)
+        if src == binance_data.SRC_SPOT:
+            raise RuntimeError(f"{symbol} {iv}: binance_spot klines refused")
+        return df
 
     if live:
         with live_mode():

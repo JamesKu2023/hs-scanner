@@ -380,7 +380,7 @@ def test_www_futures_covers_perp_only_fight(monkeypatch):
     ))
     df = BD.fetch("FIGHTUSDT", "15m", 5)
     assert len(df) == 1
-    assert BD.source_of("FIGHTUSDT") == BD.SRC_FAPI
+    assert BD.source_of("FIGHTUSDT") == BD.SRC_FAPI_WEB
 
 
 def test_relative_cache_dir_resolves_against_repo_root(monkeypatch, tmp_path):
