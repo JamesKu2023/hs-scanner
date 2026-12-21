@@ -14,12 +14,16 @@
 t516（2026-12-12）：高周期支持做空 + 上升五浪硬门。
   规格 /workspace/trading/coordination/20261212_t516_htf_support_and_rising_five_wave_gate_spec.md
   - 五浪起点用上升腿真正起涨低点（leg_origin），不用左肩前局部小低点代替。
-  - 1 浪回调跌破起点、左肩为中间反弹、五浪「未判定」/「五浪未完成」→ 不通知。
   - 高周期不支持或缺失 → 不通知（缺失不当成支持）。
-  - 2026-12-05「五浪只辅助认肩、不得扣下已过门破颈」对本条让位。
   - 倒头肩做多路径不改本模块判定（其走 ihs_notify_gate）。
   - 五浪判定窗口截到破位棒（含）；破位后 K 线不得改判。盘中触线用触线当时已收盘 K 线。
   - 做空通知入口：审计缺失/未评估/异常一律不放行（structure_gate_passes）。
+
+2026-12-21 21:41 三栋拍板：五浪未完成 / 五浪计数从拦截硬门槛降为纯标注放行。
+  - 仍计算并记录五浪情形（已完成 / 未完成 / 情形甲 / 情形乙 / 未判定）与左肩浪位。
+  - 通知文案继续标注五浪信息。
+  - 不得再因「五浪未完成」、五浪未判定或五浪摆动计数差异拒绝进入通知审核、拒推或拦单。
+  - 15m / 1H / 4H 全周期一致；夹角、高周期趋势、缺破位棒等既有硬门不变。
 
 浪点（规格第 4 条，沿用现有独立回调口径，不自定新阈值）：
   p0       = 现有 v6 左肩起涨低点（row["v6_ls_start"]，C6.ls_start）
@@ -396,7 +400,7 @@ def evaluate_row(row, df) -> dict:
         audit["rising_start"] = p0_meta
     # t516 复核/review2：五浪只允许用到破位棒为止的已收盘 K 线；破位后走势不得改判浪型。
     # 盘中触线：调用方传入的 df 已是触线当时已收盘帧，且应写入 break_i。
-    # 缺破位棒时不得退回 frame_last_bar，一律按缺失处理并不放行。
+    # 缺破位棒时不得退回 frame_last_bar；五浪记未判定，并由缺破位棒硬门不放行。
     t_break = ix.get("t")
     wave_end = None
     if t_break is not None and 0 <= int(t_break) <= len(high) - 1:
@@ -407,12 +411,12 @@ def evaluate_row(row, df) -> dict:
     audit["wave_eval_end"] = wave_end
 
     if wave_end is None:
-        audit["note"] = "缺破位棒：五浪不按帧末判定，不放行（t516）"
+        audit["note"] = "缺破位棒：五浪不按帧末判定（t516）；缺破位棒仍不通知"
         waves = None
         audit["wave_case"] = CASE_UNKNOWN
         audit["missing_break_bar"] = True
     elif p0 is None:
-        audit["note"] = "缺 p0：五浪情形记未判定，不放行（t516）"
+        audit["note"] = "缺 p0：五浪情形记未判定（仅标注，不扣发）"
         waves = None
         audit["wave_case"] = CASE_UNKNOWN
     else:
@@ -458,6 +462,7 @@ def evaluate_row(row, df) -> dict:
     )
     blocks = list(row_blocks)
     wave_blocks = []
+    wave_notes = []
     if audit.get("missing_break_bar"):
         wave_blocks.append("缺破位棒：不通知")
 
@@ -468,7 +473,7 @@ def evaluate_row(row, df) -> dict:
             and waves.get("w3") is not None and waves.get("w5") is not None:
         jia_match = int(L_row) == int(waves["w3"]) and int(H_row) == int(waves["w5"])
     if case == CASE_JIA and not jia_match:
-        # 情形甲：通知结构 = 左肩第三浪、头部第五浪、右肩五浪之后反弹；按这套重画颈线。
+        # 情形甲：若第三浪左肩套自身合格，仍按该套重画颈线；不合格则保留本行头肩，只标注。
         jia = _evaluate_jia(row, df, high, low, atrv, unit, waves, ix)
         audit["jia_structure"] = jia
         if jia.get("passes"):
@@ -477,33 +482,24 @@ def evaluate_row(row, df) -> dict:
             audit["program_row_blocks"] = list(row_blocks)
             blocks = []
         else:
-            audit["notify_structure"] = None
-            wave_blocks.append("情形甲（五浪已超过三浪）：本行不是第三浪左肩套，不作通知结构；"
-                               "第三浪左肩套自身不合格，不通知（不改用另一种浪型硬套，不退回第一浪左肩）")
+            audit["notify_structure"] = "row"
+            wave_notes.append("情形甲（五浪已超过三浪）：本行不是第三浪左肩套；五浪计数仅标注，不扣发")
     elif audit.get("row_ls_wave") == "其他":
-        # 左肩是 1 浪之后、头部之前的中间反弹 → 不合格（优先于未完成文案，便于对照）
-        audit["notify_structure"] = None
-        wave_blocks.append("左肩不是第一浪或情形甲第三浪（中间反弹）：不通知")
+        wave_notes.append("左肩不是第一浪或情形甲第三浪（中间反弹）：仅标注，不扣发")
         if case == CASE_INCOMPLETE:
-            wave_blocks.append("五浪未完成：不得放行")
+            wave_notes.append("五浪未完成（仅标注，不扣发）")
         elif case == CASE_UNKNOWN:
-            wave_blocks.append("五浪未判定：不得放行")
+            wave_notes.append("五浪未判定（仅标注，不扣发）")
     elif case == CASE_INCOMPLETE:
-        # t516：五浪未完成不得放行（含「不得提前按情形乙」）
-        audit["notify_structure"] = None
-        wave_blocks.append("五浪未完成：不得放行")
+        wave_notes.append("五浪未完成（仅标注，不扣发）")
     elif case == CASE_UNKNOWN:
-        # t516：未判定不得放行
-        audit["notify_structure"] = None
         reason = None
         if isinstance(waves, dict):
             reason = waves.get("invalid_reason")
-        wave_blocks.append(reason or "五浪未判定：不得放行")
+        wave_notes.append((reason or "五浪未判定") + "（仅标注，不扣发）")
     elif case == CASE_YI:
-        # 情形乙：左肩须是第一浪
         if audit.get("row_ls_wave") != "第一浪":
-            audit["notify_structure"] = None
-            wave_blocks.append("情形乙：左肩须为第一浪，否则不通知")
+            wave_notes.append("情形乙：左肩未标为第一浪（仅标注，不扣发）")
     elif case == CASE_JIA and jia_match:
         # 本行已是第三浪左肩套
         pass
@@ -520,6 +516,7 @@ def evaluate_row(row, df) -> dict:
         else:
             audit["htf_support_ok"] = True
 
+    audit["wave_notes"] = wave_notes
     audit["wave_blocks"] = wave_blocks
     audit["blocks"] = blocks + wave_blocks
     audit["passes"] = not audit["blocks"]

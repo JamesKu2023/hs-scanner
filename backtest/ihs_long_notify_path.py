@@ -11,10 +11,10 @@ runner lock. It only ADDS a separate long-side payload:
                 bar dropped; ATR14 from production hs_backtest.atr (same as scan_15m
                 add_indicators)
   * detect    : candidate scan_ihs_long.detect (first-break lock, far/stale exclusion,
-                five-wave gate as of break bar t) — unchanged
+                five-wave annotation as of break bar t) — unchanged
   * gate      : candidate ihs_notify_gate.filter_ihs_neck_break_notify_rows +
                 may_enter_ihs_neck_break_notify_review — unchanged. 观望 / far /
-                hard_fail / 情形甲错套 / 夹角出带 are never sent.
+                hard_fail / 夹角出带 are never sent. 五浪未完成与计数差异只标注。
   * payload   : own payload (side=long, pattern=ihs, tier=ihs_long). Does NOT go through
                 scan_runner.summarize / build_payload / apply_notify_presentation, because
                 those contain short-side presentation (stop > entry > t1 official RR,
@@ -683,7 +683,7 @@ def build_ihs_long_payload(rows: list[dict], *, scan_time: str, last_bar: str,
         "notify_lines": [s.get("notify_line") for s in rows],
         "scan_stats": stats or {},
         "rule": "倒头肩做多（T-33 镜像短边）：开盘≤外延颈且收盘>颈且首次；止损=右肩低−0.5ATR；"
-                "TP1=颈+1H；RR_MIN=1.0；夹角[-9,+6]（做空[-6,+9]镜像）；高周期支持做多（缺失不放行）；下降五浪；远离/超24根不发；情形甲错套拦（完整改写后补）",
+                "TP1=颈+1H；RR_MIN=1.0；夹角[-9,+6]（做空[-6,+9]镜像）；高周期支持做多（缺失不放行）；下降五浪只标注；远离/超24根不发",
         "disclaimer": "倒头肩做多（未验证）：建议风险 0.5%，独立去重账本 ihs_long_notify_state，"
                       "不计入也不受 15m 熔断影响。只通知，不下单。测试通过不是盈利验证。",
     }

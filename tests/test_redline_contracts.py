@@ -258,6 +258,21 @@ def test_official_stop_rr_min_and_angle_bands():
     assert tuple(float(v) for v in IHG.NECK_STANDARD_ANGLE_BAND) == (-9.0, 6.0)
 
 
+def test_five_wave_incomplete_is_annotation_only_not_hard_gate():
+    """2026-12-21 三栋拍板：五浪未完成 / 五浪计数不得再作为通知硬拦截。"""
+    fw = _src("five_wave_notify_gate.py")
+    ig = _src("ihs_notify_gate.py")
+    nsp = _src("neck_slope_priority.py")
+    assert "五浪未完成：不得放行" not in fw
+    assert "五浪未完成：不得放行" not in ig
+    assert "五浪未判定：不得放行" not in fw
+    assert "五浪未判定：不得放行" not in ig
+    assert "只标注、不拦截" in nsp
+    assert "may_enter_neck_break_notify_review" in nsp
+    assert float(SHLS.RR_MIN) == 1.0
+    assert tuple(float(v) for v in NSP.NECK_STANDARD_ANGLE_BAND) == (-6.0, 9.0)
+
+
 def test_official_stop_formula_right_shoulder_plus_half_atr():
     import numpy as np
     n = 6
