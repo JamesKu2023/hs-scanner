@@ -93,6 +93,130 @@ def test_rate_limiter_caps_calls():
     assert time.monotonic() - t0 >= 0.9  # 11 calls at 5/0.5s need >= 2 full windows
 
 
+def _okx_live_universe(n=8):
+    now_ms = int(pd.Timestamp.now(tz="UTC").timestamp() * 1000)
+    old = str(now_ms - 400 * 86400000)
+    tickers = []
+    insts = []
+    for i in range(n):
+        inst_id = f"C{i}-USDT-SWAP"
+        last = 10.0
+        vol = str(1_000_000 - i * 10_000)  # quote vol = volCcy * last >= 3M, descending
+        tickers.append({
+            "instId": inst_id, "volCcy24h": vol, "last": str(last),
+            "bidPx": "9.999", "askPx": "10.001", "high24h": "10.2", "low24h": "9.8",
+        })
+        insts.append({
+            "instId": inst_id, "instCategory": "1", "state": "live",
+            "settleCcy": "USDT", "listTime": old,
+        })
+    return tickers, insts
+
+
+def _patch_okx_pool_http(monkeypatch, tickers, insts, funding_fn):
+    def fake_get(path, params, limiter, retries=2):
+        if path == "/api/v5/market/tickers":
+            return tickers
+        if path == "/api/v5/public/instruments":
+            return insts
+        if path == "/api/v5/public/funding-rate":
+            return funding_fn(params["instId"])
+        raise AssertionError(f"unexpected OKX path {path}")
+
+    monkeypatch.setattr(okx_market, "_get", fake_get)
+    monkeypatch.setattr(
+        okx_market,
+        "fetch_okx_klines",
+        lambda inst_id, interval, limit: pd.DataFrame({
+            "open_time": list(range(40)),
+            "open": [1.0] * 40, "high": [1.01] * 40, "low": [1.0] * 40,
+            "close": [1.005] * 40, "volume": [1.0] * 40,
+        }),
+    )
+
+
+def test_okx_anomaly_cache_lands_under_kline_cache_dir(monkeypatch, tmp_path):
+    tickers, insts = _okx_live_universe(2)
+    _patch_okx_pool_http(monkeypatch, tickers, insts, lambda inst: [{"fundingRate": "0.0001"}])
+
+    cache_root = tmp_path / "persist"
+    monkeypatch.setenv("HS_KLINE_CACHE_DIR", str(cache_root))
+    pool = okx_market.build_okx_pool(top_n=30, check_funding=True)
+    expected = (cache_root / "anomaly" / "anomaly_cache_okx.json").resolve()
+    assert expected.is_file()
+    assert [s["instId"] for s in pool["symbols"]] == ["C0-USDT-SWAP", "C1-USDT-SWAP"]
+
+    monkeypatch.delenv("HS_KLINE_CACHE_DIR", raising=False)
+    import pool_anomaly_filter as paf
+    assert paf.anomaly_cache_path("okx") == Path(okx_market.__file__).resolve().parent / "scan_out" / "anomaly_cache_okx.json"
+
+
+def test_build_okx_pool_concurrent_funding_matches_serial_and_soft_fails(monkeypatch):
+    import threading
+    import time
+    from pool_health_filter import OKX_CONFIG
+
+    tickers, insts = _okx_live_universe(8)
+    rates = {
+        "C0-USDT-SWAP": 0.0001,
+        "C1-USDT-SWAP": 0.0020,   # extreme, drop
+        "C2-USDT-SWAP": None,     # request error, soft keep
+        "C3-USDT-SWAP": -0.0002,
+        "C4-USDT-SWAP": 0.0003,
+        "C5-USDT-SWAP": -0.0015,  # extreme, drop
+        "C6-USDT-SWAP": 0.0,
+        "C7-USDT-SWAP": 0.0004,
+    }
+    in_flight = {"n": 0, "max": 0}
+    lock = threading.Lock()
+    calls: list[str] = []
+
+    def funding_fn(inst_id):
+        with lock:
+            in_flight["n"] += 1
+            in_flight["max"] = max(in_flight["max"], in_flight["n"])
+            calls.append(inst_id)
+        try:
+            time.sleep(0.08)
+            rate = rates[inst_id]
+            if rate is None:
+                raise okx_market.OkxError("funding unavailable")
+            return [{"fundingRate": str(rate)}]
+        finally:
+            with lock:
+                in_flight["n"] -= 1
+
+    _patch_okx_pool_http(monkeypatch, tickers, insts, funding_fn)
+    pool = okx_market.build_okx_pool(top_n=30, check_funding=True)
+
+    serial_passed = [f"C{i}-USDT-SWAP" for i in range(8)]
+    serial_chosen = []
+    serial_samples = []
+    serial_excl = 0
+    for inst_id in serial_passed:
+        rate = rates[inst_id]
+        if rate is None:
+            serial_chosen.append(inst_id)
+            continue
+        if abs(rate) > OKX_CONFIG.max_abs_funding:
+            serial_excl += 1
+            if len(serial_samples) < 8:
+                serial_samples.append(f"{inst_id}({rate*100:.3f}%)")
+            continue
+        serial_chosen.append(inst_id)
+
+    assert [s["instId"] for s in pool["symbols"]] == serial_chosen
+    assert pool["excluded_counts"].get("extreme_funding") == serial_excl
+    assert pool["excluded_samples"].get("extreme_funding") == serial_samples
+    by_id = {s["instId"]: s for s in pool["symbols"]}
+    assert by_id["C2-USDT-SWAP"]["funding_rate"] is None
+    assert by_id["C0-USDT-SWAP"]["funding_rate"] == 0.0001
+    assert "C1-USDT-SWAP" not in by_id and "C5-USDT-SWAP" not in by_id
+    assert set(calls) == set(serial_passed)
+    assert in_flight["max"] >= 2
+    assert in_flight["max"] <= 5
+
+
 def test_okx_pool_filters(monkeypatch):
     tickers = [
         {"instId": "BTC-USDT-SWAP", "volCcy24h": "1000", "last": "70000",

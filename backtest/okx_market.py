@@ -22,6 +22,7 @@ import os
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -316,19 +317,33 @@ def build_okx_pool(top_n: int | None = None, check_funding: bool = True) -> dict
 
     chosen = []
     funding_excl_samples = res.excluded_samples.setdefault("extreme_funding", [])
-    for c in res.passed:
-        if check_funding:
+    passed = list(res.passed)
+    funding_rows: list[tuple[str, float | None]] = []
+    if check_funding and passed:
+        def _fetch_funding(c: dict) -> tuple[str, float | None]:
             try:
                 fr = _get("/api/v5/public/funding-rate", {"instId": c["instId"]}, LIMIT_PUBLIC)
                 rate = float((fr[0] if fr else {}).get("fundingRate") or 0)
-                c["funding_rate"] = rate
-                if abs(rate) > cfg.max_abs_funding:
+                return "ok", rate
+            except Exception:  # funding is a soft filter; never block the pool on transient errors
+                return "soft", None
+
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            funding_rows = list(pool.map(_fetch_funding, passed))
+
+    for i, c in enumerate(passed):
+        if check_funding:
+            status, rate = funding_rows[i]
+            if status == "soft":
+                c["funding_rate"] = None
+            else:
+                funded = float(rate)
+                c["funding_rate"] = funded
+                if abs(funded) > cfg.max_abs_funding:
                     res.excluded_counts["extreme_funding"] = res.excluded_counts.get("extreme_funding", 0) + 1
                     if len(funding_excl_samples) < 8:
                         funding_excl_samples.append(f"{c['instId']}({rate*100:.3f}%)")
                     continue
-            except Exception:  # funding is a soft filter; never block the pool on transient errors
-                c["funding_rate"] = None
         chosen.append(c)
 
     res.passed = chosen
@@ -336,8 +351,9 @@ def build_okx_pool(top_n: int | None = None, check_funding: bool = True) -> dict
 
     anomaly_meta = {"n_kicked": 0, "kicked": [], "no_backfill": True}
     try:
-        from pool_anomaly_filter import apply_anomaly_to_top_n
-        cache = Path(__file__).resolve().parent / "scan_out" / "anomaly_cache_okx.json"
+        from pool_anomaly_filter import anomaly_cache_path, apply_anomaly_to_top_n
+        cache = anomaly_cache_path("okx")
+        cache.parent.mkdir(parents=True, exist_ok=True)
 
         def _fetch(inst_id: str):
             return fetch_okx_klines(inst_id, "15m", 700)

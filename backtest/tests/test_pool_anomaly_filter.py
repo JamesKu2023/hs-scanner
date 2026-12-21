@@ -2,20 +2,26 @@
 """Unit tests for pool anomaly filter (no network)."""
 from __future__ import annotations
 
+import json
 import sys
+import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parents[1]
+ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from pool_anomaly_filter import (  # noqa: E402
+    ANOMALY_CACHE_MAX_AGE_SEC,
+    anomaly_cache_path,
+    apply_anomaly_to_top_n,
     decide_kick,
     evaluate_symbol,
     filter_pool_symbols,
     LOOKBACK_BARS,
 )
+import build_core_pool  # noqa: E402
 
 
 def _df_from_ranges(ranges, volumes=None, base=100.0, trail_quiet=8):
@@ -102,6 +108,119 @@ def test_market_wide_excluded_from_idio():
     assert len(wide) >= 1, wide
     # after market-wide, aeon_class should be 0 (10x < 15 anyway)
     assert all(s.aeon_class_count == 0 for s in stats)
+
+
+def test_anomaly_cache_path_uses_kline_cache_dir(monkeypatch, tmp_path):
+    cache_root = tmp_path / "kline_cache"
+    monkeypatch.setenv("HS_KLINE_CACHE_DIR", str(cache_root))
+    bn = anomaly_cache_path("binance")
+    okx = anomaly_cache_path("okx")
+    assert bn == (cache_root / "anomaly" / "anomaly_cache_binance.json").resolve()
+    assert okx == (cache_root / "anomaly" / "anomaly_cache_okx.json").resolve()
+    assert build_core_pool.anomaly_cache_file() == bn
+    assert bn.parent.is_dir()
+
+
+def test_anomaly_cache_path_relative_dir_resolves_against_repo_root(monkeypatch, tmp_path):
+    monkeypatch.setenv("HS_KLINE_CACHE_DIR", "data/kline_cache")
+    monkeypatch.chdir(tmp_path)
+    bn = anomaly_cache_path("binance")
+    okx = anomaly_cache_path("okx")
+    assert bn == (ROOT / "data" / "kline_cache" / "anomaly" / "anomaly_cache_binance.json").resolve()
+    assert okx == (ROOT / "data" / "kline_cache" / "anomaly" / "anomaly_cache_okx.json").resolve()
+
+
+def test_anomaly_cache_path_falls_back_to_scan_out(monkeypatch):
+    monkeypatch.delenv("HS_KLINE_CACHE_DIR", raising=False)
+    assert anomaly_cache_path("binance") == HERE / "scan_out" / "anomaly_cache_binance.json"
+    assert anomaly_cache_path("okx") == HERE / "scan_out" / "anomaly_cache_okx.json"
+    monkeypatch.setenv("HS_KLINE_CACHE_DIR", "   ")
+    assert anomaly_cache_path("binance") == HERE / "scan_out" / "anomaly_cache_binance.json"
+    assert anomaly_cache_path("okx") == HERE / "scan_out" / "anomaly_cache_okx.json"
+
+
+def test_anomaly_cache_ttl_hit_skips_fetch_and_expiry_refetches(tmp_path):
+    cache = tmp_path / "anomaly" / "anomaly_cache_binance.json"
+    symbols = ["AAAUSDT", "BBBUSDT"]
+    volumes = {"AAAUSDT": 20e6, "BBBUSDT": 10e6}
+    calls: list[str] = []
+    logs: list[str] = []
+
+    def fetch_fn(sym: str):
+        calls.append(sym)
+        return _df_from_ranges([0.1], volumes=[1.0] * LOOKBACK_BARS + [1.0])
+
+    kept, _kicked, _payload = apply_anomaly_to_top_n(
+        exchange="binance",
+        ordered_symbols=symbols,
+        volumes=volumes,
+        fetch_fn=fetch_fn,
+        cache_path=cache,
+        log=logs.append,
+    )
+    assert kept == symbols
+    assert calls == symbols
+    assert cache.is_file()
+
+    calls.clear()
+    logs.clear()
+    kept_hit, _kicked_hit, _payload_hit = apply_anomaly_to_top_n(
+        exchange="binance",
+        ordered_symbols=symbols,
+        volumes=volumes,
+        fetch_fn=fetch_fn,
+        cache_path=cache,
+        log=logs.append,
+    )
+    assert kept_hit == symbols
+    assert calls == []
+    assert any("anomaly filter binance: cache hit" in line for line in logs)
+
+    payload = json.loads(cache.read_text(encoding="utf-8"))
+    payload["asof_unix"] = time.time() - ANOMALY_CACHE_MAX_AGE_SEC - 5
+    cache.write_text(json.dumps(payload), encoding="utf-8")
+    calls.clear()
+    logs.clear()
+    kept_expired, _kicked_exp, _payload_exp = apply_anomaly_to_top_n(
+        exchange="binance",
+        ordered_symbols=symbols,
+        volumes=volumes,
+        fetch_fn=fetch_fn,
+        cache_path=cache,
+        log=logs.append,
+    )
+    assert kept_expired == symbols
+    assert calls == symbols
+    assert any("anomaly filter binance: fetch" in line for line in logs)
+
+
+def test_okx_anomaly_cache_hit_log(tmp_path):
+    cache = tmp_path / "anomaly" / "anomaly_cache_okx.json"
+    symbols = ["BTC-USDT-SWAP"]
+    volumes = {"BTC-USDT-SWAP": 50e6}
+    logs: list[str] = []
+
+    def fetch_fn(sym: str):
+        return _df_from_ranges([0.1], volumes=[1.0] * LOOKBACK_BARS + [1.0])
+
+    apply_anomaly_to_top_n(
+        exchange="okx",
+        ordered_symbols=symbols,
+        volumes=volumes,
+        fetch_fn=fetch_fn,
+        cache_path=cache,
+        log=logs.append,
+    )
+    logs.clear()
+    apply_anomaly_to_top_n(
+        exchange="okx",
+        ordered_symbols=symbols,
+        volumes=volumes,
+        fetch_fn=fetch_fn,
+        cache_path=cache,
+        log=logs.append,
+    )
+    assert any("anomaly filter okx: cache hit" in line for line in logs)
 
 
 def test_no_backfill_order_preserved():
