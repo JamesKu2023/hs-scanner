@@ -1080,6 +1080,32 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_three_close_left|63c4388257e8314dcb512c0e": {
+   "at": "2026-12-21T20:39:12+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_three_close_left_63c4388257e8314dcb512c0e.json",
+   "kind": "stage_three_close_left",
+   "push": true,
+   "source_event_id": "evt-cecde6be965d1c164d0d5d2cf41a8fcbf1623e92574917678d997ac3827733b0",
+   "notification_id": "notification-b093bf72a069234e738f03fe180e355a",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-21T20:39:21+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|neckline_retest_failure|86117c64645c81754d291e74": {
+   "at": "2026-12-21T20:39:12+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_neckline_retest_failure_86117c64645c81754d291e74.json",
+   "kind": "neckline_retest_failure",
+   "push": true,
+   "source_event_id": "evt-cecde6be965d1c164d0d5d2cf41a8fcbf1623e92574917678d997ac3827733b0",
+   "notification_id": "notification-66b6e81cd01c0f87dfc6da8b3f31ec5a",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-21T20:39:22+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -1637,6 +1663,52 @@
    "terminal_reason": "missed_reached_fib10",
    "no_more_entry": true,
    "terminal_at": "2026-12-21T17:04:28+08:00"
+  },
+  "evt-cecde6be965d1c164d0d5d2cf41a8fcbf1623e92574917678d997ac3827733b0": {
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1797849000000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 0.12443,
+    "wave1_extreme": 0.12212,
+    "entry_618": 0.12354758,
+    "entry_50": 0.123275
+   },
+   "left_recorded": true,
+   "post_neck_extreme": 0.12165,
+   "post_neck_extreme_bar": "12-21 19:30",
+   "retest_final": "回攻失败（未到颈线） → 未到颈线反弹进行中/未决（窗口结束）",
+   "hv_warn_bars": [],
+   "t57b_stages": {
+    "15": {
+     "price": 0.12237,
+     "confirm_close_ms": 1797849000000,
+     "stop": 0.12479214285714285,
+     "locked": "28",
+     "size": "3862"
+    },
+    "1": {
+     "price": 0.12237,
+     "confirm_close_ms": 1797849000000,
+     "stop": 0.12479214285714285,
+     "locked": "28",
+     "size": "3862"
+    }
+   }
+  },
+  "evt-b98b1e2b9d8bb577196dc005d7e710e88c97c7a25f332684c59dc53615edd98e": {
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1797852600000,
+   "valid_break_basis": "htf_3_close",
+   "reached_fib10": true,
+   "too_late_recorded": true,
+   "closed": true,
+   "closed_reason": "missed_reached_fib10",
+   "terminal_reason": "missed_reached_fib10",
+   "no_more_entry": true,
+   "closed_at_ms": 1797852600000,
+   "t57b_stages": {},
+   "terminal_at": "2026-12-21T20:39:21+08:00"
   }
  },
  "delivered_tickets": {
@@ -1994,6 +2066,104 @@
     },
     "valid_until_shanghai": "2026-12-21 19:00"
    }
+  },
+  "evt-cecde6be965d1c164d0d5d2cf41a8fcbf1623e92574917678d997ac3827733b0": {
+   "event_id": "evt-cecde6be965d1c164d0d5d2cf41a8fcbf1623e92574917678d997ac3827733b0",
+   "signal_id": "binance|ENAUSDT|v6-15m|2026-12-21 13:45|可入场",
+   "exchange": "binance",
+   "symbol": "ENAUSDT",
+   "tf": "15m",
+   "step": 900000,
+   "side": "short",
+   "pattern": "hs",
+   "source": "main_scan_pending_valid_break",
+   "t1": 1797814800000,
+   "y1": 0.12291,
+   "t2": 1797838200000,
+   "y2": 0.12291,
+   "tb": 1797846300000,
+   "rs_t": 1797844500000,
+   "L_ms": 1797809400000,
+   "stop": 0.12479214285714285,
+   "entry": 0.12284,
+   "tp1": 0.11931,
+   "tp2": 0.11751,
+   "rs": 0.12479214285714285,
+   "valid_until_shanghai": "2026-12-22 00:00",
+   "delivered_ms": 1797856752373,
+   "notification_id": "notification-f99e53004c5a91ed38ebc24e242a7cc4",
+   "neck_note": "chart_spec_matches_break_level",
+   "fib_ext": {
+    "1.0": 0.12082999999999999,
+    "1.272": 0.1198508,
+    "1.618": 0.1186052,
+    "2.0": 0.11722999999999999
+   },
+   "row": {
+    "exchange": "binance",
+    "symbol": "ENAUSDT",
+    "stop": 0.12479214285714285,
+    "official_entry": 0.12284,
+    "entry": 0.12223,
+    "target_1h": 0.11931,
+    "target_15h": 0.11751,
+    "fib_ext": {
+     "1.0": 0.12082999999999999,
+     "1.272": 0.1198508,
+     "1.618": 0.1186052,
+     "2.0": 0.11722999999999999
+    },
+    "valid_until_shanghai": "2026-12-22 00:00"
+   }
+  },
+  "evt-b98b1e2b9d8bb577196dc005d7e710e88c97c7a25f332684c59dc53615edd98e": {
+   "event_id": "evt-b98b1e2b9d8bb577196dc005d7e710e88c97c7a25f332684c59dc53615edd98e",
+   "signal_id": "binance|UNIUSDT|v6-15m|2026-12-21 15:30|已破位·等回踩",
+   "exchange": "binance",
+   "symbol": "UNIUSDT",
+   "tf": "15m",
+   "step": 900000,
+   "side": "short",
+   "pattern": "hs",
+   "source": "main_scan_pending_valid_break",
+   "t1": 1797830100000,
+   "y1": 4.38,
+   "t2": 1797842700000,
+   "y2": 4.4,
+   "tb": 1797849900000,
+   "rs_t": 1797848100000,
+   "L_ms": 1797828300000,
+   "stop": 4.4644642857142856,
+   "entry": 4.411428571428572,
+   "tp1": 4.314285714285715,
+   "tp2": 4.265714285714287,
+   "rs": 4.4644642857142856,
+   "valid_until_shanghai": "2026-12-22 01:00",
+   "delivered_ms": 1797856752373,
+   "notification_id": "notification-a9c5eb3b0970f4fbfa06f7c8428569bf",
+   "neck_note": "chart_spec_matches_break_level",
+   "fib_ext": {
+    "1.0": 4.359,
+    "1.272": 4.33452,
+    "1.618": 4.30338,
+    "2.0": 4.269
+   },
+   "row": {
+    "exchange": "binance",
+    "symbol": "UNIUSDT",
+    "stop": 4.4644642857142856,
+    "official_entry": 4.411428571428572,
+    "entry": 4.411428571428572,
+    "target_1h": 4.314285714285715,
+    "target_15h": 4.265714285714287,
+    "fib_ext": {
+     "1.0": 4.359,
+     "1.272": 4.33452,
+     "1.618": 4.30338,
+     "2.0": 4.269
+    },
+    "valid_until_shanghai": "2026-12-22 01:00"
+   }
   }
  },
  "sent_dedup_keys": {
@@ -2187,6 +2357,18 @@
    "at": "2026-12-21T00:05:40+08:00",
    "key": "stage|stage_retest_fail_after_fib|c2839367f6c7555e3521444b",
    "kind": "stage_retest_fail_after_fib",
+   "push": true
+  },
+  "evt-cecde6be965d1c164d0d5d2cf41a8fcbf1623e92574917678d997ac3827733b0|stage_three_close_left|1797848100000": {
+   "at": "2026-12-21T20:39:12+08:00",
+   "key": "stage|stage_three_close_left|63c4388257e8314dcb512c0e",
+   "kind": "stage_three_close_left",
+   "push": true
+  },
+  "evt-cecde6be965d1c164d0d5d2cf41a8fcbf1623e92574917678d997ac3827733b0|neckline_retest_failure|1797852600000": {
+   "at": "2026-12-21T20:39:12+08:00",
+   "key": "stage|neckline_retest_failure|86117c64645c81754d291e74",
+   "kind": "neckline_retest_failure",
    "push": true
   }
  }

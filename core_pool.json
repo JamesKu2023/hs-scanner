@@ -1,6 +1,7 @@
 {
-  "asof_utc": "2026-12-18T04:45:48Z",
-  "asof_shanghai": "2026-12-18 12:45",
+  "asof_utc": "2026-12-21T12:38:12Z",
+  "asof_shanghai": "2026-12-21 20:38",
+  "elapsed_sec": 24.12,
   "rules": {
     "market": "Binance USDT-M perpetual",
     "mode": "dynamic_liquidity_and_market_health",
@@ -47,101 +48,128 @@
       "others": 5
     },
     "t513_anomaly_filter": "Layer-2 7d 15m kline AEON/pump-dump/spike/flat kick; no backfill",
-    "anomaly_cache": "/workspace/trading/backtest/scan_out/anomaly_cache_binance.json"
+    "anomaly_cache": "/home/runner/work/hs-scanner/hs-scanner/backtest/scan_out/anomaly_cache_binance.json"
   },
   "anomaly_excluded": {
-    "n_kicked": 11,
+    "n_kicked": 14,
     "kicked": [
+      {
+        "symbol": "POWERUSDT",
+        "reasons": [
+          "pump_dump x3>=3"
+        ],
+        "quote_volume_24h": 84733160.44893
+      },
+      {
+        "symbol": "LUNA2USDT",
+        "reasons": [
+          "aeon_class_idio x2 (q=3)",
+          "idio_spike12 x4>=3"
+        ],
+        "quote_volume_24h": 50021849.10183
+      },
+      {
+        "symbol": "EGLDUSDT",
+        "reasons": [
+          "aeon_class_idio x2 (q=3)",
+          "idio_spike12 x5>=3",
+          "pump_dump x4>=3"
+        ],
+        "quote_volume_24h": 36085234.289
+      },
       {
         "symbol": "CLOUSDT",
         "reasons": [
-          "aeon_class_idio x5 (q=4)",
-          "idio_spike12 x10>=3",
+          "aeon_class_idio x5 (q=3)",
+          "idio_spike12 x8>=3",
           "pump_dump x3>=3"
         ],
-        "quote_volume_24h": 178160384.99031
+        "quote_volume_24h": 35453317.72644
       },
       {
-        "symbol": "EDENUSDT",
+        "symbol": "GRIFFAINUSDT",
         "reasons": [
-          "aeon_class_idio x1 (q=3)",
+          "aeon_class_idio x3 (q=2)",
+          "idio_spike12 x6>=3",
           "pump_dump x3>=3"
         ],
-        "quote_volume_24h": 71338885.97202
+        "quote_volume_24h": 28486154.353986
       },
       {
-        "symbol": "BRUSDT",
-        "reasons": [
-          "aeon_class_idio x1 (q=3)"
-        ],
-        "quote_volume_24h": 35502593.96099
-      },
-      {
-        "symbol": "ESPORTSUSDT",
+        "symbol": "DODOXUSDT",
         "reasons": [
           "aeon_class_idio x4 (q=2)",
-          "idio_spike12 x7>=3",
-          "pump_dump x5>=3"
-        ],
-        "quote_volume_24h": 31935024.189435
-      },
-      {
-        "symbol": "BANKUSDT",
-        "reasons": [
-          "aeon_class_idio x2 (q=2)",
+          "idio_spike12 x10>=3",
           "pump_dump x4>=3"
         ],
-        "quote_volume_24h": 21077868.40443
+        "quote_volume_24h": 23535691.261072
+      },
+      {
+        "symbol": "NOTUSDT",
+        "reasons": [
+          "aeon_class_idio x7 (q=2)",
+          "idio_spike12 x9>=3"
+        ],
+        "quote_volume_24h": 21655804.8611473
+      },
+      {
+        "symbol": "SIRENUSDT",
+        "reasons": [
+          "aeon_class_idio x4 (q=2)",
+          "idio_spike12 x5>=3"
+        ],
+        "quote_volume_24h": 16876872.57448
+      },
+      {
+        "symbol": "ICNTUSDT",
+        "reasons": [
+          "aeon_class_idio x1 (q=2)"
+        ],
+        "quote_volume_24h": 16509238.8249
+      },
+      {
+        "symbol": "MAGMAUSDT",
+        "reasons": [
+          "aeon_class_idio x1 (q=1)"
+        ],
+        "quote_volume_24h": 14359203.16392
+      },
+      {
+        "symbol": "TRUSTUSDT",
+        "reasons": [
+          "aeon_class_idio x3 (q=1)",
+          "idio_spike12 x3>=3"
+        ],
+        "quote_volume_24h": 11831216.43553
+      },
+      {
+        "symbol": "GALAUSDT",
+        "reasons": [
+          "aeon_class_idio x1 (q=1)"
+        ],
+        "quote_volume_24h": 11670847.973502
       },
       {
         "symbol": "SKYUSDT",
         "reasons": [
-          "aeon_class_idio x2 (q=2)"
+          "aeon_class_idio x2 (q=1)"
         ],
-        "quote_volume_24h": 18818306.29673
+        "quote_volume_24h": 10309506.21477
       },
       {
-        "symbol": "ATUSDT",
+        "symbol": "DRIFTUSDT",
         "reasons": [
-          "aeon_class_idio x10 (q=1)",
-          "idio_spike12 x11>=3"
+          "aeon_class_idio x4 (q=1)",
+          "idio_spike12 x5>=3",
+          "pump_dump x3>=3"
         ],
-        "quote_volume_24h": 17239954.19263
-      },
-      {
-        "symbol": "1000FLOKIUSDT",
-        "reasons": [
-          "aeon_class_idio x1 (q=1)"
-        ],
-        "quote_volume_24h": 16136699.8341
-      },
-      {
-        "symbol": "B2USDT",
-        "reasons": [
-          "aeon_class_idio x2 (q=1)",
-          "idio_spike12 x3>=3"
-        ],
-        "quote_volume_24h": 13522736.5783
-      },
-      {
-        "symbol": "SAGAUSDT",
-        "reasons": [
-          "aeon_class_idio x1 (q=1)"
-        ],
-        "quote_volume_24h": 13155271.185576
-      },
-      {
-        "symbol": "CFXUSDT",
-        "reasons": [
-          "aeon_class_idio x1 (q=1)"
-        ],
-        "quote_volume_24h": 12460798.61931
+        "quote_volume_24h": 10017669.947207
       }
     ],
     "no_backfill": true
   },
   "excluded_counts": {
-    "not_usdt_perp": 314,
+    "not_usdt_perp": 324,
     "not_trading": 142,
     "delisting_soon": 0,
     "stable": 2,
@@ -149,22 +177,22 @@
     "not_crypto": 2,
     "no_ticker": 0,
     "short_history": 0,
-    "low_volume": 405,
-    "wide_spread": 1,
-    "extreme_24h_range": 5,
-    "extreme_funding": 3,
+    "low_volume": 403,
+    "wide_spread": 2,
+    "extreme_24h_range": 4,
+    "extreme_funding": 7,
     "capped_by_max_pool_size": 0
   },
   "excluded_samples": {
     "low_volume": [
-      "XTZUSDT(1.51M)",
-      "ONTUSDT(1.24M)",
-      "IOTAUSDT(1.81M)",
-      "BATUSDT(3.36M)",
-      "VETUSDT(2.82M)",
-      "NEOUSDT(1.45M)",
-      "QTUMUSDT(1.10M)",
-      "IOSTUSDT(1.59M)"
+      "XTZUSDT(4.52M)",
+      "ATOMUSDT(9.50M)",
+      "ONTUSDT(1.17M)",
+      "IOTAUSDT(1.80M)",
+      "BATUSDT(2.14M)",
+      "NEOUSDT(1.53M)",
+      "QTUMUSDT(1.19M)",
+      "IOSTUSDT(1.33M)"
     ],
     "not_trading": [
       "OMGUSDT",
@@ -176,14 +204,18 @@
       "STORJUSDT",
       "BLZUSDT"
     ],
-    "extreme_funding": [
-      "EGLDUSDT(-0.647%)",
-      "JELLYJELLYUSDT(0.116%)",
-      "BTWUSDT(-0.224%)"
-    ],
     "not_crypto": [
       "BTCDOMUSDT",
       "ALLUSDT"
+    ],
+    "extreme_funding": [
+      "CKBUSDT(-0.157%)",
+      "BIGTIMEUSDT(-0.101%)",
+      "PHAUSDT(-0.224%)",
+      "JELLYJELLYUSDT(-0.231%)",
+      "EDENUSDT(-0.137%)",
+      "MMTUSDT(-0.168%)",
+      "OUSDT(-0.179%)"
     ],
     "stable": [
       "USDCUSDT",
@@ -199,23 +231,23 @@
       "DOGEUSDC",
       "SUIUSDC"
     ],
-    "extreme_24h_range": [
-      "NOTUSDT(63.3%)",
-      "INITUSDT(50.2%)",
-      "BLESSUSDT(76.7%)",
-      "OUSDT(75.6%)",
-      "CAPUSDT(78.2%)"
-    ],
-    "wide_spread": [
-      "SIRENUSDT(17.7bps)"
-    ],
     "gold_rwa": [
       "PAXGUSDT",
       "XAUTUSDT"
+    ],
+    "extreme_24h_range": [
+      "INITUSDT(58.2%)",
+      "SKYAIUSDT(58.7%)",
+      "HOMEUSDT(107.7%)",
+      "BTWUSDT(85.7%)"
+    ],
+    "wide_spread": [
+      "TACUSDT(18.9bps)",
+      "JCTUSDT(27.3bps)"
     ]
   },
-  "n_eligible_before_anomaly": 97,
-  "n": 86,
+  "n_eligible_before_anomaly": 95,
+  "n": 81,
   "symbols": [
     {
       "underlying_type": "COIN",
@@ -224,14 +256,17 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.004803,
+      "funding_rate_pct_8h": 0.01,
       "slippage_bps": 2,
       "onboard_date_utc": "2019-09-08",
       "symbol": "BTCUSDT",
       "base_asset": "BTC",
-      "quote_volume_24h_spot": 1309124568.2702725,
-      "rank": 1,
-      "slippage_bps": 2
+      "quote_volume_24h": 10539263144.73,
+      "spread_bps": 0.02,
+      "range_24h_pct": 5.78,
+      "age_days": 2660.8,
+      "funding_rate": 0.0001,
+      "rank": 1
     },
     {
       "underlying_type": "COIN",
@@ -240,14 +275,17 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.003846,
+      "funding_rate_pct_8h": 0.00947,
       "slippage_bps": 2,
       "onboard_date_utc": "2019-11-27",
       "symbol": "ETHUSDT",
       "base_asset": "ETH",
-      "quote_volume_24h_spot": 723640902.772788,
-      "rank": 2,
-      "slippage_bps": 2
+      "quote_volume_24h": 7788208042.82,
+      "spread_bps": 0.07,
+      "range_24h_pct": 6.77,
+      "age_days": 2581.2,
+      "funding_rate": 9.47e-05,
+      "rank": 2
     },
     {
       "underlying_type": "COIN",
@@ -256,21 +294,17 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.01,
+      "funding_rate_pct_8h": 0.005682,
       "slippage_bps": 5,
       "onboard_date_utc": "2020-09-14",
       "symbol": "SOLUSDT",
       "base_asset": "SOL",
-      "quote_volume_24h_spot": 159909862.49438,
-      "rank": 3,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "XRPUSDT",
-      "base_asset": "XRP",
-      "quote_volume_24h_spot": 112735866.6035,
-      "rank": 4,
-      "slippage_bps": 5
+      "quote_volume_24h": 1255313000.6891,
+      "spread_bps": 1.73,
+      "range_24h_pct": 7.0,
+      "age_days": 2289.2,
+      "funding_rate": 5.682e-05,
+      "rank": 3
     },
     {
       "underlying_type": "COIN",
@@ -284,16 +318,31 @@
       "onboard_date_utc": "2020-02-05",
       "symbol": "ZECUSDT",
       "base_asset": "ZEC",
-      "quote_volume_24h_spot": 73626100.6506,
-      "rank": 5,
-      "slippage_bps": 5
+      "quote_volume_24h": 901463127.29,
+      "spread_bps": 0.16,
+      "range_24h_pct": 10.15,
+      "age_days": 2511.2,
+      "funding_rate": 0.0001,
+      "rank": 4
     },
     {
-      "symbol": "BNBUSDT",
-      "base_asset": "BNB",
-      "quote_volume_24h_spot": 56716525.78638,
-      "rank": 6,
-      "slippage_bps": 5
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Payment",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.000834,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-01-06",
+      "symbol": "XRPUSDT",
+      "base_asset": "XRP",
+      "quote_volume_24h": 412182004.1014,
+      "spread_bps": 1.32,
+      "range_24h_pct": 6.22,
+      "age_days": 2541.2,
+      "funding_rate": -8.34e-06,
+      "rank": 5
     },
     {
       "underlying_type": "COIN",
@@ -302,21 +351,17 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": -0.001188,
+      "funding_rate_pct_8h": 0.005,
       "slippage_bps": 5,
       "onboard_date_utc": "2025-05-30",
       "symbol": "HYPEUSDT",
       "base_asset": "HYPE",
-      "quote_volume_24h_spot": 52719222.12698,
-      "rank": 7,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ENAUSDT",
-      "base_asset": "ENA",
-      "quote_volume_24h_spot": 47717549.367283,
-      "rank": 8,
-      "slippage_bps": 5
+      "quote_volume_24h": 400898170.29709,
+      "spread_bps": 0.15,
+      "range_24h_pct": 4.53,
+      "age_days": 570.1,
+      "funding_rate": 5e-05,
+      "rank": 6
     },
     {
       "underlying_type": "COIN",
@@ -325,28 +370,131 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.007797,
+      "funding_rate_pct_8h": 0.006706,
       "slippage_bps": 5,
-      "onboard_date_utc": "2023-05-05",
-      "symbol": "1000PEPEUSDT",
-      "base_asset": "PEPE",
-      "quote_volume_24h_spot": 42746471.10576287,
-      "rank": 9,
-      "slippage_bps": 5
+      "onboard_date_utc": "2020-07-10",
+      "symbol": "DOGEUSDT",
+      "base_asset": "DOGE",
+      "quote_volume_24h": 298922877.53093,
+      "spread_bps": 2.09,
+      "range_24h_pct": 7.5,
+      "age_days": 2355.2,
+      "funding_rate": 6.706e-05,
+      "rank": 7
     },
     {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.01001,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-02-20",
+      "symbol": "STRKUSDT",
+      "base_asset": "STRK",
+      "quote_volume_24h": 276091422.147839,
+      "spread_bps": 1.93,
+      "range_24h_pct": 14.89,
+      "age_days": 1034.8,
+      "funding_rate": -0.0001001,
+      "rank": 8
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "DeFi",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.007043,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2026-01-15",
+      "symbol": "FRAXUSDT",
+      "base_asset": "FRAX",
+      "quote_volume_24h": 238285793.0892,
+      "spread_bps": 2.52,
+      "range_24h_pct": 49.71,
+      "age_days": 340.2,
+      "funding_rate": -7.043e-05,
+      "rank": 9
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.007227,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-02-10",
+      "symbol": "BNBUSDT",
+      "base_asset": "BNB",
+      "quote_volume_24h": 215132181.971,
+      "spread_bps": 0.23,
+      "range_24h_pct": 4.1,
+      "age_days": 2506.2,
+      "funding_rate": 7.227e-05,
+      "rank": 10
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "DeFi",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-04-02",
+      "symbol": "ENAUSDT",
+      "base_asset": "ENA",
+      "quote_volume_24h": 188062760.07529,
+      "spread_bps": 0.82,
+      "range_24h_pct": 7.06,
+      "age_days": 993.0,
+      "funding_rate": 5e-05,
+      "rank": 11
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.01,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-10-15",
       "symbol": "NEARUSDT",
       "base_asset": "NEAR",
-      "quote_volume_24h_spot": 34979608.5455,
-      "rank": 10,
-      "slippage_bps": 5
+      "quote_volume_24h": 187835087.331,
+      "spread_bps": 4.44,
+      "range_24h_pct": 8.01,
+      "age_days": 2258.2,
+      "funding_rate": 0.0001,
+      "rank": 12
     },
     {
-      "symbol": "WLDUSDT",
-      "base_asset": "WLD",
-      "quote_volume_24h_spot": 34438602.98694,
-      "rank": 11,
-      "slippage_bps": 5
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "DeFi",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.009945,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-01-20",
+      "symbol": "ONDOUSDT",
+      "base_asset": "ONDO",
+      "quote_volume_24h": 182230852.24927,
+      "spread_bps": 5.59,
+      "range_24h_pct": 27.47,
+      "age_days": 1066.0,
+      "funding_rate": -9.945e-05,
+      "rank": 13
     },
     {
       "underlying_type": "COIN",
@@ -357,222 +505,35 @@
       "contract_type": "PERPETUAL",
       "funding_rate_pct_8h": 0.01,
       "slippage_bps": 5,
-      "onboard_date_utc": "2020-07-10",
-      "symbol": "DOGEUSDT",
-      "base_asset": "DOGE",
-      "quote_volume_24h_spot": 30488402.78628,
-      "rank": 12,
-      "slippage_bps": 5
+      "onboard_date_utc": "2023-05-05",
+      "symbol": "1000PEPEUSDT",
+      "base_asset": "1000PEPE",
+      "quote_volume_24h": 147559046.7636624,
+      "spread_bps": 0.26,
+      "range_24h_pct": 6.71,
+      "age_days": 1326.5,
+      "funding_rate": 0.0001,
+      "rank": 14
     },
     {
-      "symbol": "TRXUSDT",
-      "base_asset": "TRX",
-      "quote_volume_24h_spot": 27301079.62924,
-      "rank": 13,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "INITUSDT",
-      "base_asset": "INIT",
-      "quote_volume_24h_spot": 21922396.648413,
-      "rank": 14,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "STRKUSDT",
-      "base_asset": "STRK",
-      "quote_volume_24h_spot": 21445283.6823626,
-      "rank": 15,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ADAUSDT",
-      "base_asset": "ADA",
-      "quote_volume_24h_spot": 20695554.25807,
-      "rank": 16,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "LTCUSDT",
-      "base_asset": "LTC",
-      "quote_volume_24h_spot": 20466468.25012,
-      "rank": 17,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "SUIUSDT",
-      "base_asset": "SUI",
-      "quote_volume_24h_spot": 17077285.60518,
-      "rank": 18,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "NOTUSDT",
-      "base_asset": "NOT",
-      "quote_volume_24h_spot": 14925371.195937,
-      "rank": 19,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "TRUMPUSDT",
-      "base_asset": "TRUMP",
-      "quote_volume_24h_spot": 14556899.964817,
-      "rank": 20,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "UNIUSDT",
-      "base_asset": "UNI",
-      "quote_volume_24h_spot": 14188184.97376,
-      "rank": 21,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "LINKUSDT",
-      "base_asset": "LINK",
-      "quote_volume_24h_spot": 13524447.35253,
-      "rank": 22,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "TAOUSDT",
-      "base_asset": "TAO",
-      "quote_volume_24h_spot": 13386130.04619,
-      "rank": 23,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "FILUSDT",
-      "base_asset": "FIL",
-      "quote_volume_24h_spot": 9683026.252313,
-      "rank": 24,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "PUMPUSDT",
-      "base_asset": "PUMP",
-      "quote_volume_24h_spot": 9629725.453951,
-      "rank": 25,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "AAVEUSDT",
-      "base_asset": "AAVE",
-      "quote_volume_24h_spot": 9495560.30898,
-      "rank": 26,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "XLMUSDT",
-      "base_asset": "XLM",
-      "quote_volume_24h_spot": 8936088.1579,
-      "rank": 27,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "EGLDUSDT",
-      "base_asset": "EGLD",
-      "quote_volume_24h_spot": 8595640.87552,
-      "rank": 28,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "MONUSDT",
-      "base_asset": "MON",
-      "quote_volume_24h_spot": 7896375.75283,
-      "rank": 29,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "AVAXUSDT",
-      "base_asset": "AVAX",
-      "quote_volume_24h_spot": 7865350.88893,
-      "rank": 30,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "FRAXUSDT",
-      "base_asset": "FRAX",
-      "quote_volume_24h_spot": 7545395.77413,
-      "rank": 31,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "EDENUSDT",
-      "base_asset": "EDEN",
-      "quote_volume_24h_spot": 7475889.518033,
-      "rank": 32,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "FETUSDT",
-      "base_asset": "FET",
-      "quote_volume_24h_spot": 7440357.30729,
-      "rank": 33,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "HBARUSDT",
-      "base_asset": "HBAR",
-      "quote_volume_24h_spot": 7327856.28096,
-      "rank": 34,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "MMTUSDT",
-      "base_asset": "MMT",
-      "quote_volume_24h_spot": 6339466.82165,
-      "rank": 35,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ALGOUSDT",
-      "base_asset": "ALGO",
-      "quote_volume_24h_spot": 5737569.4961,
-      "rank": 37,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "FFUSDT",
-      "base_asset": "FF",
-      "quote_volume_24h_spot": 5701711.913362,
-      "rank": 38,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "PROMUSDT",
-      "base_asset": "PROM",
-      "quote_volume_24h_spot": 5595728.56406,
-      "rank": 39,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ARBUSDT",
-      "base_asset": "ARB",
-      "quote_volume_24h_spot": 5112832.23693,
-      "rank": 40,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "GRAMUSDT",
-      "base_asset": "GRAM",
-      "quote_volume_24h_spot": 5062400.22024,
-      "rank": 41,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "AEROUSDT",
-      "base_asset": "AERO",
-      "quote_volume_24h_spot": 4821777.02726,
-      "rank": 42,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "INJUSDT",
-      "base_asset": "INJ",
-      "quote_volume_24h_spot": 4461582.76014,
-      "rank": 43,
-      "slippage_bps": 5
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Meme",
+        "Crypto",
+        "Alpha"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.013746999999999999,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-08-15",
+      "symbol": "USELESSUSDT",
+      "base_asset": "USELESS",
+      "quote_volume_24h": 125093738.21046,
+      "spread_bps": 0.82,
+      "range_24h_pct": 14.15,
+      "age_days": 493.0,
+      "funding_rate": 0.00013747,
+      "rank": 15
     },
     {
       "underlying_type": "COIN",
@@ -581,17 +542,55 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.005,
+      "funding_rate_pct_8h": 0.001664,
       "slippage_bps": 5,
-      "onboard_date_utc": "2024-04-11",
-      "symbol": "TAOUSDT",
-      "base_asset": "TAO",
-      "quote_volume_24h": 85662466.66,
-      "spread_bps": 0.63,
-      "range_24h_pct": 6.86,
-      "age_days": 980.6,
-      "funding_rate": 5e-05,
-      "rank": 24
+      "onboard_date_utc": "2023-07-24",
+      "symbol": "WLDUSDT",
+      "base_asset": "WLD",
+      "quote_volume_24h": 107188631.3176,
+      "spread_bps": 4.23,
+      "range_24h_pct": 10.45,
+      "age_days": 1246.0,
+      "funding_rate": 1.664e-05,
+      "rank": 16
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.0029070000000000003,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2023-05-03",
+      "symbol": "SUIUSDT",
+      "base_asset": "SUI",
+      "quote_volume_24h": 103799189.59866,
+      "spread_bps": 1.76,
+      "range_24h_pct": 6.96,
+      "age_days": 1328.5,
+      "funding_rate": 2.907e-05,
+      "rank": 17
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Alpha",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.0058130000000000005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-10-17",
+      "symbol": "RIVERUSDT",
+      "base_asset": "RIVER",
+      "quote_volume_24h": 103686340.72331,
+      "spread_bps": 0.92,
+      "range_24h_pct": 20.05,
+      "age_days": 429.9,
+      "funding_rate": 5.813e-05,
+      "rank": 18
     },
     {
       "underlying_type": "COIN",
@@ -600,17 +599,36 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.006724,
+      "funding_rate_pct_8h": -0.00034300000000000004,
       "slippage_bps": 5,
-      "onboard_date_utc": "2020-10-16",
-      "symbol": "AAVEUSDT",
-      "base_asset": "AAVE",
-      "quote_volume_24h": 82796431.565,
-      "spread_bps": 1.08,
-      "range_24h_pct": 6.08,
-      "age_days": 2253.9,
-      "funding_rate": 6.724e-05,
-      "rank": 25
+      "onboard_date_utc": "2025-06-10",
+      "symbol": "RESOLVUSDT",
+      "base_asset": "RESOLV",
+      "quote_volume_24h": 100425041.465,
+      "spread_bps": 10.47,
+      "range_24h_pct": 48.89,
+      "age_days": 559.0,
+      "funding_rate": -3.43e-06,
+      "rank": 19
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.008038,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-01-31",
+      "symbol": "ADAUSDT",
+      "base_asset": "ADA",
+      "quote_volume_24h": 94567460.2271,
+      "spread_bps": 7.87,
+      "range_24h_pct": 7.2,
+      "age_days": 2516.2,
+      "funding_rate": -8.038e-05,
+      "rank": 20
     },
     {
       "underlying_type": "COIN",
@@ -624,30 +642,126 @@
       "onboard_date_utc": "2020-09-18",
       "symbol": "UNIUSDT",
       "base_asset": "UNI",
-      "quote_volume_24h": 77404500.593,
-      "spread_bps": 2.5,
-      "range_24h_pct": 6.18,
-      "age_days": 2281.9,
+      "quote_volume_24h": 91906221.815,
+      "spread_bps": 2.28,
+      "range_24h_pct": 7.14,
+      "age_days": 2285.2,
       "funding_rate": 0.0001,
+      "rank": 21
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Infrastructure",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.01,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-01-17",
+      "symbol": "LINKUSDT",
+      "base_asset": "LINK",
+      "quote_volume_24h": 90124728.926,
+      "spread_bps": 1.29,
+      "range_24h_pct": 5.21,
+      "age_days": 2530.2,
+      "funding_rate": 0.0001,
+      "rank": 22
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "AI",
+        "Crypto",
+        "Alpha"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.015034,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-01-29",
+      "symbol": "VVVUSDT",
+      "base_asset": "VVV",
+      "quote_volume_24h": 85478799.16095,
+      "spread_bps": 1.32,
+      "range_24h_pct": 10.01,
+      "age_days": 691.2,
+      "funding_rate": 0.00015034,
+      "rank": 23
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "AI",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-04-11",
+      "symbol": "TAOUSDT",
+      "base_asset": "TAO",
+      "quote_volume_24h": 72593768.3,
+      "spread_bps": 0.59,
+      "range_24h_pct": 6.36,
+      "age_days": 983.9,
+      "funding_rate": 5e-05,
+      "rank": 24
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Payment",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.01,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-01-09",
+      "symbol": "LTCUSDT",
+      "base_asset": "LTC",
+      "quote_volume_24h": 63743820.58,
+      "spread_bps": 2.41,
+      "range_24h_pct": 7.64,
+      "age_days": 2538.2,
+      "funding_rate": 0.0001,
+      "rank": 25
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Meme",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.039494999999999995,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-01-18",
+      "symbol": "TRUMPUSDT",
+      "base_asset": "TRUMP",
+      "quote_volume_24h": 62195600.103169,
+      "spread_bps": 1.37,
+      "range_24h_pct": 6.47,
+      "age_days": 702.0,
+      "funding_rate": -0.00039495,
       "rank": 26
     },
     {
       "underlying_type": "COIN",
       "underlying_sub_type": [
-        "Alpha",
+        "DeFi",
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.006755000000000001,
+      "funding_rate_pct_8h": 0.00291,
       "slippage_bps": 5,
-      "onboard_date_utc": "2026-01-23",
-      "symbol": "FIGHTUSDT",
-      "base_asset": "FIGHT",
-      "quote_volume_24h": 69437948.719097,
-      "spread_bps": 0.26,
-      "range_24h_pct": 13.93,
-      "age_days": 328.7,
-      "funding_rate": 6.755e-05,
+      "onboard_date_utc": "2020-10-16",
+      "symbol": "AAVEUSDT",
+      "base_asset": "AAVE",
+      "quote_volume_24h": 60807850.769,
+      "spread_bps": 1.07,
+      "range_24h_pct": 5.41,
+      "age_days": 2257.2,
+      "funding_rate": 2.91e-05,
       "rank": 27
     },
     {
@@ -657,16 +771,16 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.014282,
+      "funding_rate_pct_8h": 0.005,
       "slippage_bps": 5,
-      "onboard_date_utc": "2025-09-26",
-      "symbol": "AKEUSDT",
-      "base_asset": "AKE",
-      "quote_volume_24h": 68866842.2580394,
-      "spread_bps": 3.55,
-      "range_24h_pct": 36.8,
-      "age_days": 447.7,
-      "funding_rate": 0.00014282,
+      "onboard_date_utc": "2025-12-12",
+      "symbol": "CYSUSDT",
+      "base_asset": "CYS",
+      "quote_volume_24h": 57570672.32352,
+      "spread_bps": 2.37,
+      "range_24h_pct": 17.12,
+      "age_days": 374.1,
+      "funding_rate": 5e-05,
       "rank": 28
     },
     {
@@ -676,17 +790,131 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.01,
+      "funding_rate_pct_8h": -0.002249,
       "slippage_bps": 5,
       "onboard_date_utc": "2020-09-23",
       "symbol": "AVAXUSDT",
       "base_asset": "AVAX",
-      "quote_volume_24h": 65665787.844,
-      "spread_bps": 1.69,
-      "range_24h_pct": 4.87,
-      "age_days": 2276.9,
-      "funding_rate": 0.0001,
+      "quote_volume_24h": 56528359.388,
+      "spread_bps": 1.73,
+      "range_24h_pct": 6.49,
+      "age_days": 2280.2,
+      "funding_rate": -2.249e-05,
       "rank": 29
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.010262,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-06-16",
+      "symbol": "ALGOUSDT",
+      "base_asset": "ALGO",
+      "quote_volume_24h": 53679854.336556,
+      "spread_bps": 1.98,
+      "range_24h_pct": 16.36,
+      "age_days": 2379.2,
+      "funding_rate": -0.00010262,
+      "rank": 30
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Storage",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.01,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-10-16",
+      "symbol": "FILUSDT",
+      "base_asset": "FIL",
+      "quote_volume_24h": 51581141.0095,
+      "spread_bps": 2.28,
+      "range_24h_pct": 8.3,
+      "age_days": 2257.3,
+      "funding_rate": 0.0001,
+      "rank": 31
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "DeFi",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-09-19",
+      "symbol": "ASTERUSDT",
+      "base_asset": "ASTER",
+      "quote_volume_24h": 47232032.5492,
+      "spread_bps": 2.56,
+      "range_24h_pct": 10.6,
+      "age_days": 458.0,
+      "funding_rate": 5e-05,
+      "rank": 32
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Payment",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.011471,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2019-12-19",
+      "symbol": "BCHUSDT",
+      "base_asset": "BCH",
+      "quote_volume_24h": 45754183.33,
+      "spread_bps": 0.57,
+      "range_24h_pct": 7.58,
+      "age_days": 2559.2,
+      "funding_rate": -0.00011471,
+      "rank": 33
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "AI",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.08584800000000001,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2023-01-15",
+      "symbol": "FETUSDT",
+      "base_asset": "FET",
+      "quote_volume_24h": 44601519.1707,
+      "spread_bps": 12.67,
+      "range_24h_pct": 12.39,
+      "age_days": 1436.2,
+      "funding_rate": -0.00085848,
+      "rank": 34
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "DeFi",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.00038600000000000006,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2022-08-16",
+      "symbol": "INJUSDT",
+      "base_asset": "INJ",
+      "quote_volume_24h": 43881275.523,
+      "spread_bps": 2.05,
+      "range_24h_pct": 8.73,
+      "age_days": 1588.2,
+      "funding_rate": -3.86e-06,
+      "rank": 35
     },
     {
       "underlying_type": "COIN",
@@ -695,17 +923,74 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.005751,
+      "funding_rate_pct_8h": 0.01,
       "slippage_bps": 5,
       "onboard_date_utc": "2020-02-03",
       "symbol": "XMRUSDT",
       "base_asset": "XMR",
-      "quote_volume_24h": 60110950.75,
-      "spread_bps": 0.28,
-      "range_24h_pct": 7.82,
-      "age_days": 2509.9,
-      "funding_rate": 5.751e-05,
-      "rank": 30
+      "quote_volume_24h": 41619561.28,
+      "spread_bps": 0.55,
+      "range_24h_pct": 8.78,
+      "age_days": 2513.2,
+      "funding_rate": 0.0001,
+      "rank": 36
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Alpha",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-10-23",
+      "symbol": "APRUSDT",
+      "base_asset": "APR",
+      "quote_volume_24h": 38259491.01557,
+      "spread_bps": 8.49,
+      "range_24h_pct": 16.85,
+      "age_days": 424.1,
+      "funding_rate": 5e-05,
+      "rank": 37
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-2",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.0011929999999999998,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2023-03-23",
+      "symbol": "ARBUSDT",
+      "base_asset": "ARB",
+      "quote_volume_24h": 38031729.960068,
+      "spread_bps": 0.94,
+      "range_24h_pct": 11.51,
+      "age_days": 1369.2,
+      "funding_rate": 1.193e-05,
+      "rank": 38
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Alpha",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-09-26",
+      "symbol": "AKEUSDT",
+      "base_asset": "AKE",
+      "quote_volume_24h": 37612707.0567748,
+      "spread_bps": 2.5,
+      "range_24h_pct": 18.51,
+      "age_days": 451.0,
+      "funding_rate": 5e-05,
+      "rank": 39
     },
     {
       "underlying_type": "COIN",
@@ -719,32 +1004,12 @@
       "onboard_date_utc": "2025-07-10",
       "symbol": "PUMPUSDT",
       "base_asset": "PUMP",
-      "quote_volume_24h": 59503610.206138,
-      "spread_bps": 3.86,
-      "range_24h_pct": 5.29,
-      "age_days": 525.9,
+      "quote_volume_24h": 35976796.30079,
+      "spread_bps": 3.67,
+      "range_24h_pct": 7.66,
+      "age_days": 529.2,
       "funding_rate": 5e-05,
-      "rank": 31
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "Meme",
-        "Crypto",
-        "Alpha"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.005,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2024-12-20",
-      "symbol": "FARTCOINUSDT",
-      "base_asset": "FARTCOIN",
-      "quote_volume_24h": 53447421.722774,
-      "spread_bps": 1.49,
-      "range_24h_pct": 14.69,
-      "age_days": 727.4,
-      "funding_rate": 5e-05,
-      "rank": 32
+      "rank": 40
     },
     {
       "underlying_type": "COIN",
@@ -758,12 +1023,88 @@
       "onboard_date_utc": "2025-12-23",
       "symbol": "LITUSDT",
       "base_asset": "LIT",
-      "quote_volume_24h": 50308746.224,
-      "spread_bps": 0.41,
-      "range_24h_pct": 6.23,
-      "age_days": 359.5,
+      "quote_volume_24h": 35755629.57656,
+      "spread_bps": 1.23,
+      "range_24h_pct": 10.63,
+      "age_days": 362.8,
       "funding_rate": 5e-05,
-      "rank": 33
+      "rank": 41
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Alpha",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2026-01-23",
+      "symbol": "FIGHTUSDT",
+      "base_asset": "FIGHT",
+      "quote_volume_24h": 34097039.495004,
+      "spread_bps": 2.44,
+      "range_24h_pct": 14.23,
+      "age_days": 332.0,
+      "funding_rate": 5e-05,
+      "rank": 42
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Alpha",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.013609000000000001,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-11-14",
+      "symbol": "PIEVERSEUSDT",
+      "base_asset": "PIEVERSE",
+      "quote_volume_24h": 31955160.8969,
+      "spread_bps": 0.26,
+      "range_24h_pct": 11.13,
+      "age_days": 402.0,
+      "funding_rate": 0.00013609,
+      "rank": 43
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-2",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.03648,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-01-20",
+      "symbol": "XLMUSDT",
+      "base_asset": "XLM",
+      "quote_volume_24h": 31193688.37939,
+      "spread_bps": 0.89,
+      "range_24h_pct": 8.97,
+      "age_days": 2527.2,
+      "funding_rate": -0.0003648,
+      "rank": 44
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Infrastructure",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-10-01",
+      "symbol": "EIGENUSDT",
+      "base_asset": "EIGEN",
+      "quote_volume_24h": 30763724.679734,
+      "spread_bps": 1.34,
+      "range_24h_pct": 21.64,
+      "age_days": 811.3,
+      "funding_rate": 5e-05,
+      "rank": 45
     },
     {
       "underlying_type": "COIN",
@@ -772,17 +1113,36 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": -0.0031680000000000002,
+      "funding_rate_pct_8h": -0.000173,
       "slippage_bps": 5,
       "onboard_date_utc": "2020-01-15",
       "symbol": "TRXUSDT",
       "base_asset": "TRX",
-      "quote_volume_24h": 42763699.35238,
+      "quote_volume_24h": 30014344.35774,
       "spread_bps": 0.36,
-      "range_24h_pct": 1.59,
-      "age_days": 2528.9,
-      "funding_rate": -3.168e-05,
-      "rank": 34
+      "range_24h_pct": 1.54,
+      "age_days": 2532.2,
+      "funding_rate": -1.73e-06,
+      "rank": 46
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "DeFi",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-06-20",
+      "symbol": "LISTAUSDT",
+      "base_asset": "LISTA",
+      "quote_volume_24h": 29562840.39618,
+      "spread_bps": 3.05,
+      "range_24h_pct": 17.56,
+      "age_days": 914.0,
+      "funding_rate": 5e-05,
+      "rank": 47
     },
     {
       "underlying_type": "COIN",
@@ -797,518 +1157,12 @@
       "onboard_date_utc": "2025-10-03",
       "symbol": "EVAAUSDT",
       "base_asset": "EVAA",
-      "quote_volume_24h": 42008171.84189,
-      "spread_bps": 1.88,
-      "range_24h_pct": 15.2,
-      "age_days": 440.8,
+      "quote_volume_24h": 28375998.6209,
+      "spread_bps": 2.19,
+      "range_24h_pct": 12.46,
+      "age_days": 444.1,
       "funding_rate": 5e-05,
-      "rank": 35
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "Layer-2",
-        "Crypto"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.01,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2020-01-20",
-      "symbol": "XLMUSDT",
-      "base_asset": "XLM",
-      "quote_volume_24h": 41646982.89566,
-      "spread_bps": 0.84,
-      "range_24h_pct": 6.67,
-      "age_days": 2523.9,
-      "funding_rate": 0.0001,
-      "rank": 36
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "Alpha",
-        "Crypto"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.02387,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2025-11-14",
-      "symbol": "PIEVERSEUSDT",
-      "base_asset": "PIEVERSE",
-      "quote_volume_24h": 40443622.6473,
-      "spread_bps": 1.5,
-      "range_24h_pct": 17.2,
-      "age_days": 398.7,
-      "funding_rate": 0.0002387,
-      "rank": 37
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "Payment",
-        "Crypto"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": -0.015789,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2019-12-19",
-      "symbol": "BCHUSDT",
-      "base_asset": "BCH",
-      "quote_volume_24h_spot": 4413898.9489,
-      "rank": 44,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "XPLUSDT",
-      "base_asset": "XPL",
-      "quote_volume_24h_spot": 4166603.765164,
-      "rank": 45,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "QNTUSDT",
-      "base_asset": "QNT",
-      "quote_volume_24h_spot": 4050461.81884,
-      "rank": 46,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ICPUSDT",
-      "base_asset": "ICP",
-      "quote_volume_24h_spot": 3793752.54217,
-      "rank": 47,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ONDOUSDT",
-      "base_asset": "ONDO",
-      "quote_volume_24h_spot": 3537228.46472,
-      "rank": 49,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "SKYUSDT",
-      "base_asset": "SKY",
-      "quote_volume_24h_spot": 3334473.48722,
-      "rank": 50,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "NMRUSDT",
-      "base_asset": "NMR",
-      "quote_volume_24h_spot": 3304920.8475,
-      "rank": 51,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ZROUSDT",
-      "base_asset": "ZRO",
-      "quote_volume_24h_spot": 3023345.3559,
-      "rank": 52,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "1000FLOKIUSDT",
-      "base_asset": "FLOKI",
-      "quote_volume_24h_spot": 2999267.50495436,
-      "rank": 53,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "DOTUSDT",
-      "base_asset": "DOT",
-      "quote_volume_24h_spot": 2989527.77072,
-      "rank": 54,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "EIGENUSDT",
-      "base_asset": "EIGEN",
-      "quote_volume_24h_spot": 2881892.407779,
-      "rank": 55,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ASTERUSDT",
-      "base_asset": "ASTER",
-      "quote_volume_24h_spot": 2819402.550675,
-      "rank": 56,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "RENDERUSDT",
-      "base_asset": "RENDER",
-      "quote_volume_24h_spot": 2782676.49053,
-      "rank": 57,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "APTUSDT",
-      "base_asset": "APT",
-      "quote_volume_24h_spot": 2616444.624656,
-      "rank": 58,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "CHIPUSDT",
-      "base_asset": "CHIP",
-      "quote_volume_24h_spot": 2582534.37308,
-      "rank": 59,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "SAPIENUSDT",
-      "base_asset": "SAPIEN",
-      "quote_volume_24h_spot": 2579725.246246,
-      "rank": 60,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "DASHUSDT",
-      "base_asset": "DASH",
-      "quote_volume_24h_spot": 2499611.21381,
-      "rank": 61,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "TIAUSDT",
-      "base_asset": "TIA",
-      "quote_volume_24h_spot": 2439796.587114,
-      "rank": 62,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "币安人生USDT",
-      "base_asset": "币安人生",
-      "quote_volume_24h_spot": 2339299.17252,
-      "rank": 63,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "POLUSDT",
-      "base_asset": "POL",
-      "quote_volume_24h_spot": 2210430.594679,
-      "rank": 64,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "MARSCOINUSDT",
-      "base_asset": "MARSCOIN",
-      "quote_volume_24h_spot": 2148886.64695,
-      "rank": 65,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "STXUSDT",
-      "base_asset": "STX",
-      "quote_volume_24h_spot": 2084474.101,
-      "rank": 66,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ZAMAUSDT",
-      "base_asset": "ZAMA",
-      "quote_volume_24h_spot": 2047780.53146,
-      "rank": 67,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "OPUSDT",
-      "base_asset": "OP",
-      "quote_volume_24h_spot": 1955780.645318,
-      "rank": 68,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "CFXUSDT",
-      "base_asset": "CFX",
-      "quote_volume_24h_spot": 1952017.84688,
-      "rank": 69,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "LUMIAUSDT",
-      "base_asset": "LUMIA",
-      "quote_volume_24h_spot": 1939894.110028,
-      "rank": 70,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "LDOUSDT",
-      "base_asset": "LDO",
-      "quote_volume_24h_spot": 1912381.513294,
-      "rank": 71,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "CKBUSDT",
-      "base_asset": "CKB",
-      "quote_volume_24h_spot": 1908452.891347,
-      "rank": 72,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "SENTUSDT",
-      "base_asset": "SENT",
-      "quote_volume_24h_spot": 1906341.45998,
-      "rank": 73,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "DOGSUSDT",
-      "base_asset": "DOGS",
-      "quote_volume_24h_spot": 1905016.36923249,
-      "rank": 74,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "PLUMEUSDT",
-      "base_asset": "PLUME",
-      "quote_volume_24h_spot": 1814496.94628,
-      "rank": 75,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "WLFIUSDT",
-      "base_asset": "WLFI",
-      "quote_volume_24h_spot": 1783639.62023,
-      "rank": 76,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "CRVUSDT",
-      "base_asset": "CRV",
-      "quote_volume_24h_spot": 1783220.38448,
-      "rank": 77,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "AVNTUSDT",
-      "base_asset": "AVNT",
-      "quote_volume_24h_spot": 1781493.38265,
-      "rank": 78,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "BEAMXUSDT",
-      "base_asset": "BEAMX",
-      "quote_volume_24h_spot": 1703539.775705,
-      "rank": 79,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ATOMUSDT",
-      "base_asset": "ATOM",
-      "quote_volume_24h_spot": 1700971.33922,
-      "rank": 80,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ETHFIUSDT",
-      "base_asset": "ETHFI",
-      "quote_volume_24h_spot": 1699778.31948,
-      "rank": 81,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ATUSDT",
-      "base_asset": "AT",
-      "quote_volume_24h_spot": 1698909.69673,
-      "rank": 82,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "BANKUSDT",
-      "base_asset": "BANK",
-      "quote_volume_24h_spot": 1667723.94121,
-      "rank": 83,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "MORPHOUSDT",
-      "base_asset": "MORPHO",
-      "quote_volume_24h_spot": 1634151.95275,
-      "rank": 84,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ZENUSDT",
-      "base_asset": "ZEN",
-      "quote_volume_24h_spot": 1624193.42676,
-      "rank": 85,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "KITEUSDT",
-      "base_asset": "KITE",
-      "quote_volume_24h_spot": 1616659.22488,
-      "rank": 86,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "JUPUSDT",
-      "base_asset": "JUP",
-      "quote_volume_24h_spot": 1597195.66834,
-      "rank": 87,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "KAVAUSDT",
-      "base_asset": "KAVA",
-      "quote_volume_24h_spot": 1556515.41855,
-      "rank": 88,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "PENGUUSDT",
-      "base_asset": "PENGU",
-      "quote_volume_24h_spot": 1542541.596154,
-      "rank": 89,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ALLOUSDT",
-      "base_asset": "ALLO",
-      "quote_volume_24h_spot": 1536481.25836,
-      "rank": 90,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "SUSDT",
-      "base_asset": "S",
-      "quote_volume_24h_spot": 1532975.958167,
-      "rank": 91,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "BARDUSDT",
-      "base_asset": "BARD",
-      "quote_volume_24h_spot": 1509080.66924,
-      "rank": 92,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "OGUSDT",
-      "base_asset": "OG",
-      "quote_volume_24h_spot": 1501472.4601,
-      "rank": 93,
-      "slippage_bps": 5
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "Meme",
-        "Crypto"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.005,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2024-01-18",
-      "symbol": "WIFUSDT",
-      "base_asset": "WIF",
-      "quote_volume_24h_spot": 1491194.825184,
-      "rank": 94,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "ARKUSDT",
-      "base_asset": "ARK",
-      "quote_volume_24h_spot": 1448591.7137,
-      "rank": 95,
-      "slippage_bps": 5
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "Meme",
-        "Crypto"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.007235,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2021-05-10",
-      "symbol": "1000SHIBUSDT",
-      "base_asset": "SHIB",
-      "quote_volume_24h_spot": 1426115.65136154,
-      "rank": 96,
-      "slippage_bps": 5
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "Layer-2",
-        "Crypto"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.01,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2022-06-01",
-      "symbol": "OPUSDT",
-      "base_asset": "OP",
-      "quote_volume_24h": 19788608.53667,
-      "spread_bps": 1.55,
-      "range_24h_pct": 5.91,
-      "age_days": 1660.9,
-      "funding_rate": 0.0001,
-      "rank": 62
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "Meme",
-        "Crypto",
-        "Alpha"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.005,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2025-08-15",
-      "symbol": "USELESSUSDT",
-      "base_asset": "USELESS",
-      "quote_volume_24h": 19649194.73608,
-      "spread_bps": 1.06,
-      "range_24h_pct": 18.09,
-      "age_days": 489.7,
-      "funding_rate": 5e-05,
-      "rank": 63
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "DeFi",
-        "Crypto"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": -0.036259,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2025-08-23",
-      "symbol": "WLFIUSDT",
-      "base_asset": "WLFI",
-      "quote_volume_24h": 19229535.492528,
-      "spread_bps": 1.53,
-      "range_24h_pct": 7.35,
-      "age_days": 481.8,
-      "funding_rate": -0.00036259,
-      "rank": 64
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "Crypto",
-        "Alpha"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.005,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2025-07-03",
-      "symbol": "ICNTUSDT",
-      "base_asset": "ICNT",
-      "quote_volume_24h": 19142182.869,
-      "spread_bps": 2.21,
-      "range_24h_pct": 10.72,
-      "age_days": 532.7,
-      "funding_rate": 5e-05,
-      "rank": 65
+      "rank": 48
     },
     {
       "underlying_type": "COIN",
@@ -1322,31 +1176,88 @@
       "onboard_date_utc": "2026-09-06",
       "symbol": "PONSUSDT",
       "base_asset": "PONS",
-      "quote_volume_24h": 17767597.0006,
-      "spread_bps": 7.15,
-      "range_24h_pct": 10.86,
-      "age_days": 102.9,
+      "quote_volume_24h": 26518705.9926,
+      "spread_bps": 6.92,
+      "range_24h_pct": 20.42,
+      "age_days": 106.2,
       "funding_rate": 5e-05,
-      "rank": 66
+      "rank": 49
     },
     {
       "underlying_type": "COIN",
       "underlying_sub_type": [
-        "NFT",
+        "Layer-2",
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.005,
+      "funding_rate_pct_8h": -0.011606,
       "slippage_bps": 5,
-      "onboard_date_utc": "2025-01-15",
-      "symbol": "PROMUSDT",
-      "base_asset": "PROM",
-      "quote_volume_24h": 17491992.3226,
-      "spread_bps": 2.71,
-      "range_24h_pct": 21.68,
-      "age_days": 701.7,
-      "funding_rate": 5e-05,
-      "rank": 67
+      "onboard_date_utc": "2022-06-01",
+      "symbol": "OPUSDT",
+      "base_asset": "OP",
+      "quote_volume_24h": 24425807.368794,
+      "spread_bps": 1.66,
+      "range_24h_pct": 7.77,
+      "age_days": 1664.2,
+      "funding_rate": -0.00011606,
+      "rank": 50
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-2",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.026455,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-06-17",
+      "symbol": "ZKUSDT",
+      "base_asset": "ZK",
+      "quote_volume_24h": 23897897.694549,
+      "spread_bps": 1.63,
+      "range_24h_pct": 17.86,
+      "age_days": 917.1,
+      "funding_rate": -0.00026455,
+      "rank": 51
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.012695999999999999,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-08-22",
+      "symbol": "DOTUSDT",
+      "base_asset": "DOT",
+      "quote_volume_24h": 22962665.99639,
+      "spread_bps": 1.79,
+      "range_24h_pct": 8.82,
+      "age_days": 2312.2,
+      "funding_rate": -0.00012696,
+      "rank": 52
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.00101,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-02-14",
+      "symbol": "VETUSDT",
+      "base_asset": "VET",
+      "quote_volume_24h": 21653822.13874,
+      "spread_bps": 2.27,
+      "range_24h_pct": 9.03,
+      "age_days": 2502.2,
+      "funding_rate": 1.01e-05,
+      "rank": 53
     },
     {
       "underlying_type": "COIN",
@@ -1355,17 +1266,188 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.027107,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2021-05-10",
+      "symbol": "1000SHIBUSDT",
+      "base_asset": "1000SHIB",
+      "quote_volume_24h": 20422811.586312,
+      "spread_bps": 3.18,
+      "range_24h_pct": 5.13,
+      "age_days": 2051.2,
+      "funding_rate": -0.00027107,
+      "rank": 54
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Alpha",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.047437,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2026-05-14",
+      "symbol": "PHAROSUSDT",
+      "base_asset": "PHAROS",
+      "quote_volume_24h": 19748638.667,
+      "spread_bps": 8.95,
+      "range_24h_pct": 11.56,
+      "age_days": 221.3,
+      "funding_rate": 0.00047437,
+      "rank": 55
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.002314,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2022-10-18",
+      "symbol": "APTUSDT",
+      "base_asset": "APT",
+      "quote_volume_24h": 19500492.68841,
+      "spread_bps": 2.86,
+      "range_24h_pct": 6.53,
+      "age_days": 1525.2,
+      "funding_rate": 2.314e-05,
+      "rank": 56
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Infrastructure",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.01,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2022-10-18",
+      "symbol": "QNTUSDT",
+      "base_asset": "QNT",
+      "quote_volume_24h": 18524101.505,
+      "spread_bps": 0.85,
+      "range_24h_pct": 7.73,
+      "age_days": 1525.2,
+      "funding_rate": 0.0001,
+      "rank": 57
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "DeFi",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.03737,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-09-18",
+      "symbol": "BARDUSDT",
+      "base_asset": "BARD",
+      "quote_volume_24h": 18385414.76111,
+      "spread_bps": 2.51,
+      "range_24h_pct": 14.08,
+      "age_days": 459.1,
+      "funding_rate": -0.0003737,
+      "rank": 58
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Alpha",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
       "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-09-23",
+      "symbol": "BLESSUSDT",
+      "base_asset": "BLESS",
+      "quote_volume_24h": 17094684.251206,
+      "spread_bps": 3.32,
+      "range_24h_pct": 8.96,
+      "age_days": 454.1,
+      "funding_rate": 5e-05,
+      "rank": 59
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "DeFi",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-08-23",
+      "symbol": "WLFIUSDT",
+      "base_asset": "WLFI",
+      "quote_volume_24h": 17010038.707953,
+      "spread_bps": 1.57,
+      "range_24h_pct": 10.85,
+      "age_days": 485.2,
+      "funding_rate": 5e-05,
+      "rank": 60
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Meme",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.000362,
       "slippage_bps": 5,
       "onboard_date_utc": "2024-12-17",
       "symbol": "PENGUUSDT",
       "base_asset": "PENGU",
-      "quote_volume_24h": 16855276.304468,
-      "spread_bps": 3.06,
-      "range_24h_pct": 5.77,
-      "age_days": 730.5,
+      "quote_volume_24h": 16278703.515909,
+      "spread_bps": 3.11,
+      "range_24h_pct": 6.31,
+      "age_days": 733.8,
+      "funding_rate": -3.62e-06,
+      "rank": 61
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Infrastructure",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-06-20",
+      "symbol": "ZROUSDT",
+      "base_asset": "ZRO",
+      "quote_volume_24h": 16077107.13268,
+      "spread_bps": 3.02,
+      "range_24h_pct": 10.99,
+      "age_days": 913.9,
       "funding_rate": 5e-05,
-      "rank": 68
+      "rank": 62
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-08-22",
+      "symbol": "XPLUSDT",
+      "base_asset": "XPL",
+      "quote_volume_24h": 15381740.58306,
+      "spread_bps": 4.28,
+      "range_24h_pct": 13.89,
+      "age_days": 486.1,
+      "funding_rate": 5e-05,
+      "rank": 63
     },
     {
       "underlying_type": "COIN",
@@ -1379,12 +1461,164 @@
       "onboard_date_utc": "2024-12-04",
       "symbol": "AEROUSDT",
       "base_asset": "AERO",
-      "quote_volume_24h": 16625610.45745,
-      "spread_bps": 2.81,
-      "range_24h_pct": 9.99,
-      "age_days": 743.6,
+      "quote_volume_24h": 15323103.49528,
+      "spread_bps": 2.5,
+      "range_24h_pct": 9.29,
+      "age_days": 746.9,
+      "funding_rate": 5e-05,
+      "rank": 64
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Infrastructure",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.003689,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2023-10-31",
+      "symbol": "TIAUSDT",
+      "base_asset": "TIA",
+      "quote_volume_24h": 14746580.5019,
+      "spread_bps": 4.22,
+      "range_24h_pct": 8.45,
+      "age_days": 1146.8,
+      "funding_rate": 3.689e-05,
+      "rank": 65
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.006451,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2021-03-17",
+      "symbol": "HBARUSDT",
+      "base_asset": "HBAR",
+      "quote_volume_24h": 14425779.14965,
+      "spread_bps": 2.19,
+      "range_24h_pct": 6.75,
+      "age_days": 2105.2,
+      "funding_rate": -6.451e-05,
+      "rank": 66
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "PoW",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.01,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-01-16",
+      "symbol": "ETCUSDT",
+      "base_asset": "ETC",
+      "quote_volume_24h": 14297147.754,
+      "spread_bps": 2.09,
+      "range_24h_pct": 7.47,
+      "age_days": 2531.2,
+      "funding_rate": 0.0001,
+      "rank": 67
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Layer-1",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.01,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2021-07-30",
+      "symbol": "ICPUSDT",
+      "base_asset": "ICP",
+      "quote_volume_24h": 13684456.398,
+      "spread_bps": 7.03,
+      "range_24h_pct": 8.83,
+      "age_days": 1970.2,
+      "funding_rate": 0.0001,
+      "rank": 68
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "DeFi",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-11-27",
+      "symbol": "MORPHOUSDT",
+      "base_asset": "MORPHO",
+      "quote_volume_24h": 12939145.189,
+      "spread_bps": 1.22,
+      "range_24h_pct": 9.17,
+      "age_days": 753.9,
       "funding_rate": 5e-05,
       "rank": 69
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "NFT",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.073773,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2023-04-27",
+      "symbol": "BLURUSDT",
+      "base_asset": "BLUR",
+      "quote_volume_24h": 12459783.646567,
+      "spread_bps": 3.54,
+      "range_24h_pct": 20.73,
+      "age_days": 1334.5,
+      "funding_rate": -0.00073773,
+      "rank": 70
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "NFT",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.074171,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-08-15",
+      "symbol": "RAREUSDT",
+      "base_asset": "RARE",
+      "quote_volume_24h": 12250938.02818,
+      "spread_bps": 10.98,
+      "range_24h_pct": 13.47,
+      "age_days": 858.0,
+      "funding_rate": -0.00074171,
+      "rank": 71
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "PoW",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.015767,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2020-06-18",
+      "symbol": "ZILUSDT",
+      "base_asset": "ZIL",
+      "quote_volume_24h": 12192887.7980483,
+      "spread_bps": 2.34,
+      "range_24h_pct": 20.11,
+      "age_days": 2377.2,
+      "funding_rate": 0.00015767,
+      "rank": 72
     },
     {
       "underlying_type": "COIN",
@@ -1395,71 +1629,14 @@
       "contract_type": "PERPETUAL",
       "funding_rate_pct_8h": 0.005,
       "slippage_bps": 5,
-      "onboard_date_utc": "2025-11-14",
-      "symbol": "SENTUSDT",
-      "base_asset": "SENT",
-      "quote_volume_24h": 16559759.09635,
-      "spread_bps": 3.63,
-      "range_24h_pct": 7.41,
-      "age_days": 398.7,
+      "onboard_date_utc": "2025-11-11",
+      "symbol": "ALLOUSDT",
+      "base_asset": "ALLO",
+      "quote_volume_24h": 11906136.49062,
+      "spread_bps": 5.46,
+      "range_24h_pct": 7.04,
+      "age_days": 404.9,
       "funding_rate": 5e-05,
-      "rank": 70
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "DeFi",
-        "Crypto"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.01,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2022-09-21",
-      "symbol": "LDOUSDT",
-      "base_asset": "LDO",
-      "quote_volume_24h": 16455233.735,
-      "spread_bps": 4.85,
-      "range_24h_pct": 12.64,
-      "age_days": 1548.9,
-      "funding_rate": 0.0001,
-      "rank": 71
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "Alpha",
-        "Crypto"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.005,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2026-03-30",
-      "symbol": "BASEDUSDT",
-      "base_asset": "BASED",
-      "quote_volume_24h": 15413276.38752,
-      "spread_bps": 3.61,
-      "range_24h_pct": 11.58,
-      "age_days": 262.8,
-      "funding_rate": 5e-05,
-      "rank": 72
-    },
-    {
-      "underlying_type": "COIN",
-      "underlying_sub_type": [
-        "DeFi",
-        "Crypto"
-      ],
-      "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": -0.058447,
-      "slippage_bps": 5,
-      "onboard_date_utc": "2025-09-18",
-      "symbol": "BARDUSDT",
-      "base_asset": "BARD",
-      "quote_volume_24h": 14600502.56331,
-      "spread_bps": 1.3,
-      "range_24h_pct": 8.17,
-      "age_days": 455.7,
-      "funding_rate": -0.00058447,
       "rank": 73
     },
     {
@@ -1469,17 +1646,93 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.01,
+      "funding_rate_pct_8h": -0.031601,
       "slippage_bps": 5,
-      "onboard_date_utc": "2020-09-01",
-      "symbol": "CRVUSDT",
-      "base_asset": "CRV",
-      "quote_volume_24h": 14300815.44327,
-      "spread_bps": 7.64,
-      "range_24h_pct": 8.45,
-      "age_days": 2298.9,
-      "funding_rate": 0.0001,
+      "onboard_date_utc": "2022-09-08",
+      "symbol": "1000LUNCUSDT",
+      "base_asset": "1000LUNC",
+      "quote_volume_24h": 11745101.94423,
+      "spread_bps": 2.73,
+      "range_24h_pct": 10.22,
+      "age_days": 1565.2,
+      "funding_rate": -0.00031601,
       "rank": 74
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Crypto",
+        "Alpha"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": -0.07230500000000001,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2026-08-11",
+      "symbol": "DOSUSDT",
+      "base_asset": "DOS",
+      "quote_volume_24h": 11687125.29245,
+      "spread_bps": 5.4,
+      "range_24h_pct": 25.41,
+      "age_days": 131.9,
+      "funding_rate": -0.00072305,
+      "rank": 75
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "AI",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-12-10",
+      "symbol": "VIRTUALUSDT",
+      "base_asset": "VIRTUAL",
+      "quote_volume_24h": 11321111.95029,
+      "spread_bps": 3.4,
+      "range_24h_pct": 9.13,
+      "age_days": 741.0,
+      "funding_rate": 5e-05,
+      "rank": 76
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-08-20",
+      "symbol": "SAPIENUSDT",
+      "base_asset": "SAPIEN",
+      "quote_volume_24h": 11317120.75569,
+      "spread_bps": 7.25,
+      "range_24h_pct": 24.33,
+      "age_days": 487.8,
+      "funding_rate": 5e-05,
+      "rank": 77
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Infrastructure",
+        "Crypto",
+        "Alpha"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.026668999999999998,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2025-09-27",
+      "symbol": "LIGHTUSDT",
+      "base_asset": "LIGHT",
+      "quote_volume_24h": 11253299.7585,
+      "spread_bps": 7.19,
+      "range_24h_pct": 19.64,
+      "age_days": 450.0,
+      "funding_rate": 0.00026669,
+      "rank": 78
     },
     {
       "underlying_type": "COIN",
@@ -1488,35 +1741,56 @@
         "Crypto"
       ],
       "contract_type": "PERPETUAL",
-      "funding_rate_pct_8h": 0.001059,
+      "funding_rate_pct_8h": -0.007423,
       "slippage_bps": 5,
-      "onboard_date_utc": "2020-01-16",
-      "symbol": "ETCUSDT",
-      "base_asset": "ETC",
-      "quote_volume_24h_spot": 1422933.2913,
-      "rank": 97,
-      "slippage_bps": 5
+      "onboard_date_utc": "2020-02-04",
+      "symbol": "DASHUSDT",
+      "base_asset": "DASH",
+      "quote_volume_24h": 11046941.95,
+      "spread_bps": 3.55,
+      "range_24h_pct": 5.88,
+      "age_days": 2512.2,
+      "funding_rate": -7.423e-05,
+      "rank": 79
     },
     {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Meme",
+        "Crypto",
+        "Alpha"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2024-12-20",
+      "symbol": "FARTCOINUSDT",
+      "base_asset": "FARTCOIN",
+      "quote_volume_24h": 10811074.060726,
+      "spread_bps": 1.53,
+      "range_24h_pct": 5.59,
+      "age_days": 730.7,
+      "funding_rate": 5e-05,
+      "rank": 80
+    },
+    {
+      "underlying_type": "COIN",
+      "underlying_sub_type": [
+        "Meme",
+        "Crypto"
+      ],
+      "contract_type": "PERPETUAL",
+      "funding_rate_pct_8h": 0.0041730000000000005,
+      "slippage_bps": 5,
+      "onboard_date_utc": "2023-11-22",
       "symbol": "1000BONKUSDT",
-      "base_asset": "BONK",
-      "quote_volume_24h_spot": 1407882.13616716,
-      "rank": 98,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "SEIUSDT",
-      "base_asset": "SEI",
-      "quote_volume_24h_spot": 1355258.288095,
-      "rank": 99,
-      "slippage_bps": 5
-    },
-    {
-      "symbol": "PREDICTUSDT",
-      "base_asset": "PREDICT",
-      "quote_volume_24h_spot": 1324153.91552,
-      "rank": 100,
-      "slippage_bps": 5
+      "base_asset": "1000BONK",
+      "quote_volume_24h": 10262886.335315,
+      "spread_bps": 5.19,
+      "range_24h_pct": 7.02,
+      "age_days": 1124.9,
+      "funding_rate": 4.173e-05,
+      "rank": 81
     }
   ]
 }
