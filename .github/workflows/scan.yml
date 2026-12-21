@@ -38,6 +38,14 @@ jobs:
       - name: Install
         run: python -m pip install --disable-pip-version-check -q -r requirements.txt
 
+      - name: Restore incremental kline cache
+        uses: actions/cache@v4
+        with:
+          path: data/kline_cache
+          key: hs-kline-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            hs-kline-${{ runner.os }}-
+
       - name: Scan (notify only, never places orders)
         env:
           # Trial: the box daemon remains the only notifier. Do not pass webhook
@@ -46,6 +54,10 @@ jobs:
           HS_WEBHOOK_URL: ""
           HS_WEBHOOK_KEY: ""
           HS_FORCE_15M: ${{ github.event.inputs.force_15m || '0' }}
+          HS_KLINE_CACHE: "1"
+          HS_KLINE_CACHE_DIR: data/kline_cache
+          HS_LIVE_VERIFY: "1"
+          HS_STAGE_FLUSH: "1"
           HS_BINANCE_SOURCE: auto
           TZ: Asia/Shanghai
           MPLBACKEND: Agg

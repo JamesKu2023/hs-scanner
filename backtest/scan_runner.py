@@ -890,6 +890,32 @@ def finish_round(plan: dict, next_slot_dt: datetime | None = None, now: datetime
     return brief
 
 
+def _live_verify_enabled() -> bool:
+    return os.environ.get("HS_LIVE_VERIFY", "1").strip().lower() not in {"0", "false", "off", "no"}
+
+
+def _flush_stage_confirms(reason: str) -> None:
+    """After a timeframe finishes live-verify + ticket register, confirm/push immediately.
+
+    T-89 still requires a valid neckline break before the first webhook. This only
+    stops later 1H/4H/IHS scans from delaying that confirmation.
+    """
+    if os.environ.get("HS_STAGE_FLUSH", "1").strip().lower() in {"0", "false", "off", "no"}:
+        return
+    try:
+        import stage_tracking_followup as STF
+        STF.run_followup(
+            log=log,
+            enqueue=True,
+            wake=not push_disabled(),
+            post_fn=_post_webhook_http,
+        )
+        log(f"stage confirm flush {reason}")
+    except Exception:
+        log(f"stage confirm flush {reason} error:\n" + traceback.format_exc())
+        ROUND_STATS.setdefault("webhook_errors", []).append(f"stage-flush:{reason}")
+
+
 def run_once(dry_run: bool = False, journal_paths: dict | None = None,
              htf_tfs: list[str] | tuple[str, ...] | None = None, skip_15m: bool = False,
              plan: dict | None = None, next_slot_dt: datetime | None = None) -> int:
@@ -944,6 +970,8 @@ def run_once(dry_run: bool = False, journal_paths: dict | None = None,
                     }
                 except Exception:
                     log(f"ihs-long({_htf_l}) notify path error (short path unaffected):\n" + traceback.format_exc())
+        if not dry_run:
+            _flush_stage_confirms("after-ihs")
         # T-89：已取消盘中首次触颈直推（须先确认有效突破颈线才推送与进入小周期跟踪）
         # 回攻颈线失败跟踪（T-523；独立步骤，不改扫描判定；异常只记日志）
         if not dry_run:
@@ -1016,6 +1044,20 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
             return 2
         data = json.loads(SIGNALS_PATH.read_text(encoding="utf-8"))
         data, nested_rows = strip_nested(data)
+        if _live_verify_enabled():
+            try:
+                import candidate_live_verify as CLV
+                verified = CLV.verify_short_candidates(
+                    [s for s in (data.get("signals") or []) if notify_eligible(s, ACTIONABLE)],
+                    log=log,
+                )
+                verified_nested = CLV.verify_short_candidates(nested_rows, log=log) if nested_rows else []
+                data = {**data, "signals": verified}
+                nested_rows = verified_nested
+            except Exception:
+                log("15m live-verify error; refusing to ticket unverified candidates:\n" + traceback.format_exc())
+                data = {**data, "signals": []}
+                nested_rows = []
         if nested_box is not None:
             nested_box.append((data, nested_rows))
         rows = [s for s in (data.get("signals") or []) if notify_eligible(s, ACTIONABLE)]
@@ -1146,6 +1188,7 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                 )
             except Exception:
                 log("watch defer_delivery_flag error (POST already accepted):\n" + traceback.format_exc())
+        _flush_stage_confirms("after-15m")
         return rc
     except subprocess.TimeoutExpired:
         log("scan timed out; no webhook")
@@ -1611,6 +1654,18 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
             continue
         data = json.loads(path.read_text(encoding="utf-8"))
         data, nested_rows = strip_nested(data)
+        if _live_verify_enabled():
+            try:
+                import candidate_live_verify as CLV
+                data = {**data, "signals": CLV.verify_short_candidates(
+                    [s for s in (data.get("signals") or []) if notify_eligible(s, HTF_ACTIONABLE)],
+                    log=log,
+                )}
+                nested_rows = CLV.verify_short_candidates(nested_rows, log=log) if nested_rows else []
+            except Exception:
+                log(f"htf {tf} live-verify error; refusing to ticket unverified candidates:\n" + traceback.format_exc())
+                data = {**data, "signals": []}
+                nested_rows = []
         pending_nested.append((nested_rows, tf, data))
         rows = [s for s in (data.get("signals") or []) if notify_eligible(s, HTF_ACTIONABLE)]
         for s in rows:
@@ -1681,6 +1736,8 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
             rc_n = 1
         out_rc = out_rc or rc_n
     log(f"htf cycle done tfs={','.join(tfs)} in {time.monotonic() - t0:.1f}s")
+    if not dry_run:
+        _flush_stage_confirms("after-htf")
     return out_rc
 
 
@@ -1752,6 +1809,13 @@ def build_nested_payload(rows: list[dict], tf: str, scan_time: str, last_bar,
 def run_nested(rows: list[dict], tf: str, data: dict, dry_run: bool = False,
                journal_paths: dict | None = None) -> int:
     """Journal + push nested inner signals for one timeframe. Own book; no breaker; no cap."""
+    if _live_verify_enabled():
+        try:
+            import candidate_live_verify as CLV
+            rows = CLV.verify_short_candidates(rows or [], log=log)
+        except Exception:
+            log(f"nested {tf} live-verify error; refusing to ticket unverified candidates:\n" + traceback.format_exc())
+            rows = []
     rows = [s for s in (rows or []) if notify_eligible(s, NESTED_ACTIONABLE)]
     for s in rows:
         s.setdefault("timeframe", tf)

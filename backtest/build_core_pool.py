@@ -42,6 +42,8 @@ else:
     OUT_MD = ROOT / "core_pool.md"
 
 FAPI = "https://fapi.binance.com"
+FAPI_FALLBACK = "https://www.binance.com"
+_FAPI_HOST = {"base": FAPI}
 UA = {"User-Agent": "hs-core-pool/2.0"}
 SH = timezone(timedelta(hours=8))
 
@@ -64,13 +66,27 @@ def _fetch_bn_15m(symbol: str):
     """Closed 15m bars for anomaly filter (~7d)."""
     import time as _time
     import pandas as pd
-    r = requests.get(
-        f"{FAPI}/fapi/v1/klines",
-        params={"symbol": symbol, "interval": "15m", "limit": 700},
-        headers=UA,
-        timeout=(8, 30),
-    )
-    r.raise_for_status()
+    last_err = None
+    r = None
+    for base in (_FAPI_HOST["base"], FAPI, FAPI_FALLBACK):
+        try:
+            r = requests.get(
+                f"{base}/fapi/v1/klines",
+                params={"symbol": symbol, "interval": "15m", "limit": 700},
+                headers=UA,
+                timeout=(8, 30),
+            )
+            if r.status_code in (451, 403):
+                last_err = requests.HTTPError(f"{r.status_code} for {base}")
+                continue
+            r.raise_for_status()
+            _FAPI_HOST["base"] = base
+            break
+        except requests.RequestException as e:
+            last_err = e
+            r = None
+    if r is None or r.status_code != 200:
+        raise last_err or RuntimeError("binance futures klines unavailable")
     rows = r.json()
     if not rows:
         return pd.DataFrame()
@@ -87,9 +103,19 @@ def _fetch_bn_15m(symbol: str):
 
 
 def get_json(path: str, params=None):
-    r = requests.get(f"{FAPI}{path}", params=params, headers=UA, timeout=(8, 30))
-    r.raise_for_status()
-    return r.json()
+    last_err = None
+    for base in (_FAPI_HOST["base"], FAPI, FAPI_FALLBACK):
+        try:
+            r = requests.get(f"{base}{path}", params=params, headers=UA, timeout=(8, 30))
+            if r.status_code in (451, 403):
+                last_err = requests.HTTPError(f"{r.status_code} for {base}{path}")
+                continue
+            r.raise_for_status()
+            _FAPI_HOST["base"] = base
+            return r.json()
+        except requests.RequestException as e:
+            last_err = e
+    raise last_err or RuntimeError(f"binance futures GET failed: {path}")
 
 
 def slippage_bps(symbol: str) -> int:

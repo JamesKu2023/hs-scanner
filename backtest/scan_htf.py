@@ -470,7 +470,7 @@ def fetch_frames(exchange: str, sym: str, tfs: list[str], cache: dict) -> dict:
             if exchange == SC.EXCHANGE_BINANCE:
                 cache[key] = SC.fetch_klines(sym, interval_bin, limit)
             else:
-                cache[key] = okx_market.fetch_okx_klines(sym, interval_okx, limit)
+                cache[key] = SC.fetch_okx(sym, interval_bin, limit)
         return cache[key]
     out = {}
     for tf in tfs:
@@ -547,24 +547,44 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
     htf_bars_cache: dict = {}
     okx_consec = 0
     for exchange, syms in ((SC.EXCHANGE_BINANCE, bsyms), (SC.EXCHANGE_OKX, osyms)):
-        for sym in syms:
+        workers = 6 if exchange == SC.EXCHANGE_BINANCE else 4
+        fetched = []
+        if workers <= 1 or len(syms) <= 1:
+            for sym in syms:
+                cache: dict = {}
+                try:
+                    fr = fetch_frames(exchange, sym, tfs, cache)
+                    fetched.append((sym, fr, cache, None))
+                except Exception as e:
+                    fetched.append((sym, None, None, e))
+        else:
+            from concurrent.futures import ThreadPoolExecutor
+
+            def _fetch_one(sym: str):
+                cache: dict = {}
+                try:
+                    fr = fetch_frames(exchange, sym, tfs, cache)
+                    return sym, fr, cache, None
+                except Exception as e:  # noqa: BLE001
+                    return sym, None, None, e
+
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                fetched = list(pool.map(_fetch_one, syms))
+        for sym, fr, cache, err in fetched:
             if exchange == SC.EXCHANGE_OKX and okx_consec >= SC.OKX_MAX_CONSEC_FAIL:
                 okx_err = okx_err or "too many consecutive OKX failures"
                 break
-            cache: dict = {}
-            try:
-                fr = fetch_frames(exchange, sym, tfs, cache)
-                for _ck, _cdf in cache.items():
-                    if _cdf is not None and len(_cdf):
-                        htf_bars_cache[_ck] = _cdf
-                if exchange == SC.EXCHANGE_OKX:
-                    okx_consec = 0
-            except Exception as e:
+            if err is not None:
                 stats["fail"] += 1
                 if exchange == SC.EXCHANGE_OKX:
                     okx_consec += 1
-                print(f"  FAIL {exchange}:{sym} fetch: {type(e).__name__} {e}", flush=True)
+                print(f"  FAIL {exchange}:{sym} fetch: {type(err).__name__} {err}", flush=True)
                 continue
+            for _ck, _cdf in (cache or {}).items():
+                if _cdf is not None and len(_cdf):
+                    htf_bars_cache[_ck] = _cdf
+            if exchange == SC.EXCHANGE_OKX:
+                okx_consec = 0
             stats["binance_ok" if exchange == SC.EXCHANGE_BINANCE else "okx_ok"] += 1
             for tf in tfs:
                 df, dup = fr[tf]
@@ -643,6 +663,7 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
             "exchanges": [SC.EXCHANGE_BINANCE] + ([SC.EXCHANGE_OKX] if osyms else []),
             "okx_ok": bool(osyms) and not okx_err, "okx_error": okx_err,
             "binance_scanned": stats["binance_ok"], "okx_scanned": stats["okx_ok"],
+            "fail": stats["fail"],
             "n_entry": sum(1 for r in rs if r["status"] == STATUS_ENTRY and not r.get("nested_signal")),
             "n_retest": sum(1 for r in rs if r["status"] == STATUS_RETEST and not r.get("nested_signal")),
             "n_watch": sum(1 for r in rs if r["status"] == STATUS_WATCH and not r.get("nested_signal")),

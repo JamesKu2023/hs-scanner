@@ -93,12 +93,19 @@ def fill_htf_for_board(row: dict, df_htf=None, htf_ts=None, htf_bar_delta=None) 
 # ------------------------------------------------------------------ 取上一周期（只读，带超时与缓存）
 def _fetch_up_frame(exchange: str, sym: str, tf: str):
     up_bin, up_okx, _delta, limit = UP_TF[tf]
-    if exchange == "okx":
-        import okx_market
-        df = okx_market.fetch_okx_klines(sym, up_okx, limit)
-    else:
-        import binance_data
-        df = binance_data.fetch(sym, up_bin, limit)
+    try:
+        import kline_cache as KC
+        if exchange == "okx":
+            df = KC.fetch_okx_closed(sym, up_bin, limit)
+        else:
+            df = KC.fetch_binance_closed(sym, up_bin, limit)
+    except Exception:
+        if exchange == "okx":
+            import okx_market
+            df = okx_market.fetch_okx_klines(sym, up_okx, limit)
+        else:
+            import binance_data
+            df = binance_data.fetch(sym, up_bin, limit)
     if df is None or not len(df):
         return None
     df = df.copy()

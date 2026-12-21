@@ -107,6 +107,15 @@ jobs:
           git checkout -B "${GITHUB_REF_NAME}" "origin/${GITHUB_REF_NAME}"
           python -c 'import json; print("[chain] refreshed HEAD and last_bars", json.load(open("state/last_bars.json")))'
 
+      - name: Restore incremental kline cache
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
+        uses: actions/cache@v4
+        with:
+          path: data/kline_cache
+          key: hs-kline-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            hs-kline-${{ runner.os }}-
+
       - name: Wait for the next 15m close when this bar is already scanned
         if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         env:
@@ -129,6 +138,11 @@ jobs:
           HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
           HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
           HS_FORCE_15M: ${{ github.event.inputs.force_15m || '0' }}
+          HS_FORCE_ALL: ${{ (github.event_name == 'workflow_dispatch' && (github.event.inputs.chain || '0') != '1') && '1' || '0' }}
+          HS_KLINE_CACHE: "1"
+          HS_KLINE_CACHE_DIR: data/kline_cache
+          HS_LIVE_VERIFY: "1"
+          HS_STAGE_FLUSH: "1"
           HS_BINANCE_SOURCE: auto
           TZ: Asia/Shanghai
           MPLBACKEND: Agg
@@ -153,7 +167,7 @@ jobs:
         run: python backtest/gha_stage_watch.py
 
       - name: Commit state
-        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
+        if: ${{ always() && steps.chain.outputs.scan != '0' }}
         run: |
           git config user.name "hs-scanner-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -190,3 +204,28 @@ jobs:
             sleep 5
           done
           echo "::warning::state push failed after 3 tries"
+
+      - name: Save incremental kline cache
+        if: ${{ always() && steps.chain.outputs.scan != '0' }}
+        uses: actions/cache/save@v4
+        with:
+          path: data/kline_cache
+          key: hs-kline-${{ runner.os }}-${{ github.run_id }}
+
+      - name: Health self-check (after state commit and cache save)
+        if: ${{ always() && steps.chain.outputs.scan != '0' }}
+        run: |
+          rc_file=backtest/scan_out/health_rc.txt
+          if [ ! -f "$rc_file" ]; then
+            echo "::error::missing health_rc.txt after scan"
+            exit 1
+          fi
+          rc="$(tr -d '[:space:]' < "$rc_file")"
+          if [ -f backtest/scan_out/health_check.json ]; then
+            cat backtest/scan_out/health_check.json
+          fi
+          if [ "$rc" != "0" ]; then
+            echo "::error::scan health check failed rc=$rc (chain already dispatched; state commit attempted)"
+            exit 1
+          fi
+          echo "health check passed"
