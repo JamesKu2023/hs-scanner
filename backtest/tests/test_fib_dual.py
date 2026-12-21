@@ -128,7 +128,8 @@ def test_plot_setup_draws_fib_dual_and_macd_lines(tmp_path, monkeypatch):
     orig = plt.Figure.savefig
 
     def spy(self, *a, **k):
-        ax, _ax_vol, _ax_rsi, ax_mh = self.axes[:4]
+        ax = self.axes[0]
+        ax_mh = self.axes[-1]
         captured["labels"] = [ln.get_label() for a in self.axes for ln in a.get_lines()]
         captured["texts"] = [t.get_text() for t in ax.texts]
         captured["mh_labels"] = [ln.get_label() for ln in ax_mh.get_lines()]
@@ -138,13 +139,16 @@ def test_plot_setup_draws_fib_dual_and_macd_lines(tmp_path, monkeypatch):
     out = tmp_path / "fibdual.png"
     scan_15m.plot_setup(df, row, out)
     assert out.exists() and out.stat().st_size > 10_000
-    assert "水平颈线" in captured["labels"]
+    # 2026-12-01 主决策图规格：不画水平颈线 / Fib 标签墙 / 双颈线长文；MACD 线仍保留。
+    assert "水平颈线" not in captured["labels"]
     assert "DIF" in captured["mh_labels"] and "DEA" in captured["mh_labels"]
     blob = "\n".join(captured["texts"])
-    assert "Fib 1.0" in blob and "Fib 1.272" in blob
-    assert "斐波那契扩展（只作参考）" in blob
-    assert "双颈线（只作参考）" in blob
-    assert row["fib_ext"] and row["dual_neck_text"]
+    assert "Fib 1.0" not in blob
+    assert "斐波那契扩展（只作参考）" not in blob
+    assert "双颈线（只作参考）" not in blob
+    # payload 展示字段仍由 plot_setup 写回，且不改交易字段
+    assert row["fib_ext"] and row["fib_text"]
+    assert row["dual_neck_text"]
 
 
 def test_plot_setup_survives_missing_macd_lines(tmp_path):

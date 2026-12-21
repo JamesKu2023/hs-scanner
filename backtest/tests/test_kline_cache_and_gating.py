@@ -318,8 +318,9 @@ def test_live_verify_keeps_matching_ihs_and_short(monkeypatch):
         "close": 1.0, "volume": 10.0, "dt": idx, "atr": 0.01,
     })
     monkeypatch.setattr(CLV, "live_frames", lambda *a, **k: (df, df))
-    def _redraw(sig, df):
+    def _redraw(sig, df, **_k):
         sig["chart"] = "redrawn.png"
+        sig["chart_spec"] = {"compact": True, "v": 1}
         sig["live_verified"] = True
     monkeypatch.setattr(CLV, "_redraw_short", _redraw)
     import scan_15m as SC

@@ -95,7 +95,7 @@ def test_plot_setup_renders_four_panels(tmp_path, monkeypatch):
     out = tmp_path / "c.png"
     scan_15m.plot_setup(df, dict(row), out)
     assert out.exists() and out.stat().st_size > 10_000
-    assert seen["n"] == 4  # price(+Bollinger) / volume / RSI / MACD hist
+    assert seen["n"] == 5  # price / volume / 量能几比几 / RSI / MACD hist
 
 
 def test_plot_setup_survives_broken_indicator_data(tmp_path):
@@ -115,11 +115,9 @@ def test_plot_setup_does_not_mutate_row(tmp_path):
            "stop": 104.0, "target_1h": 98.0, "target_15h": 96.0, "exchange": "binance"}
     before = dict(row)
     scan_15m.plot_setup(df, row, tmp_path / "c3.png")
-    # display-only neck fields may be added; signal levels and indices must not change
-    core = {k: v for k, v in row.items()
-            if not k.startswith("neck_") and not k.startswith("prop_")
-            and not k.startswith("fib_") and not k.startswith("dual_neck_")}
-    assert core == before
+    # display-only annotation fields may be added; original signal levels and indices must not change
+    for k, v in before.items():
+        assert row[k] == v, k
     assert "neck_s2" in row and "neck_class_cn" in row and "neck_angle_deg" in row
     assert "prop_text" in row and "prop_class_cn" in row
     assert "fib_ext" in row and "fib_text" in row
@@ -152,8 +150,8 @@ def test_plot_setup_draws_bollinger_and_volume(tmp_path, monkeypatch):
         return orig_close(fig)
     monkeypatch.setattr(scan_15m.plt, "close", spy_close)
     scan_15m.plot_setup(df, dict(row), tmp_path / "bb.png")
-    assert any("BB20" in l for l in seen["labels"])
-    assert "MA20" in seen["labels"]
+    # 2026-12-01 主决策图：布林带不画在主图；成交量柱仍保留。bollinger() 公式另测。
+    assert not any("BB20" in str(l) for l in seen["labels"])
     assert seen["vol_bars"] > 100
 
 
@@ -229,8 +227,10 @@ def test_plot_setup_records_visual_neck_angle(tmp_path, monkeypatch):
     assert row["neck_class_cn"] in {"下斜", "平", "上翘"}
     assert row["neck_s2"] is not None
     blob = "\n".join(captured["texts"])
-    assert "颈线 s2=" in blob and "图上约" in blob
-    assert row["neck_class_cn"] in blob
+    # 主决策图右端只标标准夹角「颈线 ±x.x°」，不再铺 s2 /「图上约」长文。
+    assert "颈线 s2=" not in blob and "图上约" not in blob
+    assert "颈线" in blob
+    assert row["neck_angle_deg"] is not None
 
 
 
@@ -306,6 +306,8 @@ def test_plot_setup_draws_prop_text(tmp_path, monkeypatch):
     monkeypatch.setattr(plt.Figure, "savefig", spy)
     scan_15m.plot_setup(df, row, tmp_path / "prop.png")
     blob = "\n".join(captured["texts"])
-    assert row["prop_text"] and row["prop_text"] in blob
-    assert "左肩跨度" in blob
-    assert "颈线 s2=" in blob  # still on the line above
+    # 比例字段仍写回 row；主决策图不再铺比例长文 / s2 长文。
+    assert row["prop_text"] and "左肩跨度" in row["prop_text"]
+    assert row["prop_text"] not in blob
+    assert "颈线 s2=" not in blob
+    assert "左肩" in blob and "头" in blob and "右肩" in blob

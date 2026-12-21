@@ -78,7 +78,6 @@ def test_binance_fetch_refuses_non_trading_without_spot_fallback(monkeypatch):
     import binance_data as BD
     CTF = _fake_maps(monkeypatch, {"MOVRUSDT": False, "BTCUSDT": True}, {})
     called = []
-    monkeypatch.setattr(BD, "_spot", lambda *a, **k: called.append("spot"))
     monkeypatch.setattr(BD, "_fapi", lambda *a, **k: called.append("fapi"))
     with pytest.raises(BD.SourceUnavailable):
         BD.fetch("MOVRUSDT", "15m", 10)

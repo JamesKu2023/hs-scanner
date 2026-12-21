@@ -42,7 +42,6 @@ def _reset_bd(monkeypatch):
     monkeypatch.setitem(BD.STATE, "fapi_blocked", False)
     monkeypatch.setitem(BD.STATE, "fapi_www_blocked", False)
     BD.SOURCE_BY_SYMBOL.clear()
-    BD.NO_SPOT.clear()
     monkeypatch.delenv("HS_BINANCE_SOURCE", raising=False)
     monkeypatch.delenv("HS_SIM_FAPI_451", raising=False)
     monkeypatch.delenv("HS_SIM_FAPI_WWW_451", raising=False)
@@ -68,7 +67,6 @@ def test_dual_binance_futures_outage_uses_okx_even_if_in_okx_pool(monkeypatch):
         raise AssertionError(f"unexpected HTTP {url}")
 
     monkeypatch.setattr(BD.SESSION, "get", boom_get)
-    monkeypatch.setattr(BD, "_spot", lambda *a, **k: pytest.fail("must not request spot klines"))
     monkeypatch.setattr(BD, "okx_pool_set", lambda: {"BTC-USDT-SWAP"})
     import okx_market
     monkeypatch.setattr(okx_market, "fetch_okx_klines",
@@ -89,7 +87,6 @@ def test_dual_binance_and_okx_failure_raises_without_spot(monkeypatch):
         raise AssertionError(f"unexpected HTTP {url}")
 
     monkeypatch.setattr(BD.SESSION, "get", boom_get)
-    monkeypatch.setattr(BD, "_spot", lambda *a, **k: pytest.fail("must not request spot klines"))
     import okx_market
 
     def no_okx(*a, **k):
@@ -105,7 +102,6 @@ def test_dual_binance_and_okx_failure_raises_without_spot(monkeypatch):
 
 def test_explicit_spot_mode_is_rejected(monkeypatch):
     monkeypatch.setenv("HS_BINANCE_SOURCE", "spot")
-    monkeypatch.setattr(BD, "_spot", lambda *a, **k: pytest.fail("spot mode must not fetch spot klines"))
     with pytest.raises(BD.SourceUnavailable):
         BD.fetch("BTCUSDT", "15m", 10)
 

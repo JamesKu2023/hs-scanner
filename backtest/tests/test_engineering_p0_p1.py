@@ -208,6 +208,31 @@ def test_ihs_live_verify_redraw_failure_does_not_mark_verified(monkeypatch):
     assert kept == []
 
 
+def test_short_live_verify_chart_spec_failure_logs_and_drops(monkeypatch):
+    idx = pd.date_range("2026-12-01", periods=130, freq="15min", tz="UTC")
+    df = pd.DataFrame({
+        "open_time": (idx.asi8 // 10**6), "open": 1.0, "high": 1.1, "low": 0.9,
+        "close": 1.0, "volume": 10.0, "dt": idx, "atr": 0.01,
+    })
+    monkeypatch.setattr(CLV, "live_frames", lambda *a, **k: (df, df))
+    import scan_15m as SC
+    monkeypatch.setattr(SC, "scan_symbol", lambda *a, **k: ([{
+        "H_time": "2026-12-01 00:00", "status": "可入场", "symbol": "BTCUSDT",
+        "L": 1, "H": 2, "R": 3, "lt": 1, "rt": 3, "y1": 1.0, "y2": 1.0,
+    }], df))
+    monkeypatch.setattr(SC, "plot_setup", lambda *a, **k: None)
+    monkeypatch.setattr(SC, "chart_spec", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("spec fail")))
+    logs = []
+    kept = CLV.verify_short_candidates([{
+        "exchange": "binance", "symbol": "BTCUSDT", "timeframe": "15m",
+        "H_time": "2026-12-01 00:00", "status": "可入场",
+    }], log=logs.append)
+    assert kept == []
+    blob = "\n".join(str(x) for x in logs)
+    assert "chart_spec failed" in blob
+    assert "spec fail" in blob
+
+
 def test_webhook_retries_429_and_5xx(monkeypatch):
     monkeypatch.setattr(SR, "push_disabled", lambda: False)
     monkeypatch.setattr(SR, "webhook_key_or_none", lambda: "k")
@@ -288,14 +313,8 @@ def test_ensure_core_pool_does_not_call_spot_fallback(monkeypatch, tmp_path):
     monkeypatch.setattr(SR, "POOL_PATH", pool)
     monkeypatch.setattr(SR, "POOL_MAX_AGE_SEC", 1)
     monkeypatch.setattr(SR.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fapi down")))
-    called = {"spot": 0}
-
-    def boom(*a, **k):
-        called["spot"] += 1
-        raise AssertionError("spot pool fallback must not run")
-
     import binance_data as BD
-    monkeypatch.setattr(BD, "build_pool_from_spot", boom)
+    assert not hasattr(BD, "build_pool_from_spot")
+    assert not hasattr(BD, "_spot")
     SR._CORE_POOL_READY = False
     SR.ensure_core_pool()
-    assert called["spot"] == 0

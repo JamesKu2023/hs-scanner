@@ -2271,10 +2271,8 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
         import candle_pattern_labels as CPL
         # 补 p0 / break_i 供标注
         if row.get("p0") is None and (adv or {}).get("p0") is not None:
-            row = dict(row)
             row["p0"] = int(adv["p0"])
         if row.get("break_i") is None and (adv or {}).get("break_i") is not None:
-            row = dict(row)
             row["break_i"] = int(adv["break_i"])
         CPL.annotate_row_candle_patterns(row, df15)
         CPL.draw_labels_on_ax(ax, df15, row, font=FONT, zorder=8)
