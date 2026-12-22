@@ -2918,6 +2918,67 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|e4809ce4780ca194114cf864": {
+   "at": "2026-12-22T13:36:27+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_e4809ce4780ca194114cf864.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true,
+   "source_event_id": "evt-31a28267a4b0b1c4853bd19a59b25f5f1488b0fb7187d4d2e37a2efc9f1773b9",
+   "notification_id": "notification-9cea927d5b0fa19f35813d1b2ac5946b",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:36:42+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|c264a073e219837ab8665701": {
+   "at": "2026-12-22T13:36:27+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_c264a073e219837ab8665701.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": false,
+   "source_event_id": "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6",
+   "notification_id": "notification-b816747a3d2803ecd12d78a02c9874d1",
+   "cross_exchange_merged_into": "stage|stage_rs_reclaim_exit|e4809ce4780ca194114cf864",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|ac086c59f2d966060ddbc852": {
+   "at": "2026-12-22T13:36:27+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_ac086c59f2d966060ddbc852.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-56c94a03596a505e153365d1f911b1d1dc4c37897c9c0c49952f2fd61bd4d355",
+   "notification_id": "notification-f0f4a846962b7e672e48d82348f609f7",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:36:42+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|b8d785ed8058dc44969f8d5d": {
+   "at": "2026-12-22T13:36:27+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_b8d785ed8058dc44969f8d5d.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true,
+   "source_event_id": "evt-832b5eafcd297e98a0f659cc34a774a4a4f32f28444775eb398b4963316c38ba",
+   "notification_id": "notification-d6a0bdc66e5b2d43216e172df87378c2",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:36:43+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|f41db1d3a3f6f3104dc5e88c": {
+   "at": "2026-12-22T13:36:27+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_f41db1d3a3f6f3104dc5e88c.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": false,
+   "source_event_id": "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226",
+   "notification_id": "notification-2ba6466abbe51fb97f98f2087a0528f1",
+   "cross_exchange_merged_into": "stage|stage_rs_reclaim_exit|b8d785ed8058dc44969f8d5d",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
   }
  },
  "tickets": {
@@ -3816,7 +3877,14 @@
    "ltf_neck_reclaim_close_ms": 1797917700000,
    "ltf_neck_reclaim_bar": "12-22 13:30",
    "t85_rs_reject_emitted": true,
-   "t85_rs_reject_bar": "12-22 13:30"
+   "t85_rs_reject_bar": "12-22 13:30",
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "no_more_entry": true,
+   "closed_at_ms": 1797917792506,
+   "terminal_at": "2026-12-22T13:36:33+08:00"
   },
   "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6": {
    "t57b_stages": {
@@ -3885,7 +3953,14 @@
    "ltf_neck_reclaim_close_ms": 1797917700000,
    "ltf_neck_reclaim_bar": "12-22 13:30",
    "t85_rs_reject_emitted": true,
-   "t85_rs_reject_bar": "12-22 13:30"
+   "t85_rs_reject_bar": "12-22 13:30",
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "no_more_entry": true,
+   "closed_at_ms": 1797917794551,
+   "terminal_at": "2026-12-22T13:36:35+08:00"
   },
   "evt-1f8ef07a93ff53d4d67cd96f5aba979a6310af7464002964f8bdd139fc6b62d3": {
    "t57b_stages": {
@@ -4101,7 +4176,10 @@
     "last_severity": 3,
     "last_rule": "ltf_single_close_beyond_reclaim",
     "last_vol_expand": true
-   }
+   },
+   "rs_intrabar_pierce_bars": [
+    "1797917700000"
+   ]
   },
   "evt-b4e3e6c3c40000fd3915ab0879cf95a6d199a673dcb627bf96b82d77c55541c3": {
    "t57b_stages": {
@@ -4376,7 +4454,14 @@
     "1797917400000"
    ],
    "t85_rs_strong_vol_warned": true,
-   "t85_rs_strong_vol_bar": "12-22 13:25"
+   "t85_rs_strong_vol_bar": "12-22 13:25",
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "no_more_entry": true,
+   "closed_at_ms": 1797917798259,
+   "terminal_at": "2026-12-22T13:36:38+08:00"
   },
   "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226": {
    "valid_break_confirmed": true,
@@ -4453,7 +4538,14 @@
     "1797917700000"
    ],
    "t85_rs_strong_vol_warned": true,
-   "t85_rs_strong_vol_bar": "12-22 13:25"
+   "t85_rs_strong_vol_bar": "12-22 13:25",
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "no_more_entry": true,
+   "closed_at_ms": 1797917800352,
+   "terminal_at": "2026-12-22T13:36:41+08:00"
   },
   "evt-e887c4340ef2cf3763f68796dd9e46ecc9106c5d42d4f59d40a7fa9368c97361": {
    "t57b_stages": {},
@@ -6806,6 +6898,36 @@
    "at": "2026-12-22T13:35:07+08:00",
    "key": "stage|stage_rs_intrabar_pierce_alert|3e9d98ef12610ff8e05b12fc",
    "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
+  },
+  "ihs-long|binance|1000SHIBUSDT|15m|long|1797884100000|1797906600000|1797903000000|stage_rs_reclaim_exit|1797916892506": {
+   "at": "2026-12-22T13:36:27+08:00",
+   "key": "stage|stage_rs_reclaim_exit|e4809ce4780ca194114cf864",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true
+  },
+  "ihs-long|okx|SHIB-USDT-SWAP|15m|long|1797884100000|1797906600000|1797903000000|stage_rs_reclaim_exit|1797916894551": {
+   "at": "2026-12-22T13:36:27+08:00",
+   "key": "stage|stage_rs_reclaim_exit|c264a073e219837ab8665701",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true
+  },
+  "ihs-long|binance|ETCUSDT|15m|long|1797884100000|1797905700000|1797903000000|stage_rs_intrabar_pierce_alert|1797916896798": {
+   "at": "2026-12-22T13:36:27+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|ac086c59f2d966060ddbc852",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
+  },
+  "ihs-long|binance|DOGEUSDT|15m|long|1797884100000|1797908400000|1797903000000|stage_rs_reclaim_exit|1797916898259": {
+   "at": "2026-12-22T13:36:27+08:00",
+   "key": "stage|stage_rs_reclaim_exit|b8d785ed8058dc44969f8d5d",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true
+  },
+  "ihs-long|okx|DOGE-USDT-SWAP|15m|long|1797884100000|1797908400000|1797903000000|stage_rs_reclaim_exit|1797916900352": {
+   "at": "2026-12-22T13:36:27+08:00",
+   "key": "stage|stage_rs_reclaim_exit|f41db1d3a3f6f3104dc5e88c",
+   "kind": "stage_rs_reclaim_exit",
    "push": true
   }
  },
