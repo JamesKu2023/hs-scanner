@@ -2992,6 +2992,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_retest_success_exit|569c30bb17d28d7a20438f88": {
+   "at": "2026-12-22T13:46:15+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_retest_success_exit_569c30bb17d28d7a20438f88.json",
+   "kind": "stage_retest_success_exit",
+   "push": true,
+   "source_event_id": "evt-56c94a03596a505e153365d1f911b1d1dc4c37897c9c0c49952f2fd61bd4d355",
+   "notification_id": "notification-76844c1829f1e18684031f307fd54fd6",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:46:24+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -4110,7 +4123,7 @@
    "left_recorded": true,
    "post_neck_extreme": 4.862,
    "post_neck_extreme_bar": "12-22 12:15",
-   "retest_final": "回攻失败（未到颈线） → 回攻失败（未到颈线） → 回攻进行中/未决（窗口结束）",
+   "retest_final": "回攻失败（未到颈线） → 回攻失败（未到颈线） → 回攻成功",
    "hv_warn_bars": [
     "12-22 12:15",
     "12-22 13:15"
@@ -4197,8 +4210,12 @@
    "closed": true,
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "rs_reclaim_failed",
-   "closed_at_ms": 1797917843025,
-   "terminal_at": "2026-12-22T13:37:23+08:00"
+   "closed_at_ms": 1797918000000,
+   "terminal_at": "2026-12-22T13:46:23+08:00",
+   "t85_ltf_reclaim_emitted": true,
+   "ltf_neck_reclaim_confirmed": true,
+   "ltf_neck_reclaim_close_ms": 1797918000000,
+   "ltf_neck_reclaim_bar": "12-22 13:35"
   },
   "evt-b4e3e6c3c40000fd3915ab0879cf95a6d199a673dcb627bf96b82d77c55541c3": {
    "t57b_stages": {
@@ -6953,6 +6970,12 @@
    "at": "2026-12-22T13:37:21+08:00",
    "key": "stage|stage_rs_reclaim_exit|84ddf7e8fca85c644b101d0c",
    "kind": "stage_rs_reclaim_exit",
+   "push": true
+  },
+  "ihs-long|binance|ETCUSDT|15m|long|1797884100000|1797905700000|1797903000000|stage_retest_success_exit|1797917400000": {
+   "at": "2026-12-22T13:46:15+08:00",
+   "key": "stage|stage_retest_success_exit|569c30bb17d28d7a20438f88",
+   "kind": "stage_retest_success_exit",
    "push": true
   }
  },
