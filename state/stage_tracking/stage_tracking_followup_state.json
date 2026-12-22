@@ -1403,6 +1403,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_high_vol_up_warn|28d5ef88e9a397cbd50c7684": {
+   "at": "2026-12-22T08:00:35+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_28d5ef88e9a397cbd50c7684.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": true,
+   "source_event_id": "evt-6e8ad5d90d7250dacb36ad64441357861b1aa18d75e017e2729e583d9f613aee",
+   "notification_id": "notification-236b0e087554514a11a5b5d0bcf6459c",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T08:00:41+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -1554,7 +1567,7 @@
    "first_entry_close_ms": 1797624000000,
    "post_neck_extreme": 0.7729,
    "post_neck_extreme_bar": "12-19 04:00",
-   "retest_final": "回攻触及后回落（仅影线触及、未收盘站上，薄弱回落） → 回攻失败（未到颈线） → 回攻失败（未到颈线）",
+   "retest_final": "回攻触及后回落（仅影线触及、未收盘站上，薄弱回落） → 回攻失败（未到颈线） → 回攻失败（未到颈线） → 未到颈线反弹进行中/未决（窗口结束）",
    "hv_warn_bars": [],
    "t57b_stages": {
     "15": {
@@ -2127,7 +2140,9 @@
    "post_neck_extreme": 3.8484999999999996,
    "post_neck_extreme_bar": "12-22 04:30",
    "retest_final": "回攻失败 → 未到颈线反弹进行中/未决（窗口结束）",
-   "hv_warn_bars": [],
+   "hv_warn_bars": [
+    "12-22 07:45"
+   ],
    "t85_start_episodes": [
     "1"
    ],
@@ -3090,6 +3105,12 @@
    "at": "2026-12-22T05:46:12+08:00",
    "key": "stage|neckline_retest_failure|9c2de6cbc95ea9a56b5acfe0",
    "kind": "neckline_retest_failure",
+   "push": true
+  },
+  "ihs-long|okx|PIEVERSE-USDT-SWAP|15m|long|1797867000000|1797884100000|1797878700000|stage_high_vol_up_warn|1797896700000": {
+   "at": "2026-12-22T08:00:35+08:00",
+   "key": "stage|stage_high_vol_up_warn|28d5ef88e9a397cbd50c7684",
+   "kind": "stage_high_vol_up_warn",
    "push": true
   }
  },
