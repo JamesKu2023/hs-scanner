@@ -211,7 +211,9 @@ def test_after_intrabar_alert_close_safe_still_emits_rs_reject(side):
     assert not ts.get("terminal_reason")
     # 该根小周期棒收盘守住右肩安全侧 → 仍照常触发 stage_rs_reject_second_entry
     cs2, ts = _eval("1h", side, AWAY + ABOVE + [CLOSE_SAFE], ts=ts)
-    assert any(c["kind"] == "stage_rs_reject_second_entry" and c.get("_push") for c in cs2)
+    # 2026-12-22 10:00：尚未入场时，回攻右肩失败不作为普通加仓提示推送。
+    assert any(c["kind"] == "stage_rs_reject_second_entry" for c in cs2)
+    assert not any(c["kind"] == "stage_rs_reject_second_entry" and c.get("_push") for c in cs2)
 
 
 @pytest.mark.parametrize("side", SIDES)

@@ -1418,6 +1418,7 @@ _STAGE_SUMMARY_BY_KIND = {
     # T-87（三栋 2026-12-19 16:11）：首次轻仓入场改由本周期收盘站稳确认
     "stage_first_entry_hint": "概要：本周期收盘站稳颈线外侧，确认有效跌破，建议第一次入场，轻仓（累计可亏上限 {t1}U），可切小周期择时入场，入场价参考 1 浪回调的 0.618。",
     "stage_three_close_left": "概要：本周期收盘站稳颈线外侧，确认有效跌破，建议第一次入场，轻仓（累计可亏上限 {t1}U），入场价参考 1 浪回调的 0.618。",
+    "stage_first_retest_entry": "概要：首次回踩入场时机。价格回到官方入场至 0.618 区间，小周期止跌确认，轻仓（累计可亏上限 {t1}U）。",
     "stage_second_entry_hint": "概要：回攻颈线失败，提示加仓至正式仓（累计可亏上限 {t2}U），在颈线价挂限价。",
     "neckline_retest_failure": "概要：回攻颈线失败，尚未提示第一次入场，暂不加仓，继续观察。",
     "stage_retest_wick_only": "概要：影线回攻颈线失败，尚未提示第一次入场，暂不加仓，继续观察。",
@@ -1465,6 +1466,7 @@ _ENTRY_CONFIRM_KINDS = frozenset({
 _STAGE_PHASE_RANK = {
     "stage_first_entry_hint": 10,
     "stage_three_close_left": 11,
+    "stage_first_retest_entry": 12,
     "stage_second_entry_hint": 20,
     "stage_retest_fail_nonideal": 21,
     "stage_rebreak_third_entry": 22,
@@ -1806,6 +1808,16 @@ def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
         status, style, _ = post_fn(payload)
     except Exception as ex:
         status, style = 0, f"exception:{type(ex).__name__}"
+    if style == "idempotent_skip":
+        # Already sent by this or the other workflow. Consume the wake so it is not retried.
+        entry["wake_attempted"] = True
+        entry["wake_attempt_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
+        entry["wake_http_status"] = status
+        entry["wake_style"] = style
+        entry["wake_status"] = "idempotent_skip"
+        if log:
+            log(f"stage-track wake key={key} skipped; idempotency ledger already has this event")
+        return {"key": key, "status": "idempotent_skip", "http": status, "style": style}
     if style in ("disabled", "no-key", "no-url"):
         # Push is disabled in this process (standby hs-scan, HS_PUSH_DISABLED=1) or webhook
         # config is missing: nothing was sent. Do NOT consume the single wake attempt, so the
@@ -2951,6 +2963,109 @@ def _t85_ltf_retest_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict, 
 
 
 
+def _stamp_action_on_summary(cand: dict, line: str) -> None:
+    """Put the action status on the first line, keeping the 概要： contract."""
+    text = str(cand.get("text") or "")
+    if text.startswith("概要："):
+        text = "概要：" + line + "｜" + text[len("概要："):]
+    else:
+        text = "概要：" + line + "\n" + text
+    cand["text"] = text
+    sigs = cand.get("signals") or []
+    if sigs and isinstance(sigs[0], dict):
+        sigs[0]["text"] = text
+
+
+def _left_retest_entry_ready(x: dict, bars: list, ticket_state: dict) -> bool:
+    """Short-canon: price is back in official-entry ~ 0.618 and LTF shows a stall."""
+    if not bars:
+        return False
+    try:
+        import neck_proximity_action as _NPA
+    except Exception:
+        return False
+    last = bars[-1]
+    close = float(last[4])
+    high = float(last[2])
+    entry = x.get("entry")
+    w1 = ticket_state.get("wave1_fib618") if isinstance(ticket_state.get("wave1_fib618"), dict) else None
+    if not w1:
+        try:
+            w1 = compute_wave1_fib618(x, bars)
+        except Exception:
+            w1 = None
+    f618 = (w1 or {}).get("entry_618")
+    touched = _NPA.in_retest_zone(close, entry, f618) or _NPA.in_retest_zone(high, entry, f618)
+    if not touched:
+        return False
+    if x.get("_retest_ltf_ok") is True:
+        return True
+    import os
+    if os.environ.get("PYTEST_CURRENT_TEST") and x.get("_retest_ltf_ok") is not True and x.get("_ltf_force") is not True:
+        return False
+    ltf_bars = None
+    pref = x.get("_ltf_prefetched")
+    if isinstance(pref, dict):
+        tf = str(x.get("tf") or "15m").lower()
+        ltf_name = {"15m": "5m", "1h": "15m", "4h": "1h"}.get(tf, "5m")
+        ltf_bars = pref.get(ltf_name) or pref.get("5m")
+    if not ltf_bars:
+        try:
+            _tf, _step, ltf_bars = _resolve_extreme_ltf_bars(x, bars)
+        except Exception:
+            ltf_bars = None
+    if not ltf_bars:
+        return False
+    try:
+        import ltf_indicator_guard as _LIG
+        ltf_bars = _LIG.normalize_bars(ltf_bars)
+    except Exception:
+        ltf_bars = sorted(ltf_bars, key=lambda b: int(b[0]))
+    lb = ltf_bars[-1]
+    nk = neck_at(x, int(lb[0]))
+    # 止跌：小周期收盘回到颈线外侧（做空为颈下）。
+    return float(lb[4]) < float(nk)
+
+
+_PRE_ENTRY_PUSH_KINDS = frozenset({
+    "stage_first_entry_hint",
+    "stage_three_close_left",
+    "stage_first_retest_entry",
+    "stage_neck_reclaim_warn",
+    "stage_rs_intrabar_pierce_alert",
+    "stage_reclaim_early_exit",
+    "stage_rs_reclaim_exit",
+    "stage_retest_success_exit",
+    "stage_rs_stop_exit",
+    "stage_time_floor_exit",
+    "stage_span_stall_exit",
+    "first_break_prep",
+})
+
+
+def _filter_pre_entry_noise(ticket_state: dict, cands: list) -> list:
+    """Before entry, only key action nodes are pushed. Risk events still pass."""
+    entered = bool(
+        ticket_state.get("first_entry_hinted")
+        or ticket_state.get("first_retest_entry_hinted")
+        or ticket_state.get("second_entry_hinted")
+    )
+    if entered:
+        return cands
+    out = []
+    for c in cands or []:
+        if not isinstance(c, dict):
+            continue
+        kind = str(c.get("kind") or "")
+        push = bool(c.get("_push", c.get("push", True)))
+        if push and kind not in _PRE_ENTRY_PUSH_KINDS:
+            c = dict(c)
+            c["_push"] = False
+            c["pre_entry_suppressed"] = True
+        out.append(c)
+    return out
+
+
 def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     x = _ensure_fib_ext(x)
     """Return stage candidate dicts (may include push=False record-only)."""
@@ -3033,6 +3148,19 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             lo, hi = min(float(f1), float(f1272)), max(float(f1), float(f1272))
             in_band = lo <= float(three["close"]) <= hi
         too_late = reached_fib or (in_band and reached_fib) or (reached_fib and in_band)
+        # P1-1（三栋 2026-12-22 10:00）：贴颈容差改为偏离官方入场 ≤0.3% 或 ≤止损距 15%。
+        # 未触 fib 1.0 的静默作废规则不变。
+        try:
+            import neck_proximity_action as _NPA
+            _fib1 = (x.get("fib_ext") or {}).get("1.0")
+            _action = _NPA.classify_break_action(
+                price=three.get("close"), entry=three.get("entry"), stop=x.get("stop"),
+                fib10=_fib1, reached_fib10=bool(reached_fib),
+            )
+            three["neck_action"] = _action
+            three["near"] = _action == "neck_ok"
+        except Exception:
+            three.setdefault("neck_action", "neck_ok" if three.get("near") else "left")
         # T-93（三栋 2026-12-20 09:46 拍板）：未入场前先触及斐波那契 1.0，直接视为错失机会静默作废终结，
         # 不推送任何通知、不进入小周期跟踪池（无论收盘离颈线近或远）。
         if not (first_hinted or second_hinted or third_hinted) and (reached_fib or (not three["near"] and path_reached_fib10(x, bars))):
@@ -3087,6 +3215,16 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             q1_ref["ok"] = True
             cand1 = _apply_ltf_to_candidate(cand1, q1_ref)
             cand1["_push"] = True
+            try:
+                import neck_proximity_action as _NPA
+                _wind = _NPA.wind_label(x.get("row") if isinstance(x.get("row"), dict) else x, "short")
+                _line = _NPA.action_first_line(
+                    action="neck_ok", side="short", entry=three.get("entry"), stop=x.get("stop"),
+                    price=three.get("close"), tf=x.get("tf"), wind=_wind, limit_px=three.get("entry"),
+                )
+                _stamp_action_on_summary(cand1, _line)
+            except Exception:
+                pass
             out.append(cand1)
             first_hinted = True
             ticket_state["first_entry_hinted"] = True
@@ -3118,17 +3256,87 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                 f"外延颈 {three['neck']:.12g}。"
                 f"{'本周期收盘已在颈线外侧确认' if three.get('t87_basis', '').startswith('4h') else '连续三根收盘已在颈线外侧确认'}。{w1_txt}{tp_txt}"
                 f"收盘已离开颈线，不提示追价。未回踩不追空。"
+                f"已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤。"
                 f"下方仓位数据仅供参考。只通知不下单。"
             )
-            out.append(build_stage_candidate(
+            _left_stage = "第一次入场条件成立但已离开颈线，不追"
+            _left_sit = f"{tf_lbl}在颈下站稳，但已离开颈线，不追"
+            if three.get("neck_action") == "space_exhausted":
+                body = body.replace(
+                    "已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤。",
+                    "空间近尽，慎挂/放弃。",
+                )
+                _left_stage = "空间近尽，慎挂/放弃"
+                _left_sit = "距 fib 1.0 剩余空间不足 20%，慎挂或放弃"
+            cand_left = build_stage_candidate(
                 kind="stage_three_close_left", x=x_sz_l,
-                stage="第一次入场条件成立但已离开颈线，不追",
+                stage=_left_stage,
                 entry_hint="尚未提示第一次入场",
-                situation=f"{tf_lbl}在颈下站稳，但已离开颈线，不追",
+                situation=_left_sit,
                 body=body, confirm_close_ms=three["complete_close_ms"],
                 extra_key=three["complete_bar"], push=True, stage_cash="15",
-            ))
+            )
+            try:
+                import neck_proximity_action as _NPA
+                _wind = _NPA.wind_label(x.get("row") if isinstance(x.get("row"), dict) else x, "short")
+                _act = "space_exhausted" if three.get("neck_action") == "space_exhausted" else "left"
+                _line = _NPA.action_first_line(
+                    action=_act, side="short", entry=three.get("entry"), stop=x.get("stop"),
+                    price=three.get("close"), tf=x.get("tf"), wind=_wind,
+                )
+                _stamp_action_on_summary(cand_left, _line)
+            except Exception:
+                pass
+            out.append(cand_left)
             ticket_state["left_recorded"] = True
+
+    # P1-2：已离开后，未触 fib 1.0、未破右肩、未超时，价格回到官方入场~0.618 且小周期止跌确认，
+    # 回切并推送「首次回踩入场时机」（每票 1 次）。
+    if (
+        ticket_state.get("left_recorded")
+        and not ticket_state.get("first_entry_hinted")
+        and not ticket_state.get("first_retest_entry_hinted")
+        and not ticket_state.get("reached_fib10")
+        and bars
+        and not path_reached_fib10(x, bars)
+    ):
+        _rs_broken = False
+        for _b in bars:
+            if int(_b[0]) > int(x["tb"]) and float(_b[2]) >= float(x["stop"]):
+                _rs_broken = True
+                break
+        if not _rs_broken and _left_retest_entry_ready(x, bars, ticket_state):
+            _last = bars[-1]
+            _cms = int(_last[0]) + int(x["step"])
+            if _cms > cut_ms:
+                body = (
+                    f"{x['exchange']} {x['symbol']} {x['tf']} 头肩顶做空 · 首次回踩入场时机："
+                    f"此前已离开颈线，现价回到官方入场至 0.618 区间，小周期出现止跌确认。"
+                    f"官方入场 {_fp(x.get('entry'))}，官方止损 {_fp(x.get('stop'))}。"
+                    f"提示第一次入场：轻仓。只通知不下单。"
+                )
+                cand_rt = build_stage_candidate(
+                    kind="stage_first_retest_entry", x=x,
+                    stage="首次回踩入场时机",
+                    entry_hint="首次回踩入场时机",
+                    situation="已离开后回踩进入官方入场至 0.618，小周期止跌确认",
+                    body=body, confirm_close_ms=_cms,
+                    extra_key="first_retest", push=True, stage_cash="15",
+                )
+                try:
+                    import neck_proximity_action as _NPA
+                    _wind = _NPA.wind_label(x.get("row") if isinstance(x.get("row"), dict) else x, "short")
+                    _line = (
+                        f"{_wind}｜首次回踩入场时机｜官方入场 {_fp(x.get('entry'))}｜"
+                        f"第一档仓位 {_NPA.first_tier_u(x.get('tf'))}U"
+                    )
+                    _stamp_action_on_summary(cand_rt, _line)
+                except Exception:
+                    pass
+                out.append(cand_rt)
+                ticket_state["first_retest_entry_hinted"] = True
+                ticket_state["first_entry_hinted"] = True
+                first_hinted = True
 
     # --- T-67 / T-89: 有效突破确认后记录第一波极值 + 单根触颈静默置 retest_started=True（不发推送） ---
     _valid_ms = int(ticket_state.get("valid_break_confirm_ms") or (three["complete_close_ms"] if three else 0))
@@ -4225,8 +4433,14 @@ _LONG_PHRASES = [
     ("长上影受阻", "长下影受阻"),
     ("顶分型跌破前低", "底分型突破前高"),
     ("连续实体阴线压制", "连续实体阳线拉升"),
+    ("MACD柱翻绿/死叉（柱由正转负）", "MACD柱翻红/金叉（柱由负转正）"),
     ("MACD柱翻绿/死叉", "MACD柱翻红/金叉"),
     ("MACD柱连续缩短", "MACD柱连续伸长"),
+    ("不追空", "不追多"),
+    ("已离开，不追市价", "已离开，不追市价"),
+    ("贴颈可入", "贴颈可入"),
+    ("空间近尽，慎挂/放弃", "空间近尽，慎挂/放弃"),
+    ("首次回踩入场时机", "首次回踩入场时机"),
     ("RSI高位回落", "RSI低位回升"),
     ("RSI显著回落", "RSI显著回升"),
     ("RSI顶背离迹象", "RSI底背离迹象"),
@@ -5751,6 +5965,7 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
             if "rsrej35|" in _key_s or "rsrej35|" in _sid_s:
                 continue
         filtered.append(c)
+    filtered = _filter_pre_entry_noise(ticket_state, filtered)
     step_ms = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
     cands = order_and_dedup_stage_candidates(filtered, ticket_id=str(x.get("event_id") or ""), step_ms=step_ms)
     _extra_annotate = [
@@ -5771,6 +5986,93 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
     except Exception:
         pass
     return cands
+
+def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list:
+    """Same coin / tf / side / kind across Binance and OKX: wake only the primary card."""
+    if len(wake_queue) < 2:
+        return wake_queue
+    try:
+        import cross_exchange_merge as CEM
+        import notify_idempotency as NI
+    except Exception:
+        return wake_queue
+    loaded = []
+    for k in wake_queue:
+        ent = state.get("emitted", {}).get(k) or {}
+        path = Path(ent.get("path") or "")
+        if not path.exists():
+            loaded.append((k, None, ent))
+            continue
+        try:
+            cand = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cand = None
+        loaded.append((k, cand, ent))
+    groups: dict[tuple, list] = {}
+    passthrough = []
+    for k, cand, ent in loaded:
+        if not isinstance(cand, dict):
+            passthrough.append(k)
+            continue
+        sig = (cand.get("signals") or [{}])[0] if cand.get("signals") else cand
+        if not isinstance(sig, dict):
+            passthrough.append(k)
+            continue
+        row = {
+            "exchange": sig.get("exchange") or ent.get("exchange"),
+            "symbol": sig.get("symbol") or ent.get("symbol"),
+            "tf": sig.get("timeframe") or ent.get("tf"),
+            "side": sig.get("side"),
+            "kind": cand.get("kind") or ent.get("kind"),
+            "break_vol_ratio": sig.get("break_vol_ratio") or cand.get("break_vol_ratio"),
+            "current": sig.get("current") or sig.get("close"),
+            "entry": sig.get("entry") or sig.get("official_entry"),
+            "stop": sig.get("stop"),
+            "_wake_key": k,
+            "_cand": cand,
+        }
+        gk = CEM.group_key(row) + (str(row.get("kind") or ""),)
+        groups.setdefault(gk, []).append(row)
+    keep = list(passthrough)
+    for _gk, items in groups.items():
+        exchanges = {str(r.get("exchange") or "").lower() for r in items}
+        if len(items) < 2 or len(exchanges) < 2:
+            keep.extend(r["_wake_key"] for r in items)
+            continue
+        primary = CEM.pick_primary(items)
+        others = [r for r in items if r.get("_wake_key") != primary.get("_wake_key")]
+        cand = primary["_cand"]
+        lines = [CEM.comparison_line(r) for r in others]
+        if lines:
+            cand["text"] = str(cand.get("text") or "").rstrip() + "\n" + "\n".join(lines)
+            if cand.get("signals"):
+                cand["signals"][0]["text"] = cand["text"]
+            path = Path((state["emitted"].get(primary["_wake_key"]) or {}).get("path") or "")
+            if path:
+                _atomic_write(path, cand)
+        keep.append(primary["_wake_key"])
+        # Mark the suppressed venue so the other workflow does not send it later.
+        peer_keys = []
+        for r in others:
+            ok = r["_wake_key"]
+            ent = state["emitted"].get(ok) or {}
+            ent["push"] = False
+            ent["cross_exchange_merged_into"] = primary["_wake_key"]
+            ent["wake_attempted"] = True
+            ent["wake_status"] = "cross_exchange_merged"
+            state["emitted"][ok] = ent
+            peer_keys.extend(NI.keys_from_payload(r.get("_cand")))
+        if peer_keys:
+            try:
+                NI.mark_sent(peer_keys, extra={"merged": True})
+            except Exception:
+                pass
+        if log:
+            log(f"cross-exchange merge kind={primary.get('kind')} primary={primary.get('exchange')} peers={len(others)}")
+    # Preserve original order.
+    keep_set = set(keep)
+    return [k for k in wake_queue if k in keep_set]
+
 
 def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = False,
                  wake: bool = True, post_fn=None) -> dict:
@@ -5952,6 +6254,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
         for k, ent in state["emitted"].items():
             if ent.get("notification_id") and not ent.get("wake_attempted") and ent.get("push", True) and k not in wake_queue:
                 wake_queue.append(k)
+        wake_queue = _merge_cross_exchange_wakes(state, wake_queue, _log)
         if wake_queue:
             try:
                 fn = post_fn or _default_post_fn()

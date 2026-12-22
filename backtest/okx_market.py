@@ -43,8 +43,9 @@ OKX_POOL_TOP_N = 100
 MIN_LIST_DAYS = 14
 MAX_ABS_FUNDING = 0.001
 UA = {"User-Agent": "hs-scan-15m/1.0 (+okx public)"}
-BAR_MS = {"1m": 60 * 1000, "15m": 15 * 60 * 1000, "1H": 60 * 60 * 1000, "4H": 4 * 60 * 60 * 1000,
-          "1Dutc": 24 * 60 * 60 * 1000}  # 1m: official-entry retest bars; 4H/1Dutc: 1H/4H scan (scan_htf.py)
+BAR_MS = {"1m": 60 * 1000, "3m": 3 * 60 * 1000, "5m": 5 * 60 * 1000,
+          "15m": 15 * 60 * 1000, "1H": 60 * 60 * 1000, "4H": 4 * 60 * 60 * 1000,
+          "1Dutc": 24 * 60 * 60 * 1000}  # 5m/3m: native OKX LTF bars; 1m: official-entry retest; 4H/1Dutc: 1H/4H scan
 
 # Same stable / fiat exclusion as the Binance core pool.
 try:
@@ -212,7 +213,8 @@ def fetch_okx_klines(inst_id: str, bar: str, limit: int, start_ms: int | None = 
     if not frames:
         return _frame([])
     df = pd.concat(frames, ignore_index=True)
-    df = df.drop_duplicates("open_time").sort_values("open_time").reset_index(drop=True)
+    # OKX returns newest first. Always sort ascending and drop duplicate opens before any indicator use.
+    df = df.drop_duplicates("open_time", keep="last").sort_values("open_time").reset_index(drop=True)
     df = df[df["confirm"].astype(str) == "1"].copy()
     df["close_time"] = df["open_time"] + step - 1
     now_ms = int(pd.Timestamp.now(tz="UTC").timestamp() * 1000)

@@ -109,7 +109,9 @@ SIDES = ["short", "long"]
 def test_ltf_neck_retest_start_push_once(tf, side):
     cs, ts = _eval(tf, side, AWAY + [TOUCH])
     starts = [c for c in cs if c["kind"] == "stage_ltf_neck_retest_start"]
-    assert len(starts) == 1 and starts[0]["_push"] is True
+    assert len(starts) == 1
+    # 2026-12-22 10:00：尚未入场时小周期回攻开始不推送。
+    assert starts[0]["_push"] is False
     assert "已开始回攻颈线" in starts[0]["text"]
     assert starts[0]["text"].splitlines()[0].startswith("概要：小周期已开始回攻颈线")
     # 再次评估同一轮：不再重复生成新的开始通知键
@@ -124,7 +126,9 @@ def test_ltf_neck_retest_start_push_once(tf, side):
 def test_ltf_three_close_neck_reclaim_success(tf, side):
     cs, ts = _eval(tf, side, AWAY + [TOUCH] + ABOVE)
     succ = [c for c in cs if c["kind"] == "stage_ltf_neck_reclaim_success"]
-    assert len(succ) == 1 and succ[0]["_push"] is True
+    assert len(succ) == 1
+    # 2026-12-22 10:00：尚未入场时小周期回攻成功不推送；主周期破站回线仍推送。
+    assert succ[0]["_push"] is False
     assert "回攻颈线成功" in succ[0]["text"] and "紧盯右肩" in succ[0]["text"]
     assert ts.get("ltf_neck_reclaim_confirmed") is True
     # 大周期只有 1 根收回颈线内侧，旧的大周期3根确认未被触发
@@ -160,8 +164,10 @@ def test_rs_reclaim_success_without_three_bar_reclaim(tf, side, bar):
 @pytest.mark.parametrize("bar", [RS_WICK_HOLD, RS_NEAR_HOLD])
 def test_rs_reject_after_ltf_reclaim_pushes(tf, side, bar):
     cs, ts = _eval(tf, side, AWAY + [TOUCH] + ABOVE + [bar])
-    rej = [c for c in cs if c["kind"] == "stage_rs_reject_second_entry" and c.get("_push")]
+    rej = [c for c in cs if c["kind"] == "stage_rs_reject_second_entry"]
     assert len(rej) >= 1
+    # 2026-12-22 10:00：尚未入场时回攻右肩失败不推送。
+    assert all(not c.get("_push") for c in rej)
     assert any("回攻右肩失败" in c["text"] for c in rej)
     assert "stage_rs_reclaim_exit" not in _kinds(cs)
     # 再评估不重复

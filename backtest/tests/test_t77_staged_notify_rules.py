@@ -308,8 +308,11 @@ def test_second_notification_15u_not_suppressed_by_quant_gate():
     f_l = [c for c in cl if c.get("kind") == "stage_first_entry_hint"]
     assert f_s and f_s[0].get("_push") is True
     assert f_l and f_l[0].get("_push") is True
-    assert f_s[0]["text"].startswith("概要：本周期收盘站稳颈线外侧，确认有效跌破，建议第一次入场，轻仓（累计可亏上限 ")
-    assert f_l[0]["text"].startswith("概要：本周期收盘站稳颈线外侧，确认有效突破，建议第一次入场，轻仓（累计可亏上限 ")
+    # 2026-12-22 10:00：首行先亮贴颈动作，其后仍保留原有效突破概要。
+    assert f_s[0]["text"].startswith("概要：") and "贴颈可入" in f_s[0]["text"].split("\n")[0]
+    assert "本周期收盘站稳颈线外侧，确认有效跌破，建议第一次入场，轻仓（累计可亏上限 " in f_s[0]["text"]
+    assert f_l[0]["text"].startswith("概要：") and "贴颈可入" in f_l[0]["text"].split("\n")[0]
+    assert "本周期收盘站稳颈线外侧，确认有效突破，建议第一次入场，轻仓（累计可亏上限 " in f_l[0]["text"]
 
 
 def test_branch_a_30u_emits_regardless_of_high_volume():

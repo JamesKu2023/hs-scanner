@@ -34,12 +34,14 @@ SRC_SPOT = "binance_spot"
 SRC_OKX_SWAP = "okx_swap"
 DEFAULT_BINANCE_SOURCE = "binance_fapi"
 INTERVAL_MS = {
+    "3m": 3 * 60_000,
+    "5m": 5 * 60_000,
     "15m": 15 * 60_000,
     "1h": 3_600_000,
     "4h": 4 * 3_600_000,
     "1d": 86_400_000,
 }
-STORE_LIMIT = {"15m": 800, "1h": 600, "4h": 500, "1d": 200}
+STORE_LIMIT = {"3m": 800, "5m": 800, "15m": 800, "1h": 600, "4h": 500, "1d": 200}
 MAX_AGE_SEC = 7 * 24 * 3600
 MAX_CACHE_BYTES = 200 * 1024 * 1024
 REQUIRED_COLS = ("open_time", "open", "high", "low", "close", "volume")
@@ -267,6 +269,8 @@ def cached_source(exchange: str, symbol: str, interval: str) -> str | None:
 def normalize_interval(interval: str) -> str:
     raw = str(interval or "").strip()
     mapping = {
+        "3m": "3m",
+        "5m": "5m",
         "15m": "15m",
         "1h": "1h", "1H": "1h",
         "4h": "4h", "4H": "4h",
@@ -279,7 +283,7 @@ def normalize_interval(interval: str) -> str:
 
 def okx_bar(interval: str) -> str:
     iv = normalize_interval(interval)
-    return {"15m": "15m", "1h": "1H", "4h": "4H", "1d": "1Dutc"}[iv]
+    return {"3m": "3m", "5m": "5m", "15m": "15m", "1h": "1H", "4h": "4H", "1d": "1Dutc"}[iv]
 
 
 def cache_key(exchange: str, symbol: str, interval: str) -> tuple[str, str, str]:

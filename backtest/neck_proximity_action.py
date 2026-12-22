@@ -1,0 +1,129 @@
+"""Valid-break action line: 贴颈可入 / 已离开挂回踩 / 空间近尽.
+
+Mirror-safe. Short and long use the same absolute-distance tests.
+Does not change official stop, RR_MIN, or the silent fib-1.0 void.
+"""
+from __future__ import annotations
+
+NEAR_REL = 0.003
+NEAR_STOP_FRAC = 0.15
+SPACE_LEFT_FRAC = 0.20
+
+
+def _f(v):
+    try:
+        if v is None:
+            return None
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def near_official_entry(price, entry, stop) -> bool:
+    px, en, st = _f(price), _f(entry), _f(stop)
+    if px is None or en is None or en == 0:
+        return False
+    dist = abs(px - en)
+    if dist / abs(en) <= NEAR_REL:
+        return True
+    if st is None:
+        return False
+    return dist <= NEAR_STOP_FRAC * abs(st - en)
+
+
+def fib_space_exhausted(price, entry, fib10) -> bool:
+    """True when remaining room from price to fib 1.0 is < 20% of |entry - fib 1.0|."""
+    px, en, f1 = _f(price), _f(entry), _f(fib10)
+    if px is None or en is None or f1 is None:
+        return False
+    full = abs(en - f1)
+    if full <= 0:
+        return False
+    remain = abs(px - f1)
+    return (remain / full) < SPACE_LEFT_FRAC
+
+
+def classify_break_action(*, price, entry, stop, fib10=None, reached_fib10: bool = False) -> str:
+    """Return neck_ok | left | space_exhausted | fib_void."""
+    if reached_fib10:
+        return "fib_void"
+    if fib_space_exhausted(price, entry, fib10):
+        return "space_exhausted"
+    if near_official_entry(price, entry, stop):
+        return "neck_ok"
+    return "left"
+
+
+def wind_label(row: dict | None, side: str) -> str:
+    row = row or {}
+    if side == "long":
+        flag = row.get("htf_supports_long")
+        if flag is True:
+            return "顺风"
+        if flag is False:
+            return "逆风"
+    else:
+        flag = row.get("htf_supports_short")
+        if flag is True:
+            return "顺风"
+        if flag is False:
+            return "逆风"
+    btc = str(row.get("btc_wind") or row.get("btc_line") or "")
+    if "逆" in btc:
+        return "逆风"
+    if "顺" in btc:
+        return "顺风"
+    return "顺逆风待核"
+
+
+def first_tier_u(tf: str | None) -> str:
+    t = str(tf or "15m").lower()
+    if t == "4h":
+        return "50"
+    if t == "1h":
+        return "30"
+    return "10"
+
+
+def action_first_line(
+    *,
+    action: str,
+    side: str,
+    entry,
+    stop,
+    price,
+    tf: str | None,
+    wind: str,
+    limit_px=None,
+) -> str:
+    chase = "不追多" if str(side).lower() == "long" else "不追空"
+    tier = first_tier_u(tf)
+    px_s = "" if price is None else f"{float(price):.8g}"
+    en_s = "" if entry is None else f"{float(entry):.8g}"
+    lim = limit_px if limit_px is not None else entry
+    lim_s = "" if lim is None else f"{float(lim):.8g}"
+    if action == "neck_ok":
+        return (
+            f"{wind}｜贴颈可入｜官方入场 {en_s}｜挂单价 {lim_s}｜"
+            f"第一档仓位 {tier}U｜现价/收盘 {px_s}"
+        )
+    if action == "space_exhausted":
+        return (
+            f"{wind}｜空间近尽，慎挂/放弃｜官方入场 {en_s}｜"
+            f"现价/收盘 {px_s}｜先触 fib 1.0 或超时即撤"
+        )
+    return (
+        f"{wind}｜已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤｜"
+        f"{chase}｜官方入场 {en_s}｜现价/收盘 {px_s}｜第一档仅在回踩成交后启用 {tier}U"
+    )
+
+
+def in_retest_zone(price, entry, fib618) -> bool:
+    px, en, f6 = _f(price), _f(entry), _f(fib618)
+    if px is None or en is None:
+        return False
+    if f6 is None:
+        # Without 0.618, the zone collapses to the neck-proximity band around entry.
+        return near_official_entry(px, en, None) or abs(px - en) / max(abs(en), 1e-12) <= 0.01
+    lo, hi = (en, f6) if en <= f6 else (f6, en)
+    return lo <= px <= hi
