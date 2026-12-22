@@ -8,6 +8,7 @@
    - 时间托底 / 跨度滞留离场（stage_time_floor_exit / stage_span_stall_exit 或对应文案），
      且没有明确的实盘持仓标记 has_live_position=True；
    - 明确标记为「淘汰」的形态；
+   - 结构硬错或资格「不合格」（hard_structure_unqualified）；
    - 按仓库内只读合约状态快照 contract_status_snapshot.json 明确为非可交易 / 已下架的合约
      （快照不可用或币种不在快照中 → 放行，不误杀；不访问网络）。
 2. 文案红线审计 audit_notification_text：A/B/C/D 等级字母、缺具体数值盈亏比、加仓缺合并盈亏比、
@@ -180,6 +181,18 @@ def check_signal(payload: dict, sig: dict) -> list[str]:
         reasons.append("exit_without_declared_live_position")
     if _is_culled(sig, text):
         reasons.append("culled_pattern")
+    try:
+        import pattern_quality as _PQ
+        probe = dict(payload or {})
+        if isinstance(sig, dict):
+            probe.update(sig)
+        bad, _why = _PQ.is_hard_structure_unqualified(probe if probe else sig)
+        if not bad and isinstance(sig, dict):
+            bad, _why = _PQ.is_hard_structure_unqualified(sig)
+        if bad:
+            reasons.append("hard_structure_unqualified")
+    except Exception:  # noqa: BLE001
+        pass
     sym = sig.get("symbol") or payload.get("symbol")
     ex = sig.get("exchange") or payload.get("exchange") or ""
     if sym and _snapshot_status(str(ex), str(sym)) is False:

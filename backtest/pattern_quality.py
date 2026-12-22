@@ -225,6 +225,161 @@ def hard_structure_errors(struct: dict, high=None, low=None) -> list[str]:
     return reasons
 
 
+_BAR_INDEX_ABS_MAX = 10_000_000
+_STRUCT_KEYS = ("L", "H", "R", "lt", "rt", "p0")
+
+
+def _as_int(x):
+    if x is None or (isinstance(x, float) and not np.isfinite(x)):
+        return None
+    try:
+        return int(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def _looks_like_bar_index(x) -> bool:
+    i = _as_int(x)
+    return i is not None and abs(i) < _BAR_INDEX_ABS_MAX
+
+
+def _is_long_pattern(obj: dict) -> bool:
+    row = obj.get("row") if isinstance(obj.get("row"), dict) else {}
+    cs = obj.get("chart_spec") if isinstance(obj.get("chart_spec"), dict) else {}
+    if not cs and isinstance(row.get("chart_spec"), dict):
+        cs = row["chart_spec"]
+    for src in (obj, row, cs):
+        if not isinstance(src, dict):
+            continue
+        sid = str(src.get("signal_id") or "")
+        if sid.startswith("ihs-long"):
+            return True
+        if str(src.get("pattern") or "").lower() in ("ihs", "ihs_long"):
+            return True
+        if str(src.get("side") or "").lower() == "long":
+            return True
+    return False
+
+
+def _chart_idx_ms(obj: dict) -> dict:
+    row = obj.get("row") if isinstance(obj.get("row"), dict) else {}
+    for src in (obj, row):
+        cs = src.get("chart_spec") if isinstance(src, dict) else None
+        if isinstance(cs, dict) and isinstance(cs.get("idx_ms"), dict):
+            return cs["idx_ms"]
+    return {}
+
+
+def _structure_for_hard_errors(obj: dict) -> dict:
+    """Build L/H/R/lt/rt for hard_structure_errors. Prefer integer bar indices;
+    otherwise use comparable timestamps from chart_spec.idx_ms / *_ms / t1."""
+    row = obj.get("row") if isinstance(obj.get("row"), dict) else {}
+    sources = [obj, row]
+    bar: dict = {}
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        for k in _STRUCT_KEYS:
+            if k not in bar and _looks_like_bar_index(src.get(k)):
+                bar[k] = int(src.get(k))
+        spans = src.get("v6_spans") or src.get("spans")
+        if "v6_spans" not in bar and isinstance(spans, dict):
+            bar["v6_spans"] = spans
+        if "span_ls" not in bar and src.get("span_ls") is not None:
+            bar["span_ls"] = src.get("span_ls")
+        if "v6_ls_start" not in bar and src.get("v6_ls_start") is not None:
+            bar["v6_ls_start"] = src.get("v6_ls_start")
+    if bar.get("L") is not None or bar.get("lt") is not None or bar.get("H") is not None:
+        return bar
+
+    idx = _chart_idx_ms(obj)
+    ts: dict = {}
+    ts_map = (
+        ("L", ("L",), ("L_ms",)),
+        ("H", ("H",), ("H_ms",)),
+        ("R", ("R",), ("R_ms", "rs_t")),
+        ("lt", ("lt",), ("lt_ms", "t1")),
+        ("rt", ("rt",), ("rt_ms", "t2")),
+        ("p0", ("p0",), ("p0_ms",)),
+    )
+    for dst, idx_keys, ms_keys in ts_map:
+        val = None
+        for k in idx_keys:
+            if idx.get(k) is not None:
+                val = idx.get(k)
+                break
+        if val is None:
+            for src in sources:
+                if not isinstance(src, dict):
+                    continue
+                for k in ms_keys + idx_keys:
+                    cand = src.get(k)
+                    if cand is None:
+                        continue
+                    if k in idx_keys and _looks_like_bar_index(cand):
+                        continue
+                    val = cand
+                    break
+                if val is not None:
+                    break
+        iv = _as_int(val)
+        if iv is not None:
+            ts[dst] = iv
+    return ts
+
+
+def is_hard_structure_unqualified(obj) -> tuple[bool, list[str]]:
+    """True when a signal row or delivered-ticket snapshot is a structural hard error / 不合格.
+
+    Reuses PQ.hard_structure_errors (short) and IPQ.hard_structure_errors_ihs (long).
+    Does not treat R == rt as a standalone hard error (2026-12-05 t450u).
+    """
+    if not isinstance(obj, dict):
+        return False, []
+    reasons: list[str] = []
+    row = obj.get("row") if isinstance(obj.get("row"), dict) else {}
+    elig = obj.get("pattern_quality_eligibility")
+    if elig is None:
+        elig = row.get("pattern_quality_eligibility")
+    if elig == QUAL_FAIL:
+        reasons.append("pattern_quality_eligibility=不合格")
+
+    is_long = _is_long_pattern(obj)
+    struct = _structure_for_hard_errors(obj)
+    if any(struct.get(k) is not None for k in ("L", "H", "R", "lt", "rt", "p0")):
+        if is_long:
+            import ihs_pattern_quality as IPQ
+            hard = IPQ.hard_structure_errors_ihs(struct)
+        else:
+            hard = hard_structure_errors(struct)
+        for item in hard:
+            if item not in reasons:
+                reasons.append(item)
+
+    has_elig = (
+        obj.get("pattern_quality_eligibility") is not None
+        or row.get("pattern_quality_eligibility") is not None
+    )
+    has_chart = isinstance(obj.get("chart_spec"), dict) or isinstance(row.get("chart_spec"), dict)
+    if not has_elig and not has_chart:
+        L_ms = obj.get("L_ms")
+        if L_ms is None:
+            L_ms = row.get("L_ms")
+        t1 = obj.get("t1")
+        if t1 is None:
+            t1 = row.get("t1")
+        if L_ms is not None and t1 is not None:
+            try:
+                if int(L_ms) == int(t1):
+                    msg = "左肩谷与反弹高点同根" if is_long else "左肩峰与回落低点同根"
+                    if msg not in reasons:
+                        reasons.append(msg)
+            except (TypeError, ValueError):
+                pass
+
+    return (bool(reasons), reasons)
+
+
 def resolve_eligibility(
     struct: dict,
     *,

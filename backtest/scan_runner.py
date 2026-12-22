@@ -2653,6 +2653,18 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None, now_ms=None) -> bo
             if log:
                 log(f"15m first-break prep skip already-confirmed {row.get('exchange')} {row.get('symbol')}")
             continue
+        try:
+            _bad, _why = PQ.is_hard_structure_unqualified(row)
+        except Exception:
+            _bad, _why = False, []
+        if _bad:
+            skipped_blocked += 1
+            if log:
+                log(
+                    f"15m first-break prep skip hard_structure_unqualified "
+                    f"{row.get('exchange')} {row.get('symbol')} reasons={_why}"
+                )
+            continue
         ready.append(row)
     if not ready:
         return bool(skipped_blocked)
