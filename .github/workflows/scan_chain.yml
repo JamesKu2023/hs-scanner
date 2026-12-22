@@ -165,6 +165,10 @@ jobs:
           if [ -f /tmp/remote_stage_state.json ]; then
             python backtest/merge_stage_state.py state/stage_tracking/stage_tracking_followup_state.json /tmp/remote_stage_state.json || true
           fi
+          git show "origin/${GITHUB_REF_NAME}:state/notify_idempotency.json" > /tmp/remote_notify_idempotency.json 2>/dev/null || rm -f /tmp/remote_notify_idempotency.json
+          if [ -f /tmp/remote_notify_idempotency.json ]; then
+            python backtest/notify_idempotency.py merge state/notify_idempotency.json /tmp/remote_notify_idempotency.json || true
+          fi
           git add -- state charts core_pool.json core_pool.md okx_pool.json
           bad="$(git diff --cached --name-only | grep -Ev '^(state/|charts/|core_pool.json$|core_pool.md$|okx_pool.json$)' || true)"
           secretish="$(git diff --cached --name-only | grep -Ei 'webhook|secret|\.env|sqlite|box_push|notify_runtime' || true)"
@@ -191,6 +195,14 @@ jobs:
                 python backtest/merge_stage_state.py state/stage_tracking/stage_tracking_followup_state.json /tmp/remote_stage_state.json || true
                 if ! git diff --quiet -- state/stage_tracking/stage_tracking_followup_state.json; then
                   git add -- state/stage_tracking/stage_tracking_followup_state.json
+                  git commit -q --amend --no-edit
+                fi
+              fi
+              git show "origin/${GITHUB_REF_NAME}:state/notify_idempotency.json" > /tmp/remote_notify_idempotency.json 2>/dev/null || rm -f /tmp/remote_notify_idempotency.json
+              if [ -f /tmp/remote_notify_idempotency.json ]; then
+                python backtest/notify_idempotency.py merge state/notify_idempotency.json /tmp/remote_notify_idempotency.json || true
+                if ! git diff --quiet -- state/notify_idempotency.json; then
+                  git add -- state/notify_idempotency.json
                   git commit -q --amend --no-edit
                 fi
               fi

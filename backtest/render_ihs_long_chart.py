@@ -426,8 +426,10 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
         except (TypeError, ValueError):
             pass
     left = max(0, min(left_candidates))
-    right = min(n - 1, max(R, break_i) + 2)
-    # 硬截：展示不超过破位棒后 2 根；浪点只用 row 内已有字段
+    # 主周期出图右边界延至最新确认棒，不再硬截在破位棒后 2 根。
+    right = n - 1
+    if right < max(R, break_i):
+        right = min(n - 1, max(R, break_i))
     if right - left > 300:
         left = max(0, right - 300)
     idx = np.arange(left, right + 1)

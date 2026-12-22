@@ -764,7 +764,19 @@ def run_ihs_long_notify(*, dry_run: bool = False, log=None, post_fn=None,
             log(f"stage-tracking register skip (ihs-long): {type(_e).__name__}: {_e}")
         summary["posted"] = False
         summary["pending_valid_break"] = len(fresh)
-        log(f"pending_valid_break {len(fresh)} new ihs-long({tf}) signal(s) registered silently (awaiting valid break; no webhook sent)")
+        # P2：仅 15m 倒头肩首根收盘破颈发预备预警；1H/4H 仍静默登记。
+        if str(tf).lower() == "15m" and not dry_run:
+            try:
+                import scan_runner as _SR
+                posted = _SR._post_15m_first_break_prep(fresh, log=log)
+                summary["posted"] = bool(posted)
+                summary["first_break_prep"] = bool(posted)
+            except Exception as _prep_ex:  # noqa: BLE001
+                log(f"ihs-long 15m first-break prep skip: {type(_prep_ex).__name__}: {_prep_ex}")
+        log(
+            f"pending_valid_break {len(fresh)} new ihs-long({tf}) signal(s) registered "
+            f"(awaiting valid break; prep_posted={bool(summary.get('posted'))})"
+        )
         return summary
     except Exception:
         log("ihs-long notify path error (short path unaffected):\n" + traceback.format_exc())

@@ -215,8 +215,10 @@ def test_run_once_posts_formal_then_watch(runner_env):
     write_signals(tmp, [sig("F1USDT", status="可入场"), sig("W1USDT"), sig("W2USDT"), sig("W3USDT"),
                         sig("W4USDT")])
     assert scan_runner.run_once() == 0
-    # T-89：可入场 / 观察均先静默登记，确认有效突破前不推 webhook。
-    assert posts == []
+    # 2026-12-22 10:00：15m 首根收盘破颈发轻量预备预警；仍登记 pending_valid_break，未满 3 根不转正式确认。
+    assert posts, "15m first close beyond neck must send a prep alert"
+    assert all(p.get("kind") == "first_break_prep" for p in posts)
+    assert all("未满 3 根确认" in str(p.get("text") or "") for p in posts)
     state = json.loads((tmp / "pushed_state.json").read_text(encoding="utf-8"))["pushed"]
     assert sum(1 for v in state.values() if v.get("suppressed") == "daily_cap") == 0
     assert sum(1 for v in state.values() if v.get("tier") == "formal" and v.get("pending_valid_break")) == 1
@@ -225,7 +227,7 @@ def test_run_once_posts_formal_then_watch(runner_env):
     assert len(wj["trades"]) == 4
     fj = json.loads((tmp / "paper_journal.json").read_text(encoding="utf-8"))
     assert [t["symbol"] for t in fj["trades"]] == ["F1USDT"]
-    # second run: nothing new
+    # second run: nothing new (prep already sent, idempotent)
     posts.clear()
     assert scan_runner.run_once() == 0
     assert posts == []
@@ -241,8 +243,8 @@ def test_run_once_breaker_suppresses_watch(runner_env):
     (tmp / "paper_v6_15m_journal.json").write_text(json.dumps(j, ensure_ascii=False), encoding="utf-8")
     write_signals(tmp, [sig("W1USDT")])
     assert scan_runner.run_once() == 0
-    # 2026-12-01 起 15m 熔断不再压制通知；T-89 下观察档仍只静默登记、不推 webhook。
-    assert posts == []
+    # 2026-12-01 起 15m 熔断不再压制通知；2026-12-22 起 15m 观察档首破发预备预警。
+    assert posts and all(p.get("kind") == "first_break_prep" for p in posts)
     wj = json.loads((tmp / "paper_watch_journal.json").read_text(encoding="utf-8"))
     assert len(wj["trades"]) == 1
     state = json.loads((tmp / "pushed_state.json").read_text(encoding="utf-8"))["pushed"]
@@ -270,7 +272,8 @@ def test_15m_prebreak_watch_is_not_posted(runner_env):
         sig("W1USDT"),  # 观察
     ])
     assert scan_runner.run_once() == 0
-    assert posts == []
+    assert posts and all(p.get("kind") == "first_break_prep" for p in posts)
+    assert not any("WATCHUSDT" in str(p) and "观望" in str(p.get("text") or "") for p in posts)
     state = json.loads((tmp / "pushed_state.json").read_text(encoding="utf-8"))["pushed"]
     assert not any("观望" in k or v.get("status") == "观望" for k, v in state.items())
     assert any(v.get("symbol") == "F1USDT" and v.get("pending_valid_break") for v in state.values())
@@ -283,7 +286,8 @@ def test_15m_prebreak_watch_is_not_posted(runner_env):
         sig("W1USDT"),
     ])
     assert scan_runner.run_once() == 0
-    assert posts == []
+    # WATCHUSDT 由观望转为可入场，是新的 15m 首破，应发预备预警；已登记的 F1/W1 不重发。
+    assert posts and all(p.get("kind") == "first_break_prep" for p in posts)
     state = json.loads((tmp / "pushed_state.json").read_text(encoding="utf-8"))["pushed"]
     assert any(v.get("symbol") == "WATCHUSDT" and v.get("status") == "可入场" for v in state.values())
 
@@ -341,8 +345,8 @@ def test_run_once_pushes_v6_tier_and_journals_it(runner_env):
               "confirm_x3_text": "确认 2/3：RSI背离√ MACD柱背离√ 量能递减×"})
     write_signals(tmp, [r])
     assert scan_runner.run_once() == 0
-    # T-89：v6 可入场同样先静默登记，不推 webhook。
-    assert posts == []
+    # 2026-12-22：v6 15m 首破同样发预备预警，并静默登记待 3 根确认。
+    assert posts and all(p.get("kind") == "first_break_prep" for p in posts)
     state = json.loads((tmp / "pushed_state.json").read_text(encoding="utf-8"))["pushed"]
     assert any(v.get("tier") == "v6" and v.get("pending_valid_break") for v in state.values())
     s = scan_runner.summarize(r)

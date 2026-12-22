@@ -124,11 +124,10 @@ def test_branch_a_30u_retest_fail_pushed_when_ltf_fails_both_sides():
 def test_retest_failure_before_first_entry_pushed_when_ltf_fails_both_sides():
     cs, cl = _eval_both(RETEST_FAIL, {}, {})
     for cands in (cs, cl):
-        # stage_retest_wick_only before first entry is now pushed (no-add notice)
+        # 2026-12-22 10:00：尚未入场时，普通回攻/回踩失败不再推送，只保留关键动作节点。
         retest = [c for c in cands if str(c.get("kind", "")).startswith(("neckline_retest", "stage_retest"))]
-        assert all(c.get("_push") for c in retest), [(c["kind"], c.get("_push")) for c in retest]
-        held = [c["kind"] for c in cands if not c.get("_push")]
-        assert not held, held
+        assert retest, [c.get("kind") for c in cands]
+        assert all(not c.get("_push") for c in retest), [(c["kind"], c.get("_push")) for c in retest]
 
 
 def test_branch_b_35u_and_rebreak_30u_pushed_when_ltf_fails_both_sides():

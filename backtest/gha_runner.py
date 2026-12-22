@@ -84,7 +84,8 @@ def restore_state() -> None:
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_text(json.dumps({"last_bar_shanghai": bars[tf], "signals": [], "restored_stub": True},
                                       ensure_ascii=False, default=str) + "\n", encoding="utf-8")
-    log(f"state restored: last_bars={bars}")
+    ledger = STATE / "notify_idempotency.json"
+    log(f"state restored: last_bars={bars} notify_idempotency={'yes' if ledger.exists() else 'missing'}")
 
 
 def save_state() -> dict:
@@ -108,6 +109,12 @@ def save_state() -> dict:
         except (OSError, ValueError):
             bars[tf] = ""
     (STATE / "last_bars.json").write_text(json.dumps(bars, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
+    try:
+        import notify_idempotency as NI
+        path = STATE / "notify_idempotency.json"
+        NI.save(NI.prune(NI.load(path)), path)
+    except Exception as ex:  # noqa: BLE001
+        log(f"notify idempotency prune skip: {type(ex).__name__}: {ex}")
     return bars
 
 

@@ -121,7 +121,8 @@ def test_stage_retest_wick_only_pushed_no_add_both_sides():
         wicks = [c for c in cands if c.get("kind") == "stage_retest_wick_only"]
         assert wicks, f"{side}: expected stage_retest_wick_only in {[c['kind'] for c in cands]}"
         w = wicks[0]
-        assert w.get("_push") is True, f"{side}: wick reject must push"
+        # 2026-12-22 10:00：尚未入场时影线回攻只记录，不推送。
+        assert w.get("_push") is False, f"{side}: pre-entry wick reject must not push"
         assert "尚未提示第一次入场" in w["text"]
         assert "暂不加仓" in w["text"]
         assert "只记录" not in w["text"]

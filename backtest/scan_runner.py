@@ -293,6 +293,14 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
         ROUND_STATS.setdefault("warnings", []).append(
             f"notify_guard skip: {type(_ge).__name__}: {_ge}"
         )
+    # P0-1: shared ledger across hs-scan-chain and hs-stage-watch-fast. Check before send.
+    try:
+        import notify_idempotency as _NI
+        if _NI.payload_already_sent(payload):
+            log(f"notify idempotency skip kind={payload.get('kind')} n={len(payload.get('signals') or [])}")
+            return 0, "idempotent_skip", "already recorded in notify_idempotency ledger"
+    except Exception as _ie:  # noqa: BLE001
+        log(f"notify idempotency check skip: {type(_ie).__name__}: {_ie}")
     if push_disabled():
         log(f"push disabled (standby: {PUSH_DISABLED_FLAG.name} / HS_PUSH_DISABLED); webhook not sent "
             f"kind={payload.get('kind')} n={len(payload.get('signals') or [])}")
@@ -337,6 +345,11 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
             log(f"webhook HTTP {r.status_code} style={style} body={excerpt!r}")
             if 200 <= r.status_code < 300:
                 remember_auth_style(style)
+                try:
+                    import notify_idempotency as _NI
+                    _NI.mark_payload_sent(payload)
+                except Exception as _ie:  # noqa: BLE001
+                    log(f"notify idempotency mark skip: {type(_ie).__name__}: {_ie}")
                 return r.status_code, style, excerpt
             # Only explicit authentication rejection permits another auth style.
             if r.status_code in (401, 403):
@@ -1186,18 +1199,41 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                 except Exception as _ex:
                     log(f"stage-tracking pending register skip ({_tier}): {type(_ex).__name__}: {_ex}")
                     _note_core_error("register_tickets", _ex)
+                _prep_rows = []
                 for s in _rows:
-                    pushed[pattern_id(s)] = {
-                        "first_pushed": ts,
+                    pid = pattern_id(s)
+                    prev = pushed.get(pid) if isinstance(pushed.get(pid), dict) else {}
+                    pushed[pid] = {
+                        "first_pushed": prev.get("first_pushed") or ts,
                         "delivery_status": "pending_valid_break",
                         "pending_valid_break": True,
                         "symbol": s.get("symbol"),
                         "exchange": s.get("exchange") or "binance",
                         "status": s.get("status"),
                         "tier": _tier,
+                        "first_break_prep_sent": bool(prev.get("first_break_prep_sent")),
                     }
+                    if not prev.get("first_break_prep_sent"):
+                        _prep_rows.append(s)
                 save_state(state)
-                log(f"pending_valid_break {len(_rows)} new {_tier} 15m signal(s) registered silently (awaiting valid break; no webhook sent)")
+                log(f"pending_valid_break {len(_rows)} new {_tier} 15m signal(s) registered (awaiting valid break)")
+                # P2（三栋 2026-12-22 10:00）：仅 15m 首根收盘破颈发 1 条轻量预备预警。1H/4H 仍静默。
+                try:
+                    posted_n = _post_15m_first_break_prep(_prep_rows, log=log)
+                    if posted_n:
+                        for s in _prep_rows:
+                            rec = pushed.get(pattern_id(s))
+                            if isinstance(rec, dict):
+                                rec["first_break_prep_sent"] = True
+                        save_state(state)
+                    if _tier == TIER_V6:
+                        posted_v6 = posted_v6 or posted_n
+                    elif _tier == TIER_FORMAL:
+                        posted_formal = posted_formal or posted_n
+                    else:
+                        posted_watch = posted_watch or posted_n
+                except Exception as _prep_ex:
+                    log(f"15m first-break prep skip ({_tier}): {type(_prep_ex).__name__}: {_prep_ex}")
 
         # --- bookkeeping AFTER POST (must not undo / block fresh delivery) ---
         journal, wjournal, v6journal = _cycle_15m_update_journals(
@@ -1903,9 +1939,12 @@ def run_nested(rows: list[dict], tf: str, data: dict, dry_run: bool = False,
         log(f"stage-tracking pending register skip (nested {tf}): {type(_ex).__name__}: {_ex}")
         _note_core_error("register_tickets", _ex)
     ts = now_sh().strftime("%Y-%m-%d %H:%M:%S")
+    _prep_rows = []
     for s in fresh:
-        pushed[pattern_id(s)] = {
-            "first_pushed": ts,
+        pid = pattern_id(s)
+        prev = pushed.get(pid) if isinstance(pushed.get(pid), dict) else {}
+        pushed[pid] = {
+            "first_pushed": prev.get("first_pushed") or ts,
             "delivery_status": "pending_valid_break",
             "pending_valid_break": True,
             "symbol": s.get("symbol"),
@@ -1913,9 +1952,22 @@ def run_nested(rows: list[dict], tf: str, data: dict, dry_run: bool = False,
             "status": s.get("status"),
             "tier": "nested",
             "timeframe": tf,
+            "first_break_prep_sent": bool(prev.get("first_break_prep_sent")),
         }
+        if str(tf).lower() == "15m" and not prev.get("first_break_prep_sent"):
+            _prep_rows.append(s)
     save_state(state)
-    log(f"pending_valid_break {len(fresh)} new nested {tf} signal(s) registered silently (awaiting valid break; no webhook sent)")
+    log(f"pending_valid_break {len(fresh)} new nested {tf} signal(s) registered (awaiting valid break)")
+    if _prep_rows:
+        try:
+            if _post_15m_first_break_prep(_prep_rows, log=log):
+                for s in _prep_rows:
+                    rec = pushed.get(pattern_id(s))
+                    if isinstance(rec, dict):
+                        rec["first_break_prep_sent"] = True
+                save_state(state)
+        except Exception as _prep_ex:
+            log(f"nested 15m first-break prep skip: {type(_prep_ex).__name__}: {_prep_ex}")
     return 0
 
 
@@ -2516,6 +2568,44 @@ def route_journal_log_line(journal):
 def defer_delivery_flag(*args, **kwargs):
     # Cosmetic paper 'alerted' flags cannot attest real chat delivery. No trading maths changed.
     log("paper delivery flag NOT set on HTTP acceptance; notify_runtime ledger is authoritative")
+
+
+def _post_15m_first_break_prep(rows: list[dict], *, log=None) -> bool:
+    """Send one lightweight 15m first-break prep alert per coin. Returns True if any post was attempted."""
+    import first_break_prep as FBP
+    import cross_exchange_merge as CEM
+    ready = []
+    for s in rows or []:
+        if not isinstance(s, dict):
+            continue
+        row = dict(s)
+        row.setdefault("timeframe", row.get("tf") or "15m")
+        if not FBP.is_15m(row):
+            continue
+        ready.append(row)
+    if not ready:
+        return False
+    merged = CEM.merge_same_coin(ready)
+    posted_any = False
+    for row in merged:
+        payload = FBP.build_prep_payload(row)
+        status, style, _excerpt = post_webhook(payload)
+        posted_any = True
+        if log:
+            log(
+                f"15m first-break prep {row.get('exchange')} {row.get('symbol')} "
+                f"HTTP {status} style={style}"
+            )
+        # Peer venues were not sent; mark them once the primary send succeeded.
+        if 200 <= int(status or 0) < 300:
+            try:
+                import notify_idempotency as NI
+                for peer in row.get("cross_exchange_peers") or []:
+                    peer_payload = FBP.build_prep_payload(peer)
+                    NI.mark_payload_sent(peer_payload)
+            except Exception:
+                pass
+    return posted_any
 
 
 def post_webhook(payload, styles=None):

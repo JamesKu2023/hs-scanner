@@ -319,6 +319,13 @@ def indicator_evidence(bars: list, focus_i: int) -> tuple[bool, list[str]]:
     notes = []
     if focus_i < 5 or focus_i >= len(bars):
         return False, notes
+    try:
+        import ltf_indicator_guard as _LIG
+        bars = _LIG.normalize_bars(bars)
+        if focus_i >= len(bars):
+            focus_i = len(bars) - 1
+    except Exception:
+        _LIG = None
     closes = [float(b[4]) for b in bars]
     _line, _sig, hist = _macd(closes)
     rsi = _rsi(closes, 14)
@@ -327,9 +334,16 @@ def indicator_evidence(bars: list, focus_i: int) -> tuple[bool, list[str]]:
     h0 = hist[focus_i]
     h1 = hist[focus_i - 1] if focus_i >= 1 else None
     h2 = hist[focus_i - 2] if focus_i >= 2 else None
+    dif_now = _line[focus_i] if focus_i < len(_line) else None
+    dea_now = _sig[focus_i] if focus_i < len(_sig) else None
     if h0 is not None and h1 is not None:
-        if h1 > 0 and h0 <= 0:
-            notes.append("MACD柱翻绿/死叉（柱由正转负）")
+        note = None
+        if _LIG is not None:
+            note = _LIG.macd_note_for_evidence(h1, h0, dif_now, dea_now, side="short")
+        elif h1 > 0 and h0 <= 0:
+            note = "MACD柱翻绿/死叉（柱由正转负）"
+        if note:
+            notes.append(note)
             ok = True
         elif h2 is not None and h0 < h1 < h2 and h2 > 0 and (h2 - h0) >= max(abs(h2) * 0.5, 1e-8):
             # only count shortening when the decay is material (not tiny chop)
@@ -519,7 +533,11 @@ def fetch_ltf_bars(
                 break
             remain -= len(data)
             time.sleep(0.05)
-    rows.sort(key=lambda r: r[0])
+    try:
+        import ltf_indicator_guard as _LIG
+        rows = _LIG.normalize_bars(rows)
+    except Exception:
+        rows.sort(key=lambda r: r[0])
     # dedupe
     seen = set()
     uniq = []

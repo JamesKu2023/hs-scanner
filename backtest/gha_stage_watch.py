@@ -105,6 +105,27 @@ def git_pull_latest_state(branch: str = "main") -> None:
         "state/stage_tracking/stage_tracking_cutover.json",
     ):
         _git("checkout", f"origin/{branch}", "--", rel)
+    _merge_remote_idempotency(branch)
+
+
+def _merge_remote_idempotency(branch: str) -> None:
+    """Union the shared notify ledger with origin so scan-chain and fast-watch cannot double-push."""
+    rel = "state/notify_idempotency.json"
+    local_p = ROOT / rel
+    res = _git("show", f"origin/{branch}:{rel}")
+    if res.returncode != 0 or not res.stdout.strip():
+        return
+    remote_p = ROOT / "state" / ".notify_idempotency.remote.json"
+    try:
+        remote_p.write_text(res.stdout, encoding="utf-8")
+        import notify_idempotency as NI
+        if local_p.exists():
+            NI.merge_files(local_p, remote_p)
+        else:
+            local_p.parent.mkdir(parents=True, exist_ok=True)
+            local_p.write_text(res.stdout, encoding="utf-8")
+    finally:
+        remote_p.unlink(missing_ok=True)
 
 
 def git_commit_and_push_state(branch: str = "main") -> bool:
@@ -113,12 +134,14 @@ def git_commit_and_push_state(branch: str = "main") -> bool:
     _git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
     _git("fetch", "-q", "--no-tags", "origin", branch)
     _merge_with_remote_state(branch)
-    _git("add", "--", "state/stage_tracking")
+    _merge_remote_idempotency(branch)
+    _git("add", "--", "state/stage_tracking", "state/notify_idempotency.json")
     staged = _git("diff", "--cached", "--name-only").stdout.splitlines()
     if not staged:
         return True
+    allowed = ("state/stage_tracking/", "state/notify_idempotency.json")
     for p in staged:
-        if not p.startswith("state/stage_tracking/") or any(
+        if not p.startswith(allowed) or any(
             bad in p.lower() for bad in ("webhook", "secret", ".env", "sqlite", "box_push", "notify_runtime")
         ):
             log(f"refusing to commit unexpected path: {p}")

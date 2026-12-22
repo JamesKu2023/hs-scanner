@@ -605,6 +605,13 @@ def score_indicators(bars: list, end_i: int) -> tuple[int, list[str]]:
         pts += 6
         notes.append(f"RSI下穿50轴→{r0:.1f}(+6)")
     e9, e21 = ema9[end_i], ema21[end_i]
+    try:
+        import ltf_indicator_guard as _LIG
+        ref_px = c[end_i]
+        e9 = _LIG.guard_ema(e9, ref_px, name="EMA9")
+        e21 = _LIG.guard_ema(e21, ref_px, name="EMA21")
+    except Exception:
+        pass
     if e9 is not None and c[end_i] < e9:
         pts += 5
         notes.append(f"跌破EMA9({e9:.8g})(+5)")
