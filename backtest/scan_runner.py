@@ -971,13 +971,17 @@ def _flush_stage_confirms(reason: str) -> None:
 
     T-89 still requires a valid neckline break before the first webhook. This only
     stops later 1H/4H/IHS scans from delaying that confirmation.
-    When HS_CHAIN_STAGE_WATCH=0 / HS_CHAIN_SKIP_STAGE_WEBHOOK=1, this flush may
-    still send the new ticket's valid-break first notice, and never sends later
-    stage-tracking follow-up webhooks.
+    When HS_CHAIN_STAGE_WATCH=0 / HS_CHAIN_SKIP_STAGE_WEBHOOK=1, scan-chain
+    does not generate or wake any stage_* webhook. New tickets stay in
+    delivered_tickets for hs-stage-watch-fast, the unique stage_* sender.
+    first_break_prep remains a scan-chain notice and is not a stage_* webhook.
     """
     if os.environ.get("HS_STAGE_FLUSH", "1").strip().lower() in {"0", "false", "off", "no"}:
         return
     skip_stage = chain_skip_stage_webhook()
+    if skip_stage:
+        log(f"stage confirm flush {reason} skipped; hs-stage-watch-fast is the unique stage_* sender")
+        return
     try:
         import stage_tracking_followup as STF
         rep = STF.run_followup(
@@ -985,16 +989,13 @@ def _flush_stage_confirms(reason: str) -> None:
             enqueue=True,
             wake=not push_disabled(),
             post_fn=_post_webhook_http,
-            first_valid_break_only=skip_stage,
+            first_valid_break_only=False,
         )
         errs = list((rep or {}).get("errors") or [])
         if errs:
             ROUND_STATS.setdefault("stage_followup_errors", []).extend(errs)
             _note_core_error("stage_followup", detail=f"stage_followup:{reason}:errors={len(errs)}")
-        if skip_stage:
-            log(f"stage confirm flush {reason} (first valid-break only; stage webhook owned by hs-stage-watch-fast)")
-        else:
-            log(f"stage confirm flush {reason}")
+        log(f"stage confirm flush {reason}")
     except Exception:
         log(f"stage confirm flush {reason} error:\n" + traceback.format_exc())
         ROUND_STATS.setdefault("webhook_errors", []).append(f"stage-flush:{reason}")

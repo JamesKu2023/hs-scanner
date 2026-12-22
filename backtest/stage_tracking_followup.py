@@ -3170,12 +3170,18 @@ _PRE_ENTRY_PUSH_KINDS = frozenset({
     "first_break_prep",
 })
 
-# hs-scan-chain may still confirm a new ticket's valid break; later stage kinds
-# belong solely to hs-stage-watch-fast.
+# hs-scan-chain registers tickets and may send first_break_prep only.
+# Every stage_* webhook, including the valid-break first notice, belongs
+# solely to hs-stage-watch-fast.
 FIRST_VALID_BREAK_KINDS = frozenset({
     "stage_first_entry_hint",
     "stage_three_close_left",
 })
+
+
+def is_stage_webhook_kind(kind: str | None) -> bool:
+    k = str(kind or "").strip()
+    return k.startswith("stage_") or k in {"neckline_retest_failure"}
 _FIRST_VALID_BREAK_STATE_KEYS = frozenset({
     "valid_break_confirmed",
     "valid_break_confirm_ms",
@@ -6616,15 +6622,26 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                 state["tickets"][_st_tid] = _st_rec
 
     skipped_terminal = 0
-    if first_valid_break_only is None:
-        first_valid_break_only = chain_skip_stage_webhook()
+    # first_valid_break_only=False is the unique-sender override used by
+    # hs-stage-watch-fast. Any other skip-mode call must neither generate nor
+    # wake stage_* webhooks.
+    skip_stage_send = False
+    if first_valid_break_only is False:
+        skip_stage_send = False
+    elif first_valid_break_only is True or chain_skip_stage_webhook():
+        skip_stage_send = True
+    if skip_stage_send:
+        _atomic_write(STATE_PATH, state)
+        report["skipped_stage_send"] = True
+        _log(
+            f"stage-tracking followup skipped on hs-scan-chain "
+            f"tracked={report['tracked']} delivered={len(saved_deliv)}; "
+            f"hs-stage-watch-fast is the unique stage_* sender"
+        )
+        return report
     for x in tracked:
         tid = x["event_id"]
         ticket_state = dict(state["tickets"].get(tid) or {})
-        if first_valid_break_only and not ticket_awaiting_valid_break(ticket_state):
-            # Already confirmed: hs-stage-watch-fast owns later stage tracking.
-            continue
-        ticket_state_before = dict(ticket_state)
         if not _is_contract_tradable(x.get("exchange"), x.get("symbol")):
             if not _is_terminal_reason(ticket_state.get("terminal_reason")):
                 ticket_state["terminal_reason"] = "contract_not_tradable"
@@ -6697,12 +6714,6 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             ticket_id=str(tid),
             step_ms=int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000)),
         )
-        if first_valid_break_only:
-            cands = [
-                c for c in (cands or [])
-                if isinstance(c, dict) and str(c.get("kind") or "") in FIRST_VALID_BREAK_KINDS
-            ]
-            ticket_state = retain_first_valid_break_state(ticket_state_before, ticket_state)
         cur_term = ticket_state.get("terminal_reason")
         term = cur_term if _is_terminal_reason(cur_term) else _detect_terminal_reason(x, bars, now_ms)
         if term:
@@ -6721,6 +6732,8 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     if wake and store is not None:
         for k, ent in state["emitted"].items():
             if ent.get("notification_id") and not ent.get("wake_attempted") and ent.get("push", True) and k not in wake_queue:
+                if skip_stage_send and is_stage_webhook_kind(ent.get("kind")):
+                    continue
                 wake_queue.append(k)
         wake_queue = _merge_cross_exchange_wakes(state, wake_queue, _log)
         wake_queue = _prepare_wake_batch(state, wake_queue, _log)

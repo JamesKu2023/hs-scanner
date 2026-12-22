@@ -14,6 +14,10 @@ Merge rules (monotonic; never drops progress):
   except terminal_reason / *_emitted / *_hinted / *_warned / *_confirmed flags are
   kept if either side has them truthy. `invalidated` is dropped when the merged
   ticket has neck_reclaim_confirmed (old 「破位失效」 marker must not stop branch B).
+  hs-scan-chain rewrite merge prefers the remote copy of every tickets[tid] that
+  already exists on origin, so a 10-minute stale scan snapshot cannot roll back
+  progress fields such as second_entry_ep / t90_reclaim_warn_state /
+  soft_reclaim_emitted that hs-stage-watch-fast just wrote.
 - delivered_tickets: union by event_id, local wins on conflict.
 - other top-level keys: local wins, remote-only keys kept.
 
@@ -73,15 +77,53 @@ def _merge_emitted(local: dict, remote: dict) -> dict:
     return out
 
 
-def _merge_ticket(local: dict, remote: dict) -> dict:
-    out = dict(remote)
-    out.update(local)
+def _empty_progress(v) -> bool:
+    return v in (None, "", [], {}, False)
+
+
+def prefer_remote_existing_tickets(env: dict | None = None) -> bool:
+    """hs-scan-chain holds a stale ticket snapshot; origin is the live progress."""
+    src = env if env is not None else __import__("os").environ
+    flag = str(src.get("HS_STAGE_MERGE_PREFER_REMOTE_TICKETS") or "").strip().lower()
+    if flag in {"1", "true", "yes", "on"}:
+        return True
+    if str(src.get("GITHUB_WORKFLOW") or "").strip() == "hs-scan-chain":
+        return True
+    skip = str(src.get("HS_CHAIN_SKIP_STAGE_WEBHOOK") or "").strip().lower()
+    if skip in {"1", "true", "yes", "on"}:
+        return True
+    if "HS_CHAIN_STAGE_WATCH" in src and str(src.get("HS_CHAIN_STAGE_WATCH") or "").strip() != "1":
+        return True
+    return False
+
+
+def _merge_ticket(local: dict, remote: dict, *, prefer_remote: bool = False) -> dict:
+    if prefer_remote:
+        # Remote already-advanced fields win. Local may only fill keys the
+        # remote copy does not yet have (new ticket progress written this run).
+        out = dict(remote)
+        for k, v in local.items():
+            if k not in out or _empty_progress(out.get(k)):
+                out[k] = v
+            elif isinstance(out.get(k), dict) and isinstance(v, dict):
+                merged_d = dict(out[k])
+                for dk, dv in v.items():
+                    if dk not in merged_d or _empty_progress(merged_d.get(dk)):
+                        merged_d[dk] = dv
+                out[k] = merged_d
+    else:
+        out = dict(remote)
+        out.update(local)
     # Deep-merge nested stage sizing dict so neither side wipes the other.
     r_t57 = remote.get("t57b_stages") if isinstance(remote.get("t57b_stages"), dict) else {}
     l_t57 = local.get("t57b_stages") if isinstance(local.get("t57b_stages"), dict) else {}
     if r_t57 or l_t57:
-        merged_t57 = dict(r_t57)
-        merged_t57.update(l_t57)
+        if prefer_remote:
+            merged_t57 = dict(l_t57)
+            merged_t57.update(r_t57)
+        else:
+            merged_t57 = dict(r_t57)
+            merged_t57.update(l_t57)
         out["t57b_stages"] = merged_t57
     # Union monotonic list fields.
     for lf in ("hv_warn_bars", "fib_emitted", "t85_start_episodes", "rs_intrabar_pierce_bars",
@@ -195,7 +237,9 @@ def _apply_reopen(out: dict, local: dict, remote: dict) -> dict:
     return out
 
 
-def merge(local: dict, remote: dict) -> dict:
+def merge(local: dict, remote: dict, *, prefer_remote_tickets: bool | None = None) -> dict:
+    if prefer_remote_tickets is None:
+        prefer_remote_tickets = prefer_remote_existing_tickets()
     out = dict(remote)
     out.update(local)
     out["emitted"] = _merge_emitted(local.get("emitted") or {}, remote.get("emitted") or {})
@@ -204,12 +248,23 @@ def merge(local: dict, remote: dict) -> dict:
     for tid in list(rt) + [t for t in lt if t not in rt]:
         a, b = lt.get(tid), rt.get(tid)
         if isinstance(a, dict) and isinstance(b, dict):
-            tickets[tid] = _apply_reopen(_merge_ticket(a, b), a, b)
+            tickets[tid] = _apply_reopen(
+                _merge_ticket(a, b, prefer_remote=bool(prefer_remote_tickets)), a, b
+            )
+        elif prefer_remote_tickets and isinstance(b, dict):
+            tickets[tid] = b
         else:
             tickets[tid] = a if isinstance(a, dict) else b
     out["tickets"] = tickets
-    dd = dict(remote.get("delivered_tickets") or {})
-    dd.update(local.get("delivered_tickets") or {})
+    if prefer_remote_tickets:
+        dd = dict(local.get("delivered_tickets") or {})
+        dd.update(remote.get("delivered_tickets") or {})
+        for eid, snap in (local.get("delivered_tickets") or {}).items():
+            if eid not in (remote.get("delivered_tickets") or {}):
+                dd[eid] = snap
+    else:
+        dd = dict(remote.get("delivered_tickets") or {})
+        dd.update(local.get("delivered_tickets") or {})
     out["delivered_tickets"] = dd
     sd = dict(remote.get("sent_dedup_keys") or {})
     sd.update(local.get("sent_dedup_keys") or {})
@@ -244,7 +299,7 @@ def main(argv: list[str]) -> int:
     if not local_p.exists() or not remote_p.exists():
         print(f"[merge-stage-state] skip: local={local_p.exists()} remote={remote_p.exists()}")
         return 0
-    merged = merge(_load(local_p), _load(remote_p))
+    merged = merge(_load(local_p), _load(remote_p), prefer_remote_tickets=prefer_remote_existing_tickets())
     local_p.write_text(json.dumps(merged, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
     print(f"[merge-stage-state] emitted={len(merged['emitted'])} tickets={len(merged['tickets'])} "
           f"delivered={len(merged['delivered_tickets'])}")

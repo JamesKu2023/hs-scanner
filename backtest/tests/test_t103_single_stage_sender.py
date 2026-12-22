@@ -1,9 +1,9 @@
-"""T-103: hs-stage-watch-fast is the unique stage-tracking webhook sender.
+"""T-103: hs-stage-watch-fast is the unique stage_* webhook sender.
 
-hs-scan-chain keeps full-market scan, new-ticket registration, first_break_prep,
-and the new ticket's valid-break first notice. Later stage-tracking webhooks
-are sent only by gha_stage_watch. Frozen trading gates are unchanged.
-Tests passing is not a profitability proof.
+hs-scan-chain keeps full-market scan, new-ticket registration, and
+first_break_prep. It does not generate or wake any stage_* webhook, including
+stage_first_entry_hint / stage_three_close_left. Frozen trading gates are
+unchanged. Tests passing is not a profitability proof.
 """
 from __future__ import annotations
 
@@ -29,6 +29,8 @@ import stage_tracking_followup as STF  # noqa: E402
 STEP = 900_000
 BASE = 1_800_000_000_000
 STAGE_FOLLOWUP_KINDS = (
+    "stage_first_entry_hint",
+    "stage_three_close_left",
     "stage_first_retest_entry",
     "stage_second_entry_hint",
     "stage_rs_intrabar_pierce_alert",
@@ -168,10 +170,12 @@ def test_frozen_redlines_untouched():
     assert "HS_CHAIN_SKIP_STAGE_WEBHOOK" in runner_src
     assert "HS_CHAIN_STAGE_WATCH" in runner_src
     sr_src = (HERE / "scan_runner.py").read_text(encoding="utf-8")
-    assert "first_valid_break_only=skip_stage" in sr_src
+    assert "unique stage_* sender" in sr_src
     assert "skipped_single_sender" in sr_src
     watch_src = (HERE / "gha_stage_watch.py").read_text(encoding="utf-8")
     assert "first_valid_break_only=False" in watch_src
+    chain = (ROOT / ".github/workflows/scan_chain.yml").read_text(encoding="utf-8")
+    assert "HS_STAGE_MERGE_PREFER_REMOTE_TICKETS" in chain
 
 
 def test_skip_flags_default_off_and_explicit_on(monkeypatch):
@@ -185,11 +189,11 @@ def test_skip_flags_default_off_and_explicit_on(monkeypatch):
     assert STF.chain_skip_stage_webhook() is True
 
 
-def test_scan_chain_flush_requests_first_valid_break_only(monkeypatch):
-    seen = {}
+def test_scan_chain_flush_does_not_run_stage_followup(monkeypatch):
+    called = []
 
     def _fake_followup(**kwargs):
-        seen.update(kwargs)
+        called.append(kwargs)
         return {"errors": [], "new_candidates": [], "wakes": []}
 
     monkeypatch.setenv("HS_STAGE_FLUSH", "1")
@@ -197,11 +201,10 @@ def test_scan_chain_flush_requests_first_valid_break_only(monkeypatch):
     monkeypatch.setenv("HS_CHAIN_SKIP_STAGE_WEBHOOK", "1")
     monkeypatch.setattr(STF, "run_followup", _fake_followup)
     SR._flush_stage_confirms("t103-skip")
-    assert seen.get("first_valid_break_only") is True
-    assert seen.get("enqueue") is True
+    assert called == []
 
 
-def test_first_valid_break_only_emits_first_notice_not_later_stages(tmp_path, monkeypatch):
+def test_scan_chain_skip_generates_zero_stage_webhooks(tmp_path, monkeypatch):
     before = _repo_state_hashes()
     st_path = _isolate_stage(tmp_path, monkeypatch)
     x_new = _ticket("evt-t103-new", "NEWUSDT")
@@ -215,47 +218,176 @@ def test_first_valid_break_only_emits_first_notice_not_later_stages(tmp_path, mo
     }), encoding="utf-8")
 
     def _eval(x, bars, cut_ms, ticket_state):
-        if x["event_id"] == "evt-t103-new":
-            ticket_state["valid_break_confirmed"] = True
-            ticket_state["first_entry_hinted"] = True
-            ticket_state["first_retest_entry_hinted"] = True
-            return [
-                _cand("stage_first_entry_hint", x, "k-first"),
-                _cand("stage_first_retest_entry", x, "k-retest"),
-                _cand("stage_second_entry_hint", x, "k-second"),
-            ]
-        ticket_state["second_entry_hinted"] = True
+        ticket_state["valid_break_confirmed"] = True
+        ticket_state["first_entry_hinted"] = True
         return [
-            _cand("stage_first_retest_entry", x, "k-live-retest"),
-            _cand("stage_rs_intrabar_pierce_alert", x, "k-live-pierce"),
-            _cand("stage_high_vol_up_warn", x, "k-live-vol"),
+            _cand("stage_first_entry_hint", x, "k-first"),
+            _cand("stage_three_close_left", x, "k-left"),
+            _cand("stage_first_retest_entry", x, "k-retest"),
+            _cand("stage_second_entry_hint", x, "k-second"),
         ]
 
+    monkeypatch.setenv("HS_CHAIN_STAGE_WATCH", "0")
+    monkeypatch.setenv("HS_CHAIN_SKIP_STAGE_WEBHOOK", "1")
     monkeypatch.setattr(STF, "load_tracked", lambda now_ms: ([x_new, x_live], []))
     monkeypatch.setattr(STF, "fetch_bars", lambda x, now_ms: [[BASE, 100, 101, 99, 99.4, 1000]])
     monkeypatch.setattr(STF, "evaluate_ticket", _eval)
-    monkeypatch.setattr(STF, "t57b_apply", lambda x, bars, ts, cands: cands)
-
     posted = []
     rep = STF.run_followup(
-        enqueue=False,
-        dry_report_only=True,
-        wake=False,
-        first_valid_break_only=True,
+        enqueue=True,
+        dry_report_only=False,
+        wake=True,
         post_fn=lambda p: posted.append(p) or (200, "bearer", ""),
         log=lambda m: None,
     )
-    kinds = [m.get("kind") for m in (rep.get("new_candidates") or [])]
-    assert "stage_first_entry_hint" in kinds, kinds
-    for kind in STAGE_FOLLOWUP_KINDS:
-        assert kind not in kinds, kinds
+    assert rep.get("skipped_stage_send") is True
+    assert rep.get("new_candidates") == []
+    assert posted == []
     saved = json.loads(st_path.read_text(encoding="utf-8"))
-    assert saved["tickets"]["evt-t103-new"].get("first_entry_hinted") is True
-    assert "first_retest_entry_hinted" not in saved["tickets"]["evt-t103-new"]
-    assert saved["tickets"]["evt-t103-live"].get("second_entry_hinted") is not True
     assert "evt-t103-new" in saved["delivered_tickets"]
     assert "evt-t103-live" in saved["delivered_tickets"]
+    assert saved["tickets"]["evt-t103-live"].get("first_entry_hinted") is True
+    assert _repo_state_hashes() == before
+
+
+def test_pending_wakeup_sweep_does_not_send_stage_webhooks(tmp_path, monkeypatch):
+    before = _repo_state_hashes()
+    st_path = _isolate_stage(tmp_path, monkeypatch)
+    cand_path = STF.OUT_DIR / "pending_second.json"
+    STF.OUT_DIR.mkdir(parents=True, exist_ok=True)
+    pending = {
+        "kind": "stage_second_entry_hint",
+        "push": True,
+        "signals": [{"kind": "stage_second_entry_hint", "symbol": "BTCUSDT"}],
+    }
+    cand_path.write_text(json.dumps(pending), encoding="utf-8")
+    emitted = {
+        "stage|stage_second_entry_hint|pending": {
+            "at": "2026-12-22T13:41:00+08:00",
+            "kind": "stage_second_entry_hint",
+            "push": True,
+            "notification_id": "notification-pending-second",
+            "path": str(cand_path),
+        }
+    }
+    st_path.write_text(json.dumps({
+        "emitted": emitted,
+        "tickets": {},
+        "delivered_tickets": {},
+    }), encoding="utf-8")
+    monkeypatch.setenv("HS_CHAIN_STAGE_WATCH", "0")
+    monkeypatch.setenv("HS_CHAIN_SKIP_STAGE_WEBHOOK", "1")
+    posted = []
+    rep = STF.run_followup(
+        enqueue=True,
+        dry_report_only=False,
+        wake=True,
+        post_fn=lambda p: posted.append(p) or (200, "bearer", ""),
+        log=lambda m: None,
+    )
     assert posted == []
+    assert rep.get("wakes") == []
+    saved = json.loads(st_path.read_text(encoding="utf-8"))
+    rec = saved["emitted"]["stage|stage_second_entry_hint|pending"]
+    assert rec.get("notification_id") == "notification-pending-second"
+    assert not rec.get("wake_attempted")
+    assert rec.get("kind") == "stage_second_entry_hint"
+    assert _repo_state_hashes() == before
+
+
+def test_stage_sender_is_mutually_exclusive(tmp_path, monkeypatch):
+    st_path = _isolate_stage(tmp_path, monkeypatch)
+    x = _ticket("evt-t103-mutex", "MUTEXUSDT")
+    st_path.write_text(json.dumps({
+        "emitted": {},
+        "tickets": {},
+        "delivered_tickets": {"evt-t103-mutex": x},
+    }), encoding="utf-8")
+
+    def _eval(ticket, bars, cut_ms, ticket_state):
+        ticket_state["valid_break_confirmed"] = True
+        ticket_state["first_entry_hinted"] = True
+        return [
+            _cand("stage_first_entry_hint", ticket, "k-mutex-first"),
+            _cand("stage_three_close_left", ticket, "k-mutex-left"),
+            _cand("stage_second_entry_hint", ticket, "k-mutex-second"),
+        ]
+
+    monkeypatch.setattr(STF, "load_tracked", lambda now_ms: ([x], []))
+    monkeypatch.setattr(STF, "fetch_bars", lambda ticket, now_ms: [[BASE, 100, 101, 99, 99.4, 1000]])
+    monkeypatch.setattr(STF, "evaluate_ticket", _eval)
+    monkeypatch.setattr(STF, "t57b_apply", lambda ticket, bars, ts, cands: cands)
+
+    monkeypatch.setenv("HS_CHAIN_STAGE_WATCH", "0")
+    monkeypatch.setenv("HS_CHAIN_SKIP_STAGE_WEBHOOK", "1")
+    chain_posts = []
+    chain_rep = STF.run_followup(
+        enqueue=False, dry_report_only=True, wake=False,
+        post_fn=lambda p: chain_posts.append(p) or (200, "bearer", ""),
+        log=lambda m: None,
+    )
+    chain_kinds = [m.get("kind") for m in (chain_rep.get("new_candidates") or [])]
+    assert chain_kinds == []
+    assert chain_posts == []
+
+    watch_posts = []
+    watch_rep = STF.run_followup(
+        enqueue=False, dry_report_only=True, wake=False,
+        first_valid_break_only=False,
+        post_fn=lambda p: watch_posts.append(p) or (200, "bearer", ""),
+        log=lambda m: None,
+    )
+    watch_kinds = [m.get("kind") for m in (watch_rep.get("new_candidates") or [])]
+    for kind in ("stage_first_entry_hint", "stage_three_close_left", "stage_second_entry_hint"):
+        assert kind in watch_kinds, watch_kinds
+    assert set(chain_kinds).isdisjoint(set(watch_kinds))
+
+
+def test_scan_chain_merge_keeps_remote_ticket_progress(monkeypatch):
+    before = _repo_state_hashes()
+    monkeypatch.setenv("HS_CHAIN_SKIP_STAGE_WEBHOOK", "1")
+    monkeypatch.setenv("HS_STAGE_MERGE_PREFER_REMOTE_TICKETS", "1")
+    stale_local = {
+        "emitted": {},
+        "tickets": {
+            "evt-live": {
+                "valid_break_confirmed": True,
+                "first_entry_hinted": True,
+                "second_entry_ep": 1,
+                "t90_reclaim_warn_state": {"bar": "old"},
+                "soft_reclaim_emitted": "old-sk",
+            },
+            "evt-new": {"registered_by_chain": True},
+        },
+        "delivered_tickets": {
+            "evt-live": {"symbol": "LIVEUSDT"},
+            "evt-new": {"symbol": "NEWUSDT"},
+        },
+    }
+    remote = {
+        "emitted": {"stage|stage_second_entry_hint|live": {"at": "2026-12-22T13:50:00+08:00", "push": True}},
+        "tickets": {
+            "evt-live": {
+                "valid_break_confirmed": True,
+                "first_entry_hinted": True,
+                "second_entry_hinted": True,
+                "second_entry_ep": 4,
+                "t90_reclaim_warn_state": {"bar": "12-22 13:50", "layer": "ltf"},
+                "soft_reclaim_emitted": "new-sk",
+            },
+        },
+        "delivered_tickets": {"evt-live": {"symbol": "LIVEUSDT"}},
+    }
+    merged = MSS.merge(stale_local, remote)
+    live = merged["tickets"]["evt-live"]
+    assert live["second_entry_ep"] == 4
+    assert live["t90_reclaim_warn_state"] == {"bar": "12-22 13:50", "layer": "ltf"}
+    assert live["soft_reclaim_emitted"] == "new-sk"
+    assert live["second_entry_hinted"] is True
+    assert "evt-new" in merged["tickets"]
+    assert merged["tickets"]["evt-new"]["registered_by_chain"] is True
+    assert "evt-new" in merged["delivered_tickets"]
+    assert "evt-live" in merged["delivered_tickets"]
     assert _repo_state_hashes() == before
 
 
