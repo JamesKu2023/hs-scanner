@@ -1429,6 +1429,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_three_close_left|0edf90eb622ae28b3d3bf394": {
+   "at": "2026-12-22T08:44:59+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_three_close_left_0edf90eb622ae28b3d3bf394.json",
+   "kind": "stage_three_close_left",
+   "push": true,
+   "source_event_id": "evt-a0f9cda93ff1dcaf730977ac5e3a63d975e43553ba5e0cd988335778197d507c",
+   "notification_id": "notification-64a32ef2c31a0c8614d2af8b3aa77ad1",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T08:45:11+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2152,7 +2165,7 @@
    "left_recorded": true,
    "post_neck_extreme": 3.8484999999999996,
    "post_neck_extreme_bar": "12-22 04:30",
-   "retest_final": "回攻失败 → 回攻失败（未到颈线）",
+   "retest_final": "回攻失败 → 回攻失败（未到颈线） → 未到颈线反弹进行中/未决（窗口结束）",
    "hv_warn_bars": [
     "12-22 07:45"
    ],
@@ -2182,7 +2195,36 @@
    "t57b_stages": {}
   },
   "evt-a0f9cda93ff1dcaf730977ac5e3a63d975e43553ba5e0cd988335778197d507c": {
-   "t57b_stages": {}
+   "t57b_stages": {
+    "15": {
+     "price": 29.044,
+     "confirm_close_ms": 1797900300000,
+     "stop": 29.756678571428573,
+     "locked": "20",
+     "size": "132"
+    },
+    "1": {
+     "price": 29.044,
+     "confirm_close_ms": 1797900300000,
+     "stop": 29.756678571428573,
+     "locked": "20",
+     "size": "132"
+    }
+   },
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1797900300000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 29.649,
+    "wave1_extreme": 28.968,
+    "entry_618": 29.388858,
+    "entry_50": 29.308500000000002
+   },
+   "left_recorded": true,
+   "post_neck_extreme": 29.004,
+   "post_neck_extreme_bar": "12-22 08:30",
+   "retest_final": "窗口内未回攻颈线",
+   "hv_warn_bars": []
   }
  },
  "delivered_tickets": {
@@ -3234,6 +3276,12 @@
    "at": "2026-12-22T08:16:47+08:00",
    "key": "stage|neckline_retest_failure|cb1c7007b35daad7b914a8f0",
    "kind": "neckline_retest_failure",
+   "push": true
+  },
+  "okx|VVV-USDT-SWAP|15m|short|1797882300000|1797897600000|1797886800000|stage_three_close_left|1797899400000": {
+   "at": "2026-12-22T08:44:59+08:00",
+   "key": "stage|stage_three_close_left|0edf90eb622ae28b3d3bf394",
+   "kind": "stage_three_close_left",
    "push": true
   }
  },
