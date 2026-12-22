@@ -39,7 +39,7 @@ def _short(**over):
         event_id="evt-t78-s", signal_id="hs|binance|TESTUSDT|15m", exchange="binance",
         symbol="TESTUSDT", tf="15m", step=STEP, side="short", pattern="hs",
         t1=T0 - 20 * STEP, y1=100.0, t2=T0 - 10 * STEP, y2=100.0, tb=T0,
-        rs_t=T0 - 2 * STEP, rs=104.0, stop=105.5, entry=100.0, tp1=92.0, tp2=88.0,
+        rs_t=T0 - 2 * STEP, rs=104.0, stop=105.5, entry=100.0, tp1=90.0, tp2=86.0,
         delivered_ms=T0, fib_ext={"1.0": 90.0, "1.272": 87.28, "1.618": 83.82}, source="main_scan",
     )
     d.update(over)
@@ -51,7 +51,7 @@ def _long(**over):
         event_id="evt-t78-l", signal_id="ihs-long|okx|TEST-USDT-SWAP|15m", exchange="okx",
         symbol="TEST-USDT-SWAP", tf="15m", step=STEP, side="long", pattern="ihs",
         t1=T0 - 20 * STEP, y1=100.0, t2=T0 - 10 * STEP, y2=100.0, tb=T0,
-        rs_t=T0 - 2 * STEP, rs=96.0, rs_low=96.0, stop=94.5, entry=100.0, tp1=108.0, tp2=112.0,
+        rs_t=T0 - 2 * STEP, rs=96.0, rs_low=96.0, stop=94.5, entry=100.0, tp1=110.0, tp2=114.0,
         delivered_ms=T0, fib_ext={"1.0": 110.0, "1.272": 112.72, "1.618": 116.18}, source="main_scan",
     )
     d.update(over)

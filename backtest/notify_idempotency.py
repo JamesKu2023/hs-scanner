@@ -1,16 +1,18 @@
 """Cross-workflow webhook idempotency ledger.
 
-Key = (physical_pattern_key, event kind, bar_open_ms). Dynamic status is excluded
-because physical_pattern_key already drops it. The ledger lives in
-state/notify_idempotency.json so hs-scan-chain and hs-stage-watch-fast share it.
+Once-per-ticket events use a stable key (physical_pattern_key, event kind) that
+does not drift with the latest scan bar. Bar-repeating events still bind
+bar_open_ms. notification_id and wake_key are recorded as extra identities.
 
-Check immediately before a webhook send. Register only after a successful send.
-A rolling TTL and a max-entry cap keep the file from growing without bound.
+The ledger lives in state/notify_idempotency.json so hs-scan-chain and
+hs-stage-watch-fast share it. Check immediately before a webhook send, after
+union-merging the latest remote ledger. Register only after a successful send.
 """
 from __future__ import annotations
 
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -19,6 +21,23 @@ ROOT = HERE.parent
 LEDGER_REL = "state/notify_idempotency.json"
 TTL_MS = 14 * 24 * 3600 * 1000
 MAX_ENTRIES = 8000
+
+# Events that fire at most once per physical ticket. Their keys must not include
+# the current scan bar, or stage-watch (11:00 bar) and scan-chain (11:15 bar)
+# would treat the same notice as two different events.
+ONCE_KINDS = frozenset({
+    "stage_first_retest_entry",
+    "stage_second_entry_hint",
+    "first_break_prep",
+    "valid_break_confirm",
+    "stage_first_entry_hint",
+    "stage_three_close_left",
+    "stage_third_entry_hint",
+    "stage_fourth_entry_hint",
+    "stage_rebreak_third_entry",
+    "stage_rs_reject_second_entry",
+    "stage_rs_reject_third_entry",
+})
 
 
 def ledger_path() -> Path | None:
@@ -35,8 +54,19 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
-def make_key(physical_key: str, kind: str, bar_open_ms: int) -> str:
-    return f"{physical_key}|{kind}|{int(bar_open_ms)}"
+def is_once_kind(kind: str) -> bool:
+    return str(kind or "").strip() in ONCE_KINDS
+
+
+def make_key(physical_key: str, kind: str, bar_open_ms: int | None = None) -> str:
+    kind = str(kind or "").strip()
+    if is_once_kind(kind):
+        return f"{physical_key}|{kind}"
+    return f"{physical_key}|{kind}|{int(bar_open_ms or 0)}"
+
+
+def stable_key(physical_key: str, kind: str) -> str:
+    return f"{physical_key}|{kind}"
 
 
 def physical_key_of(row: dict | None) -> str:
@@ -81,13 +111,18 @@ def _bar_open_ms(row: dict, payload: dict | None = None) -> int:
     return 0
 
 
-def keys_from_payload(payload: dict | None) -> list[str]:
+def _payload_rows(payload: dict | None) -> tuple[str, list[dict]]:
     if not isinstance(payload, dict):
-        return []
+        return "", []
     kind = str(payload.get("kind") or "").strip()
     sigs = [s for s in (payload.get("signals") or []) if isinstance(s, dict)]
     if not sigs:
         sigs = [payload]
+    return kind, sigs
+
+
+def keys_from_payload(payload: dict | None) -> list[str]:
+    kind, sigs = _payload_rows(payload)
     out: list[str] = []
     seen: set[str] = set()
     for sig in sigs:
@@ -97,6 +132,59 @@ def keys_from_payload(payload: dict | None) -> list[str]:
             continue
         key = make_key(phys, knd, _bar_open_ms(sig, payload))
         if key not in seen:
+            seen.add(key)
+            out.append(key)
+    return out
+
+
+def identity_keys_from_payload(payload: dict | None) -> list[str]:
+    """All identities that mean 'this notice already went out'."""
+    kind, sigs = _payload_rows(payload)
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def _add(key: str) -> None:
+        key = str(key or "").strip()
+        if key and key not in seen:
+            seen.add(key)
+            out.append(key)
+
+    if isinstance(payload, dict):
+        nid = payload.get("notification_id")
+        if nid:
+            _add(f"nid|{nid}")
+        wake = payload.get("wake_key") or payload.get("_key")
+        if wake:
+            _add(f"wake|{wake}")
+    for sig in sigs:
+        knd = str(sig.get("kind") or kind or "").strip()
+        phys = physical_key_of(sig) or physical_key_of(payload if isinstance(payload, dict) else None)
+        bar = _bar_open_ms(sig, payload if isinstance(payload, dict) else None)
+        if phys and knd:
+            # Stable phys|kind is only for once-per-ticket events. Bar-repeating
+            # kinds (high-vol warn, trailing-stop hints, ...) must keep bar_open_ms
+            # so a later candle is not treated as already sent.
+            if is_once_kind(knd):
+                _add(stable_key(phys, knd))
+                _add(make_key(phys, knd, bar))
+            _add(f"{phys}|{knd}|{int(bar)}")
+        nid = sig.get("notification_id")
+        if nid:
+            _add(f"nid|{nid}")
+        wake = sig.get("wake_key") or sig.get("_key") or sig.get("event_id")
+        if wake:
+            _add(f"wake|{wake}")
+    return out
+
+
+def mark_keys_from_payload(payload: dict | None) -> list[str]:
+    """Keys written after a successful send: primary keys plus extra identities."""
+    keys = keys_from_payload(payload)
+    extra = identity_keys_from_payload(payload)
+    out: list[str] = []
+    seen: set[str] = set()
+    for key in keys + extra:
+        if key and key not in seen:
             seen.add(key)
             out.append(key)
     return out
@@ -164,13 +252,42 @@ def seen(key: str, path: Path | None = None) -> bool:
     return key in (data.get("entries") or {})
 
 
-def payload_already_sent(payload: dict | None, path: Path | None = None) -> bool:
-    keys = keys_from_payload(payload)
-    if not keys:
+def _entry_matches_once(entries: dict, phys: str, kind: str) -> bool:
+    if not phys or not kind:
         return False
+    stable = stable_key(phys, kind)
+    if stable in entries:
+        return True
+    prefix = stable + "|"
+    return any(str(k) == stable or str(k).startswith(prefix) for k in entries)
+
+
+def payload_already_sent(payload: dict | None, path: Path | None = None) -> bool:
     data = load(path)
     entries = data.get("entries") or {}
-    return all(k in entries for k in keys)
+    if not entries:
+        return False
+    identities = identity_keys_from_payload(payload)
+    if any(k in entries for k in identities):
+        return True
+    kind, sigs = _payload_rows(payload)
+    once_hits = []
+    bar_keys = []
+    for sig in sigs:
+        knd = str(sig.get("kind") or kind or "").strip()
+        phys = physical_key_of(sig) or physical_key_of(payload if isinstance(payload, dict) else None)
+        if not phys or not knd:
+            continue
+        if is_once_kind(knd):
+            once_hits.append(_entry_matches_once(entries, phys, knd))
+        else:
+            bar_keys.append(make_key(phys, knd, _bar_open_ms(sig, payload if isinstance(payload, dict) else None)))
+    if once_hits and all(once_hits) and not bar_keys:
+        return True
+    if bar_keys and all(k in entries for k in bar_keys) and (not once_hits or all(once_hits)):
+        return True
+    keys = keys_from_payload(payload)
+    return bool(keys) and all(k in entries for k in keys)
 
 
 def mark_sent(keys: list[str], *, path: Path | None = None, now_ms: int | None = None, extra: dict | None = None) -> None:
@@ -191,7 +308,7 @@ def mark_sent(keys: list[str], *, path: Path | None = None, now_ms: int | None =
 
 
 def mark_payload_sent(payload: dict | None, *, path: Path | None = None) -> None:
-    mark_sent(keys_from_payload(payload), path=path)
+    mark_sent(mark_keys_from_payload(payload), path=path)
 
 
 def merge_ledgers(local: dict, remote: dict) -> dict:
@@ -218,18 +335,77 @@ def merge_files(local_path: Path, remote_path: Path) -> dict:
     return merged
 
 
+def union_remote_keys(local: dict, remote: dict) -> dict:
+    """Strict remote ∪ local. Never drops a key that either side already recorded."""
+    return merge_ledgers(local, remote)
+
+
+def _git_show_remote_ledger(branch: str) -> str:
+    ref = f"origin/{branch}:{LEDGER_REL}"
+    res = subprocess.run(
+        ["git", "-C", str(ROOT), "show", ref],
+        capture_output=True, text=True, timeout=30,
+    )
+    if res.returncode != 0:
+        return ""
+    return res.stdout or ""
+
+
+def sync_remote_ledger(*, branch: str | None = None, path: Path | None = None, fetch: bool = True) -> dict:
+    """Fetch origin and union-merge the remote ledger into the local file.
+
+    Scan-chain can sit on a checkout that is many minutes old. Stage-watch may
+    have written keys in that window. Always refresh immediately before send.
+    """
+    p = path if path is not None else ledger_path()
+    if p is None:
+        # Pytest isolation: never touch the production ledger or the network.
+        return _empty()
+    branch = (branch or os.environ.get("GITHUB_REF_NAME") or "main").strip() or "main"
+    if fetch and not (
+        os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("HS_NOTIFY_IDEMPOTENCY_SYNC") != "1"
+    ):
+        subprocess.run(
+            ["git", "-C", str(ROOT), "fetch", "-q", "--no-tags", "origin", branch],
+            capture_output=True, text=True, timeout=40,
+        )
+    remote_txt = ""
+    remote_override = (os.environ.get("HS_NOTIFY_IDEMPOTENCY_REMOTE_PATH") or "").strip()
+    if remote_override and Path(remote_override).exists():
+        remote_txt = Path(remote_override).read_text(encoding="utf-8")
+    else:
+        try:
+            remote_txt = _git_show_remote_ledger(branch)
+        except Exception:
+            remote_txt = ""
+    local = load(p) if p.exists() else _empty()
+    if remote_txt.strip():
+        try:
+            remote = json.loads(remote_txt)
+        except ValueError:
+            remote = _empty()
+        merged = union_remote_keys(local, remote if isinstance(remote, dict) else _empty())
+        save(merged, p)
+        return merged
+    return local
+
+
 def main(argv: list[str] | None = None) -> int:
     import sys
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) >= 3 and args[0] == "merge":
         merge_files(Path(args[1]), Path(args[2]))
         return 0
+    if args and args[0] == "sync-remote":
+        branch = args[1] if len(args) > 1 else "main"
+        sync_remote_ledger(branch=branch, path=ROOT / LEDGER_REL, fetch=True)
+        return 0
     if args and args[0] == "prune":
         p = ledger_path() or (ROOT / LEDGER_REL)
         data = prune(load(p))
         save(data, p)
         return 0
-    print("usage: notify_idempotency.py merge LOCAL REMOTE | prune")
+    print("usage: notify_idempotency.py merge LOCAL REMOTE | sync-remote [branch] | prune")
     return 2
 
 

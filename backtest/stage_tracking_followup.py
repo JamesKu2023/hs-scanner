@@ -2976,27 +2976,86 @@ def _stamp_action_on_summary(cand: dict, line: str) -> None:
         sigs[0]["text"] = text
 
 
-def _left_retest_entry_ready(x: dict, bars: list, ticket_state: dict) -> bool:
-    """Short-canon: price is back in official-entry ~ 0.618 and LTF shows a stall."""
-    if not bars:
-        return False
-    try:
-        import neck_proximity_action as _NPA
-    except Exception:
-        return False
-    last = bars[-1]
-    close = float(last[4])
-    high = float(last[2])
-    entry = x.get("entry")
+def _wave1_in_eval_space(x: dict, bars: list, ticket_state: dict) -> dict | None:
+    """Return wave-1 fib levels in the same coordinate space as `bars` / `x`.
+
+    Persisted long tickets store unmirrored (real) prices. Short-canon evaluation
+    must remirror those fields before any comparison. Mixed restored/unrestored
+    coordinates are rejected and recomputed from the current bars.
+    """
     w1 = ticket_state.get("wave1_fib618") if isinstance(ticket_state.get("wave1_fib618"), dict) else None
-    if not w1:
+    piv = x.get("_ltf_mirror_pivot")
+    if isinstance(w1, dict) and w1.get("_unmirrored") and piv is not None:
+        mw = dict(w1)
+        for pk in ("rs_extreme", "wave1_extreme", "entry_618", "entry_50"):
+            if mw.get(pk) is not None:
+                try:
+                    mw[pk] = float(piv) - float(mw[pk])
+                except (TypeError, ValueError):
+                    pass
+        mw.pop("_unmirrored", None)
+        w1 = mw
+    try:
+        entry = float(x.get("entry"))
+        stop = float(x.get("stop"))
+    except (TypeError, ValueError):
+        entry = stop = None
+    f618 = None
+    if isinstance(w1, dict) and w1.get("entry_618") is not None:
+        try:
+            f618 = float(w1["entry_618"])
+        except (TypeError, ValueError):
+            f618 = None
+    mixed = False
+    if entry is not None and stop is not None and f618 is not None:
+        # Short-canon: stop > entry, and 0.618 sits on the stop side of entry
+        # or at least between wave-1 extreme and the right shoulder.
+        if stop > entry and not (min(entry, stop) - abs(stop - entry) <= f618 <= max(entry, stop) + abs(stop - entry)):
+            mixed = True
+        if abs(f618 - entry) > max(abs(stop - entry) * 8.0, abs(entry) * 0.5 + 1.0):
+            mixed = True
+    if w1 is None or mixed or f618 is None:
         try:
             w1 = compute_wave1_fib618(x, bars)
         except Exception:
             w1 = None
+    return w1 if isinstance(w1, dict) else None
+
+
+def _price_truly_back_in_retest_zone(close, entry, fib618) -> bool:
+    """Short-canon: close must have come back to entry and sit in [entry, 0.618]."""
+    try:
+        cl = float(close)
+        en = float(entry)
+    except (TypeError, ValueError):
+        return False
+    if cl < en:
+        return False
+    try:
+        import neck_proximity_action as _NPA
+        return bool(_NPA.in_retest_zone(cl, en, fib618))
+    except Exception:
+        if fib618 is None:
+            return abs(cl - en) / max(abs(en), 1e-12) <= 0.01
+        lo, hi = (en, float(fib618)) if en <= float(fib618) else (float(fib618), en)
+        return lo <= cl <= hi
+
+
+def _left_retest_entry_ready(x: dict, bars: list, ticket_state: dict) -> bool:
+    """Short-canon: price is back in official-entry ~ 0.618 and LTF shows a stall.
+
+    Long tickets are evaluated in mirrored short-canon. Never mix unmirrored
+    persisted fib levels with mirrored bars. Price still beyond official entry
+    (short: still below; long real: still above) must not fire.
+    """
+    if not bars:
+        return False
+    last = bars[-1]
+    close = float(last[4])
+    entry = x.get("entry")
+    w1 = _wave1_in_eval_space(x, bars, ticket_state)
     f618 = (w1 or {}).get("entry_618")
-    touched = _NPA.in_retest_zone(close, entry, f618) or _NPA.in_retest_zone(high, entry, f618)
-    if not touched:
+    if not _price_truly_back_in_retest_zone(close, entry, f618):
         return False
     if x.get("_retest_ltf_ok") is True:
         return True
@@ -3023,8 +3082,62 @@ def _left_retest_entry_ready(x: dict, bars: list, ticket_state: dict) -> bool:
         ltf_bars = sorted(ltf_bars, key=lambda b: int(b[0]))
     lb = ltf_bars[-1]
     nk = neck_at(x, int(lb[0]))
-    # 止跌：小周期收盘回到颈线外侧（做空为颈下）。
+    # 止跌：小周期收盘回到颈线外侧（做空为颈下；镜像后的做多同一比较）。
     return float(lb[4]) < float(nk)
+
+
+def _first_entry_completed(ticket_state: dict) -> bool:
+    return bool(
+        ticket_state.get("first_entry_hinted")
+        or ticket_state.get("first_retest_entry_hinted")
+        or ticket_state.get("first_entry_prompted")
+    )
+
+
+def standalone_rr_at(price, stop, tp1) -> float | None:
+    """RR at `price` versus official stop and TP1. Works in real or mirrored space."""
+    try:
+        px, st, t1 = float(price), float(stop), float(tp1)
+    except (TypeError, ValueError):
+        return None
+    if st > px and t1 < px:
+        risk = st - px
+        reward = px - t1
+    elif st < px and t1 > px:
+        risk = px - st
+        reward = t1 - px
+    else:
+        return None
+    if risk <= 0:
+        return None
+    return reward / risk
+
+
+def second_entry_rr_allowed(x: dict, price) -> bool:
+    try:
+        import same_hr_ls as _SH
+        rr_min = float(_SH.RR_MIN)
+    except Exception:
+        rr_min = 1.0
+    rr = standalone_rr_at(price, x.get("stop"), x.get("tp1"))
+    return rr is not None and rr >= rr_min
+
+
+def high_vol_warn_copy(side: str) -> dict:
+    """Single source for 放量上升/下降警示 titles and body direction."""
+    if str(side or "").lower() == "long":
+        return {
+            "stage": "量能偏高的下降警示",
+            "situation": "放量下降一般重视（非唯一特别警示）",
+            "move": "下降且成交量特别大",
+            "kind_cn": "下降警示",
+        }
+    return {
+        "stage": "量能偏高的上升警示",
+        "situation": "放量上升一般重视（非唯一特别警示）",
+        "move": "上升且成交量特别大",
+        "kind_cn": "上升警示",
+    }
 
 
 _PRE_ENTRY_PUSH_KINDS = frozenset({
@@ -3550,7 +3663,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
 
             if second_hinted and ep.get("n") == ticket_state.get("second_entry_ep"):
                 continue
-            if first_hinted and not no_more_entry and not second_hinted and not ticket_state.get("neck_reclaim_confirmed"):
+            if first_hinted and _first_entry_completed(ticket_state) and not no_more_entry and not second_hinted and not ticket_state.get("neck_reclaim_confirmed"):
                 if not pull.get("ok"):
                     # failure classified but confirm bar still rising → no second entry tip
                     out.append(_apply_ltf_to_candidate(build_stage_candidate(
@@ -3576,6 +3689,15 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                         f"回攻颈线本身失败，突破方向更强，更建议加仓：可在颈线价 {neck_at(x, conf_bars[0][0]):.12g} 处挂限价委托加仓。"
                         f"提示第二次入场：加仓，可亏 30 USDT。仍优先等回踩，未回踩不追空。只通知不下单。"
                     )
+                    _sec_px = None
+                    try:
+                        _sec_px = float(conf_bars[0][4])
+                    except Exception:
+                        _sec_px = x.get("entry")
+                    if not second_entry_rr_allowed(x, _sec_px):
+                        ticket_state["last_fail_high"] = ep.get("high")
+                        ticket_state["second_entry_rr_blocked"] = True
+                        continue
                     cand_sec = _apply_ltf_to_candidate(build_stage_candidate(
                         kind="stage_second_entry_hint", x=x,
                         stage="回攻颈线失败（提示第二次入场，加仓，可亏30）",
@@ -4147,17 +4269,18 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             if cms <= cut_ms:
                 continue
             # t541: 一般重视；唯一特别警示留给「未到fib1.0且到右肩」
+            _hv = high_vol_warn_copy("short")
             body = (
-                f"{x['exchange']} {x['symbol']} {x['tf']} 一般重视：{bar_k} 上升且成交量特别大"
+                f"{x['exchange']} {x['symbol']} {x['tf']} 一般重视：{bar_k} {_hv['move']}"
                 f"（{v/vbase:.2f}×近{VOL_BASE_N}根均量，对照非硬门）。"
                 f"收盘 {cl}，外延颈 {nk:.12g}。这不是「未到fib1.0就打到右肩」那种唯一特别警示。"
                 f"继续跟踪，反攻过程中不加仓。只通知不下单。"
             )
             out.append(build_stage_candidate(
                 kind="stage_high_vol_up_warn", x=x,
-                stage="量能偏高的上升警示",
+                stage=_hv["stage"],
                 entry_hint=_entry_hint_now(),
-                situation="放量上升一般重视（非唯一特别警示）",
+                situation=_hv["situation"],
                 body=body, confirm_close_ms=cms,
                 extra_key=bar_k, push=True,
             ))
@@ -4670,6 +4793,17 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
             ticket_state["post_neck_extreme"] = P - float(ticket_state["post_neck_extreme"])
         except (TypeError, ValueError):
             pass
+    _w1_in = ticket_state.get("wave1_fib618")
+    if isinstance(_w1_in, dict) and _w1_in.get("_unmirrored"):
+        _mw1 = dict(_w1_in)
+        for _pk in ("rs_extreme", "wave1_extreme", "entry_618", "entry_50"):
+            if _mw1.get(_pk) is not None:
+                try:
+                    _mw1[_pk] = P - float(_mw1[_pk])
+                except (TypeError, ValueError):
+                    pass
+        _mw1.pop("_unmirrored", None)
+        ticket_state["wave1_fib618"] = _mw1
     _pre_dicts = {
         k: ticket_state.get(k)
         for k in ("post_neck_extreme_break", "branch_b_fourth_break",
@@ -4730,9 +4864,25 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
             s["text"] = t
             s["side"] = "long"
             s["pattern"] = "ihs"
+            for _fk in ("status", "stage", "situation", "entry_hint"):
+                if s.get(_fk):
+                    s[_fk] = _long_text(str(s.get(_fk)))
             sigs.append(s)
         c["signals"] = sigs
         c["text"] = _long_text(_unmirror_numbers(c.get("text") or "", P, known))
+        if c.get("kind") == "stage_high_vol_up_warn":
+            _hv_long = high_vol_warn_copy("long")
+            for _blob in [c] + [s for s in (c.get("signals") or []) if isinstance(s, dict)]:
+                _txt = str(_blob.get("text") or "")
+                if "上升警示" in _txt or "放量上升" in _txt or "上升且成交量特别大" in _txt:
+                    _txt = (
+                        _txt.replace("量能偏高的上升警示", _hv_long["stage"])
+                        .replace("放量上升", "放量下降")
+                        .replace("上升且成交量特别大", _hv_long["move"])
+                    )
+                    _blob["text"] = _txt
+                if _blob.get("status") and "上升警示" in str(_blob.get("status")):
+                    _blob["status"] = _hv_long["stage"]
         cash = _STAGE_CASH_BY_KIND.get(c.get("kind"))
         if cash:
             # T-98 统一口径（多空镜像）：主仓位/安全杠杆一律按官方入场核算，0.618仅括号附注
@@ -4803,6 +4953,11 @@ def compute_ma_indicators(bars: list) -> dict | None:
     """Compute BB20 (20-SMA), EMA10, EMA5 from completed OHLCV bars [ts,o,h,l,c,vol]."""
     if not bars or len(bars) < 5:
         return None
+    try:
+        import ltf_indicator_guard as _LIG
+        bars = _LIG.normalize_bars(bars)
+    except Exception:
+        bars = sorted((b for b in bars if b), key=lambda r: int(r[0]))
     closes: list[float] = []
     for b in bars:
         try:
@@ -4815,6 +4970,13 @@ def compute_ma_indicators(bars: list) -> dict | None:
     ema5 = _ema_series(closes, 5)
     ema10 = _ema_series(closes, 10) if len(closes) >= 10 else None
     bb20 = (sum(closes[-20:]) / 20.0) if len(closes) >= 20 else None
+    try:
+        import ltf_indicator_guard as _LIG
+        ema5 = _LIG.guard_ema(ema5, price, name="EMA5")
+        ema10 = _LIG.guard_ema(ema10, price, name="EMA10")
+        bb20 = _LIG.guard_ema(bb20, price, name="BB20")
+    except Exception:
+        pass
     return {"price": price, "ema5": ema5, "ema10": ema10, "bb20": bb20, "n_bars": len(closes)}
 
 
@@ -4899,6 +5061,46 @@ def format_ltf_ma_evidence(
     )
 
 
+def score100_webhook_line(x: dict) -> str:
+    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+    line = (
+        x.get("score100_summary_line")
+        or row.get("score100_summary_line")
+        or ""
+    )
+    total = x.get("score100")
+    if total is None:
+        total = x.get("score100_total")
+    if total is None:
+        total = row.get("score100") if row.get("score100") is not None else row.get("score100_total")
+    if not line and total is None:
+        return ""
+    body = str(line).strip()
+    if body and not body.startswith("100分评分"):
+        body = "100分评分：" + body
+    elif not body and total is not None:
+        try:
+            body = f"100分评分：{float(total):.0f}/100"
+        except (TypeError, ValueError):
+            body = ""
+    return body
+
+
+def insert_score100_line(text: str, score_line: str) -> str:
+    """Keep the 100-score line near the front so a tail truncation cannot drop it."""
+    text = text or ""
+    score_line = (score_line or "").strip()
+    if not score_line:
+        return text
+    if score_line in text or "100分评分" in text:
+        return text
+    lines = text.split("\n")
+    if lines:
+        lines.insert(1 if lines[0].startswith("概要：") else 0, score_line)
+        return "\n".join(lines)
+    return score_line
+
+
 def format_four_prices_block(
     x: dict,
     *,
@@ -4970,6 +5172,7 @@ def enrich_stage_candidates(
             except Exception:
                 ref_px = None
         four_line = format_four_prices_block(x, ref_price=ref_px, kind=kind, side=side)
+        score_line = score100_webhook_line(x)
         cms_key = int(cms) if cms is not None else 0
         if cms_key not in ma_cache:
             ma_cache[cms_key] = format_ltf_ma_evidence(
@@ -4977,14 +5180,22 @@ def enrich_stage_candidates(
             )
         ma_line = ma_cache[cms_key]
         extra_lines = [ln for ln in (four_line, ma_line) if ln]
-        if not extra_lines:
-            continue
-        suffix = "\n" + "\n".join(extra_lines)
-        if "四价位参考：" not in (c.get("text") or ""):
-            c["text"] = (c.get("text") or "").rstrip() + suffix
-        for s in c.get("signals") or []:
-            if "四价位参考：" not in (s.get("text") or ""):
-                s["text"] = (s.get("text") or "").rstrip() + suffix
+        if extra_lines:
+            suffix = "\n" + "\n".join(extra_lines)
+            if "四价位参考：" not in (c.get("text") or ""):
+                c["text"] = (c.get("text") or "").rstrip() + suffix
+            for s in c.get("signals") or []:
+                if "四价位参考：" not in (s.get("text") or ""):
+                    s["text"] = (s.get("text") or "").rstrip() + suffix
+        if score_line:
+            c["text"] = insert_score100_line(c.get("text") or "", score_line)
+            for s in c.get("signals") or []:
+                if isinstance(s, dict):
+                    s["text"] = insert_score100_line(s.get("text") or "", score_line)
+                    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+                    for _sk in ("score100", "score100_total", "score100_summary_line"):
+                        if s.get(_sk) is None:
+                            s[_sk] = x.get(_sk) if x.get(_sk) is not None else row.get(_sk)
     return cands
 
 
@@ -6430,6 +6641,14 @@ def t57b_apply(x: dict, bars: list, ticket_state: dict, cands: list[dict]) -> li
                         ent["size"] = plan0["standalone"]["size"]
                 rec["15"] = ent
                 rec["1"] = ent
+                continue
+            if (t_idx == 2 or cash == "30") and not _first_entry_completed(ticket_state):
+                c["_push"] = False
+                c["second_entry_blocked_unentered"] = True
+                continue
+            if (t_idx == 2 or cash == "30") and not second_entry_rr_allowed(x, price):
+                c["_push"] = False
+                c["second_entry_rr_blocked"] = True
                 continue
             r1 = rec.get("1") or rec.get("15") or {}
             r2 = rec.get("2") or rec.get("30") or {}

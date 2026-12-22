@@ -564,8 +564,19 @@ def score_volume(bars: list, end_i: int) -> tuple[int, list[str]]:
     return min(VOLUME_CAP, pts), notes
 
 
+def _normalized_score_bars(bars: list) -> list:
+    try:
+        import ltf_indicator_guard as _LIG
+        return _LIG.prepare_ltf_bars(bars)
+    except Exception:
+        return list(bars or [])
+
+
 def score_indicators(bars: list, end_i: int) -> tuple[int, list[str]]:
     notes: list[str] = []
+    bars = _normalized_score_bars(bars)
+    if end_i >= len(bars):
+        end_i = len(bars) - 1
     if end_i < 5 or end_i >= len(bars):
         return 0, ["指标样本不足"]
     o, h, l, c, v = _ohlc_cols(bars)
@@ -651,6 +662,9 @@ def score_retest_fail_on_bars(
     neck: float | None = None,
 ) -> dict:
     """Score one LTF series. entry_tier: second|third."""
+    bars = _normalized_score_bars(bars)
+    if end_i >= len(bars):
+        end_i = len(bars) - 1
     thr = THIRD_ENTRY_MIN if entry_tier == "third" else SECOND_ENTRY_MIN
     s_pts, s_notes, s_hits = score_structure(bars, end_i)
     c_pts, c_notes = score_candles(bars, end_i)
@@ -855,6 +869,7 @@ def score_first_entry(
 ) -> dict:
     """First-entry 0-100 score on HTF three-close quality + LTF veto/momentum."""
     thr = FIRST_ENTRY_MIN
+    htf_bars = _normalized_score_bars(htf_bars)
     if not htf_bars or complete_i is None or complete_i < 2 or complete_i >= len(htf_bars):
         return {
             "ok": False,
@@ -868,6 +883,8 @@ def score_first_entry(
             "n_dims": 0,
             "reject_reasons": ["样本不足"],
         }
+    if ltf_bundle:
+        ltf_bundle = {tf: _normalized_score_bars(lb) for tf, lb in ltf_bundle.items()}
     o, h, l, c, vols = _ohlc_cols(htf_bars)
     # --- dim1 hold quality ---
     hold_pts = 0
@@ -957,6 +974,13 @@ def score_first_entry(
     elif r0 is not None:
         mom_notes.append(f"本周期RSI={r0:.1f}未在空头区")
     e9, e21 = ema9[complete_i], ema21[complete_i]
+    try:
+        import ltf_indicator_guard as _LIG
+        ref_px = c[complete_i]
+        e9 = _LIG.guard_ema(e9, ref_px, name="EMA9")
+        e21 = _LIG.guard_ema(e21, ref_px, name="EMA21")
+    except Exception:
+        pass
     if e9 is not None and c[complete_i] < e9:
         mom_pts += 4
         mom_notes.append("收盘在EMA9下方(+4)")

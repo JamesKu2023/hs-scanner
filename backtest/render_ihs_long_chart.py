@@ -219,6 +219,43 @@ def _draw_momentum_ihs(ax_rsi, ax_mh, df: pd.DataFrame, idx, row: dict) -> None:
 
 
 
+def ihs_volume_ratio_brief(row: dict) -> str:
+    """Compact 量能几比几 text for the top decision bar."""
+    lines = _ratio_lines_ihs(row)
+    if lines:
+        brief = "；".join(str(x) for x in lines[:2])
+        return f"量能几比几 {brief}"
+    adv = row.get("volume_advance") or row.get("volume_advance_sets")
+    if isinstance(adv, dict) and adv.get("comparisons"):
+        comps = adv.get("comparisons") or {}
+        bits = [str(comps.get(k) or "") for k in ("row1", "row2") if comps.get(k)]
+        if bits:
+            return "量能几比几 " + "；".join(bits)
+    return "量能几比几 —"
+
+
+def ihs_decision_bar_text(row: dict, tf_label: str = "15m") -> str:
+    """IHS top bar: 颈线夹角、盈亏比、五浪纯标注、量能几比几. Display only."""
+    exch = row.get("exchange_cn") or row.get("exchange") or ""
+    sym = row.get("symbol") or ""
+    ang = row.get("neck_standard_angle_deg")
+    try:
+        ang_s = f"{float(ang):+.1f}°" if ang is not None and np.isfinite(float(ang)) else "—"
+    except (TypeError, ValueError):
+        ang_s = "—"
+    rr = row.get("rr") if row.get("rr") is not None else row.get("rr_est")
+    try:
+        rr_s = f"{float(rr):.2f}" if rr is not None and np.isfinite(float(rr)) else "—"
+    except (TypeError, ValueError):
+        rr_s = "—"
+    wc = row.get("wave_case") or (row.get("notify_structure_gate") or {}).get("wave_case") or "—"
+    name = f"{exch} {sym}  {tf_label}".strip()
+    return (
+        f"{name}    夹角 {ang_s}    盈亏比 {rr_s}    五浪 {wc}    "
+        f"{ihs_volume_ratio_brief(row)}    纸面 · 未验证"
+    )
+
+
 def _ratio_lines_ihs(row: dict) -> list[str]:
     """一段一行，文字取信号里已有的段内红绿标注，不另算。"""
     legs = row.get("intra_leg_legs") or {}
@@ -524,6 +561,7 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     except (TypeError, ValueError):
         rr_s = "—"
     wc = row.get("wave_case") or (row.get("notify_structure_gate") or {}).get("wave_case") or "—"
+    chip = ihs_decision_bar_text(row, tf_label)
     board = row.get("score100_board_lines") or row.get("score100_summary_lines")
     if isinstance(board, (list, tuple)) and board:
         fl = "\n".join(str(x) for x in board)
@@ -535,11 +573,11 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
         multi_fl = False
     exch = row.get("exchange_cn") or row.get("exchange") or ""
     sym = row.get("symbol") or ""
-    chip = f"{exch} {sym}  {tf_label}    夹角 {ang_s}    盈亏比 {rr_s}    五浪 {wc}    纸面 · 未验证"
-    ax.text(0.01, 0.985, chip, transform=ax.transAxes, fontproperties=FONT, fontsize=9.0,
+    tb = ax.text(0.01, 0.985, chip, transform=ax.transAxes, fontproperties=FONT, fontsize=8.4,
             color="#222", va="top", ha="left",
             bbox=dict(boxstyle="round,pad=0.28", facecolor="white", edgecolor="#cfcfcf",
                       alpha=0.92, lw=0.6), zorder=9)
+    tb.set_gid("ihs_decision_bar")
     # 旧右下角板保留作回退；有右侧分数板时 overlay 会移除
     if fl and fl != "—":
         body = f"{fl_prefix}{fl}"
@@ -579,7 +617,7 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     ymin = min(float(np.nanmin(l[idx])), float(stop or np.nanmin(l[idx])))
     ymax = max(float(np.nanmax(h[idx])), float(tp1 or np.nanmax(h[idx])))
     rng = max(ymax - ymin, 1e-9)
-    ax.set_ylim(ymin - 0.08 * rng, ymax + 0.10 * rng)
+    ax.set_ylim(ymin - 0.08 * rng, ymax + 0.16 * rng)
     ax.set_xlim(left - 1, right + 8)
 
     try:

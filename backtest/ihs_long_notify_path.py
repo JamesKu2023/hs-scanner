@@ -355,7 +355,41 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
     out["notify_title"] = f"【{SIDE_CN}·倒头肩】{EXCHANGE_CN.get(exchange, exchange)} {symbol} {cfg['label']} {status}"
     out["notify_line"] = format_notify_line(out)
     out["notify_body"] = out["notify_line"]
-    return out
+    return attach_ihs_score100_text(out)
+
+
+def score100_display_line(sig: dict) -> str:
+    line = str(sig.get("score100_summary_line") or "").strip()
+    total = sig.get("score100") if sig.get("score100") is not None else sig.get("score100_total")
+    if not line and total is None:
+        return ""
+    if line and not line.startswith("100分评分"):
+        return "100分评分：" + line
+    if line:
+        return line
+    try:
+        return f"100分评分：{float(total):.0f}/100"
+    except (TypeError, ValueError):
+        return ""
+
+
+def attach_ihs_score100_text(sig: dict) -> dict:
+    """Always put the 100-score line near the front of IHS webhook text."""
+    line = score100_display_line(sig)
+    if not line:
+        return sig
+    for field in ("notify_line", "notify_body", "text", "note"):
+        text = sig.get(field)
+        if not isinstance(text, str) or not text:
+            if field in ("notify_line", "notify_body"):
+                sig[field] = line
+            continue
+        if line in text or "100分评分" in text:
+            continue
+        parts = text.split("\n")
+        parts.insert(1 if parts and parts[0].startswith("概要：") else 0, line)
+        sig[field] = "\n".join(parts)
+    return sig
 
 
 def _fmt_rr2(x) -> str:
@@ -541,16 +575,14 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                         sig["candle_pattern_labels"] = plot_row.get("candle_pattern_labels")
                     sig["chart"] = str(cpath)
                     sig["chart_note"] = "倒头肩做多图（左肩/头/右肩/颈线）"
-                    if sig.get("score100_summary_line"):
-                        sig["notify_line"] = (sig.get("notify_line") or "") + "｜" + sig["score100_summary_line"]
-                        sig["notify_body"] = sig["notify_line"]
-                    elif sig.get("four_layer_summary_line"):
+                    if sig.get("four_layer_summary_line") and not sig.get("score100_summary_line"):
                         sig["notify_line"] = (sig.get("notify_line") or "") + "｜" + sig["four_layer_summary_line"]
                         sig["notify_body"] = sig["notify_line"]
                 except Exception as e:  # noqa: BLE001
                     sig["chart"] = None
                     sig["chart_note"] = f"出图失败 {type(e).__name__}: {e}"
                     log(f"ihs-long annotate/chart skip {sym}: {type(e).__name__}: {e}")
+                sig = attach_ihs_score100_text(sig)
                 # T-84：附图精简 chart_spec（放 signal 最前，webhook 截断也不丢），本机据此拉公开K线重画倒头肩图
                 try:
                     import chart_payload_spec as _CPS

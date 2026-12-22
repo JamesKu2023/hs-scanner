@@ -287,8 +287,8 @@ class T57bScenarios(unittest.TestCase):
         sp30["_exchange"] = "binance"
         step = 900000
         bars = [[0, 0, 0, 0, 0.0963], [step, 0, 0, 0, 0.0961], [2 * step, 0, 0, 0, 0.0955]]
-        x = dict(exchange="binance", symbol="ALGOUSDT", entry=0.096194, stop=0.097815, step=step, tf="15m")
-        st = {}
+        x = dict(exchange="binance", symbol="ALGOUSDT", entry=0.096194, stop=0.097815, tp1=0.090, step=step, tf="15m")
+        st = {"first_entry_hinted": True}
         c15 = {"kind": "stage_first_entry_hint", "text": "正文\n三档综合加仓核算 old", "signals": [
             {"confirm_close_ms": 2 * step, "text": "正文\n三档综合加仓核算 old"}]}
         fake15 = {"locked_leverage": "22", "cumulative_plan": [{"target_total_loss": "15", "standalone": {"ok": True, "size": s1["size"]}}]}

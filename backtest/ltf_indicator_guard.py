@@ -30,6 +30,36 @@ def normalize_bars(bars: list | None) -> list:
     return [by_ts[k] for k in sorted(by_ts)]
 
 
+def prepare_ltf_bars(bars: list | None) -> list:
+    """Ascending, de-duplicated bars. Every LTF indicator entry must call this first."""
+    return normalize_bars(bars)
+
+
+def closes_from_bars(bars: list | None) -> tuple[list, list[float]]:
+    ready = prepare_ltf_bars(bars)
+    closes: list[float] = []
+    for b in ready:
+        try:
+            closes.append(float(b[4]))
+        except (TypeError, ValueError, IndexError):
+            continue
+    return ready, closes
+
+
+def guarded_ema_from_bars(bars: list | None, period: int, *, name: str | None = None, log=None) -> float | None:
+    """Sort/dedupe, compute EMA, then drop values more than 25% from the last close."""
+    _ready, closes = closes_from_bars(bars)
+    if not closes or period <= 0 or len(closes) < 1:
+        return None
+    ema = None
+    if len(closes) >= period:
+        k = 2.0 / (period + 1.0)
+        ema = sum(closes[:period]) / period
+        for v in closes[period:]:
+            ema = v * k + ema * (1.0 - k)
+    return guard_ema(ema, closes[-1], name=name or f"EMA{period}", log=log)
+
+
 def guard_ema(value, ref_price, *, name: str = "EMA", log=None) -> float | None:
     """Return the EMA, or None when it deviates from the reference price by > 25%."""
     if value is None or ref_price is None:
