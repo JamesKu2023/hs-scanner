@@ -952,14 +952,32 @@ def _live_verify_enabled() -> bool:
     return os.environ.get("HS_LIVE_VERIFY", "1").strip().lower() not in {"0", "false", "off", "no"}
 
 
+def chain_skip_stage_webhook() -> bool:
+    """hs-scan-chain skip: stage-tracking webhooks belong to hs-stage-watch-fast."""
+    try:
+        import stage_tracking_followup as STF
+        return bool(STF.chain_skip_stage_webhook())
+    except Exception:
+        skip = os.environ.get("HS_CHAIN_SKIP_STAGE_WEBHOOK", "").strip().lower()
+        if skip in {"1", "true", "yes", "on"}:
+            return True
+        if "HS_CHAIN_STAGE_WATCH" in os.environ and os.environ.get("HS_CHAIN_STAGE_WATCH", "").strip() != "1":
+            return True
+        return False
+
+
 def _flush_stage_confirms(reason: str) -> None:
     """After a timeframe finishes live-verify + ticket register, confirm/push immediately.
 
     T-89 still requires a valid neckline break before the first webhook. This only
     stops later 1H/4H/IHS scans from delaying that confirmation.
+    When HS_CHAIN_STAGE_WATCH=0 / HS_CHAIN_SKIP_STAGE_WEBHOOK=1, this flush may
+    still send the new ticket's valid-break first notice, and never sends later
+    stage-tracking follow-up webhooks.
     """
     if os.environ.get("HS_STAGE_FLUSH", "1").strip().lower() in {"0", "false", "off", "no"}:
         return
+    skip_stage = chain_skip_stage_webhook()
     try:
         import stage_tracking_followup as STF
         rep = STF.run_followup(
@@ -967,12 +985,16 @@ def _flush_stage_confirms(reason: str) -> None:
             enqueue=True,
             wake=not push_disabled(),
             post_fn=_post_webhook_http,
+            first_valid_break_only=skip_stage,
         )
         errs = list((rep or {}).get("errors") or [])
         if errs:
             ROUND_STATS.setdefault("stage_followup_errors", []).extend(errs)
             _note_core_error("stage_followup", detail=f"stage_followup:{reason}:errors={len(errs)}")
-        log(f"stage confirm flush {reason}")
+        if skip_stage:
+            log(f"stage confirm flush {reason} (first valid-break only; stage webhook owned by hs-stage-watch-fast)")
+        else:
+            log(f"stage confirm flush {reason}")
     except Exception:
         log(f"stage confirm flush {reason} error:\n" + traceback.format_exc())
         ROUND_STATS.setdefault("webhook_errors", []).append(f"stage-flush:{reason}")
@@ -1040,18 +1062,25 @@ def run_once(dry_run: bool = False, journal_paths: dict | None = None,
         # T-89：已取消盘中首次触颈直推（须先确认有效突破颈线才推送与进入小周期跟踪）
         # 回攻颈线失败跟踪（T-523；独立步骤，不改扫描判定；异常只记日志）
         if not dry_run:
-            try:
-                import neckline_retest_followup as NRTF
-                nrt = NRTF.run_followup(log=log, enqueue=True, wake=True, post_fn=_post_webhook_http)
+            if chain_skip_stage_webhook():
+                log("skip stage-tracking followup webhook; hs-stage-watch-fast is the unique stage sender")
                 ROUND_STATS["neckline_retest"] = {
-                    "tracked": nrt.get("tracked"),
-                    "new_candidates": len(nrt.get("new_candidates") or []),
-                    "enqueued": len(nrt.get("enqueued") or []),
-                    "errors": len(nrt.get("errors") or []),
-                    "wakes": len(nrt.get("wakes") or []),
+                    "tracked": 0, "new_candidates": 0, "enqueued": 0, "errors": 0, "wakes": 0,
+                    "skipped_single_sender": True,
                 }
-            except Exception:
-                log("neckline-retest followup error (scan path unaffected):\n" + traceback.format_exc())
+            else:
+                try:
+                    import neckline_retest_followup as NRTF
+                    nrt = NRTF.run_followup(log=log, enqueue=True, wake=True, post_fn=_post_webhook_http)
+                    ROUND_STATS["neckline_retest"] = {
+                        "tracked": nrt.get("tracked"),
+                        "new_candidates": len(nrt.get("new_candidates") or []),
+                        "enqueued": len(nrt.get("enqueued") or []),
+                        "errors": len(nrt.get("errors") or []),
+                        "wakes": len(nrt.get("wakes") or []),
+                    }
+                except Exception:
+                    log("neckline-retest followup error (scan path unaffected):\n" + traceback.format_exc())
         if plan is not None and not dry_run:
             try:
                 finish_round(plan, next_slot_dt=next_slot_dt)

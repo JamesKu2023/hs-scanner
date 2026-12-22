@@ -227,12 +227,14 @@ def run_watch(*, dry_run: bool = False, push_disabled: bool | None = None, post_
         import scan_runner as SR
         fn = SR._post_webhook_http
 
+    # Unique stage-tracking webhook sender: always evaluate the full stage set.
     rep = STF.run_followup(
         log=log,
         enqueue=not dry_run,
         dry_report_only=dry_run,
         wake=(not dry_run and not push_disabled),
         post_fn=fn,
+        first_valid_break_only=False,
     )
     if not dry_run:
         save_stage_state()

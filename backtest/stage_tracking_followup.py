@@ -3170,6 +3170,66 @@ _PRE_ENTRY_PUSH_KINDS = frozenset({
     "first_break_prep",
 })
 
+# hs-scan-chain may still confirm a new ticket's valid break; later stage kinds
+# belong solely to hs-stage-watch-fast.
+FIRST_VALID_BREAK_KINDS = frozenset({
+    "stage_first_entry_hint",
+    "stage_three_close_left",
+})
+_FIRST_VALID_BREAK_STATE_KEYS = frozenset({
+    "valid_break_confirmed",
+    "valid_break_confirm_ms",
+    "valid_break_basis",
+    "first_entry_hinted",
+    "first_entry_bar",
+    "first_entry_close_ms",
+    "left_recorded",
+    "too_late_recorded",
+    "reached_fib10",
+    "wave1_fib618",
+    "terminal_reason",
+    "terminal_at",
+    "closed",
+    "closed_reason",
+    "closed_at_ms",
+    "no_more_entry",
+    "invalidated",
+})
+
+
+def chain_skip_stage_webhook(env: dict | None = None) -> bool:
+    """True when hs-scan-chain must not send stage-tracking follow-up webhooks.
+
+    Production scan_chain.yml sets HS_CHAIN_STAGE_WATCH=0 and
+    HS_CHAIN_SKIP_STAGE_WEBHOOK=1. Unset flags keep the historical full follow-up
+    path for the box daemon and unit tests.
+    """
+    src = os.environ if env is None else env
+    skip = str(src.get("HS_CHAIN_SKIP_STAGE_WEBHOOK") or "").strip().lower()
+    if skip in {"1", "true", "yes", "on"}:
+        return True
+    if "HS_CHAIN_STAGE_WATCH" in src and str(src.get("HS_CHAIN_STAGE_WATCH") or "").strip() != "1":
+        return True
+    return False
+
+
+def ticket_awaiting_valid_break(ticket_state: dict | None) -> bool:
+    """True when the ticket has not yet received its first valid-break notice."""
+    ts = ticket_state if isinstance(ticket_state, dict) else {}
+    if ts.get("valid_break_confirmed") or ts.get("first_entry_hinted") or ts.get("left_recorded"):
+        return False
+    return True
+
+
+def retain_first_valid_break_state(before: dict | None, after: dict | None) -> dict:
+    """Keep valid-break / first-notice mutations; drop later stage-tracking flags."""
+    out = dict(before or {})
+    src = after if isinstance(after, dict) else {}
+    for key in _FIRST_VALID_BREAK_STATE_KEYS:
+        if key in src:
+            out[key] = src[key]
+    return out
+
 
 def _filter_pre_entry_noise(ticket_state: dict, cands: list) -> list:
     """Before entry, only key action nodes are pushed. Risk events still pass."""
@@ -6451,7 +6511,7 @@ def _prepare_wake_batch(state: dict, wake_queue: list, log=None) -> list:
 
 
 def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = False,
-                 wake: bool = True, post_fn=None) -> dict:
+                 wake: bool = True, post_fn=None, first_valid_break_only: bool | None = None) -> dict:
     def _log(msg: str):
         if log:
             log(msg)
@@ -6556,9 +6616,15 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                 state["tickets"][_st_tid] = _st_rec
 
     skipped_terminal = 0
+    if first_valid_break_only is None:
+        first_valid_break_only = chain_skip_stage_webhook()
     for x in tracked:
         tid = x["event_id"]
         ticket_state = dict(state["tickets"].get(tid) or {})
+        if first_valid_break_only and not ticket_awaiting_valid_break(ticket_state):
+            # Already confirmed: hs-stage-watch-fast owns later stage tracking.
+            continue
+        ticket_state_before = dict(ticket_state)
         if not _is_contract_tradable(x.get("exchange"), x.get("symbol")):
             if not _is_terminal_reason(ticket_state.get("terminal_reason")):
                 ticket_state["terminal_reason"] = "contract_not_tradable"
@@ -6631,6 +6697,12 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             ticket_id=str(tid),
             step_ms=int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000)),
         )
+        if first_valid_break_only:
+            cands = [
+                c for c in (cands or [])
+                if isinstance(c, dict) and str(c.get("kind") or "") in FIRST_VALID_BREAK_KINDS
+            ]
+            ticket_state = retain_first_valid_break_state(ticket_state_before, ticket_state)
         cur_term = ticket_state.get("terminal_reason")
         term = cur_term if _is_terminal_reason(cur_term) else _detect_terminal_reason(x, bars, now_ms)
         if term:

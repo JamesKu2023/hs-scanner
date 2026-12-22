@@ -143,6 +143,9 @@ jobs:
           HS_KLINE_CACHE_DIR: ${{ github.workspace }}/data/kline_cache
           HS_LIVE_VERIFY: "1"
           HS_STAGE_FLUSH: "1"
+          # Unique stage-tracking webhook sender is hs-stage-watch-fast.
+          HS_CHAIN_STAGE_WATCH: "0"
+          HS_CHAIN_SKIP_STAGE_WEBHOOK: "1"
           HS_BINANCE_SOURCE: auto
           TZ: Asia/Shanghai
           MPLBACKEND: Agg
