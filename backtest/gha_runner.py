@@ -195,6 +195,14 @@ def main() -> int:
     except Exception:
         log("kline cache init error:\n" + traceback.format_exc())
     restore_state()
+    # hs-scan-chain production: never send stage-tracking follow-up webhooks.
+    if (
+        str(os.environ.get("HS_CHAIN_STAGE_WATCH", "")).strip() == "0"
+        or str(os.environ.get("HS_CHAIN_SKIP_STAGE_WEBHOOK", "")).strip().lower() in {"1", "true", "yes", "on"}
+    ):
+        os.environ["HS_CHAIN_SKIP_STAGE_WEBHOOK"] = "1"
+        os.environ.setdefault("HS_CHAIN_STAGE_WATCH", "0")
+        log("stage-tracking webhook skipped; hs-stage-watch-fast is the unique stage sender")
     import scan_runner as SR
     now = SR.now_sh()
     force_all = os.environ.get("HS_FORCE_ALL") == "1"

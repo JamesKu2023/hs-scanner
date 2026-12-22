@@ -143,6 +143,9 @@ jobs:
           HS_KLINE_CACHE_DIR: ${{ github.workspace }}/data/kline_cache
           HS_LIVE_VERIFY: "1"
           HS_STAGE_FLUSH: "1"
+          # Unique stage-tracking webhook sender is hs-stage-watch-fast.
+          HS_CHAIN_STAGE_WATCH: "0"
+          HS_CHAIN_SKIP_STAGE_WEBHOOK: "1"
           HS_BINANCE_SOURCE: auto
           TZ: Asia/Shanghai
           MPLBACKEND: Agg
@@ -159,6 +162,10 @@ jobs:
 
       - name: Commit state
         if: ${{ always() && steps.chain.outputs.scan != '0' }}
+        env:
+          HS_CHAIN_STAGE_WATCH: "0"
+          HS_CHAIN_SKIP_STAGE_WEBHOOK: "1"
+          HS_STAGE_MERGE_PREFER_REMOTE_TICKETS: "1"
         run: |
           git config user.name "hs-scanner-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

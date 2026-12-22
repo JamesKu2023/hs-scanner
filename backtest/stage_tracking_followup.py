@@ -3170,6 +3170,72 @@ _PRE_ENTRY_PUSH_KINDS = frozenset({
     "first_break_prep",
 })
 
+# hs-scan-chain registers tickets and may send first_break_prep only.
+# Every stage_* webhook, including the valid-break first notice, belongs
+# solely to hs-stage-watch-fast.
+FIRST_VALID_BREAK_KINDS = frozenset({
+    "stage_first_entry_hint",
+    "stage_three_close_left",
+})
+
+
+def is_stage_webhook_kind(kind: str | None) -> bool:
+    k = str(kind or "").strip()
+    return k.startswith("stage_") or k in {"neckline_retest_failure"}
+_FIRST_VALID_BREAK_STATE_KEYS = frozenset({
+    "valid_break_confirmed",
+    "valid_break_confirm_ms",
+    "valid_break_basis",
+    "first_entry_hinted",
+    "first_entry_bar",
+    "first_entry_close_ms",
+    "left_recorded",
+    "too_late_recorded",
+    "reached_fib10",
+    "wave1_fib618",
+    "terminal_reason",
+    "terminal_at",
+    "closed",
+    "closed_reason",
+    "closed_at_ms",
+    "no_more_entry",
+    "invalidated",
+})
+
+
+def chain_skip_stage_webhook(env: dict | None = None) -> bool:
+    """True when hs-scan-chain must not send stage-tracking follow-up webhooks.
+
+    Production scan_chain.yml sets HS_CHAIN_STAGE_WATCH=0 and
+    HS_CHAIN_SKIP_STAGE_WEBHOOK=1. Unset flags keep the historical full follow-up
+    path for the box daemon and unit tests.
+    """
+    src = os.environ if env is None else env
+    skip = str(src.get("HS_CHAIN_SKIP_STAGE_WEBHOOK") or "").strip().lower()
+    if skip in {"1", "true", "yes", "on"}:
+        return True
+    if "HS_CHAIN_STAGE_WATCH" in src and str(src.get("HS_CHAIN_STAGE_WATCH") or "").strip() != "1":
+        return True
+    return False
+
+
+def ticket_awaiting_valid_break(ticket_state: dict | None) -> bool:
+    """True when the ticket has not yet received its first valid-break notice."""
+    ts = ticket_state if isinstance(ticket_state, dict) else {}
+    if ts.get("valid_break_confirmed") or ts.get("first_entry_hinted") or ts.get("left_recorded"):
+        return False
+    return True
+
+
+def retain_first_valid_break_state(before: dict | None, after: dict | None) -> dict:
+    """Keep valid-break / first-notice mutations; drop later stage-tracking flags."""
+    out = dict(before or {})
+    src = after if isinstance(after, dict) else {}
+    for key in _FIRST_VALID_BREAK_STATE_KEYS:
+        if key in src:
+            out[key] = src[key]
+    return out
+
 
 def _filter_pre_entry_noise(ticket_state: dict, cands: list) -> list:
     """Before entry, only key action nodes are pushed. Risk events still pass."""
@@ -6451,7 +6517,7 @@ def _prepare_wake_batch(state: dict, wake_queue: list, log=None) -> list:
 
 
 def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = False,
-                 wake: bool = True, post_fn=None) -> dict:
+                 wake: bool = True, post_fn=None, first_valid_break_only: bool | None = None) -> dict:
     def _log(msg: str):
         if log:
             log(msg)
@@ -6556,6 +6622,23 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                 state["tickets"][_st_tid] = _st_rec
 
     skipped_terminal = 0
+    # first_valid_break_only=False is the unique-sender override used by
+    # hs-stage-watch-fast. Any other skip-mode call must neither generate nor
+    # wake stage_* webhooks.
+    skip_stage_send = False
+    if first_valid_break_only is False:
+        skip_stage_send = False
+    elif first_valid_break_only is True or chain_skip_stage_webhook():
+        skip_stage_send = True
+    if skip_stage_send:
+        _atomic_write(STATE_PATH, state)
+        report["skipped_stage_send"] = True
+        _log(
+            f"stage-tracking followup skipped on hs-scan-chain "
+            f"tracked={report['tracked']} delivered={len(saved_deliv)}; "
+            f"hs-stage-watch-fast is the unique stage_* sender"
+        )
+        return report
     for x in tracked:
         tid = x["event_id"]
         ticket_state = dict(state["tickets"].get(tid) or {})
@@ -6649,6 +6732,8 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     if wake and store is not None:
         for k, ent in state["emitted"].items():
             if ent.get("notification_id") and not ent.get("wake_attempted") and ent.get("push", True) and k not in wake_queue:
+                if skip_stage_send and is_stage_webhook_kind(ent.get("kind")):
+                    continue
                 wake_queue.append(k)
         wake_queue = _merge_cross_exchange_wakes(state, wake_queue, _log)
         wake_queue = _prepare_wake_batch(state, wake_queue, _log)
