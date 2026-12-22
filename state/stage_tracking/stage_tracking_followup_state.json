@@ -1609,6 +1609,50 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_first_entry_hint|8c942de3e40a1c9d0ab5c526": {
+   "at": "2026-12-22T11:45:28+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_first_entry_hint_8c942de3e40a1c9d0ab5c526.json",
+   "kind": "stage_first_entry_hint",
+   "push": true,
+   "source_event_id": "evt-31a28267a4b0b1c4853bd19a59b25f5f1488b0fb7187d4d2e37a2efc9f1773b9",
+   "notification_id": "notification-d5e0e2826304a867c7405e9683b21265",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T11:45:42+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_high_vol_up_warn|fc2ba8a0a733fb7ba4b0db3c": {
+   "at": "2026-12-22T11:45:28+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_fc2ba8a0a733fb7ba4b0db3c.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": false,
+   "source_event_id": "evt-31a28267a4b0b1c4853bd19a59b25f5f1488b0fb7187d4d2e37a2efc9f1773b9"
+  },
+  "stage|stage_first_entry_hint|af464786acf8d435e7e2893c": {
+   "at": "2026-12-22T11:45:28+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_first_entry_hint_af464786acf8d435e7e2893c.json",
+   "kind": "stage_first_entry_hint",
+   "push": false,
+   "source_event_id": "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6",
+   "notification_id": "notification-57963766876111b182835ee2d11678b6",
+   "cross_exchange_merged_into": "stage|stage_first_entry_hint|8c942de3e40a1c9d0ab5c526",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_second_entry_hint|c43210ce6dd4ac3e3a5d33b6": {
+   "at": "2026-12-22T11:45:28+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_second_entry_hint_c43210ce6dd4ac3e3a5d33b6.json",
+   "kind": "stage_second_entry_hint",
+   "push": true,
+   "source_event_id": "evt-1f8ef07a93ff53d4d67cd96f5aba979a6310af7464002964f8bdd139fc6b62d3",
+   "notification_id": "notification-48c8a3e0e9f93f5cc30034128721d227",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T11:45:43+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2441,10 +2485,76 @@
    "terminal_at": "2026-12-22T09:01:34+08:00"
   },
   "evt-31a28267a4b0b1c4853bd19a59b25f5f1488b0fb7187d4d2e37a2efc9f1773b9": {
-   "t57b_stages": {}
+   "t57b_stages": {
+    "15": {
+     "price": 0.003137,
+     "confirm_close_ms": 1797911100000,
+     "stop": 0.00309125,
+     "locked": "39",
+     "size": "198057"
+    },
+    "1": {
+     "price": 0.003137,
+     "confirm_close_ms": 1797911100000,
+     "stop": 0.00309125,
+     "locked": "39",
+     "size": "198057"
+    }
+   },
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1797911100000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 0.0030969999999999054,
+    "wave1_extreme": 0.003141999999999978,
+    "entry_618": 0.0031141900000000167,
+    "entry_50": 0.0031194999999999418,
+    "_unmirrored": true
+   },
+   "first_entry_hinted": true,
+   "first_entry_bar": "12-22 11:30",
+   "first_entry_close_ms": 1797911100000,
+   "post_neck_extreme": 0.003141999999999978,
+   "post_neck_extreme_bar": "12-22 11:30",
+   "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
+   "hv_warn_bars": [
+    "12-22 10:45"
+   ]
   },
   "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6": {
-   "t57b_stages": {}
+   "t57b_stages": {
+    "15": {
+     "price": 3.136e-06,
+     "confirm_close_ms": 1797911100000,
+     "stop": 3.090714285714286e-06,
+     "locked": "39",
+     "size": "199.5"
+    },
+    "1": {
+     "price": 3.136e-06,
+     "confirm_close_ms": 1797911100000,
+     "stop": 3.090714285714286e-06,
+     "locked": "39",
+     "size": "199.5"
+    }
+   },
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1797911100000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 3.0959999999247145e-06,
+    "wave1_extreme": 3.140000000012577e-06,
+    "entry_618": 3.112808000027556e-06,
+    "entry_50": 3.117999999968646e-06,
+    "_unmirrored": true
+   },
+   "first_entry_hinted": true,
+   "first_entry_bar": "12-22 11:30",
+   "first_entry_close_ms": 1797911100000,
+   "post_neck_extreme": 3.140000000012577e-06,
+   "post_neck_extreme_bar": "12-22 11:30",
+   "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
+   "hv_warn_bars": []
   },
   "evt-1f8ef07a93ff53d4d67cd96f5aba979a6310af7464002964f8bdd139fc6b62d3": {
    "t57b_stages": {
@@ -2461,6 +2571,24 @@
      "stop": 165.5117857142857,
      "locked": "29",
      "size": "2.895"
+    },
+    "30": {
+     "price": 168.29,
+     "confirm_close_ms": 1797911100000,
+     "stop": 165.5117857142857,
+     "locked": "29",
+     "standalone_size": "6.658",
+     "combined_size": "6.225",
+     "combined_avg": "168.4992771084337349397590361445783132530"
+    },
+    "2": {
+     "price": 168.29,
+     "confirm_close_ms": 1797911100000,
+     "stop": 165.5117857142857,
+     "locked": "29",
+     "standalone_size": "6.658",
+     "combined_size": "6.225",
+     "combined_avg": "168.4992771084337349397590361445783132530"
     }
    },
    "valid_break_confirmed": true,
@@ -2476,12 +2604,15 @@
    "left_recorded": true,
    "post_neck_extreme": 168.97,
    "post_neck_extreme_bar": "12-22 11:00",
-   "retest_final": "未到颈线反弹进行中/未决（窗口结束）",
+   "retest_final": "回攻失败（未到颈线）",
    "hv_warn_bars": [
     "12-22 11:15"
    ],
    "first_retest_entry_hinted": true,
-   "first_entry_hinted": true
+   "first_entry_hinted": true,
+   "second_entry_hinted": true,
+   "second_entry_ep": 1,
+   "last_fail_low": 167.74
   },
   "evt-da5439dbbc73b907c639b55ef64ca29409967a9511e7fdecf9a04e2583b039b7": {
    "valid_break_confirmed": true,
@@ -2509,8 +2640,8 @@
     "_unmirrored": true
    },
    "left_recorded": true,
-   "post_neck_extreme": 4.837,
-   "post_neck_extreme_bar": "12-22 11:15",
+   "post_neck_extreme": 4.839,
+   "post_neck_extreme_bar": "12-22 11:30",
    "retest_final": "回攻失败（未到颈线）",
    "hv_warn_bars": [],
    "t57b_stages": {
@@ -4213,6 +4344,24 @@
    "at": "2026-12-22T11:31:15+08:00",
    "key": "stage|stage_first_retest_entry|d092c3a28a29d049309f3e95",
    "kind": "stage_first_retest_entry",
+   "push": true
+  },
+  "ihs-long|binance|1000SHIBUSDT|15m|long|1797884100000|1797906600000|1797903000000|stage_first_entry_hint|1797910200000": {
+   "at": "2026-12-22T11:45:28+08:00",
+   "key": "stage|stage_first_entry_hint|8c942de3e40a1c9d0ab5c526",
+   "kind": "stage_first_entry_hint",
+   "push": true
+  },
+  "ihs-long|okx|SHIB-USDT-SWAP|15m|long|1797884100000|1797906600000|1797903000000|stage_first_entry_hint|1797910200000": {
+   "at": "2026-12-22T11:45:28+08:00",
+   "key": "stage|stage_first_entry_hint|af464786acf8d435e7e2893c",
+   "kind": "stage_first_entry_hint",
+   "push": true
+  },
+  "ihs-long|binance|TAOUSDT|15m|long|1797884100000|1797906600000|1797901200000|stage_second_entry_hint|1797910200000": {
+   "at": "2026-12-22T11:45:28+08:00",
+   "key": "stage|stage_second_entry_hint|c43210ce6dd4ac3e3a5d33b6",
+   "kind": "stage_second_entry_hint",
    "push": true
   }
  },
