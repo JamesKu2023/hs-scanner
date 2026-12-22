@@ -26,9 +26,16 @@ CLUSTER_RISK = "逆风期同批相关簇全组最多只选 1 笔，封顶 5U（�
 MAJORS = frozenset({"BTC", "ETH"})
 LEDGER_ENV = "HS_DISPLAY_REVIEW_LEDGER"
 DEFAULT_LEDGER = HERE / "notify_runtime" / "display_review_ledger.json"
+REVIEW_STATE_KEY = "display_review"
+REVIEW_EVENT_CAP = 300
+REVIEW_SIGNAL_CAP = 200
+REVIEW_EVENT_TTL_MS = 7 * 24 * 3600 * 1000
+BREAK_MATCH_WINDOW_MS = 2 * 3600 * 1000
 
 _QUALITY_HIGH = frozenset({"优质", "强", "优", "high", "strong"})
 _QUALITY_LOW = frozenset({"一般", "弱", "弱形态", "弱结构", "low", "weak"})
+_BOUND_STATE: dict | None = None
+_LOADED_STATE_PATH: Path | None = None
 
 
 def ledger_path() -> Path:
@@ -73,19 +80,56 @@ def is_major(symbol: str, exchange: str | None = None) -> bool:
     return coin_key(symbol, exchange) in MAJORS
 
 
-def side_of(row: dict | None) -> str:
+def _sig0(row: dict | None) -> dict:
     row = row or {}
-    side = str(row.get("side") or "").lower()
+    sigs = row.get("signals") if isinstance(row.get("signals"), list) else []
+    return sigs[0] if sigs and isinstance(sigs[0], dict) else {}
+
+
+def _side_from_mapping(src: dict | None) -> str | None:
+    if not isinstance(src, dict):
+        return None
+    side = str(src.get("side") or "").strip().lower()
     if side in ("long", "short"):
         return side
-    if str(row.get("signal_id") or "").startswith("ihs-long") or str(row.get("pattern") or "").lower() in (
-        "ihs", "ihs_long",
-    ):
+    sid = str(src.get("signal_id") or "")
+    pattern = str(src.get("pattern") or "").lower()
+    direction = str(src.get("direction") or "").lower()
+    if sid.startswith("ihs-long") or "|ihs-long|" in sid or sid.endswith("|long") or pattern in ("ihs", "ihs_long") or direction == "long":
         return "long"
-    nested = row.get("row") if isinstance(row.get("row"), dict) else {}
-    side = str(nested.get("side") or "").lower()
-    if side in ("long", "short"):
-        return side
+    if pattern in ("hs", "hs_short") or direction == "short":
+        return "short"
+    return None
+
+
+def _side_from_text(text: str) -> str | None:
+    blob = str(text or "")
+    if not blob:
+        return None
+    long_hit = ("倒头肩" in blob) or ("做多" in blob)
+    short_hit = ("头肩顶" in blob) or ("做空" in blob)
+    if long_hit and not short_hit:
+        return "long"
+    if short_hit and not long_hit:
+        return "short"
+    if "倒头肩" in blob:
+        return "long"
+    if "头肩顶" in blob:
+        return "short"
+    return None
+
+
+def side_of(row: dict | None) -> str:
+    """Resolve long/short from top-level fields, then signals[0], then text fallbacks."""
+    row = row or {}
+    for src in (row, _sig0(row), row.get("row") if isinstance(row.get("row"), dict) else {}):
+        hit = _side_from_mapping(src if isinstance(src, dict) else None)
+        if hit:
+            return hit
+    for blob in (row.get("text"), _sig0(row).get("text"), row.get("note"), row.get("notify_body")):
+        hit = _side_from_text(str(blob or ""))
+        if hit:
+            return hit
     return "short"
 
 
@@ -323,6 +367,26 @@ def apply_cluster_labels(
     return out
 
 
+def bind_stage_state(state: dict | None) -> None:
+    global _BOUND_STATE
+    _BOUND_STATE = state if isinstance(state, dict) else None
+
+
+def _trim_review(bucket: dict, *, now_ms: int | None = None) -> dict:
+    now = _now_ms(now_ms)
+    events = [e for e in (bucket.get("events") or []) if isinstance(e, dict)]
+    recent = [r for r in (bucket.get("recent_signals") or []) if isinstance(r, dict)]
+    event_cut = now - REVIEW_EVENT_TTL_MS
+    sig_cut = now - CLUSTER_WINDOW_MS
+    events = [e for e in events if int(e.get("at_ms") or 0) >= event_cut][-REVIEW_EVENT_CAP:]
+    recent = [r for r in recent if int(r.get("ts_ms") or 0) >= sig_cut][-REVIEW_SIGNAL_CAP:]
+    return {"events": events, "recent_signals": recent}
+
+
+def _empty_review() -> dict:
+    return {"events": [], "recent_signals": []}
+
+
 def load_ledger(path: Path | None = None) -> dict:
     p = path or ledger_path()
     try:
@@ -333,7 +397,7 @@ def load_ledger(path: Path | None = None) -> dict:
             return data
     except Exception:
         pass
-    return {"events": [], "recent_signals": []}
+    return _empty_review()
 
 
 def save_ledger(data: dict, path: Path | None = None) -> None:
@@ -344,18 +408,108 @@ def save_ledger(data: dict, path: Path | None = None) -> None:
     tmp.replace(p)
 
 
-def record_review_event(event: dict, *, path: Path | None = None) -> dict:
-    data = load_ledger(path)
+def _state_review(state: dict | None) -> dict:
+    if not isinstance(state, dict):
+        return _empty_review()
+    bucket = state.get(REVIEW_STATE_KEY)
+    if not isinstance(bucket, dict):
+        bucket = _empty_review()
+        state[REVIEW_STATE_KEY] = bucket
+    bucket.setdefault("events", [])
+    bucket.setdefault("recent_signals", [])
+    return bucket
+
+
+def _merge_review_buckets(*buckets: dict) -> dict:
+    events = []
+    recent = []
+    seen_e = set()
+    seen_s = set()
+    for bucket in buckets:
+        if not isinstance(bucket, dict):
+            continue
+        for e in bucket.get("events") or []:
+            if not isinstance(e, dict):
+                continue
+            key = (e.get("kind"), e.get("symbol"), e.get("side"), e.get("at_ms"), e.get("downgrade_reason"), e.get("cluster_line"))
+            if key in seen_e:
+                continue
+            seen_e.add(key)
+            events.append(e)
+        for r in bucket.get("recent_signals") or []:
+            if not isinstance(r, dict):
+                continue
+            key = (r.get("symbol"), r.get("exchange"), r.get("side"), r.get("ts_ms"), r.get("kind"))
+            if key in seen_s:
+                continue
+            seen_s.add(key)
+            recent.append(r)
+    return _trim_review({"events": events, "recent_signals": recent})
+
+
+def _ledger_isolated(path: Path | None) -> bool:
+    return path is not None or bool(os.environ.get(LEDGER_ENV))
+
+
+def load_persisted_review(*, path: Path | None = None, state: dict | None = None) -> dict:
+    buckets = [load_ledger(path)]
+    if isinstance(state, dict):
+        buckets.append(_state_review(state))
+    elif not _ledger_isolated(path):
+        if isinstance(_BOUND_STATE, dict):
+            buckets.append(_state_review(_BOUND_STATE))
+        else:
+            buckets.append(_state_review(load_stage_tracking_state()))
+    return _merge_review_buckets(*buckets)
+
+
+def persist_review(data: dict, *, path: Path | None = None, state: dict | None = None) -> dict:
+    trimmed = _trim_review(data)
+    save_ledger(trimmed, path)
+    if isinstance(state, dict):
+        state[REVIEW_STATE_KEY] = trimmed
+        state["display_review_recent_signals"] = list(trimmed.get("recent_signals") or [])
+        state["display_review_events"] = list(trimmed.get("events") or [])
+        if not _ledger_isolated(path):
+            save_stage_tracking_state(state)
+        return trimmed
+    if _ledger_isolated(path):
+        return trimmed
+    target = _BOUND_STATE
+    if isinstance(target, dict):
+        target[REVIEW_STATE_KEY] = trimmed
+        target["display_review_recent_signals"] = list(trimmed.get("recent_signals") or [])
+        target["display_review_events"] = list(trimmed.get("events") or [])
+        save_stage_tracking_state(target)
+        return trimmed
+    disk = load_stage_tracking_state()
+    if not isinstance(disk, dict):
+        disk = {}
+    disk[REVIEW_STATE_KEY] = trimmed
+    disk["display_review_recent_signals"] = list(trimmed.get("recent_signals") or [])
+    disk["display_review_events"] = list(trimmed.get("events") or [])
+    save_stage_tracking_state(disk)
+    return trimmed
+
+
+def record_review_event(event: dict, *, path: Path | None = None, state: dict | None = None) -> dict:
+    data = load_persisted_review(path=path, state=state)
     ev = dict(event or {})
     ev.setdefault("at_ms", _now_ms())
     data["events"].append(ev)
-    save_ledger(data, path)
+    persist_review(data, path=path, state=state)
     return ev
 
 
-def remember_batch_signals(rows: list[dict], *, now_ms: int | None = None, path: Path | None = None) -> None:
+def remember_batch_signals(
+    rows: list[dict],
+    *,
+    now_ms: int | None = None,
+    path: Path | None = None,
+    state: dict | None = None,
+) -> None:
     now = _now_ms(now_ms)
-    data = load_ledger(path)
+    data = load_persisted_review(path=path, state=state)
     recent = [r for r in (data.get("recent_signals") or []) if isinstance(r, dict)]
     cutoff = now - CLUSTER_WINDOW_MS
     recent = [r for r in recent if int(r.get("ts_ms") or 0) >= cutoff]
@@ -370,13 +524,13 @@ def remember_batch_signals(rows: list[dict], *, now_ms: int | None = None, path:
             "ts_ms": _event_ts(row, now),
             "kind": row.get("kind"),
         })
-    data["recent_signals"] = recent[-200:]
-    save_ledger(data, path)
+    data["recent_signals"] = recent[-REVIEW_SIGNAL_CAP:]
+    persist_review(data, path=path, state=state)
 
 
-def recent_history(*, now_ms: int | None = None, path: Path | None = None) -> list[dict]:
+def recent_history(*, now_ms: int | None = None, path: Path | None = None, state: dict | None = None) -> list[dict]:
     now = _now_ms(now_ms)
-    data = load_ledger(path)
+    data = load_persisted_review(path=path, state=state)
     cutoff = now - CLUSTER_WINDOW_MS
     out = []
     for r in data.get("recent_signals") or []:
@@ -391,10 +545,11 @@ def prepare_push_batch(
     now_ms: int | None = None,
     record: bool = True,
     path: Path | None = None,
+    state: dict | None = None,
 ) -> list[dict]:
     """Label weak patterns, mark clusters, then sort by quality before neck proximity."""
     now = _now_ms(now_ms)
-    hist = recent_history(now_ms=now, path=path)
+    hist = recent_history(now_ms=now, path=path, state=state)
     labeled = []
     for row in rows or []:
         if isinstance(row, dict):
@@ -402,7 +557,7 @@ def prepare_push_batch(
     labeled = apply_cluster_labels(labeled, now_ms=now, history=hist)
     ordered = sort_batch(labeled)
     if record:
-        remember_batch_signals(ordered, now_ms=now, path=path)
+        remember_batch_signals(ordered, now_ms=now, path=path, state=state)
         for row in ordered:
             if row.get("cluster_related"):
                 record_review_event({
@@ -414,7 +569,7 @@ def prepare_push_batch(
                     "cluster_coins": row.get("cluster_coins"),
                     "cluster_wind": row.get("cluster_wind"),
                     "text": row.get("text"),
-                }, path=path)
+                }, path=path, state=state)
     return ordered
 
 
@@ -442,7 +597,7 @@ def mark_already_realized(cand: dict) -> dict:
     return cand
 
 
-def record_already_realized(cand: dict, *, path: Path | None = None) -> None:
+def record_already_realized(cand: dict, *, path: Path | None = None, state: dict | None = None) -> None:
     record_review_event({
         "kind": "already_realized_skip",
         "downgrade_reason": REALIZED_REASON,
@@ -454,7 +609,7 @@ def record_already_realized(cand: dict, *, path: Path | None = None) -> None:
         "stage_kind": cand.get("kind"),
         "text": cand.get("text"),
         "push": False,
-    }, path=path)
+    }, path=path, state=state)
 
 
 CONFIRMED_FLAGS = (
@@ -481,28 +636,102 @@ def _stage_state_paths() -> list[Path]:
 
 
 def load_stage_tracking_state() -> dict:
+    global _LOADED_STATE_PATH
     for p in _stage_state_paths():
         try:
             if p.exists():
                 data = json.loads(p.read_text(encoding="utf-8"))
                 if isinstance(data, dict):
+                    _LOADED_STATE_PATH = p
                     return data
         except Exception:
             continue
     return {}
 
 
+def save_stage_tracking_state(state: dict, path: Path | None = None) -> None:
+    p = path or _LOADED_STATE_PATH
+    if p is None:
+        paths = _stage_state_paths()
+        p = paths[0] if paths else None
+    if p is None or not isinstance(state, dict):
+        return
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(p.suffix + ".tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
+    tmp.replace(p)
+
+
+def ticket_is_terminal(ticket_state: dict | None, snap: dict | None = None) -> bool:
+    for src in (ticket_state, snap):
+        if not isinstance(src, dict):
+            continue
+        if src.get("closed") or src.get("terminal") or src.get("invalidated"):
+            return True
+        reason = str(src.get("terminal_reason") or src.get("closed_reason") or src.get("status") or "")
+        if reason and reason.lower() not in ("", "none"):
+            if any(tok in reason.lower() for tok in (
+                "missed_reached_fib10", "terminal", "closed", "expired", "invalidat",
+                "horizon", "contract_not_tradable",
+            )):
+                return True
+            if src.get("terminal_reason") or src.get("closed_reason"):
+                return True
+    return False
+
+
+def _ms_of(v) -> int | None:
+    try:
+        if v is None or v == "":
+            return None
+        if isinstance(v, (int, float)) and int(v) > 10_000_000_000:
+            return int(v)
+        s = str(v).strip()
+        if s.isdigit() and int(s) > 10_000_000_000:
+            return int(s)
+    except (TypeError, ValueError):
+        return None
+    return None
+
+
+def _ticket_break_ms(ticket: dict | None) -> int | None:
+    ticket = ticket or {}
+    for k in ("tb", "break_ms", "break_i", "valid_break_confirm_ms", "first_entry_close_ms"):
+        n = _ms_of(ticket.get(k))
+        if n is not None:
+            return n
+    row = ticket.get("row") if isinstance(ticket.get("row"), dict) else {}
+    for k in ("tb", "break_ms", "break_i"):
+        n = _ms_of(row.get(k))
+        if n is not None:
+            return n
+    return None
+
+
+def _same_pattern_window(ticket: dict, row: dict) -> bool:
+    """Prefer same-pattern / nearby break_ms. If either side lacks a break stamp, keep coin match."""
+    row_tb = _ticket_break_ms(row)
+    t_tb = _ticket_break_ms(ticket)
+    if row_tb is None or t_tb is None:
+        r_h = str(_get(row, "H_time", "H_ms", "H") or "")
+        t_h = str(ticket.get("H_time") or ticket.get("H_ms") or ticket.get("H") or "")
+        if r_h and t_h and r_h != t_h:
+            return False
+        return True
+    return abs(int(row_tb) - int(t_tb)) <= BREAK_MATCH_WINDOW_MS
+
+
 def _ticket_matches_row(ticket: dict, row: dict) -> bool:
     if not isinstance(ticket, dict) or not isinstance(row, dict):
         return False
     r_sym = str(_get(row, "symbol") or "").upper()
-    t_sym = str(ticket.get("symbol") or "").upper()
+    t_sym = str(ticket.get("symbol") or _get(ticket, "symbol") or "").upper()
     if not r_sym or not t_sym:
         return False
     r_ex = str(_get(row, "exchange") or "binance").lower()
-    t_ex = str(ticket.get("exchange") or "binance").lower()
+    t_ex = str(ticket.get("exchange") or _get(ticket, "exchange") or "binance").lower()
     r_tf = str(_get(row, "timeframe", "tf") or "15m").lower()
-    t_tf = str(ticket.get("tf") or ticket.get("timeframe") or "15m").lower()
+    t_tf = str(ticket.get("tf") or ticket.get("timeframe") or _get(ticket, "tf", "timeframe") or "15m").lower()
     if r_tf != t_tf:
         return False
     same_sym = r_sym == t_sym or coin_key(r_sym, r_ex) == coin_key(t_sym, t_ex)
@@ -512,28 +741,35 @@ def _ticket_matches_row(ticket: dict, row: dict) -> bool:
         # Cross-exchange peers of a confirmed coin still count as the same ticket family.
         if coin_key(r_sym, r_ex) != coin_key(t_sym, t_ex):
             return False
-    r_side = side_of(row)
-    t_side = side_of(ticket)
-    return r_side == t_side
+    if side_of(row) != side_of(ticket):
+        return False
+    return _same_pattern_window(ticket, row)
 
 
 def row_already_valid_break(row: dict, state: dict | None = None) -> bool:
-    """True when this coin already reached valid-break confirmation. Used to block prep rollback."""
+    """True only for an active, unterminated ticket that already confirmed a valid break."""
     if not isinstance(row, dict):
         return False
-    if ticket_already_confirmed(row):
-        return True
+    if ticket_already_confirmed(row) and not ticket_is_terminal(row):
+        # Direct flags on the prep row itself still count.
+        if row.get("first_entry_hinted") or row.get("valid_break_confirmed") or row.get("left_recorded"):
+            return True
     st = state if isinstance(state, dict) else load_stage_tracking_state()
     tickets = st.get("tickets") if isinstance(st.get("tickets"), dict) else {}
     delivered = st.get("delivered_tickets") if isinstance(st.get("delivered_tickets"), dict) else {}
     for eid, snap in delivered.items():
-        if not _ticket_matches_row(snap if isinstance(snap, dict) else {}, row):
-            continue
+        snap_d = snap if isinstance(snap, dict) else {}
         ts = tickets.get(eid) if isinstance(tickets.get(eid), dict) else {}
-        if ticket_already_confirmed(ts) or ticket_already_confirmed(snap if isinstance(snap, dict) else {}):
+        if ticket_is_terminal(ts, snap_d):
+            continue
+        if not _ticket_matches_row(snap_d, row):
+            continue
+        if ticket_already_confirmed(ts) or ticket_already_confirmed(snap_d):
             return True
     for eid, ts in tickets.items():
-        if not isinstance(ts, dict) or not ticket_already_confirmed(ts):
+        if not isinstance(ts, dict) or ticket_is_terminal(ts):
+            continue
+        if not ticket_already_confirmed(ts):
             continue
         snap = delivered.get(eid) if isinstance(delivered.get(eid), dict) else {"event_id": eid, **ts}
         if _ticket_matches_row(snap, row) or _ticket_matches_row(ts, row):

@@ -1440,6 +1440,8 @@ _STAGE_SUMMARY_BY_KIND = {
 
 
 def _summary_for_stage(kind: str, stage: str, situation: str, x: dict | None = None) -> str:
+    if str(stage or "") == "已兑现放弃" or "已兑现放弃" in str(situation or ""):
+        return "概要：距 fib 1.0 剩余空间不足 20%，已兑现放弃，降级不主推，仅记账复盘。"
     s = _STAGE_SUMMARY_BY_KIND.get(kind)
     if s:
         if "{" in s:
@@ -6236,6 +6238,75 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
         pass
     return cands
 
+_PX_RE_ENTRY = __import__("re").compile(r"官方入场\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?\d+)?)")
+_PX_RE_STOP = __import__("re").compile(r"官方止损\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?\d+)?)")
+_PX_RE_TP1 = __import__("re").compile(r"TP1\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?\d+)?)")
+
+
+def _parse_stage_prices_from_text(text: str) -> dict:
+    out = {}
+    blob = str(text or "")
+    m = _PX_RE_ENTRY.search(blob)
+    if m:
+        out["entry"] = m.group(1)
+    m = _PX_RE_STOP.search(blob)
+    if m:
+        out["stop"] = m.group(1)
+    m = _PX_RE_TP1.search(blob)
+    if m:
+        out["tp1"] = m.group(1)
+    return out
+
+
+def _fill_stage_merge_prices(row: dict, cand: dict, sig: dict, state: dict) -> dict:
+    """Fill official entry/stop/TP1 from ticket snapshots when stage signals omit prices."""
+    sources = [row, sig, cand]
+    eid = str(row.get("_source_event_id") or sig.get("source_event_id") or "")
+    delivered = state.get("delivered_tickets") if isinstance(state.get("delivered_tickets"), dict) else {}
+    if eid and isinstance(delivered.get(eid), dict):
+        sources.append(delivered[eid])
+        nested = delivered[eid].get("row")
+        if isinstance(nested, dict):
+            sources.append(nested)
+    else:
+        ex = str(row.get("exchange") or "").lower()
+        sym = str(row.get("symbol") or "").upper()
+        tf = str(row.get("tf") or "").lower()
+        for snap in delivered.values():
+            if not isinstance(snap, dict):
+                continue
+            if str(snap.get("exchange") or "").lower() == ex and str(snap.get("symbol") or "").upper() == sym:
+                if not tf or str(snap.get("tf") or snap.get("timeframe") or "").lower() in ("", tf):
+                    sources.append(snap)
+                    if isinstance(snap.get("row"), dict):
+                        sources.append(snap["row"])
+                    break
+    def _pick(*keys):
+        for src in sources:
+            if not isinstance(src, dict):
+                continue
+            for k in keys:
+                if src.get(k) is not None:
+                    return src.get(k)
+        return None
+    if row.get("entry") is None:
+        row["entry"] = _pick("official_entry", "entry")
+    if row.get("stop") is None:
+        row["stop"] = _pick("stop")
+    if row.get("tp1") is None:
+        row["tp1"] = _pick("tp1", "target_1h")
+    parsed = _parse_stage_prices_from_text(str(cand.get("text") or sig.get("text") or ""))
+    if row.get("entry") is None and parsed.get("entry") is not None:
+        row["entry"] = parsed["entry"]
+    if row.get("stop") is None and parsed.get("stop") is not None:
+        row["stop"] = parsed["stop"]
+    if row.get("tp1") is None and parsed.get("tp1") is not None:
+        row["tp1"] = parsed["tp1"]
+    row["official_entry"] = row.get("official_entry") or row.get("entry")
+    row["target_1h"] = row.get("target_1h") or row.get("tp1")
+    return row
+
+
 def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list:
     """Same coin / tf / side / kind across Binance and OKX: wake only the primary card."""
     if len(wake_queue) < 2:
@@ -6271,15 +6342,22 @@ def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list
             "exchange": sig.get("exchange") or ent.get("exchange"),
             "symbol": sig.get("symbol") or ent.get("symbol"),
             "tf": sig.get("timeframe") or ent.get("tf"),
-            "side": sig.get("side"),
+            "side": sig.get("side") or cand.get("side"),
+            "pattern": sig.get("pattern") or cand.get("pattern"),
+            "signal_id": sig.get("signal_id") or cand.get("signal_id"),
             "kind": cand.get("kind") or ent.get("kind"),
             "break_vol_ratio": sig.get("break_vol_ratio") or cand.get("break_vol_ratio"),
             "current": sig.get("current") or sig.get("close"),
             "entry": sig.get("entry") or sig.get("official_entry"),
             "stop": sig.get("stop"),
+            "tp1": sig.get("tp1") or sig.get("target_1h"),
+            "text": cand.get("text") or sig.get("text"),
+            "signals": cand.get("signals"),
             "_wake_key": k,
             "_cand": cand,
+            "_source_event_id": sig.get("source_event_id") or cand.get("source_event_id"),
         }
+        _fill_stage_merge_prices(row, cand, sig, state)
         gk = CEM.group_key(row) + (str(row.get("kind") or ""),)
         groups.setdefault(gk, []).append(row)
     keep = list(passthrough)
@@ -6359,7 +6437,7 @@ def _prepare_wake_batch(state: dict, wake_queue: list, log=None) -> list:
         loaded.append(cand)
     if not loaded:
         return wake_queue
-    prepared = NDP.prepare_push_batch(loaded, record=True)
+    prepared = NDP.prepare_push_batch(loaded, record=True, state=state)
     key_order = [c.get("_wake_key") for c in prepared if c.get("_wake_key")]
     for cand in prepared:
         k = cand.get("_wake_key")
@@ -6387,6 +6465,11 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     state.setdefault("emitted", {})
     state.setdefault("tickets", {})
     state.setdefault("delivered_tickets", {})
+    try:
+        import notify_display_policy as _NDP
+        _NDP.bind_stage_state(state)
+    except Exception:
+        pass
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     if OUT_DIR.parent.name == "notify_runtime":  # T-76：保持 notify_runtime 为 0700
         try:
@@ -6586,6 +6669,12 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                 report["wakes"].append(res)
                 _atomic_write(STATE_PATH, state)
 
+    try:
+        import notify_display_policy as _NDP
+        _NDP.persist_review(_NDP.load_persisted_review(state=state), state=state)
+        _NDP.bind_stage_state(None)
+    except Exception:
+        pass
     _atomic_write(STATE_PATH, state)
     _atomic_write(OUT_DIR / "last_report.json", {
         **{k: report[k] for k in report if k != "results"},

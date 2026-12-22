@@ -2594,6 +2594,7 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None) -> bool:
     try:
         import notify_display_policy as NDP
         stage_state = NDP.load_stage_tracking_state()
+        NDP.bind_stage_state(stage_state)
     except Exception:
         NDP = None  # type: ignore
         stage_state = {}
@@ -2616,7 +2617,11 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None) -> bool:
     merged = CEM.merge_same_coin(ready)
     if NDP is not None:
         try:
-            merged = NDP.prepare_push_batch(merged, record=True)
+            merged = NDP.prepare_push_batch(merged, record=True, state=stage_state)
+            try:
+                NDP.save_stage_tracking_state(stage_state)
+            except Exception:
+                pass
         except Exception as _disp_ex:
             if log:
                 log(f"15m first-break prep display-policy skip: {type(_disp_ex).__name__}: {_disp_ex}")

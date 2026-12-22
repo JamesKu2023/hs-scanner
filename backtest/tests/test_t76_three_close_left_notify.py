@@ -55,6 +55,8 @@ def test_long_three_close_left_is_pushed_with_sizing(monkeypatch):
     assert c.get("already_realized_skip") is True
     assert c.get("downgrade_reason") == "already_realized_skip"
     assert "已兑现放弃" in text
+    assert "只记录不推送" not in text
+    assert "建议第一次入场" not in text.split("\n")[0]
     assert "连续三根收盘已在颈线外侧确认" in text
     assert "不提示追价" in text
     assert ("四档综合加仓核算" in text) or ("三档综合加仓核算" in text) or ("仓位核算" in text)

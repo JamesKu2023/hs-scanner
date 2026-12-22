@@ -32,12 +32,23 @@ def _vol_score(row: dict) -> float | None:
 
 
 def _side_of(row: dict) -> str:
-    side = str(row.get("side") or "").lower()
-    if side in ("long", "short"):
-        return side
-    if str(row.get("signal_id") or "").startswith("ihs-long") or str(row.get("pattern") or "").lower() in ("ihs", "ihs_long"):
-        return "long"
-    return "short"
+    try:
+        import notify_display_policy as NDP
+        return NDP.side_of(row)
+    except Exception:
+        side = str(row.get("side") or "").lower()
+        if side in ("long", "short"):
+            return side
+        sigs = row.get("signals") if isinstance(row.get("signals"), list) else []
+        sig0 = sigs[0] if sigs and isinstance(sigs[0], dict) else {}
+        side = str(sig0.get("side") or "").lower()
+        if side in ("long", "short"):
+            return side
+        sid = str(row.get("signal_id") or sig0.get("signal_id") or "")
+        pattern = str(row.get("pattern") or sig0.get("pattern") or "").lower()
+        if sid.startswith("ihs-long") or pattern in ("ihs", "ihs_long"):
+            return "long"
+        return "short"
 
 
 def _tf_of(row: dict) -> str:
@@ -196,12 +207,14 @@ def unit_diff_lines(primary: dict, others: list[dict]) -> list[str]:
         f"⚠️ 计价单位差异：币安按 {bn_m} 枚计价，欧易按 {ok_m} 枚计价，差 {mult} 倍，下单前务必核对"
     )
     def _lvl(row, *keys):
+        nested = row.get("row") if isinstance(row.get("row"), dict) else {}
+        sigs = row.get("signals") if isinstance(row.get("signals"), list) else []
+        sig0 = sigs[0] if sigs and isinstance(sigs[0], dict) else {}
+        cand = row.get("_cand") if isinstance(row.get("_cand"), dict) else {}
         for k in keys:
-            if row.get(k) is not None:
-                return row.get(k)
-            nested = row.get("row") if isinstance(row.get("row"), dict) else {}
-            if nested.get(k) is not None:
-                return nested.get(k)
+            for src in (row, sig0, nested, cand):
+                if isinstance(src, dict) and src.get(k) is not None:
+                    return src.get(k)
         return None
     for label, row in (("币安", bn), ("欧易", ok)):
         entry = _lvl(row, "official_entry", "entry")

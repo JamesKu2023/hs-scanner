@@ -351,6 +351,227 @@ def test_first_break_prep_skipped_after_valid_break_confirmed(tmp_path, monkeypa
     assert posts and posts[0].get("kind") == "first_break_prep"
 
 
+def _stage_cand(*, symbol, side, exchange="binance", text=None, **extra):
+    sid_side = "ihs-long" if side == "long" else "hs"
+    cand = {
+        "kind": "stage_first_entry_hint",
+        "text": text or (f"{symbol} {'倒头肩做多' if side == 'long' else '头肩顶做空'}"),
+        "signals": [{
+            "symbol": symbol,
+            "exchange": exchange,
+            "timeframe": extra.pop("tf", "15m"),
+            "side": side,
+            "pattern": "ihs" if side == "long" else "hs",
+            "signal_id": f"stage_first_entry_hint|{sid_side}|{exchange}|{symbol}|15m",
+            "text": text or "",
+        }],
+    }
+    cand.update(extra)
+    return cand
+
+
+def test_stage_candidate_long_side_from_signals0_not_mixed_into_short_cluster(tmp_path, monkeypatch):
+    path = _ledger(tmp_path, monkeypatch)
+    now = 1_800_000_000_000
+    rows = [
+        _stage_cand(symbol="SOLUSDT", side="long"),
+        _stage_cand(symbol="DOGEUSDT", side="long"),
+        _stage_cand(symbol="AVAXUSDT", side="short"),
+    ]
+    for row in rows:
+        assert "side" not in row
+        assert row["signals"][0]["side"] in ("long", "short")
+        assert NDP.side_of(row) == row["signals"][0]["side"]
+    out = NDP.prepare_push_batch(rows, now_ms=now, path=path)
+    longs = [r for r in out if NDP.side_of(r) == "long"]
+    shorts = [r for r in out if NDP.side_of(r) == "short"]
+    assert len(longs) == 2 and len(shorts) == 1
+    for r in longs:
+        assert "同批相关簇" in r["text"]
+        assert "方向 做多" in r["text"]
+        assert "SOL" in r["text"] and "DOGE" in r["text"]
+        assert "AVAX" not in r["text"]
+        assert "本批 2 个同向山寨" in r["text"]
+    assert "同批相关簇" not in shorts[0]["text"]
+
+
+def test_stage_merge_cross_exchange_wakes_fills_real_unit_diff_prices(tmp_path):
+    state = {"emitted": {}, "delivered_tickets": {}, "tickets": {}}
+    bn_path = tmp_path / "bn.json"
+    ok_path = tmp_path / "ok.json"
+    bn_cand = {
+        "kind": "stage_first_entry_hint",
+        "text": "binance 1000SHIBUSDT 15m 头肩顶做空 · 有效突破确认通知。官方入场 0.00751，官方止损 0.00790，止盈 TP1 0.00710。",
+        "signals": [{
+            "exchange": "binance", "symbol": "1000SHIBUSDT", "timeframe": "15m",
+            "side": "short", "signal_id": "stage_first_entry_hint|hs|binance|1000SHIBUSDT|15m",
+            "source_event_id": "evt-shib-bn",
+            "text": "binance 1000SHIBUSDT 官方入场 0.00751 官方止损 0.00790 TP1 0.00710",
+        }],
+    }
+    ok_cand = {
+        "kind": "stage_first_entry_hint",
+        "text": "okx SHIB-USDT-SWAP 15m 头肩顶做空 · 有效突破确认通知。官方入场 0.00000751，官方止损 0.00000790，止盈 TP1 0.00000710。",
+        "signals": [{
+            "exchange": "okx", "symbol": "SHIB-USDT-SWAP", "timeframe": "15m",
+            "side": "short", "signal_id": "stage_first_entry_hint|hs|okx|SHIB-USDT-SWAP|15m",
+            "source_event_id": "evt-shib-ok",
+            "text": "okx SHIB-USDT-SWAP 官方入场 0.00000751 官方止损 0.00000790 TP1 0.00000710",
+        }],
+    }
+    bn_path.write_text(json.dumps(bn_cand, ensure_ascii=False), encoding="utf-8")
+    ok_path.write_text(json.dumps(ok_cand, ensure_ascii=False), encoding="utf-8")
+    state["delivered_tickets"] = {
+        "evt-shib-bn": {
+            "exchange": "binance", "symbol": "1000SHIBUSDT", "tf": "15m", "side": "short",
+            "entry": 0.00751, "stop": 0.00790, "tp1": 0.00710,
+        },
+        "evt-shib-ok": {
+            "exchange": "okx", "symbol": "SHIB-USDT-SWAP", "tf": "15m", "side": "short",
+            "entry": 0.00000751, "stop": 0.00000790, "tp1": 0.00000710,
+        },
+    }
+    state["emitted"] = {
+        "k-bn": {"path": str(bn_path), "exchange": "binance", "symbol": "1000SHIBUSDT", "tf": "15m",
+                 "kind": "stage_first_entry_hint", "push": True},
+        "k-ok": {"path": str(ok_path), "exchange": "okx", "symbol": "SHIB-USDT-SWAP", "tf": "15m",
+                 "kind": "stage_first_entry_hint", "push": True},
+    }
+    keep = STF._merge_cross_exchange_wakes(state, ["k-bn", "k-ok"])
+    assert len(keep) == 1
+    primary = json.loads(Path(state["emitted"][keep[0]]["path"]).read_text(encoding="utf-8"))
+    text = primary.get("text") or ""
+    assert "计价单位差异" in text
+    assert "1000" in text
+    assert "官方入场 —" not in text
+    assert "官方止损 —" not in text
+    assert "TP1 —" not in text
+    assert "0.00751" in text
+    assert "0.00000751" in text
+    assert "0.0000079" in text or "0.00000790" in text
+    assert "0.0000071" in text or "0.00000710" in text
+
+
+def test_display_review_persists_in_stage_state_across_runner_reload(tmp_path, monkeypatch):
+    ledger = tmp_path / "aux_ledger.json"
+    state_path = tmp_path / "stage_tracking_followup_state.json"
+    monkeypatch.setenv("HS_DISPLAY_REVIEW_LEDGER", str(ledger))
+    monkeypatch.setenv("HS_STAGE_TRACKING_STATE", str(state_path))
+    now = 1_800_000_000_000
+    state = {"emitted": {}, "tickets": {}, "delivered_tickets": {}}
+    NDP.bind_stage_state(state)
+    first = NDP.prepare_push_batch(
+        [_stage_cand(symbol="SOLUSDT", side="short", text="SOL 做空")],
+        now_ms=now, path=ledger, state=state,
+    )
+    assert "同批相关簇" not in first[0]["text"]
+    NDP.record_already_realized({
+        "kind": "stage_three_close_left",
+        "symbol": "SOLUSDT",
+        "exchange": "binance",
+        "side": "short",
+        "text": "已兑现放弃",
+        "signals": [{"symbol": "SOLUSDT", "side": "short"}],
+    }, path=ledger, state=state)
+    state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    # Simulate a new runner: drop in-memory bind and auxiliary ledger, reload persisted state.
+    NDP.bind_stage_state(None)
+    if ledger.exists():
+        ledger.unlink()
+    reloaded = json.loads(state_path.read_text(encoding="utf-8"))
+    assert reloaded.get("display_review", {}).get("recent_signals")
+    assert any(e.get("kind") == "already_realized_skip" for e in reloaded.get("display_review", {}).get("events") or [])
+    NDP.bind_stage_state(reloaded)
+    second = NDP.prepare_push_batch(
+        [_stage_cand(symbol="AVAXUSDT", side="short", text="AVAX 做空")],
+        now_ms=now + 60_000, path=ledger, state=reloaded,
+    )
+    assert "同批相关簇" in second[0]["text"]
+    assert "SOL" in second[0]["text"] and "AVAX" in second[0]["text"]
+    assert "方向 做空" in second[0]["text"]
+
+
+def test_first_break_prep_guard_ignores_terminal_old_ticket_and_blocks_active_both_sides(tmp_path, monkeypatch):
+    import scan_runner as SR
+
+    state_path = tmp_path / "stage_tracking_followup_state.json"
+    monkeypatch.setenv("HS_STAGE_TRACKING_STATE", str(state_path))
+    old_tb = 1_700_000_000_000
+    new_tb = old_tb + 6 * 3600 * 1000
+    state_path.write_text(json.dumps({
+        "tickets": {
+            "evt-old-doge": {
+                "first_entry_hinted": True, "valid_break_confirmed": True,
+                "closed": True, "terminal_reason": "missed_reached_fib10",
+            },
+            "evt-live-short": {"first_entry_hinted": True, "valid_break_confirmed": True},
+            "evt-live-long": {"first_entry_hinted": True, "valid_break_confirmed": True},
+        },
+        "delivered_tickets": {
+            "evt-old-doge": {
+                "event_id": "evt-old-doge", "exchange": "binance", "symbol": "DOGEUSDT",
+                "tf": "15m", "side": "long", "pattern": "ihs", "tb": old_tb,
+                "signal_id": "ihs-long|binance|DOGEUSDT|15m",
+            },
+            "evt-live-short": {
+                "event_id": "evt-live-short", "exchange": "binance", "symbol": "SOLUSDT",
+                "tf": "15m", "side": "short", "pattern": "hs", "tb": new_tb,
+            },
+            "evt-live-long": {
+                "event_id": "evt-live-long", "exchange": "binance", "symbol": "LINKUSDT",
+                "tf": "15m", "pattern": "ihs", "tb": new_tb,
+                "signal_id": "ihs-long|binance|LINKUSDT|15m",
+            },
+        },
+        "emitted": {},
+    }), encoding="utf-8")
+    posts = []
+    monkeypatch.setattr(SR, "post_webhook", lambda payload, styles=None: posts.append(payload) or (200, "bearer", "ok"))
+
+    new_doge = {
+        "exchange": "binance", "symbol": "DOGEUSDT", "timeframe": "15m",
+        "pattern": "ihs", "signal_id": "ihs-long|binance|DOGEUSDT|15m",
+        "tb": new_tb, "neck": 0.12, "official_entry": 0.12, "stop": 0.11, "target_1h": 0.14, "rr": 1.5,
+    }
+    assert NDP.side_of(new_doge) == "long"
+    assert NDP.row_already_valid_break(new_doge) is False
+    assert SR._post_15m_first_break_prep([new_doge]) is True
+    assert posts and posts[-1].get("kind") == "first_break_prep"
+
+    live_short = {
+        "exchange": "binance", "symbol": "SOLUSDT", "timeframe": "15m", "side": "short",
+        "tb": new_tb, "neck": 100, "official_entry": 100, "stop": 104, "target_1h": 94, "rr": 1.5,
+    }
+    posts.clear()
+    assert NDP.row_already_valid_break(live_short) is True
+    assert SR._post_15m_first_break_prep([live_short]) is True
+    assert posts == []
+
+    live_long = {
+        "exchange": "binance", "symbol": "LINKUSDT", "timeframe": "15m",
+        "pattern": "ihs", "signal_id": "ihs-long|binance|LINKUSDT|15m",
+        "tb": new_tb, "neck": 12, "official_entry": 12, "stop": 11, "target_1h": 14, "rr": 1.5,
+    }
+    posts.clear()
+    assert NDP.side_of(live_long) == "long"
+    assert NDP.row_already_valid_break(live_long) is True
+    assert SR._post_15m_first_break_prep([live_long]) is True
+    assert posts == []
+
+
+def test_already_realized_summary_does_not_suggest_first_entry(tmp_path, monkeypatch):
+    _ledger(tmp_path, monkeypatch)
+    bars_s = _confirm_bars_short([91.8, 91.5, 91.2, 91.0])
+    cs = STF.evaluate_ticket(_short_ticket(), bars_s, BASE - STEP, {})
+    cl = STF.evaluate_ticket(_long_ticket(), [_flip_bar(b) for b in bars_s], BASE - STEP, {})
+    for cands in (cs, cl):
+        left = [c for c in cands if c.get("kind") == "stage_three_close_left"]
+        assert left
+        head = (left[0].get("text") or "").split("\n")[0]
+        assert "已兑现放弃" in (left[0].get("text") or "")
+        assert "建议第一次入场" not in head
+
+
 def test_frozen_redlines_untouched():
     assert SH.SCAN_SEC_15M_MAX == 180.0
     scan_yml = (ROOT / ".github/workflows/scan.yml").read_text(encoding="utf-8")
