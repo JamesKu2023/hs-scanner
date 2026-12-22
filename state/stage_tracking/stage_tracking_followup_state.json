@@ -2844,6 +2844,80 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_reclaim_success|6e67e983563fa3649c3172ac": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_reclaim_success_6e67e983563fa3649c3172ac.json",
+   "kind": "stage_ltf_neck_reclaim_success",
+   "push": true,
+   "source_event_id": "evt-31a28267a4b0b1c4853bd19a59b25f5f1488b0fb7187d4d2e37a2efc9f1773b9",
+   "notification_id": "notification-9078862f2a5aa20704393a785e837ce9",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:35:24+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reject_second_entry|dc2335baf9a0f533f031ee3b": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reject_second_entry_dc2335baf9a0f533f031ee3b.json",
+   "kind": "stage_rs_reject_second_entry",
+   "push": true,
+   "source_event_id": "evt-31a28267a4b0b1c4853bd19a59b25f5f1488b0fb7187d4d2e37a2efc9f1773b9",
+   "notification_id": "notification-0c8ae6e9e8f9523e0b9920555ad1bcec",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:35:24+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_reclaim_success|fafcec0279b04e141748f650": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_reclaim_success_fafcec0279b04e141748f650.json",
+   "kind": "stage_ltf_neck_reclaim_success",
+   "push": false,
+   "source_event_id": "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6",
+   "notification_id": "notification-7b7aae35c901233d22a2b2e9b43761c8",
+   "cross_exchange_merged_into": "stage|stage_ltf_neck_reclaim_success|6e67e983563fa3649c3172ac",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_rs_reject_second_entry|a801e018735882c962548c78": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reject_second_entry_a801e018735882c962548c78.json",
+   "kind": "stage_rs_reject_second_entry",
+   "push": false,
+   "source_event_id": "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6",
+   "notification_id": "notification-fa4e9f6a82ea1e886c67ae492ba105f6",
+   "cross_exchange_merged_into": "stage|stage_rs_reject_second_entry|dc2335baf9a0f533f031ee3b",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_reclaim_early_exit|674792fa7480c05d9d47c43e": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_674792fa7480c05d9d47c43e.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-56c94a03596a505e153365d1f911b1d1dc4c37897c9c0c49952f2fd61bd4d355",
+   "notification_id": "notification-78d05ca151ab76e2fc882eca80cb1b34",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:35:25+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|3e9d98ef12610ff8e05b12fc": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_3e9d98ef12610ff8e05b12fc.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226",
+   "notification_id": "notification-10f0ab91fe43e721e8a6ac47728f0928",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:35:25+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -3736,7 +3810,13 @@
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1797916500000",
     "ltf_two_close_reclaim_confirm|1797917100000"
-   ]
+   ],
+   "t85_ltf_reclaim_emitted": true,
+   "ltf_neck_reclaim_confirmed": true,
+   "ltf_neck_reclaim_close_ms": 1797917700000,
+   "ltf_neck_reclaim_bar": "12-22 13:30",
+   "t85_rs_reject_emitted": true,
+   "t85_rs_reject_bar": "12-22 13:30"
   },
   "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6": {
    "t57b_stages": {
@@ -3799,7 +3879,13 @@
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1797916500000",
     "ltf_two_close_reclaim_confirm|1797917100000"
-   ]
+   ],
+   "t85_ltf_reclaim_emitted": true,
+   "ltf_neck_reclaim_confirmed": true,
+   "ltf_neck_reclaim_close_ms": 1797917700000,
+   "ltf_neck_reclaim_bar": "12-22 13:30",
+   "t85_rs_reject_emitted": true,
+   "t85_rs_reject_bar": "12-22 13:30"
   },
   "evt-1f8ef07a93ff53d4d67cd96f5aba979a6310af7464002964f8bdd139fc6b62d3": {
    "t57b_stages": {
@@ -3899,8 +3985,8 @@
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "rs_reclaim_failed",
    "no_more_entry": true,
-   "closed_at_ms": 1797917400000,
-   "terminal_at": "2026-12-22T13:31:12+08:00",
+   "closed_at_ms": 1797917194253,
+   "terminal_at": "2026-12-22T13:26:34+08:00",
    "neck_reclaim_warned": true,
    "neck_reclaim_confirmed": true,
    "branch": "B",
@@ -4004,7 +4090,8 @@
     "1"
    ],
    "t90_reclaim_exit_keys": [
-    "htf_close_beyond_reclaim_line|1797916500000"
+    "htf_close_beyond_reclaim_line|1797916500000",
+    "ltf_two_close_reclaim_confirm|1797917400000"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_single_close_beyond_reclaim|1797917100000"
@@ -4362,7 +4449,8 @@
    ],
    "rs_intrabar_pierce_bars": [
     "1797917100000",
-    "1797917400000"
+    "1797917400000",
+    "1797917700000"
    ],
    "t85_rs_strong_vol_warned": true,
    "t85_rs_strong_vol_bar": "12-22 13:25"
@@ -6681,6 +6769,42 @@
   "ihs-long|okx|DOGE-USDT-SWAP|15m|long|1797884100000|1797908400000|1797903000000|stage_rs_intrabar_pierce_alert|1797916584060": {
    "at": "2026-12-22T13:31:01+08:00",
    "key": "stage|stage_rs_intrabar_pierce_alert|ba22feb9f6f2772de66cb9a6",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
+  },
+  "ihs-long|binance|1000SHIBUSDT|15m|long|1797884100000|1797906600000|1797903000000|stage_ltf_neck_reclaim_success|1797917400000": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "key": "stage|stage_ltf_neck_reclaim_success|6e67e983563fa3649c3172ac",
+   "kind": "stage_ltf_neck_reclaim_success",
+   "push": true
+  },
+  "ihs-long|binance|1000SHIBUSDT|15m|long|1797884100000|1797906600000|1797903000000|stage_rs_reject_second_entry|1797917400000": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "key": "stage|stage_rs_reject_second_entry|dc2335baf9a0f533f031ee3b",
+   "kind": "stage_rs_reject_second_entry",
+   "push": true
+  },
+  "ihs-long|okx|SHIB-USDT-SWAP|15m|long|1797884100000|1797906600000|1797903000000|stage_ltf_neck_reclaim_success|1797917400000": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "key": "stage|stage_ltf_neck_reclaim_success|fafcec0279b04e141748f650",
+   "kind": "stage_ltf_neck_reclaim_success",
+   "push": true
+  },
+  "ihs-long|okx|SHIB-USDT-SWAP|15m|long|1797884100000|1797906600000|1797903000000|stage_rs_reject_second_entry|1797917400000": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "key": "stage|stage_rs_reject_second_entry|a801e018735882c962548c78",
+   "kind": "stage_rs_reject_second_entry",
+   "push": true
+  },
+  "binance|ETCUSDT|15m|short|1797884100000|1797905700000|1797903000000|stage_reclaim_early_exit|1797917400000": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "key": "stage|stage_reclaim_early_exit|674792fa7480c05d9d47c43e",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
+  },
+  "ihs-long|okx|DOGE-USDT-SWAP|15m|long|1797884100000|1797908400000|1797903000000|stage_rs_intrabar_pierce_alert|1797916822548": {
+   "at": "2026-12-22T13:35:07+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|3e9d98ef12610ff8e05b12fc",
    "kind": "stage_rs_intrabar_pierce_alert",
    "push": true
   }
