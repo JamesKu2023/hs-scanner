@@ -1440,6 +1440,8 @@ _STAGE_SUMMARY_BY_KIND = {
 
 
 def _summary_for_stage(kind: str, stage: str, situation: str, x: dict | None = None) -> str:
+    if str(stage or "") == "已兑现放弃" or "已兑现放弃" in str(situation or ""):
+        return "概要：距 fib 1.0 剩余空间不足 20%，已兑现放弃，降级不主推，仅记账复盘。"
     s = _STAGE_SUMMARY_BY_KIND.get(kind)
     if s:
         if "{" in s:
@@ -1889,6 +1891,8 @@ def _record_only_left_keys_for_ticket(state: dict, event_id: str) -> list[str]:
             continue
         if k in MANUALLY_BACKFILLED_STAGE_KEYS:
             continue
+        if v.get("already_realized_skip") or v.get("downgrade_reason") == "already_realized_skip":
+            continue
         owner = v.get("source_event_id")
         if owner is not None:
             if str(owner) == str(event_id):
@@ -1940,6 +1944,9 @@ def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None 
             and not prev.get("promoted_from_record_only")
             and str(cand.get("kind") or prev.get("kind") or "") not in STALE_RECORD_ONLY_KINDS
             and key not in MANUALLY_BACKFILLED_STAGE_KEYS
+            and not prev.get("already_realized_skip")
+            and prev.get("downgrade_reason") != "already_realized_skip"
+            and not cand.get("already_realized_skip")
         ):
             promote_record_only = True
         else:
@@ -1959,10 +1966,18 @@ def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None 
         "night": cand.get("night_signal"), "push": do_push,
         **(meta_extra or {}),
     }
+    if cand.get("already_realized_skip"):
+        meta["already_realized_skip"] = True
+        meta["downgrade_reason"] = cand.get("downgrade_reason") or "already_realized_skip"
+        meta["downgrade_reason_cn"] = cand.get("downgrade_reason_cn") or "已兑现放弃"
     state["emitted"][key] = {
         "at": report["run_at"], "path": str(out_path), "kind": cand.get("kind"),
         "push": do_push,
     }
+    if cand.get("already_realized_skip"):
+        state["emitted"][key]["already_realized_skip"] = True
+        state["emitted"][key]["downgrade_reason"] = cand.get("downgrade_reason") or "already_realized_skip"
+        state["emitted"][key]["downgrade_reason_cn"] = cand.get("downgrade_reason_cn") or "已兑现放弃"
     if do_push and dkey:
         sent_dedup[dkey] = {
             "at": report["run_at"], "key": key, "kind": cand.get("kind"), "push": True,
@@ -3374,21 +3389,31 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             )
             _left_stage = "第一次入场条件成立但已离开颈线，不追"
             _left_sit = f"{tf_lbl}在颈下站稳，但已离开颈线，不追"
-            if three.get("neck_action") == "space_exhausted":
+            _realized = three.get("neck_action") == "space_exhausted"
+            if _realized:
                 body = body.replace(
                     "已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤。",
-                    "空间近尽，慎挂/放弃。",
+                    "已兑现放弃。",
                 )
-                _left_stage = "空间近尽，慎挂/放弃"
-                _left_sit = "距 fib 1.0 剩余空间不足 20%，慎挂或放弃"
+                _left_stage = "已兑现放弃"
+                _left_sit = "距 fib 1.0 剩余空间不足 20%，已兑现放弃，降级不主推"
             cand_left = build_stage_candidate(
                 kind="stage_three_close_left", x=x_sz_l,
                 stage=_left_stage,
                 entry_hint="尚未提示第一次入场",
                 situation=_left_sit,
                 body=body, confirm_close_ms=three["complete_close_ms"],
-                extra_key=three["complete_bar"], push=True, stage_cash="15",
+                extra_key=three["complete_bar"], push=(not _realized), stage_cash="15",
             )
+            if _realized:
+                try:
+                    import notify_display_policy as _NDP
+                    _NDP.mark_already_realized(cand_left)
+                    _NDP.record_already_realized(cand_left)
+                except Exception:
+                    cand_left["_push"] = False
+                    cand_left["already_realized_skip"] = True
+                    cand_left["downgrade_reason"] = "already_realized_skip"
             try:
                 import neck_proximity_action as _NPA
                 _wind = _NPA.wind_label(x.get("row") if isinstance(x.get("row"), dict) else x, "short")
@@ -4563,6 +4588,9 @@ _LONG_PHRASES = [
     ("已离开，不追市价", "已离开，不追市价"),
     ("贴颈可入", "贴颈可入"),
     ("空间近尽，慎挂/放弃", "空间近尽，慎挂/放弃"),
+    ("已兑现放弃", "已兑现放弃"),
+    ("弱形慎试", "弱形慎试"),
+    ("同批相关簇", "同批相关簇"),
     ("首次回踩入场时机", "首次回踩入场时机"),
     ("RSI高位回落", "RSI低位回升"),
     ("RSI显著回落", "RSI显著回升"),
@@ -6177,6 +6205,18 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
                 continue
         filtered.append(c)
     filtered = _filter_pre_entry_noise(ticket_state, filtered)
+    try:
+        import notify_display_policy as _NDP
+        _row = x.get("row") if isinstance(x.get("row"), dict) else {}
+        for _c in filtered:
+            if not isinstance(_c, dict):
+                continue
+            for _k in ("pattern_quality_tier", "score100_pattern", "score100", "score100_total"):
+                if _c.get(_k) is None:
+                    _c[_k] = x.get(_k) if x.get(_k) is not None else _row.get(_k)
+            _NDP.apply_weak_label(_c)
+    except Exception:
+        pass
     step_ms = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
     cands = order_and_dedup_stage_candidates(filtered, ticket_id=str(x.get("event_id") or ""), step_ms=step_ms)
     _extra_annotate = [
@@ -6197,6 +6237,75 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
     except Exception:
         pass
     return cands
+
+_PX_RE_ENTRY = __import__("re").compile(r"官方入场\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?\d+)?)")
+_PX_RE_STOP = __import__("re").compile(r"官方止损\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?\d+)?)")
+_PX_RE_TP1 = __import__("re").compile(r"TP1\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?\d+)?)")
+
+
+def _parse_stage_prices_from_text(text: str) -> dict:
+    out = {}
+    blob = str(text or "")
+    m = _PX_RE_ENTRY.search(blob)
+    if m:
+        out["entry"] = m.group(1)
+    m = _PX_RE_STOP.search(blob)
+    if m:
+        out["stop"] = m.group(1)
+    m = _PX_RE_TP1.search(blob)
+    if m:
+        out["tp1"] = m.group(1)
+    return out
+
+
+def _fill_stage_merge_prices(row: dict, cand: dict, sig: dict, state: dict) -> dict:
+    """Fill official entry/stop/TP1 from ticket snapshots when stage signals omit prices."""
+    sources = [row, sig, cand]
+    eid = str(row.get("_source_event_id") or sig.get("source_event_id") or "")
+    delivered = state.get("delivered_tickets") if isinstance(state.get("delivered_tickets"), dict) else {}
+    if eid and isinstance(delivered.get(eid), dict):
+        sources.append(delivered[eid])
+        nested = delivered[eid].get("row")
+        if isinstance(nested, dict):
+            sources.append(nested)
+    else:
+        ex = str(row.get("exchange") or "").lower()
+        sym = str(row.get("symbol") or "").upper()
+        tf = str(row.get("tf") or "").lower()
+        for snap in delivered.values():
+            if not isinstance(snap, dict):
+                continue
+            if str(snap.get("exchange") or "").lower() == ex and str(snap.get("symbol") or "").upper() == sym:
+                if not tf or str(snap.get("tf") or snap.get("timeframe") or "").lower() in ("", tf):
+                    sources.append(snap)
+                    if isinstance(snap.get("row"), dict):
+                        sources.append(snap["row"])
+                    break
+    def _pick(*keys):
+        for src in sources:
+            if not isinstance(src, dict):
+                continue
+            for k in keys:
+                if src.get(k) is not None:
+                    return src.get(k)
+        return None
+    if row.get("entry") is None:
+        row["entry"] = _pick("official_entry", "entry")
+    if row.get("stop") is None:
+        row["stop"] = _pick("stop")
+    if row.get("tp1") is None:
+        row["tp1"] = _pick("tp1", "target_1h")
+    parsed = _parse_stage_prices_from_text(str(cand.get("text") or sig.get("text") or ""))
+    if row.get("entry") is None and parsed.get("entry") is not None:
+        row["entry"] = parsed["entry"]
+    if row.get("stop") is None and parsed.get("stop") is not None:
+        row["stop"] = parsed["stop"]
+    if row.get("tp1") is None and parsed.get("tp1") is not None:
+        row["tp1"] = parsed["tp1"]
+    row["official_entry"] = row.get("official_entry") or row.get("entry")
+    row["target_1h"] = row.get("target_1h") or row.get("tp1")
+    return row
+
 
 def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list:
     """Same coin / tf / side / kind across Binance and OKX: wake only the primary card."""
@@ -6233,15 +6342,22 @@ def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list
             "exchange": sig.get("exchange") or ent.get("exchange"),
             "symbol": sig.get("symbol") or ent.get("symbol"),
             "tf": sig.get("timeframe") or ent.get("tf"),
-            "side": sig.get("side"),
+            "side": sig.get("side") or cand.get("side"),
+            "pattern": sig.get("pattern") or cand.get("pattern"),
+            "signal_id": sig.get("signal_id") or cand.get("signal_id"),
             "kind": cand.get("kind") or ent.get("kind"),
             "break_vol_ratio": sig.get("break_vol_ratio") or cand.get("break_vol_ratio"),
             "current": sig.get("current") or sig.get("close"),
             "entry": sig.get("entry") or sig.get("official_entry"),
             "stop": sig.get("stop"),
+            "tp1": sig.get("tp1") or sig.get("target_1h"),
+            "text": cand.get("text") or sig.get("text"),
+            "signals": cand.get("signals"),
             "_wake_key": k,
             "_cand": cand,
+            "_source_event_id": sig.get("source_event_id") or cand.get("source_event_id"),
         }
+        _fill_stage_merge_prices(row, cand, sig, state)
         gk = CEM.group_key(row) + (str(row.get("kind") or ""),)
         groups.setdefault(gk, []).append(row)
     keep = list(passthrough)
@@ -6253,7 +6369,12 @@ def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list
         primary = CEM.pick_primary(items)
         others = [r for r in items if r.get("_wake_key") != primary.get("_wake_key")]
         cand = primary["_cand"]
-        lines = [CEM.comparison_line(r) for r in others]
+        unit_lines = []
+        try:
+            unit_lines = CEM.unit_diff_lines(primary, others)
+        except Exception:
+            unit_lines = []
+        lines = unit_lines or [CEM.comparison_line(r) for r in others]
         if lines:
             cand["text"] = str(cand.get("text") or "").rstrip() + "\n" + "\n".join(lines)
             if cand.get("signals"):
@@ -6285,6 +6406,50 @@ def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list
     return [k for k in wake_queue if k in keep_set]
 
 
+def _prepare_wake_batch(state: dict, wake_queue: list, log=None) -> list:
+    """Label clusters / weak patterns and sort the pending webhook batch.
+
+    Quality ranks above neck proximity. Does not change hard-gate pass/fail.
+    """
+    if not wake_queue:
+        return wake_queue
+    try:
+        import notify_display_policy as NDP
+    except Exception:
+        return wake_queue
+    loaded = []
+    passthrough = []
+    for k in wake_queue:
+        ent = state.get("emitted", {}).get(k) or {}
+        path = Path(ent.get("path") or "")
+        if not path.exists():
+            passthrough.append(k)
+            continue
+        try:
+            cand = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            passthrough.append(k)
+            continue
+        if not isinstance(cand, dict):
+            passthrough.append(k)
+            continue
+        cand["_wake_key"] = k
+        loaded.append(cand)
+    if not loaded:
+        return wake_queue
+    prepared = NDP.prepare_push_batch(loaded, record=True, state=state)
+    key_order = [c.get("_wake_key") for c in prepared if c.get("_wake_key")]
+    for cand in prepared:
+        k = cand.get("_wake_key")
+        cand.pop("_wake_key", None)
+        path = Path((state.get("emitted", {}).get(k) or {}).get("path") or "")
+        if path:
+            _atomic_write(path, cand)
+    if log:
+        log(f"display-policy batch n={len(prepared)} cluster={sum(1 for c in prepared if c.get('cluster_related'))}")
+    return passthrough + [k for k in key_order if k]
+
+
 def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = False,
                  wake: bool = True, post_fn=None) -> dict:
     def _log(msg: str):
@@ -6300,6 +6465,11 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     state.setdefault("emitted", {})
     state.setdefault("tickets", {})
     state.setdefault("delivered_tickets", {})
+    try:
+        import notify_display_policy as _NDP
+        _NDP.bind_stage_state(state)
+    except Exception:
+        pass
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     if OUT_DIR.parent.name == "notify_runtime":  # T-76：保持 notify_runtime 为 0700
         try:
@@ -6433,6 +6603,21 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             cands = _FZA.annotate_candidates(x, bars, cands)
         except Exception as ex:
             report["errors"].append({"event_id": tid, "error": f"freeze_annotations:{type(ex).__name__}:{ex}"[:160]})
+        try:  # PR17：弱形态即使贴颈可入也强制标「弱形慎试」，只改展示不改硬门
+            import notify_display_policy as _NDP
+            _row = x.get("row") if isinstance(x.get("row"), dict) else {}
+            for _c in cands:
+                if not isinstance(_c, dict):
+                    continue
+                for _k in (
+                    "pattern_quality_tier", "score100_pattern", "score100", "score100_total",
+                    "htf_supports_short", "htf_supports_long", "btc_wind", "btc_line",
+                ):
+                    if _c.get(_k) is None:
+                        _c[_k] = x.get(_k) if x.get(_k) is not None else _row.get(_k)
+                _NDP.apply_weak_label(_c)
+        except Exception as ex:
+            report["errors"].append({"event_id": tid, "error": f"weak_label:{type(ex).__name__}:{ex}"[:160]})
         try:  # T-84/T-93：阶段通知附图——精简 chart_spec 放 signal 最前并动态刷新 last_open_ms
             x["_eval_bars"] = bars
             attach_stage_chart_spec(x, cands)
@@ -6466,6 +6651,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             if ent.get("notification_id") and not ent.get("wake_attempted") and ent.get("push", True) and k not in wake_queue:
                 wake_queue.append(k)
         wake_queue = _merge_cross_exchange_wakes(state, wake_queue, _log)
+        wake_queue = _prepare_wake_batch(state, wake_queue, _log)
         if wake_queue:
             try:
                 fn = post_fn or _default_post_fn()
@@ -6483,6 +6669,12 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                 report["wakes"].append(res)
                 _atomic_write(STATE_PATH, state)
 
+    try:
+        import notify_display_policy as _NDP
+        _NDP.persist_review(_NDP.load_persisted_review(state=state), state=state)
+        _NDP.bind_stage_state(None)
+    except Exception:
+        pass
     _atomic_write(STATE_PATH, state)
     _atomic_write(OUT_DIR / "last_report.json", {
         **{k: report[k] for k in report if k != "results"},

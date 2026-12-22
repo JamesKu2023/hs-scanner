@@ -98,6 +98,10 @@ def build_prep_text(row: dict) -> str:
             lines.insert(1, score_s)
     for extra in row.get("cross_exchange_lines") or []:
         lines.append(str(extra))
+    if row.get("cluster_line") and str(row.get("cluster_line")) not in "\n".join(lines):
+        lines.append(str(row.get("cluster_line")))
+    if row.get("weak_pattern_caution") and "弱形慎试" not in "\n".join(lines):
+        lines.append("⚠️ 弱形慎试：形态偏弱，即使贴颈也只宜谨慎试错，不改硬门放行结论。")
     return "\n".join(lines)
 
 

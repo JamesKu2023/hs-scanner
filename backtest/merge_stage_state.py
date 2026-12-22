@@ -216,6 +216,19 @@ def merge(local: dict, remote: dict) -> dict:
     if sd:
         out["sent_dedup_keys"] = sd
     try:
+        import notify_display_policy as NDP
+        merged_review = NDP._merge_review_buckets(
+            local.get("display_review") or {},
+            remote.get("display_review") or {},
+            {"events": local.get("display_review_events") or [], "recent_signals": local.get("display_review_recent_signals") or []},
+            {"events": remote.get("display_review_events") or [], "recent_signals": remote.get("display_review_recent_signals") or []},
+        )
+        out["display_review"] = merged_review
+        out["display_review_events"] = list(merged_review.get("events") or [])
+        out["display_review_recent_signals"] = list(merged_review.get("recent_signals") or [])
+    except Exception:
+        pass
+    try:
         import stage_tracking_followup as STF
         out = STF.merge_twin_tickets_in_state(out)
     except Exception:
