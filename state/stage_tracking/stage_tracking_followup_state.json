@@ -1653,6 +1653,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_second_entry_hint|cf23b3f5db866a09d6a5058d": {
+   "at": "2026-12-22T12:00:10+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_second_entry_hint_cf23b3f5db866a09d6a5058d.json",
+   "kind": "stage_second_entry_hint",
+   "push": true,
+   "source_event_id": "evt-25855c709defd40885dd296de326c9827410d1e7edd8c182388a994d483e3be4",
+   "notification_id": "notification-84cdd54dea7d70ae24d01f57bdc23cef",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:00:26+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2514,8 +2527,8 @@
    "first_entry_hinted": true,
    "first_entry_bar": "12-22 11:30",
    "first_entry_close_ms": 1797911100000,
-   "post_neck_extreme": 0.003141999999999978,
-   "post_neck_extreme_bar": "12-22 11:30",
+   "post_neck_extreme": 0.003142999999999896,
+   "post_neck_extreme_bar": "12-22 11:45",
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [
     "12-22 10:45"
@@ -2642,7 +2655,7 @@
    "left_recorded": true,
    "post_neck_extreme": 4.839,
    "post_neck_extreme_bar": "12-22 11:30",
-   "retest_final": "回攻失败（未到颈线）",
+   "retest_final": "回攻失败（未到颈线） → 未到颈线反弹进行中/未决（窗口结束）",
    "hv_warn_bars": [],
    "t57b_stages": {
     "15": {
@@ -2714,7 +2727,7 @@
    "left_recorded": true,
    "post_neck_extreme": 1514.99,
    "post_neck_extreme_bar": "12-22 11:00",
-   "retest_final": "窗口内未回攻颈线",
+   "retest_final": "未到颈线反弹进行中/未决（窗口结束）",
    "hv_warn_bars": [],
    "first_retest_entry_hinted": true,
    "first_entry_hinted": true,
@@ -2744,6 +2757,24 @@
      "stop": 165.5175,
      "locked": "31",
      "size": "283"
+    },
+    "30": {
+     "price": 168.46,
+     "confirm_close_ms": 1797912000000,
+     "stop": 165.5175,
+     "locked": "31",
+     "standalone_size": "625",
+     "combined_size": "596",
+     "combined_avg": "168.6166946308724832214765100671140939597"
+    },
+    "2": {
+     "price": 168.46,
+     "confirm_close_ms": 1797912000000,
+     "stop": 165.5175,
+     "locked": "31",
+     "standalone_size": "625",
+     "combined_size": "596",
+     "combined_avg": "168.6166946308724832214765100671140939597"
     }
    },
    "valid_break_confirmed": true,
@@ -2759,10 +2790,13 @@
    "left_recorded": true,
    "post_neck_extreme": 168.98,
    "post_neck_extreme_bar": "12-22 11:00",
-   "retest_final": "未到颈线反弹进行中/未决（窗口结束）",
+   "retest_final": "回攻失败（未到颈线）",
    "hv_warn_bars": [],
    "first_retest_entry_hinted": true,
-   "first_entry_hinted": true
+   "first_entry_hinted": true,
+   "second_entry_hinted": true,
+   "second_entry_ep": 1,
+   "last_fail_low": 167.78
   },
   "evt-781a63d1720c2b86f5bbafb068b5222687097447e76178efd21f480771c846f6": {
    "valid_break_confirmed": true,
@@ -4361,6 +4395,12 @@
   "ihs-long|binance|TAOUSDT|15m|long|1797884100000|1797906600000|1797901200000|stage_second_entry_hint|1797910200000": {
    "at": "2026-12-22T11:46:00+08:00",
    "key": "stage|stage_second_entry_hint|c43210ce6dd4ac3e3a5d33b6",
+   "kind": "stage_second_entry_hint",
+   "push": true
+  },
+  "ihs-long|okx|TAO-USDT-SWAP|15m|long|1797884100000|1797906600000|1797901200000|stage_second_entry_hint|1797911100000": {
+   "at": "2026-12-22T12:00:10+08:00",
+   "key": "stage|stage_second_entry_hint|cf23b3f5db866a09d6a5058d",
    "kind": "stage_second_entry_hint",
    "push": true
   }
