@@ -1,0 +1,89 @@
+name: review-hub-sync
+
+# Track A: read-only ingest of official terminal tickets into hs-review-hub.
+# Does not scan, notify, or write hs-scanner state/. Independent of
+# hs-scan-chain and hs-stage-watch-fast.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - state/stage_tracking/stage_tracking_followup_state.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review-hub-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install
+        run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+
+      - name: Detect REVIEW_HUB_TOKEN
+        id: token
+        env:
+          REVIEW_HUB_TOKEN: ${{ secrets.REVIEW_HUB_TOKEN }}
+        run: |
+          if [ -z "${REVIEW_HUB_TOKEN}" ]; then
+            echo "configured=0" >> "$GITHUB_OUTPUT"
+            echo "::notice::REVIEW_HUB_TOKEN 未配置，review-hub-sync 以 --dry-run 运行，不写入 hs-review-hub。"
+          else
+            echo "configured=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout hs-review-hub
+        uses: actions/checkout@v5
+        with:
+          repository: JamesKu2023/hs-review-hub
+          path: hs-review-hub
+          ref: main
+          token: ${{ secrets.REVIEW_HUB_TOKEN || github.token }}
+
+      - name: Sync official terminal tickets (dry-run when token missing)
+        env:
+          TZ: Asia/Shanghai
+          MPLBACKEND: Agg
+        run: |
+          extra=""
+          if [ "${{ steps.token.outputs.configured }}" != "1" ]; then
+            extra="--dry-run"
+          fi
+          python backtest/review_hub_sync.py \
+            --scanner-root "${GITHUB_WORKSPACE}" \
+            --hub-dir "${GITHUB_WORKSPACE}/hs-review-hub" \
+            --since-date 2026-12-22 \
+            ${extra}
+
+      - name: Commit and push hs-review-hub
+        if: ${{ steps.token.outputs.configured == '1' }}
+        env:
+          REVIEW_HUB_TOKEN: ${{ secrets.REVIEW_HUB_TOKEN }}
+        run: |
+          cd hs-review-hub
+          git config user.name "hs-scanner-review-hub"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- data assets/charts
+          if git diff --cached --quiet; then
+            echo "hs-review-hub unchanged"
+            exit 0
+          fi
+          git commit -m "review: Track A official OOS terminal ingest"
+          git push "https://x-access-token:${REVIEW_HUB_TOKEN}@github.com/JamesKu2023/hs-review-hub.git" HEAD:main
+          echo "pushed hs-review-hub main; GitHub Pages refreshes in ~30s"
