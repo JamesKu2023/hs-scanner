@@ -3493,6 +3493,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|c45231fd678a4fda70034d8e": {
+   "at": "2026-12-23T00:41:20+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_c45231fd678a4fda70034d8e.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-f2a99824b3cbff51f30624aeb6614cd769800efea3682c6567fea3ed2914464c",
+   "notification_id": "notification-d257fa7f6d8768bf1cb6a6671278fa01",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-23T00:41:27+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -5260,7 +5273,10 @@
      "locked": "11",
      "size": "988.0"
     }
-   }
+   },
+   "rs_intrabar_pierce_bars": [
+    "1797957600000"
+   ]
   },
   "evt-5fdf5a44206bee5822c20d1c19b8db9359ed3cfdce1461e185262901bbb99979": {
    "t57b_stages": {},
@@ -8181,6 +8197,12 @@
    "key": "stage|stage_reclaim_early_exit|26e4c9c7487ce58b8e04687b",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|binance|ONDOUSDT|15m|long|1797898500000|1797935400000|1797919200000|stage_rs_intrabar_pierce_alert|1797956785659": {
+   "at": "2026-12-23T00:41:20+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|c45231fd678a4fda70034d8e",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -8204,6 +8226,14 @@
     "tf": "15m",
     "ts_ms": 1797957000000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "ONDOUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1797957685659,
+    "kind": "stage_rs_intrabar_pierce_alert"
    }
   ]
  },
@@ -8224,6 +8254,14 @@
    "tf": "15m",
    "ts_ms": 1797957000000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "ONDOUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1797957685659,
+   "kind": "stage_rs_intrabar_pierce_alert"
   }
  ]
 }
