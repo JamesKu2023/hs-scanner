@@ -1690,6 +1690,45 @@
    "cross_exchange_merged_into": "stage|stage_first_entry_hint|5b0f20af7a003744297ccd71",
    "wake_attempted": true,
    "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_high_vol_up_warn|f7582c73b7eb1b1d3cdca01c": {
+   "at": "2026-12-22T12:15:37+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_f7582c73b7eb1b1d3cdca01c.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": true,
+   "source_event_id": "evt-1f8ef07a93ff53d4d67cd96f5aba979a6310af7464002964f8bdd139fc6b62d3",
+   "notification_id": "notification-2e3c93728aab8b0a9eac11d079cb1816",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:15:56+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_retest_fail_after_second|2d5b0543a9ffaf4be24e40c4": {
+   "at": "2026-12-22T12:15:37+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_retest_fail_after_second_2d5b0543a9ffaf4be24e40c4.json",
+   "kind": "stage_retest_fail_after_second",
+   "push": true,
+   "source_event_id": "evt-56c94a03596a505e153365d1f911b1d1dc4c37897c9c0c49952f2fd61bd4d355",
+   "notification_id": "notification-af7338aadc4e960a79ed0df26e741530",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:15:57+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_fib_1.0|9bbb5b96aab73abc0a7312dc": {
+   "at": "2026-12-22T12:15:37+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_fib_1.0_9bbb5b96aab73abc0a7312dc.json",
+   "kind": "stage_fib_1.0",
+   "push": true,
+   "source_event_id": "evt-832b5eafcd297e98a0f659cc34a774a4a4f32f28444775eb398b4963316c38ba",
+   "notification_id": "notification-e54bc29f012325fe25bfc0cf9f65c977",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:15:57+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2551,8 +2590,8 @@
    "first_entry_hinted": true,
    "first_entry_bar": "12-22 11:30",
    "first_entry_close_ms": 1797911100000,
-   "post_neck_extreme": 0.003142999999999896,
-   "post_neck_extreme_bar": "12-22 11:45",
+   "post_neck_extreme": 0.0031490000000000684,
+   "post_neck_extreme_bar": "12-22 12:00",
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [
     "12-22 10:45"
@@ -2588,8 +2627,8 @@
    "first_entry_hinted": true,
    "first_entry_bar": "12-22 11:30",
    "first_entry_close_ms": 1797911100000,
-   "post_neck_extreme": 3.140000000012577e-06,
-   "post_neck_extreme_bar": "12-22 11:30",
+   "post_neck_extreme": 3.1480000000083663e-06,
+   "post_neck_extreme_bar": "12-22 12:00",
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": []
   },
@@ -2643,7 +2682,8 @@
    "post_neck_extreme_bar": "12-22 11:00",
    "retest_final": "回攻失败（未到颈线）",
    "hv_warn_bars": [
-    "12-22 11:15"
+    "12-22 11:15",
+    "12-22 12:00"
    ],
    "first_retest_entry_hinted": true,
    "first_entry_hinted": true,
@@ -2677,9 +2717,9 @@
     "_unmirrored": true
    },
    "left_recorded": true,
-   "post_neck_extreme": 4.839,
-   "post_neck_extreme_bar": "12-22 11:30",
-   "retest_final": "回攻失败（未到颈线） → 未到颈线反弹进行中/未决（窗口结束）",
+   "post_neck_extreme": 4.851,
+   "post_neck_extreme_bar": "12-22 12:00",
+   "retest_final": "回攻失败（未到颈线） → 回攻失败（未到颈线）",
    "hv_warn_bars": [],
    "t57b_stages": {
     "15": {
@@ -2719,7 +2759,17 @@
    "first_entry_hinted": true,
    "second_entry_hinted": true,
    "second_entry_ep": 1,
-   "last_fail_low": 4.795
+   "last_fail_low": 4.825,
+   "post_neck_extreme_blocked": {
+    "bar": "12-22 12:00",
+    "close": 6.070400000000005,
+    "moved_ratio": 0.5230496453900604,
+    "rr_inc": 0.4770107663078061,
+    "ok_75": true,
+    "ok_rr": false,
+    "trigger_level": "htf",
+    "trigger_tf": "15m"
+   }
   },
   "evt-b4e3e6c3c40000fd3915ab0879cf95a6d199a673dcb627bf96b82d77c55541c3": {
    "t57b_stages": {
@@ -2850,8 +2900,8 @@
    "first_entry_hinted": true,
    "first_entry_bar": "12-22 11:30",
    "first_entry_close_ms": 1797911100000,
-   "post_neck_extreme": 0.048170000000000046,
-   "post_neck_extreme_bar": "12-22 11:45",
+   "post_neck_extreme": 0.04818000000000011,
+   "post_neck_extreme_bar": "12-22 12:00",
    "retest_final": "窗口内未回攻颈线",
    "hv_warn_bars": [],
    "t57b_stages": {
@@ -2869,7 +2919,11 @@
      "locked": "30",
      "size": "9633"
     }
-   }
+   },
+   "fib_emitted": [
+    "1.0"
+   ],
+   "reached_fib10": true
   },
   "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226": {
    "valid_break_confirmed": true,
@@ -2885,8 +2939,8 @@
    "first_entry_hinted": true,
    "first_entry_bar": "12-22 11:30",
    "first_entry_close_ms": 1797911100000,
-   "post_neck_extreme": 0.048170000000000046,
-   "post_neck_extreme_bar": "12-22 11:45",
+   "post_neck_extreme": 0.04817999999999989,
+   "post_neck_extreme_bar": "12-22 12:00",
    "retest_final": "窗口内未回攻颈线",
    "hv_warn_bars": [],
    "t57b_stages": {
@@ -4610,6 +4664,24 @@
    "at": "2026-12-22T12:02:42+08:00",
    "key": "stage|stage_first_entry_hint|e27f0f14b298402d0c3c7df5",
    "kind": "stage_first_entry_hint",
+   "push": true
+  },
+  "ihs-long|binance|TAOUSDT|15m|long|1797884100000|1797906600000|1797901200000|stage_high_vol_up_warn|1797912000000": {
+   "at": "2026-12-22T12:15:37+08:00",
+   "key": "stage|stage_high_vol_up_warn|f7582c73b7eb1b1d3cdca01c",
+   "kind": "stage_high_vol_up_warn",
+   "push": true
+  },
+  "ihs-long|binance|ETCUSDT|15m|long|1797884100000|1797905700000|1797903000000|stage_retest_fail_after_second|1797912000000": {
+   "at": "2026-12-22T12:15:37+08:00",
+   "key": "stage|stage_retest_fail_after_second|2d5b0543a9ffaf4be24e40c4",
+   "kind": "stage_retest_fail_after_second",
+   "push": true
+  },
+  "ihs-long|binance|DOGEUSDT|15m|long|1797884100000|1797908400000|1797903000000|stage_fib_1.0|1797912000000": {
+   "at": "2026-12-22T12:15:37+08:00",
+   "key": "stage|stage_fib_1.0|9bbb5b96aab73abc0a7312dc",
+   "kind": "stage_fib_1.0",
    "push": true
   }
  },
