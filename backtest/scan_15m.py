@@ -2658,7 +2658,7 @@ def clear_old_charts():
 
 
 def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestamp,
-            events: list[dict] | None = None) -> list[dict]:
+            events: list[dict] | None = None, exchange: str | None = None) -> list[dict]:
     """2026-11-14 三栋: 15m v6 rows (可入场 / 已破位·等回踩) after a close below the v6 neckline.
     Same live gates as the old rule (fresh <= 24 bars, price between stop and TP1, R:R >= RR_MIN,
     1H veto now). Tier 'v6', 0.5% risk, own paper book; unvalidated."""
@@ -2717,7 +2717,16 @@ def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestam
             S6.attach_pattern_quality(r, df15, ev)
             # t516 round3：attach 前写齐破位棒下标（break_i 已在上方写入；_ev_t 不得拖到 attach 后）
             r["_ev_t"] = int(ev["t"])
+            if exchange:
+                r["exchange"] = exchange
+            r.setdefault("timeframe", "15m")
             NSP.attach_scoreboard(r, df15, df_htf=df1, htf_ts=now, htf_bar_delta=BAR_1H, require_htf=True)
+            if r.get("htf_supports_short") is False:
+                try:
+                    import htf_short_support as _HSS
+                    _HSS.maybe_log_htf_gate_block(r, side="short", df_htf=df1, htf_ts=now)
+                except Exception:
+                    pass
             VAO.attach_to_row(r, df15)
             import notify_score_and_alt_stop as NSAS
             NSAS.attach_score_and_alt_stop(r, df15, df_htf=df1, htf_ts=now, htf_bar_delta=BAR_1H)
@@ -2761,7 +2770,7 @@ def scan_symbol(exchange: str, sym: str, df15: pd.DataFrame, df1: pd.DataFrame,
     df1i = add_indicators(df1)
     if V6_15M:
         try:
-            rows = live_v6(sym, df15i, df1i, now)
+            rows = live_v6(sym, df15i, df1i, now, exchange=exchange)
         except Exception as e:  # noqa: BLE001
             print(f"  FAIL {exchange}:{sym} v6: {type(e).__name__} {e}", flush=True)
             rows = []
@@ -2820,6 +2829,12 @@ def scan_symbol(exchange: str, sym: str, df15: pd.DataFrame, df1: pd.DataFrame,
         r["exchange"] = exchange
         r["exchange_cn"] = EXCHANGE_CN[exchange]
         r["coin"] = okx_market.coin_key(sym, exchange)
+        if r.get("htf_supports_short") is False:
+            try:
+                import htf_short_support as _HSS
+                _HSS.maybe_log_htf_gate_block(r, side="short", df_htf=df1i, htf_ts=now)
+            except Exception:
+                pass
     return rows, df15i
 
 

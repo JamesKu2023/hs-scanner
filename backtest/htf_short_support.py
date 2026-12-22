@@ -20,6 +20,10 @@ from typing import Any
 import numpy as np
 
 AUDIT_KEY = "htf_short_support"
+ATR_MISSING_MODE = "atr_missing"
+ATR_MISSING_REASON = "高周期ATR缺失，无法过滤微摆动"
+HTF_GATE_BLOCK_PREFIX = "[htf-gate-block]"
+_HTF_GATE_BLOCK_LOGGED: set[tuple] = set()
 
 
 def _finite(x):
@@ -95,6 +99,143 @@ def _confirmed_swings(high, low, end: int, unit=None):
     return sig_h, sig_l
 
 
+def reset_htf_gate_block_log() -> None:
+    """Clear per-process HTF gate block log dedupe (tests / new scan round)."""
+    _HTF_GATE_BLOCK_LOGGED.clear()
+
+
+def frame_has_atr(df_htf) -> bool:
+    """True when the original input frame already carries a usable atr column."""
+    if df_htf is None or not hasattr(df_htf, "columns") or "atr" not in df_htf.columns:
+        return False
+    try:
+        atrv = df_htf["atr"].to_numpy(dtype=float)
+    except Exception:
+        return False
+    if atrv is None or len(atrv) == 0:
+        return False
+    return bool(np.isfinite(atrv).any() and np.nanmax(np.where(np.isfinite(atrv), atrv, np.nan)) > 0)
+
+
+def _atr_usable_through(atrv, end: int) -> bool:
+    if atrv is None or end < 0:
+        return False
+    n = min(int(end) + 1, len(atrv))
+    if n <= 0:
+        return False
+    window = np.asarray(atrv[:n], dtype=float)
+    finite_pos = np.isfinite(window) & (window > 0)
+    return bool(finite_pos.any())
+
+
+def _compute_atr14(df_htf):
+    """Reuse production ATR14 (hs_backtest.atr). Never invent a new formula."""
+    from hs_backtest import atr as _atr14
+    high = df_htf["high"].to_numpy(dtype=float)
+    low = df_htf["low"].to_numpy(dtype=float)
+    close = df_htf["close"].to_numpy(dtype=float)
+    return _atr14(high, low, close, 14)
+
+
+def ensure_htf_atr_frame(df_htf):
+    """Return a working frame with atr when possible. Never mutates the input.
+
+    Missing / all-NaN atr is recomputed with the同源 ATR14 helper. The original
+    cache object stays untouched so other callers in the same round are safe.
+    """
+    if df_htf is None or len(df_htf) == 0:
+        return df_htf, False
+    has_atr = frame_has_atr(df_htf)
+    if has_atr:
+        return df_htf, True
+    if not all(c in df_htf.columns for c in ("high", "low", "close")):
+        return df_htf, False
+    try:
+        work = df_htf.copy()
+        work["atr"] = _compute_atr14(work)
+        return work, False
+    except Exception:
+        return df_htf, False
+
+
+def _htf_bar_ts(df_htf, end: int):
+    if df_htf is None or end is None or end < 0:
+        return None
+    try:
+        if "dt" in df_htf.columns and end < len(df_htf):
+            return str(df_htf["dt"].iloc[int(end)])
+        if "open_time" in df_htf.columns and end < len(df_htf):
+            return str(df_htf["open_time"].iloc[int(end)])
+    except Exception:
+        return None
+    return None
+
+
+def log_htf_gate_block(
+    row: dict | None,
+    *,
+    side: str,
+    df_htf=None,
+    htf_ts=None,
+    audit: dict | None = None,
+) -> None:
+    """One structured observation line per coin / tf / side / round. Never raises."""
+    try:
+        row = row if isinstance(row, dict) else {}
+        audit = audit if isinstance(audit, dict) else {}
+        exchange = str(row.get("exchange") or "")
+        sym = str(row.get("symbol") or row.get("sym") or "")
+        tf = str(row.get("timeframe") or row.get("tf") or "")
+        side_s = "long" if str(side).lower() == "long" else "short"
+        if not sym:
+            return
+        key = (exchange, sym, tf, side_s)
+        if key in _HTF_GATE_BLOCK_LOGGED:
+            return
+        mode = audit.get("mode")
+        if mode is None:
+            mode = row.get("htf_support_mode") or row.get("htf_mode")
+        reason = audit.get("reason")
+        if reason is None:
+            reason = row.get("htf_support_reason") or row.get("htf_reason") or ""
+        if "has_atr" in audit:
+            has_atr = bool(audit.get("has_atr"))
+        else:
+            has_atr = frame_has_atr(df_htf)
+        ts = audit.get("htf_ts")
+        if ts is None:
+            ts = htf_ts
+        if ts is None and df_htf is not None:
+            end = audit.get("tf_end")
+            ts = _htf_bar_ts(df_htf, int(end) if end is not None else (len(df_htf) - 1))
+        reason_s = str(reason).replace("\n", " ").replace(" ", "_")
+        print(
+            f"{HTF_GATE_BLOCK_PREFIX} exchange={exchange or '-'} sym={sym} tf={tf or '-'} "
+            f"side={side_s} htf_mode={mode or '-'} htf_reason={reason_s or '-'} "
+            f"has_atr={str(bool(has_atr)).lower()} htf_ts={ts or '-'}",
+            flush=True,
+        )
+        _HTF_GATE_BLOCK_LOGGED.add(key)
+    except Exception:
+        return
+
+
+def maybe_log_htf_gate_block(row: dict | None, *, side: str, df_htf=None, htf_ts=None) -> None:
+    """Log once when the HTF gate blocks. Observation only; never changes the gate."""
+    if not isinstance(row, dict):
+        return
+    side_s = "long" if str(side).lower() == "long" else "short"
+    if side_s == "long":
+        blocked = row.get("htf_supports_long") is False
+        audit = row.get("htf_long_support") if isinstance(row.get("htf_long_support"), dict) else {}
+    else:
+        blocked = row.get("htf_supports_short") is False
+        audit = row.get("htf_short_support") if isinstance(row.get("htf_short_support"), dict) else {}
+    if not blocked:
+        return
+    log_htf_gate_block(row, side=side_s, df_htf=df_htf, htf_ts=htf_ts, audit=audit)
+
+
 def _record_aux(df, end: int) -> dict:
     """Volume / RSI / MACD / last closed candle — record only, never gate alone."""
     out = dict(volume=None, rsi=None, macd_hist=None, bearish_candle=None)
@@ -138,10 +279,15 @@ def evaluate_htf_support(df_htf, *, asof_ts=None, bar_delta=None, end_index: int
         prev_hl=None,
         broken_lifted_low=None,
         aux=None,
+        has_atr=False,
+        htf_ts=None,
         note="t516：结构门；量/RSI/MACD/阴线只记录",
     )
     if df_htf is None or len(df_htf) == 0:
         return out
+    has_atr_input = frame_has_atr(df_htf)
+    df_htf, _ = ensure_htf_atr_frame(df_htf)
+    out["has_atr"] = bool(has_atr_input)
     high = df_htf["high"].to_numpy(dtype=float)
     low = df_htf["low"].to_numpy(dtype=float)
     close = df_htf["close"].to_numpy(dtype=float) if "close" in df_htf.columns else None
@@ -175,12 +321,22 @@ def evaluate_htf_support(df_htf, *, asof_ts=None, bar_delta=None, end_index: int
     end = int(end)
     if end < 0 or end >= len(df_htf):
         return out
+    out["htf_ts"] = _htf_bar_ts(df_htf, end)
 
     atrv = df_htf["atr"].to_numpy(dtype=float) if "atr" in df_htf.columns else None
-    unit = None
-    if atrv is not None:
-        import hs_shoulder_v3_core as V
-        unit = V.unit_series(atrv)
+    if not _atr_usable_through(atrv, end):
+        # Fail-closed: never fall back to unit=None (that skips K=1.5 micro-swing filter).
+        out.update(
+            evaluated=True,
+            supports_short=False,
+            mode=ATR_MISSING_MODE,
+            reason=ATR_MISSING_REASON,
+            tf_end=end,
+            aux=_record_aux(df_htf, end),
+        )
+        return out
+    import hs_shoulder_v3_core as V
+    unit = V.unit_series(atrv)
     highs, lows = _confirmed_swings(high, low, end, unit=unit)
     out.update(
         evaluated=True,
@@ -308,6 +464,12 @@ def attach_htf_support(row: dict, df_htf=None, *, htf_ts=None, htf_bar_delta=Non
         row["htf_supports_short"] = bool(audit.get("supports_short"))
         row["htf_support_reason"] = audit.get("reason")
         row["htf_support_mode"] = audit.get("mode")
+        if audit.get("mode") is not None:
+            row["htf_mode"] = audit.get("mode")
+        if audit.get("reason") is not None:
+            row["htf_reason"] = audit.get("reason")
+        if not row["htf_supports_short"]:
+            maybe_log_htf_gate_block(row, side="short", df_htf=df_htf, htf_ts=htf_ts)
     except Exception as exc:  # noqa: BLE001
         row[AUDIT_KEY] = dict(
             evaluated=False, supports_short=False, reason="高周期数据缺失",
@@ -315,6 +477,7 @@ def attach_htf_support(row: dict, df_htf=None, *, htf_ts=None, htf_bar_delta=Non
         )
         row["htf_supports_short"] = False
         row["htf_support_reason"] = "高周期数据缺失"
+        maybe_log_htf_gate_block(row, side="short", df_htf=df_htf, htf_ts=htf_ts)
     return row
 
 

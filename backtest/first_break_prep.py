@@ -102,6 +102,14 @@ def build_prep_text(row: dict) -> str:
         lines.append(str(row.get("cluster_line")))
     if row.get("weak_pattern_caution") and "弱形慎试" not in "\n".join(lines):
         lines.append("⚠️ 弱形慎试：形态偏弱，即使贴颈也只宜谨慎试错，不改硬门放行结论。")
+    try:
+        import stage_tracking_followup as STF
+        warn = STF.countertrend_warning_line(row)
+        joined = "\n".join(lines)
+        if warn and STF.COUNTERTREND_MARK not in joined:
+            lines.append(warn)
+    except Exception:
+        pass
     return "\n".join(lines)
 
 

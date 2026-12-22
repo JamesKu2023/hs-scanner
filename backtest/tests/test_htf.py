@@ -29,16 +29,17 @@ def supporting_higher_tf(df: pd.DataFrame) -> pd.DataFrame:
     Production live rows do not notify when the higher timeframe is missing.
     This frame is only the higher-timeframe fixture, not a change to that gate.
     """
-    n = 50
+    # Length and swing depth keep K=1.5 significant pivots after ATR14 fill.
+    n = 80
     i = np.arange(n)
-    high = 200 - 2 * i.astype(float)
+    high = 260 - 2 * i.astype(float)
     low = high - 15
     open_ = high - 3
     close = high - 8
-    for p, bump in ((8, 40), (18, 28), (28, 16), (38, 4)):
-        high[p] += bump
-    for p, dip in ((13, 40), (23, 50), (33, 60), (43, 70)):
-        low[p] -= dip
+    for k, p in enumerate(range(10, n - 8, 12)):
+        high[p] += 80 - 8 * k
+    for k, p in enumerate(range(16, n - 6, 12)):
+        low[p] -= 90 + 8 * k
     close[-1] = float(low[-1]) - 5
     open_[-1] = close[-1] + 10
     high[-1] = max(float(high[-1]), float(open_[-1]), float(close[-1]))

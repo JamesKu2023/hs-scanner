@@ -210,6 +210,41 @@ def load_pools() -> dict[str, list[str]]:
 
 
 # --------------------------------------------------------------------------- data
+def _ensure_htf_indicators(df: pd.DataFrame) -> pd.DataFrame:
+    """Copy +同源 add_indicators for HTF gate input. Never mutates the cache object.
+
+    Matches scan_15m / scan_htf: ATR14 + EMA/RSI/MACD via hs_backtest.add_indicators.
+    """
+    if df is None or not len(df):
+        return df
+    out = df.copy()
+    if "dt" not in out.columns and "open_time" in out.columns:
+        out["dt"] = pd.to_datetime(out["open_time"], unit="ms", utc=True)
+    need = (
+        "atr" not in out.columns
+        or "ema20" not in out.columns
+        or "ema60" not in out.columns
+        or "rsi" not in out.columns
+        or ("macd_hist" not in out.columns and "macdhist" not in out.columns)
+    )
+    if not need:
+        return out.reset_index(drop=True)
+    try:
+        from hs_backtest import add_indicators
+        if "volume" not in out.columns:
+            out["volume"] = 0.0
+        out = add_indicators(out)
+    except Exception:
+        if "atr" not in out.columns and len(out) >= 2 and all(c in out.columns for c in ("high", "low", "close")):
+            out["atr"] = _atr14(
+                out["high"].to_numpy(float),
+                out["low"].to_numpy(float),
+                out["close"].to_numpy(float),
+                14,
+            )
+    return out.reset_index(drop=True)
+
+
 def _ensure_closed_bars(df: pd.DataFrame, bar_delta: pd.Timedelta) -> pd.DataFrame:
     if df is None or not len(df):
         return pd.DataFrame()
@@ -351,6 +386,23 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         # T-45/T-46 2026-12-17：倒头肩峰谷 K 线形态标注带进通知（只展示）
         "candle_pattern_labels": row.get("candle_pattern_labels"),
         "p0": row.get("p0"),
+        # C: persist HTF / EMA / BTC display context onto the notify signal (read-only).
+        "htf_supports_long": row.get("htf_supports_long"),
+        "htf_supports_short": row.get("htf_supports_short"),
+        "htf_mode": row.get("htf_mode") if row.get("htf_mode") is not None else row.get("htf_support_mode"),
+        "htf_reason": row.get("htf_reason") if row.get("htf_reason") is not None else row.get("htf_support_reason"),
+        "htf_support_mode": row.get("htf_support_mode"),
+        "htf_support_reason": row.get("htf_support_reason"),
+        "htf_ema_bias": (
+            row.get("htf_ema_bias")
+            if row.get("htf_ema_bias") is not None
+            else (row.get("htf_align_state") or row.get("htf_align_text"))
+        ),
+        "htf_align_state": row.get("htf_align_state"),
+        "htf_align_text": row.get("htf_align_text"),
+        "htf_align_tf": row.get("htf_align_tf"),
+        "btc_wind": row.get("btc_wind"),
+        "btc_line": row.get("btc_line"),
     }
     out["notify_title"] = f"【{SIDE_CN}·倒头肩】{EXCHANGE_CN.get(exchange, exchange)} {symbol} {cfg['label']} {status}"
     out["notify_line"] = format_notify_line(out)
@@ -510,13 +562,14 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                 try:
                     cached_up = cycle_cache.get((exchange, sym, cfg["up_tf"])) if use_default_fetch else None
                     if cached_up is not None and len(cached_up):
-                        df_htf = cached_up.copy()
-                        if "dt" not in df_htf.columns and "open_time" in df_htf.columns:
-                            df_htf["dt"] = pd.to_datetime(df_htf["open_time"], unit="ms", utc=True)
+                        # Copy first: never write indicators back onto the shared cache frame.
+                        df_htf = _ensure_htf_indicators(cached_up)
                         stats["htf_cache_hits"] += 1
                     else:
                         import htf_board_fill_candidate as HBF
                         df_htf = HBF.fetch_up_frame_cached(exchange, sym, tf)
+                        if df_htf is not None and len(df_htf):
+                            df_htf = _ensure_htf_indicators(df_htf)
                     if "dt" in df.columns and len(df):
                         htf_ts = pd.Timestamp(df["dt"].iloc[-1]) + cfg["bar"]
                 except Exception as e:  # noqa: BLE001
@@ -524,11 +577,22 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                     df_htf = None
             for r in rows:
                 try:
+                    r.setdefault("exchange", exchange)
+                    r.setdefault("symbol", sym)
+                    r.setdefault("timeframe", tf)
                     IG.attach_ihs_structure_gate(
                         r, df, df_htf=df_htf, htf_ts=htf_ts, htf_bar_delta=cfg["up_bar"],
                         require_htf=True,
                     )
                     r["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(r)
+                    if r.get("htf_supports_long") is False:
+                        try:
+                            import htf_short_support as _HSS
+                            _HSS.maybe_log_htf_gate_block(
+                                r, side="long", df_htf=df_htf, htf_ts=htf_ts,
+                            )
+                        except Exception:
+                            pass
                 except Exception as e:  # noqa: BLE001
                     log(f"ihs-long HTF gate skip {sym}: {type(e).__name__}: {e}")
                     r["may_enter_notify_review"] = False
