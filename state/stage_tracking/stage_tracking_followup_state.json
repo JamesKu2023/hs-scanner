@@ -2519,6 +2519,54 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|0df8e5aad81ffc310b203c42": {
+   "at": "2026-12-22T13:28:43+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_0df8e5aad81ffc310b203c42.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-31a28267a4b0b1c4853bd19a59b25f5f1488b0fb7187d4d2e37a2efc9f1773b9",
+   "notification_id": "notification-b786454ed9155a8160889ae917d54f46",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:28:57+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|b7091c617a15bf1570a7a766": {
+   "at": "2026-12-22T13:28:43+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_b7091c617a15bf1570a7a766.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": false,
+   "source_event_id": "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6",
+   "notification_id": "notification-16fdc39c78ffa7cc41573d1a2d18fabf",
+   "cross_exchange_merged_into": "stage|stage_rs_intrabar_pierce_alert|0df8e5aad81ffc310b203c42",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|d6779eef532d06ec02cc1374": {
+   "at": "2026-12-22T13:28:43+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_d6779eef532d06ec02cc1374.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-832b5eafcd297e98a0f659cc34a774a4a4f32f28444775eb398b4963316c38ba",
+   "notification_id": "notification-c0e8d4b7ba0bae78d8932f7741adf6d9",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:28:58+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|c9c3f715d71dd66920c373e9": {
+   "at": "2026-12-22T13:28:43+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_c9c3f715d71dd66920c373e9.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": false,
+   "source_event_id": "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226",
+   "notification_id": "notification-dd30e06543ae21644563f865563fa75e",
+   "cross_exchange_merged_into": "stage|stage_rs_intrabar_pierce_alert|d6779eef532d06ec02cc1374",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
   }
  },
  "tickets": {
@@ -3398,7 +3446,10 @@
     "last_severity": 3,
     "last_rule": "ltf_single_close_beyond_reclaim",
     "last_vol_expand": true
-   }
+   },
+   "rs_intrabar_pierce_bars": [
+    "1797917100000"
+   ]
   },
   "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6": {
    "t57b_stages": {
@@ -3450,7 +3501,10 @@
    },
    "retest_started": true,
    "retest_start_bar_ms": 1797915600000,
-   "retest_start_bar": "12-22 13:00"
+   "retest_start_bar": "12-22 13:00",
+   "rs_intrabar_pierce_bars": [
+    "1797917100000"
+   ]
   },
   "evt-1f8ef07a93ff53d4d67cd96f5aba979a6310af7464002964f8bdd139fc6b62d3": {
    "t57b_stages": {
@@ -3900,6 +3954,9 @@
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1797915600000",
     "ltf_two_close_reclaim_confirm|1797916800000"
+   ],
+   "rs_intrabar_pierce_bars": [
+    "1797917100000"
    ]
   },
   "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226": {
@@ -3967,6 +4024,9 @@
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1797915600000",
     "ltf_two_close_reclaim_confirm|1797916800000"
+   ],
+   "rs_intrabar_pierce_bars": [
+    "1797917100000"
    ]
   },
   "evt-e887c4340ef2cf3763f68796dd9e46ecc9106c5d42d4f59d40a7fa9368c97361": {
@@ -6099,6 +6159,30 @@
    "at": "2026-12-22T13:27:24+08:00",
    "key": "stage|stage_rs_reclaim_exit|0bdbcd9e3d2a0bdfe34aa808",
    "kind": "stage_rs_reclaim_exit",
+   "push": true
+  },
+  "ihs-long|binance|1000SHIBUSDT|15m|long|1797884100000|1797906600000|1797903000000|stage_rs_intrabar_pierce_alert|1797916427721": {
+   "at": "2026-12-22T13:28:43+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|0df8e5aad81ffc310b203c42",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
+  },
+  "ihs-long|okx|SHIB-USDT-SWAP|15m|long|1797884100000|1797906600000|1797903000000|stage_rs_intrabar_pierce_alert|1797916429719": {
+   "at": "2026-12-22T13:28:43+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|b7091c617a15bf1570a7a766",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
+  },
+  "ihs-long|binance|DOGEUSDT|15m|long|1797884100000|1797908400000|1797903000000|stage_rs_intrabar_pierce_alert|1797916433762": {
+   "at": "2026-12-22T13:28:43+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|d6779eef532d06ec02cc1374",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
+  },
+  "ihs-long|okx|DOGE-USDT-SWAP|15m|long|1797884100000|1797908400000|1797903000000|stage_rs_intrabar_pierce_alert|1797916435592": {
+   "at": "2026-12-22T13:28:43+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|c9c3f715d71dd66920c373e9",
+   "kind": "stage_rs_intrabar_pierce_alert",
    "push": true
   }
  },
