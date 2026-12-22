@@ -5311,6 +5311,8 @@ def ticket_from_signal_row(
         return None
     if str(row.get("pattern_cull_status") or "").startswith("淘汰") or row.get("pattern_cull") is True:
         return None
+    if _hard_structure_unqualified(row):
+        return None
     tf = str(row.get("timeframe") or row.get("tf") or "").lower()
     if tf not in STEP:
         return None
@@ -5543,6 +5545,16 @@ def register_delivered_tickets(
         return 0
 
 
+def _hard_structure_unqualified(obj) -> bool:
+    """Skip pool entry / active tracking / stage_* send for 不合格 or same-bar left structure."""
+    try:
+        import pattern_quality as _PQ
+        bad, _why = _PQ.is_hard_structure_unqualified(obj)
+        return bool(bad)
+    except Exception:
+        return False
+
+
 def list_active_tickets(now_ms: int | None = None) -> list[dict]:
     """Return non-terminal, non-expired tickets across load_tracked() and persisted delivered_tickets."""
     now_t = int(now_ms if now_ms is not None else time.time() * 1000)
@@ -5558,12 +5570,16 @@ def list_active_tickets(now_ms: int | None = None) -> list[dict]:
         if d_ms <= 0 or now_t - d_ms > LOOKBACK_MS:
             continue
         if str(eid) not in seen and snap.get("tf") in STEP:
+            if _hard_structure_unqualified(snap):
+                continue
             tracked.append(dict(snap))
             seen.add(str(eid))
     active = []
     for x in tracked:
         tid = str(x.get("event_id") or "")
         st_rec = tickets_st.get(tid) or {}
+        if _hard_structure_unqualified(x):
+            continue
         if _is_ticket_closed(st_rec):
             continue
         if not _is_contract_tradable(x.get("exchange"), x.get("symbol")):
@@ -6554,6 +6570,12 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             saved_deliv.pop(eid, None)
             continue
         if str(eid) not in seen_eids and snap.get("tf") in STEP:
+            if _hard_structure_unqualified(snap):
+                _log(
+                    f"stage-tracking skip hard_structure_unqualified "
+                    f"{snap.get('exchange')} {snap.get('symbol')} {eid}"
+                )
+                continue
             tracked.append(dict(snap))
             seen_eids.add(str(eid))
     for x in tracked:
@@ -6642,6 +6664,12 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
     for x in tracked:
         tid = x["event_id"]
         ticket_state = dict(state["tickets"].get(tid) or {})
+        if _hard_structure_unqualified(x):
+            _log(
+                f"stage-tracking skip hard_structure_unqualified "
+                f"{x.get('exchange')} {x.get('symbol')} {tid}"
+            )
+            continue
         if not _is_contract_tradable(x.get("exchange"), x.get("symbol")):
             if not _is_terminal_reason(ticket_state.get("terminal_reason")):
                 ticket_state["terminal_reason"] = "contract_not_tradable"

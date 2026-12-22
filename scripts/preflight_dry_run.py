@@ -59,7 +59,7 @@ def _dgai_ticket(tf="4h", side="short", **extra):
               t1=_ms(2026, 12, 11, 0) if tf == "4h" else tb - 8 * step,
               y1=0.7423, t2=_ms(2026, 12, 17, 0) if tf == "4h" else tb - 2 * step, y2=0.7714, tb=tb,
               rs_t=_ms(2026, 12, 18, 0) if tf == "4h" else tb - step,
-              L_ms=_ms(2026, 12, 11, 0) if tf == "4h" else tb - 9 * step,
+              L_ms=_ms(2026, 12, 10, 20) if tf == "4h" else tb - 9 * step,
               delivered_ms=tb + step, row={})
     if side == "short":
         tk.update(stop=0.844918, entry=0.7787, tp1=0.64775, tp2=0.580267, rs=0.8355)

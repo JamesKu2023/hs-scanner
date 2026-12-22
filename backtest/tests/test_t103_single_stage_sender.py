@@ -71,7 +71,7 @@ def _ticket(eid: str = "evt-t103-s", symbol: str = "BTCUSDT") -> dict:
         "y2": 100.0,
         "tb": BASE,
         "rs_t": BASE - STEP,
-        "L_ms": BASE - 20 * STEP,
+        "L_ms": BASE - 22 * STEP,
         "entry": 99.5,
         "stop": 103.0,
         "tp1": 90.0,
