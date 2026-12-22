@@ -1853,6 +1853,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_reclaim_success|61ef698a934517f92e709411": {
+   "at": "2026-12-22T12:35:59+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_reclaim_success_61ef698a934517f92e709411.json",
+   "kind": "stage_ltf_neck_reclaim_success",
+   "push": true,
+   "source_event_id": "evt-b4e3e6c3c40000fd3915ab0879cf95a6d199a673dcb627bf96b82d77c55541c3",
+   "notification_id": "notification-6010be8660c3fdf4a6709faf6a8f776f",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:36:14+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2966,7 +2979,11 @@
    "retest_success_open": true,
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1797912900000"
-   ]
+   ],
+   "t85_ltf_reclaim_emitted": true,
+   "ltf_neck_reclaim_confirmed": true,
+   "ltf_neck_reclaim_close_ms": 1797914100000,
+   "ltf_neck_reclaim_bar": "12-22 12:30"
   },
   "evt-25855c709defd40885dd296de326c9827410d1e7edd8c182388a994d483e3be4": {
    "t57b_stages": {
@@ -4946,6 +4963,12 @@
    "at": "2026-12-22T12:31:12+08:00",
    "key": "stage|stage_fib_1.0|4e145a4bfb2e441ab9ba77d7",
    "kind": "stage_fib_1.0",
+   "push": true
+  },
+  "ihs-long|okx|ETH-USDT-SWAP|15m|long|1797884100000|1797906600000|1797903000000|stage_ltf_neck_reclaim_success|1797913800000": {
+   "at": "2026-12-22T12:35:59+08:00",
+   "key": "stage|stage_ltf_neck_reclaim_success|61ef698a934517f92e709411",
+   "kind": "stage_ltf_neck_reclaim_success",
    "push": true
   }
  },
