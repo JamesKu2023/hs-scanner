@@ -2506,6 +2506,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|0bdbcd9e3d2a0bdfe34aa808": {
+   "at": "2026-12-22T13:27:24+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_0bdbcd9e3d2a0bdfe34aa808.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true,
+   "source_event_id": "evt-b4e3e6c3c40000fd3915ab0879cf95a6d199a673dcb627bf96b82d77c55541c3",
+   "notification_id": "notification-32ec860c21c44b397df016c5a113b18c",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T13:27:41+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -3711,7 +3724,14 @@
    "t85_rs_strong_vol_bar": "12-22 13:20",
    "rs_intrabar_pierce_bars": [
     "1797917100000"
-   ]
+   ],
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "no_more_entry": true,
+   "closed_at_ms": 1797917255782,
+   "terminal_at": "2026-12-22T13:27:36+08:00"
   },
   "evt-25855c709defd40885dd296de326c9827410d1e7edd8c182388a994d483e3be4": {
    "t57b_stages": {
@@ -6073,6 +6093,12 @@
    "at": "2026-12-22T13:26:25+08:00",
    "key": "stage|stage_rs_intrabar_pierce_alert|288f4cf18b8554028cfee46d",
    "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
+  },
+  "ihs-long|okx|ETH-USDT-SWAP|15m|long|1797884100000|1797906600000|1797903000000|stage_rs_reclaim_exit|1797916355782": {
+   "at": "2026-12-22T13:27:24+08:00",
+   "key": "stage|stage_rs_reclaim_exit|0bdbcd9e3d2a0bdfe34aa808",
+   "kind": "stage_rs_reclaim_exit",
    "push": true
   }
  },
