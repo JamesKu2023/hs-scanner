@@ -403,6 +403,11 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         "htf_align_tf": row.get("htf_align_tf"),
         "btc_wind": row.get("btc_wind"),
         "btc_line": row.get("btc_line"),
+        "htf_strict_yellow": row.get("htf_strict_yellow"),
+        "htf_strict_yellow_text": row.get("htf_strict_yellow_text"),
+        "strict_gate": row.get("strict_gate"),
+        "strict_mode": row.get("strict_mode"),
+        "htf_strict_blocked": row.get("htf_strict_blocked"),
     }
     out["notify_title"] = f"【{SIDE_CN}·倒头肩】{EXCHANGE_CN.get(exchange, exchange)} {symbol} {cfg['label']} {status}"
     out["notify_line"] = format_notify_line(out)
@@ -503,7 +508,17 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
         "eligible": 0, "cache_hits": 0, "htf_cache_hits": 0, "by_exchange": {},
     }
     newest = None
+    try:
+        import htf_strict_gate as _HSG0
+        _HSG0.reset_round_cache()
+    except Exception:
+        pass
     for exchange in ("binance", "okx"):
+        try:
+            import htf_strict_gate as _HSG1
+            _HSG1.prefetch_btc_background(exchange, allow_fetch=True)
+        except Exception:
+            pass
         consec = 0
         ex_stat = {"scanned": 0, "failed": 0}
         for sym in pools.get(exchange) or []:
@@ -585,6 +600,24 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                         require_htf=True,
                     )
                     r["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(r)
+                    if r.get("may_enter_notify_review"):
+                        try:
+                            import htf_strict_gate as HSG
+                            HSG.attach_htf_strict_gate(
+                                r, side="long", tf=tf, asof_ts=htf_ts, df_direct=df_htf,
+                                direct_bar_delta=cfg["up_bar"], cycle_cache=cycle_cache,
+                                allow_fetch=True,
+                            )
+                            r["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(r)
+                        except Exception as e:  # noqa: BLE001
+                            log(f"ihs-long HTF strict gate skip {sym}: {type(e).__name__}: {e}")
+                            try:
+                                import htf_strict_gate as _HSG
+                                if _HSG.resolve_strict_mode() == "enforce":
+                                    r["may_enter_notify_review"] = False
+                                    r["htf_strict_blocked"] = True
+                            except Exception:
+                                r["may_enter_notify_review"] = False
                     if r.get("htf_supports_long") is False:
                         try:
                             import htf_short_support as _HSS

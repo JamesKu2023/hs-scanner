@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
-import time
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -174,7 +173,8 @@ def _long_row(*, unqualified: bool, r_eq_rt: bool = False, **extra):
 
 def _snapshot_from_row(row: dict, *, eid: str, side: str) -> dict:
     idx = ((row.get("chart_spec") or {}).get("idx_ms") or {})
-    now_ms = int(time.time() * 1000)
+    # Relative to the frozen break time so the ticket never depends on wall clock.
+    delivered_ms = int(row["tb"]) + STEP
     return {
         "event_id": eid,
         "signal_id": row.get("signal_id") or "",
@@ -197,7 +197,7 @@ def _snapshot_from_row(row: dict, *, eid: str, side: str) -> dict:
         "tp1": float(row["target_1h"]),
         "tp2": float(row["target_15h"]),
         "rs": float(row.get("rs_low") or row.get("rs_high") or row["stop"]),
-        "delivered_ms": now_ms,
+        "delivered_ms": delivered_ms,
         "row": {
             "exchange": row["exchange"],
             "symbol": row["symbol"],
@@ -307,7 +307,7 @@ def test_gate3_old_pool_snapshot_silent_skip_zero_stage_post(tmp_path, monkeypat
         },
     }
     st_path = _isolate(tmp_path, monkeypatch, state)
-    now_ms = int(time.time() * 1000)
+    now_ms = TB_OK + 3 * STEP
     monkeypatch.setattr(STF, "load_tracked", lambda now_ms: ([], []))
     monkeypatch.setattr(STF, "fetch_bars", lambda x, now_t: _bars_after(int(x["tb"])))
     monkeypatch.setattr(STF.time, "time", lambda: now_ms / 1000.0)

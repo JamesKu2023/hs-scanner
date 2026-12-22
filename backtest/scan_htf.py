@@ -417,6 +417,24 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
             # s2 priority band: post-break rows do not enter neck-break notify review if outside.
             if row.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES and not NSP.may_enter_neck_break_notify_review(row):
                 continue
+            if row.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES:
+                try:
+                    import htf_strict_gate as HSG
+                    last_close_ts = (_ts(df["dt"].iloc[-1]) + TF_CFG[tf]["bar"]) if ("dt" in df.columns and len(df)) else None
+                    HSG.attach_htf_strict_gate(
+                        row, side="short", tf=tf, asof_ts=last_close_ts, df_direct=df_up,
+                        direct_bar_delta=TF_CFG[tf]["up_delta"], allow_fetch=True,
+                    )
+                    if HSG.htf_strict_notify_blocked(row) or not NSP.may_enter_neck_break_notify_review(row):
+                        continue
+                except Exception as e:  # noqa: BLE001
+                    print(f"  htf strict gate skipped: {type(e).__name__} {e}", flush=True)
+                    try:
+                        import htf_strict_gate as _HSG
+                        if _HSG.resolve_strict_mode() == "enforce":
+                            continue
+                    except Exception:
+                        continue
             out.append(row)
         elif ev["kind"] == "forming" and ev["t"] == n - 1:
             out.append(dict(make_row(symbol, tf, df, ev, df_up), _ev_t=int(ev["t"])))
@@ -546,7 +564,17 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
     stats = {"binance_ok": 0, "okx_ok": 0, "fail": 0}
     htf_bars_cache: dict = {}
     okx_consec = 0
+    try:
+        import htf_strict_gate as HSG
+        HSG.reset_round_cache()
+    except Exception as e:  # noqa: BLE001
+        print(f"  htf strict round cache skip: {type(e).__name__}: {e}", flush=True)
     for exchange, syms in ((SC.EXCHANGE_BINANCE, bsyms), (SC.EXCHANGE_OKX, osyms)):
+        try:
+            import htf_strict_gate as HSG
+            HSG.prefetch_btc_background(exchange, allow_fetch=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"  htf strict BTC prefetch skip {exchange}: {type(e).__name__}: {e}", flush=True)
         workers = 6 if exchange == SC.EXCHANGE_BINANCE else 4
         fetched = []
         if workers <= 1 or len(syms) <= 1:

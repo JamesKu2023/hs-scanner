@@ -540,6 +540,9 @@ def may_enter_ihs_neck_break_notify_review(row, band=None) -> bool:
     # Also honor evaluate_ihs_row passes flag when present.
     if gate.get("evaluated") and gate.get("passes") is False:
         return False
+    # PR #24 方案 B：仅当 enforce 已写入 htf_strict_blocked 时硬拦；缺字段不改变既有红线。
+    if row.get("htf_strict_blocked") is True:
+        return False
     return True
 
 
