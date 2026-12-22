@@ -3558,6 +3558,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_retest_fail_after_fib|08d4138386348ce75a3c36ac": {
+   "at": "2026-12-23T04:00:36+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_retest_fail_after_fib_08d4138386348ce75a3c36ac.json",
+   "kind": "stage_retest_fail_after_fib",
+   "push": true,
+   "source_event_id": "evt-78cfbc73efe7b1639f55d24af98c560e3d3fbeb93dfdc5da41b90dc5e9c660a8",
+   "notification_id": "notification-853c61331f68c39c0cfa21d21dc43a57",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-23T04:00:42+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -3709,7 +3722,7 @@
    "first_entry_close_ms": 1797624000000,
    "post_neck_extreme": 0.7729,
    "post_neck_extreme_bar": "12-19 04:00",
-   "retest_final": "回攻触及后回落（仅影线触及、未收盘站上，薄弱回落） → 回攻失败（未到颈线） → 回攻失败（未到颈线） → 未到颈线反弹进行中/未决（窗口结束）",
+   "retest_final": "回攻触及后回落（仅影线触及、未收盘站上，薄弱回落） → 回攻失败（未到颈线） → 回攻失败（未到颈线） → 回攻失败（未到颈线）",
    "hv_warn_bars": [],
    "t57b_stages": {
     "15": {
@@ -8355,6 +8368,12 @@
    "key": "stage|stage_rs_reclaim_exit|d03dee791aa90c38f9a7b69d",
    "kind": "stage_rs_reclaim_exit",
    "push": true
+  },
+  "okx|DGAI-USDT-SWAP|4h|short|1797120000000|1797609600000|1797494400000|stage_retest_fail_after_fib|1797955200000": {
+   "at": "2026-12-23T04:00:36+08:00",
+   "key": "stage|stage_retest_fail_after_fib|08d4138386348ce75a3c36ac",
+   "kind": "stage_retest_fail_after_fib",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -8362,8 +8381,26 @@
  },
  "display_review": {
   "events": [],
-  "recent_signals": []
+  "recent_signals": [
+   {
+    "symbol": "DGAI-USDT-SWAP",
+    "exchange": "okx",
+    "side": "short",
+    "tf": "4h",
+    "ts_ms": 1797969600000,
+    "kind": "stage_retest_fail_after_fib"
+   }
+  ]
  },
  "display_review_events": [],
- "display_review_recent_signals": []
+ "display_review_recent_signals": [
+  {
+   "symbol": "DGAI-USDT-SWAP",
+   "exchange": "okx",
+   "side": "short",
+   "tf": "4h",
+   "ts_ms": 1797969600000,
+   "kind": "stage_retest_fail_after_fib"
+  }
+ ]
 }
