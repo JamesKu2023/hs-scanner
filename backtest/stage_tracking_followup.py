@@ -1742,6 +1742,7 @@ def build_stage_candidate(
             text_body = text_body.rstrip() + "\n" + format_size_block(x, stage_cash)
     summary = _summary_for_stage(kind, stage, situation, x=x)
     text = prepend_status(text_body, stage=stage, entry_hint=entry_hint, situation=situation, summary=summary)
+    text = append_countertrend_warning(text, x)
     sig = dict(
         kind=kind, status=stage, signal_id=f"{kind}|{x['signal_id']}|{extra_key}",
         source_event_id=x["event_id"],
@@ -5293,6 +5294,129 @@ def enrich_stage_candidates(
     return cands
 
 
+# C: read-only HTF / EMA / BTC display context persisted on tickets.
+HTF_TICKET_DISPLAY_KEYS = (
+    "htf_supports_short", "htf_supports_long",
+    "htf_mode", "htf_reason",
+    "htf_support_mode", "htf_support_reason",
+    "htf_ema_bias", "htf_align_state", "htf_align_text", "htf_align_tf",
+    "btc_wind", "btc_line",
+    "htf_trend_bullish", "htf_trend_note",
+)
+COUNTERTREND_MARK = "逆势警示"
+
+
+def _display_get(src: dict | None, *keys):
+    if not isinstance(src, dict):
+        return None
+    for k in keys:
+        if k in src and src.get(k) is not None:
+            return src.get(k)
+    return None
+
+
+def ticket_display_context(row: dict | None) -> dict:
+    """Copy HTF / EMA / BTC read-only fields with .get(); missing keys stay absent."""
+    row = row if isinstance(row, dict) else {}
+    nested = row.get("row") if isinstance(row.get("row"), dict) else {}
+    out = {}
+    for k in HTF_TICKET_DISPLAY_KEYS:
+        v = _display_get(row, k)
+        if v is None:
+            v = _display_get(nested, k)
+        if v is not None:
+            out[k] = v
+    if "htf_mode" not in out:
+        mode = _display_get(row, "htf_support_mode") or _display_get(nested, "htf_support_mode")
+        if mode is not None:
+            out["htf_mode"] = mode
+    if "htf_reason" not in out:
+        reason = _display_get(row, "htf_support_reason") or _display_get(nested, "htf_support_reason")
+        if reason is not None:
+            out["htf_reason"] = reason
+    if "htf_ema_bias" not in out:
+        bias = (
+            _display_get(row, "htf_align_state", "htf_align_text")
+            or _display_get(nested, "htf_align_state", "htf_align_text")
+        )
+        if bias is not None:
+            out["htf_ema_bias"] = bias
+    return out
+
+
+def _ticket_lookup(x: dict | None, *keys):
+    x = x if isinstance(x, dict) else {}
+    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+    for k in keys:
+        if k in x and x.get(k) is not None:
+            return x.get(k)
+        if k in row and row.get(k) is not None:
+            return row.get(k)
+    return None
+
+
+def countertrend_warning_line(x: dict | None) -> str | None:
+    """One counter-trend caution line from persisted ticket/row fields. Display only."""
+    try:
+        x = x if isinstance(x, dict) else {}
+        side = _ticket_side(x)
+        bits = []
+        if side == "long":
+            flag = _ticket_lookup(x, "htf_supports_long")
+            if flag is False:
+                reason = _ticket_lookup(x, "htf_reason", "htf_support_reason")
+                bits.append("高周期不支持做多" + (f"（{reason}）" if reason else ""))
+        else:
+            flag = _ticket_lookup(x, "htf_supports_short")
+            if flag is False:
+                reason = _ticket_lookup(x, "htf_reason", "htf_support_reason")
+                bits.append("高周期不支持做空" + (f"（{reason}）" if reason else ""))
+        btc = str(_ticket_lookup(x, "btc_line", "btc_wind") or "")
+        if btc and ("逆" in btc or "counter" in btc.lower()):
+            bits.append(btc)
+        ema = _ticket_lookup(x, "htf_ema_bias", "htf_align_text", "htf_align_state")
+        if ema and any(tok in str(ema) for tok in ("逆", "偏多", "多头排列", "偏空", "空头排列")):
+            # Only mention EMA when it disagrees with the trade side.
+            ema_s = str(ema)
+            if side == "long" and any(tok in ema_s for tok in ("空头", "偏空", "逆")):
+                bits.append(f"高周期EMA {ema_s}")
+            elif side == "short" and any(tok in ema_s for tok in ("多头", "偏多", "逆")):
+                bits.append(f"高周期EMA {ema_s}")
+        wind = None
+        try:
+            import neck_proximity_action as npa
+            src = dict(x.get("row") or {})
+            src.update({k: x.get(k) for k in HTF_TICKET_DISPLAY_KEYS if x.get(k) is not None})
+            wind = npa.wind_label(src, side)
+        except Exception:
+            wind = None
+        if wind == "逆风" and not bits:
+            bits.append("大盘/高周期逆风")
+        if not bits:
+            try:
+                import notify_display_policy as ndp
+                regime = ndp.market_wind_label(x)
+            except Exception:
+                regime = None
+            if regime == "逆大盘":
+                bits.append("逆大盘")
+        if not bits:
+            return None
+        return f"⚠️ {COUNTERTREND_MARK}：" + "；".join(bits) + "（只提醒，不拦单）"
+    except Exception:
+        return None
+
+
+def append_countertrend_warning(text: str, x: dict | None) -> str:
+    line = countertrend_warning_line(x)
+    body = text or ""
+    if not line:
+        return body
+    if COUNTERTREND_MARK in body or line in body:
+        return body
+    return body.rstrip() + "\n" + line
+
+
 def ticket_from_signal_row(
     row: dict,
     *,
@@ -5375,7 +5499,7 @@ def ticket_from_signal_row(
                 eid = "ev-" + hashlib.sha256(f"{sid}|{exch}|{sym}|{tf}|{tb}".encode()).hexdigest()[:24]
         nid = (notification_id or row.get("notification_id") or row.get("source_notification_id")
                or ("notification-" + hashlib.sha256(str(eid).encode()).hexdigest()[:32]))
-        return {
+        tk = {
             "event_id": str(eid), "signal_id": sid, "notification_id": str(nid),
             "exchange": exch, "symbol": sym,
             "tf": tf, "step": st, "side": "long", "pattern": "ihs", "source": source,
@@ -5396,6 +5520,7 @@ def ticket_from_signal_row(
                 ) if row.get(k) is not None
             },
         }
+        return _attach_ticket_display_context(tk, row)
 
     # Short H&S
     cs = row.get("chart_spec") or {}
@@ -5423,7 +5548,7 @@ def ticket_from_signal_row(
             eid = "ev-" + hashlib.sha256(f"{sid}|{exch}|{sym}|{tf}|{tb}".encode()).hexdigest()[:24]
     nid = (notification_id or row.get("notification_id") or row.get("source_notification_id")
            or ("notification-" + hashlib.sha256(str(eid).encode()).hexdigest()[:32]))
-    return {
+    tk = {
         "event_id": str(eid), "signal_id": sid, "notification_id": str(nid),
         "exchange": exch, "symbol": sym,
         "tf": tf, "step": st, "side": "short", "pattern": "hs", "source": source,
@@ -5444,6 +5569,18 @@ def ticket_from_signal_row(
             ) if row.get(k) is not None
         },
     }
+    return _attach_ticket_display_context(tk, row)
+
+
+def _attach_ticket_display_context(tk: dict, row: dict | None) -> dict:
+    ctx = ticket_display_context(row)
+    if not ctx:
+        return tk
+    tk.update(ctx)
+    nested = tk.get("row")
+    if isinstance(nested, dict):
+        nested.update(ctx)
+    return tk
 
 
 def attach_stage_chart_spec(x: dict, cands: list, bars: list | None = None) -> None:
@@ -6590,6 +6727,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                     "neck_note", "fib_ext",
                 ) if x.get(k) is not None
             }
+            saved_deliv[eid].update(ticket_display_context(x))
             saved_deliv[eid]["row"] = {
                 k: (x.get("row") or {}).get(k) for k in (
                     "exchange", "symbol", "side", "pattern", "direction", "stop",
@@ -6597,6 +6735,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                     "rs_high", "rs_low", "head_low", "y1", "y2", "valid_until_shanghai",
                 ) if isinstance(x.get("row"), dict) and (x.get("row") or {}).get(k) is not None
             }
+            saved_deliv[eid]["row"].update(ticket_display_context(x))
     state["delivered_tickets"] = saved_deliv
     report = {
         "run_at": dt.datetime.now(NRT.CST).isoformat(timespec="seconds"),

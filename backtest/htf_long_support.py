@@ -29,6 +29,7 @@ _MODE_MAP = {
     "still_up": "still_down",
     "not_support": "not_support",
     "insufficient_swings": "insufficient_swings",
+    "atr_missing": "atr_missing",
 }
 
 _REASON_MAP = {
@@ -43,6 +44,7 @@ _REASON_MAP = {
     "高周期结构不支持做空": "高周期结构不支持做多",
     "高周期摆动不足，无法判定结构": "高周期摆动不足，无法判定结构",
     "高周期数据缺失": "高周期数据缺失",
+    "高周期ATR缺失，无法过滤微摆动": "高周期ATR缺失，无法过滤微摆动",
 }
 
 
@@ -79,7 +81,11 @@ def _flip_htf_frame(df_htf):
         out["open"] = -df_htf["open"].astype(float)
     if "close" in out.columns:
         out["close"] = -df_htf["close"].astype(float)
-    # ATR stays positive; unit_series uses atr magnitude — keep as-is.
+    # ATR stays positive; unit_series uses atr magnitude. Never negate atr.
+    # high-low / abs(high-prev_close) / abs(low-prev_close) are sign-safe, so
+    # ATR recomputed on the flipped frame is strictly mirror-equivalent.
+    if "atr" in out.columns:
+        out["atr"] = out["atr"].astype(float).abs()
     return out
 
 
@@ -134,6 +140,13 @@ def attach_htf_long_support(row: dict, df_htf=None, *, htf_ts=None, htf_bar_delt
         row["htf_supports_long"] = bool(audit.get("supports_long"))
         row["htf_support_reason"] = audit.get("reason")
         row["htf_support_mode"] = audit.get("mode")
+        if audit.get("mode") is not None:
+            row["htf_mode"] = audit.get("mode")
+        if audit.get("reason") is not None:
+            row["htf_reason"] = audit.get("reason")
+        if not row["htf_supports_long"]:
+            import htf_short_support as HSS
+            HSS.maybe_log_htf_gate_block(row, side="long", df_htf=df_htf, htf_ts=htf_ts)
     except Exception as exc:  # noqa: BLE001
         row[AUDIT_KEY] = dict(
             evaluated=False, supports_long=False, reason="高周期数据缺失",
@@ -141,6 +154,11 @@ def attach_htf_long_support(row: dict, df_htf=None, *, htf_ts=None, htf_bar_delt
         )
         row["htf_supports_long"] = False
         row["htf_support_reason"] = "高周期数据缺失"
+        try:
+            import htf_short_support as HSS
+            HSS.maybe_log_htf_gate_block(row, side="long", df_htf=df_htf, htf_ts=htf_ts)
+        except Exception:
+            pass
     return row
 
 

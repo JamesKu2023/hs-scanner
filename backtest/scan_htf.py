@@ -601,6 +601,15 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
                         r["exchange"] = exchange
                         r["exchange_cn"] = SC.EXCHANGE_CN[exchange]
                         r["coin"] = okx_market.coin_key(sym, exchange)
+                        if r.get("htf_supports_short") is False:
+                            try:
+                                import htf_short_support as _HSS
+                                _HSS.maybe_log_htf_gate_block(
+                                    r, side="short", df_htf=dupi,
+                                    htf_ts=last + TF_CFG[tf]["bar"],
+                                )
+                            except Exception:
+                                pass
                         cp = chart_path(r)
                         # T-47 候选：1H/4H 出图行补上候选分数板与高周期 A/B/C（高周期分别为 4H / 日线，用本扫描已取的 dupi）。
                         # 只改出图用的副本：signals.json 行、note、通知门、淘汰判定都不变。异常时照原样出图。
