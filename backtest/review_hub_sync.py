@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""Track A: ingest official terminal tickets into hs-review-hub.
+"""Track A + v2.2 live wall: official tickets into hs-review-hub.
 
 Read-only consumer of ``state/stage_tracking/stage_tracking_followup_state.json``.
 Never writes hs-scanner ``state/``, never touches scan/watch workflows, and never
 changes frozen trading gates. Tests passing is not a profitability proof.
+
+v2.2 three-step loop:
+  1. qualified active tickets -> data/active_signals.json
+  2. pre_trade_eval before any discretionary entry
+  3. terminal delist + eval回流 review_ledger.json without double-counting OOS
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
 import hashlib
+import importlib.util
 import json
 import re
 import sys
@@ -408,6 +414,8 @@ def iter_official_terminal_tickets(state: dict) -> list[dict]:
         ticket_state = tickets.get(tid) if isinstance(tickets.get(tid), dict) else {}
         if not is_terminal_ticket(ticket_state):
             continue
+        if ticket_is_hard_unqualified(meta, ticket_state):
+            continue
         event_id = str(meta.get("event_id") or tid)
         if event_id in seen:
             continue
@@ -422,6 +430,8 @@ def iter_official_terminal_tickets(state: dict) -> list[dict]:
         if not is_terminal_ticket(ticket_state):
             continue
         if not (ticket_state.get("symbol") and ticket_state.get("tf") and ticket_state.get("side")):
+            continue
+        if ticket_is_hard_unqualified(ticket_state, ticket_state):
             continue
         event_id = str(ticket_state.get("event_id") or tid)
         if event_id in seen:
@@ -822,6 +832,851 @@ def empty_periodic() -> dict:
     return {"schema_version": SCHEMA_VERSION, "updated_at_bj": format_updated_at_bj(), "weekly": {}, "monthly": {}}
 
 
+# ---------------------------------------------------------------------------
+# hs-review-hub Schema v2.2 — active wall / pre_trade_eval / terminal回流
+# ---------------------------------------------------------------------------
+
+ACTIVE_SCHEMA_VERSION = "2.2"
+ACTIVE_STAGES = ("first_break_prep", "stage_first_entry_hint", "retest_ready")
+ACTIVE_REGIMES = ("with_btc", "counter_btc", "neutral")
+ACTIVE_DEFECTS = (
+    "steep_neckline", "downtrend_bounce", "weak_pattern", "low_liquidity",
+    "fake_volume", "chasing_away", "near_fib10",
+)
+ACTIVE_REQUIRED = (
+    "signal_id", "symbol", "exchange", "tf", "direction", "stage",
+    "entry_price", "stop_loss", "detected_at_bj", "pre_trade_eval",
+)
+ACTIVE_ALLOWED = set(ACTIVE_REQUIRED) | {
+    "tp1", "rr", "neckline_angle_deg", "market_regime", "cluster_count",
+    "remaining_to_fib10_pct", "defect_flags", "chart_path",
+}
+SIGNAL_ID_RE = re.compile(r"^[A-Za-z0-9_.:\-]{3,120}$")
+EVAL_STABLE_KEYS = (
+    "verdict", "verdict_label", "rr", "matched_rules", "reasons",
+    "similar_case_ids", "engine",
+)
+RISK_MAP = {
+    "weak_pattern": ("weak_pattern_chase", "弱形", True),
+    "steep_neckline": ("weak_pattern_chase", "颈线明显斜", True),
+    "downtrend_bounce": ("weak_pattern_chase", "下跌反弹伪头肩", True),
+    "low_liquidity": ("fake_volume_break", "低成交量小币", False),
+    "fake_volume": ("fake_volume_break", "无量突破", False),
+    "chasing_away": ("tail_wave_chase", "偏离颈线追单", True),
+}
+VERDICT_LABEL = {"pass": "标准放行", "half_size": "减半慎试", "skip": "建议放弃"}
+DEFECT_FLAGS = ACTIVE_DEFECTS
+
+
+def format_iso_bj(now: dt.datetime | None = None) -> str:
+    return now_bj(now).replace(microsecond=0).isoformat()
+
+
+def empty_active(now: dt.datetime | None = None) -> dict:
+    return {
+        "schema_version": ACTIVE_SCHEMA_VERSION,
+        "updated_at_bj": format_iso_bj(now),
+        "signals": [],
+    }
+
+
+def _as_positive_float(value: Any) -> float | None:
+    try:
+        if value is None or value == "":
+            return None
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if num != num or num <= 0:
+        return None
+    return num
+
+
+def _as_float(value: Any) -> float | None:
+    try:
+        if value is None or value == "":
+            return None
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if num != num:
+        return None
+    return num
+
+
+def calc_rr_abs(entry: Any, stop: Any, tp1: Any) -> float | None:
+    """Default RR: |entry-tp1| / |entry-stop|."""
+    e, s, t = _as_positive_float(entry), _as_positive_float(stop), _as_positive_float(tp1)
+    if e is None or s is None or t is None:
+        return None
+    risk = abs(e - s)
+    if risk <= 0:
+        return None
+    return round(abs(e - t) / risk, 2)
+
+
+def calc_rr(direction: Any, entry: Any, stop: Any, tp1: Any) -> float | None:
+    """Hub-identical directional RR; falls back to the absolute formula."""
+    e, s, t = _as_positive_float(entry), _as_positive_float(stop), _as_positive_float(tp1)
+    if e is None or s is None or t is None:
+        return None
+    if str(direction or "") == "short":
+        risk, reward = s - e, e - t
+    else:
+        risk, reward = e - s, t - e
+    if risk <= 0 or reward <= 0:
+        return calc_rr_abs(e, s, t)
+    return round(reward / risk, 2)
+
+
+def normalize_direction(side: Any, pattern: Any = None) -> str:
+    label = normalize_side(side, pattern)
+    return "long" if "做多" in label else "short"
+
+
+def normalize_exchange(exchange: Any, symbol: Any = None) -> str:
+    ex = str(exchange or "").strip().lower()
+    if ex in {"binance", "okx"}:
+        return ex
+    sym = str(symbol or "").upper()
+    if "SWAP" in sym or "-USDT-" in sym:
+        return "okx"
+    return "binance"
+
+
+def sanitize_signal_id(raw: Any) -> str:
+    text = str(raw or "").strip()
+    if SIGNAL_ID_RE.fullmatch(text):
+        return text
+    cleaned = re.sub(r"[^A-Za-z0-9_.:\-]", "_", text)
+    cleaned = cleaned.strip("._:-")
+    if len(cleaned) < 3:
+        digest = hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
+        cleaned = f"sig_{digest}"
+    return cleaned[:120]
+
+
+def ms_to_iso_bj(value: Any) -> str | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, (int, float)):
+        ms = int(value)
+        if ms < 10_000_000_000:
+            ms *= 1000
+        return dt.datetime.fromtimestamp(ms / 1000, CST).replace(microsecond=0).isoformat()
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=CST)
+        return parsed.astimezone(CST).replace(microsecond=0).isoformat()
+    except ValueError:
+        return None
+
+
+def _ticket_field(delivered: dict, ticket_state: dict, *keys: str) -> Any:
+    row = delivered.get("row") if isinstance(delivered.get("row"), dict) else {}
+    for key in keys:
+        for src in (delivered, ticket_state, row):
+            if isinstance(src, dict) and src.get(key) not in (None, ""):
+                return src.get(key)
+    return None
+
+
+def map_hub_stage(ticket_state: dict, delivered: dict) -> str:
+    st = ticket_state if isinstance(ticket_state, dict) else {}
+    d = delivered if isinstance(delivered, dict) else {}
+
+    def flag(*keys: str) -> bool:
+        for src in (st, d):
+            for key in keys:
+                if src.get(key):
+                    return True
+        raw_stage = str(src.get("stage") or src.get("kind") or "").strip()
+        if raw_stage in keys:
+            return True
+        return False
+
+    if flag(
+        "retest_success_open", "retest_started", "second_entry_hinted",
+        "third_entry_hinted", "neck_reclaim_confirmed", "ltf_neck_reclaim_confirmed",
+        "retest_ready", "stage_first_retest_entry",
+    ):
+        return "retest_ready"
+    if flag("first_entry_hinted", "valid_break_confirmed", "stage_first_entry_hint"):
+        return "stage_first_entry_hint"
+    return "first_break_prep"
+
+
+def map_market_regime(delivered: dict, ticket_state: dict) -> str:
+    raw = _ticket_field(
+        delivered, ticket_state,
+        "market_regime", "btc_regime", "regime", "htf_regime",
+    )
+    text = str(raw or "").strip().lower()
+    if text in ACTIVE_REGIMES:
+        return text
+    if any(k in text for k in ("counter", "逆", "against")):
+        return "counter_btc"
+    if any(k in text for k in ("with", "顺", "align")):
+        return "with_btc"
+    return "neutral"
+
+
+def map_defect_flags(delivered: dict, ticket_state: dict, angle: float | None, remaining: float | None) -> list[str]:
+    flags: list[str] = []
+    blob_parts = []
+    row = delivered.get("row") if isinstance(delivered.get("row"), dict) else {}
+    for src in (delivered, ticket_state, row):
+        if not isinstance(src, dict):
+            continue
+        for key in (
+            "defect_flags", "error_tags", "pattern_quality", "cull_decision",
+            "downgrade_reason", "pattern_quality_eligibility", "cluster_tag",
+        ):
+            val = src.get(key)
+            if isinstance(val, list):
+                blob_parts.extend(str(x) for x in val if x)
+            elif val:
+                blob_parts.append(str(val))
+    blob = " ".join(blob_parts).lower()
+
+    def add(flag: str) -> None:
+        if flag in ACTIVE_DEFECTS and flag not in flags:
+            flags.append(flag)
+
+    for raw in list(delivered.get("defect_flags") or []) + list(ticket_state.get("defect_flags") or []):
+        add(str(raw).strip())
+    if angle is not None and abs(angle) >= 15:
+        add("steep_neckline")
+    if remaining is not None and remaining < 20:
+        add("near_fib10")
+    if any(k in blob for k in ("weak_pattern", "弱形", "弱形态")):
+        add("weak_pattern")
+    if any(k in blob for k in ("downtrend_bounce", "下跌反弹", "伪头肩")):
+        add("downtrend_bounce")
+    if any(k in blob for k in ("low_liquidity", "低流动", "低量小币")):
+        add("low_liquidity")
+    if any(k in blob for k in ("fake_volume", "假量", "无量突破")):
+        add("fake_volume")
+    if any(k in blob for k in ("chasing_away", "偏离颈线", "追单")):
+        add("chasing_away")
+    return flags
+
+
+def remaining_fib_pct(delivered: dict, ticket_state: dict) -> float | None:
+    raw = _ticket_field(
+        delivered, ticket_state,
+        "remaining_to_fib10_pct", "fib10_remain_pct", "remain_fib10_pct",
+    )
+    num = _as_float(raw)
+    if num is not None:
+        return num
+    return None
+
+
+def neckline_angle_of(delivered: dict, ticket_state: dict) -> float | None:
+    return _as_float(_ticket_field(
+        delivered, ticket_state,
+        "neckline_angle_deg", "neck_standard_angle_deg", "neck_angle_deg",
+    ))
+
+
+def _pq_unqualified(obj: Any) -> bool:
+    if not isinstance(obj, dict):
+        return False
+    try:
+        import pattern_quality as PQ
+    except ImportError:
+        from backtest import pattern_quality as PQ  # type: ignore
+    bad, _reasons = PQ.is_hard_structure_unqualified(obj)
+    return bool(bad)
+
+
+def ticket_is_hard_unqualified(delivered: dict, ticket_state: dict) -> bool:
+    merged: dict[str, Any] = {}
+    if isinstance(delivered, dict):
+        merged.update(delivered)
+        row = delivered.get("row")
+        if isinstance(row, dict):
+            for key, val in row.items():
+                merged.setdefault(key, val)
+    if isinstance(ticket_state, dict):
+        for key, val in ticket_state.items():
+            merged.setdefault(key, val)
+    for obj in (delivered, ticket_state, merged, delivered.get("row") if isinstance(delivered, dict) else None):
+        if _pq_unqualified(obj):
+            return True
+    return False
+
+
+def iter_followup_tickets(state: dict) -> list[dict]:
+    tickets = state.get("tickets") if isinstance(state.get("tickets"), dict) else {}
+    delivered = state.get("delivered_tickets") if isinstance(state.get("delivered_tickets"), dict) else {}
+    out: list[dict] = []
+    seen: set[str] = set()
+    for tid, meta in delivered.items():
+        if not isinstance(meta, dict):
+            continue
+        ticket_state = tickets.get(tid) if isinstance(tickets.get(tid), dict) else {}
+        event_id = str(meta.get("event_id") or tid)
+        if event_id in seen:
+            continue
+        seen.add(event_id)
+        merged_meta = dict(meta)
+        merged_meta.setdefault("event_id", event_id)
+        out.append({"event_id": event_id, "ticket_id": tid, "state": ticket_state, "delivered": merged_meta})
+    for tid, ticket_state in tickets.items():
+        if tid in delivered or not isinstance(ticket_state, dict):
+            continue
+        if not (ticket_state.get("symbol") and ticket_state.get("tf") and ticket_state.get("side")):
+            continue
+        event_id = str(ticket_state.get("event_id") or tid)
+        if event_id in seen:
+            continue
+        seen.add(event_id)
+        out.append({
+            "event_id": event_id,
+            "ticket_id": tid,
+            "state": ticket_state,
+            "delivered": {
+                "event_id": event_id,
+                "symbol": ticket_state.get("symbol"),
+                "tf": ticket_state.get("tf"),
+                "side": ticket_state.get("side"),
+                "pattern": ticket_state.get("pattern"),
+                "exchange": ticket_state.get("exchange"),
+                "entry": ticket_state.get("entry"),
+                "stop": ticket_state.get("stop"),
+                "tp1": ticket_state.get("tp1"),
+                "tp2": ticket_state.get("tp2"),
+                "delivered_ms": ticket_state.get("delivered_ms"),
+            },
+        })
+    return out
+
+
+def _parse_deadline_ms(value: Any) -> int | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, (int, float)):
+        ms = int(value)
+        if ms < 10_000_000_000:
+            ms *= 1000
+        return ms
+    text = str(value).strip()
+    if not text:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+        try:
+            parsed = dt.datetime.strptime(text, fmt).replace(tzinfo=CST)
+            return int(parsed.timestamp() * 1000)
+        except ValueError:
+            pass
+    try:
+        parsed = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=CST)
+        return int(parsed.timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def ticket_is_inactive_zombie(delivered: dict, ticket_state: dict, now: dt.datetime | None = None) -> bool:
+    """True when a non-terminal ticket is no longer a live pre-trade opportunity."""
+    if _ticket_field(delivered, ticket_state, "time_exit_emitted") is True:
+        return True
+    if _ticket_field(delivered, ticket_state, "reached_fib10") is True:
+        return True
+    retest_final = str(_ticket_field(delivered, ticket_state, "retest_final") or "")
+    if "失效" in retest_final or "作废" in retest_final:
+        return True
+    now_ms = int(now_bj(now).timestamp() * 1000)
+    for key in ("expire_ms", "valid_until_ms", "valid_until_shanghai", "valid_until"):
+        deadline = _parse_deadline_ms(_ticket_field(delivered, ticket_state, key))
+        if deadline is not None and deadline < now_ms:
+            return True
+    return False
+
+
+def iter_active_qualified_tickets(state: dict, now: dt.datetime | None = None) -> list[dict]:
+    out = []
+    for item in iter_followup_tickets(state):
+        if is_terminal_ticket(item["state"]):
+            continue
+        if ticket_is_hard_unqualified(item["delivered"], item["state"]):
+            continue
+        if ticket_is_inactive_zombie(item["delivered"], item["state"], now=now):
+            continue
+        out.append(item)
+    return out
+
+
+def detected_at_of(delivered: dict, ticket_state: dict, now: dt.datetime | None = None) -> str:
+    for key in ("delivered_ms", "tb", "detected_at_bj", "first_entry_close_ms"):
+        iso = ms_to_iso_bj(_ticket_field(delivered, ticket_state, key))
+        if iso:
+            return iso
+    return format_iso_bj(now)
+
+
+def _detected_date(iso_text: str) -> str:
+    parsed = _parse_bj_date(iso_text)
+    return parsed or now_bj().date().isoformat()
+
+
+def cluster_count_for(item: dict, peers: list[dict]) -> int:
+    raw = _ticket_field(item["delivered"], item["state"], "cluster_count")
+    try:
+        if raw is not None and int(raw) >= 1:
+            counted = int(raw)
+        else:
+            counted = None
+    except (TypeError, ValueError):
+        counted = None
+    direction = normalize_direction(item["delivered"].get("side"), item["delivered"].get("pattern"))
+    date = _detected_date(detected_at_of(item["delivered"], item["state"]))
+    same = 0
+    for peer in peers:
+        pdir = normalize_direction(peer["delivered"].get("side"), peer["delivered"].get("pattern"))
+        pdate = _detected_date(detected_at_of(peer["delivered"], peer["state"]))
+        if pdir == direction and pdate == date:
+            same += 1
+    auto = max(1, same)
+    if counted is None:
+        return auto
+    return max(counted, auto)
+
+
+def whitelist_signal(sig: dict) -> dict:
+    return {k: sig[k] for k in sig if k in ACTIVE_ALLOWED}
+
+
+def build_active_signal_stub(item: dict, peers: list[dict], now: dt.datetime | None = None) -> dict | None:
+    delivered = item["delivered"]
+    ticket_state = item["state"]
+    symbol = str(delivered.get("symbol") or ticket_state.get("symbol") or "").strip()
+    entry = _as_positive_float(_ticket_field(delivered, ticket_state, "entry", "official_entry", "entry_price"))
+    stop = _as_positive_float(_ticket_field(delivered, ticket_state, "stop", "stop_loss"))
+    if not symbol or entry is None or stop is None:
+        return None
+    tf = normalize_tf(delivered.get("tf") or ticket_state.get("tf"))
+    if tf not in {"15m", "1H", "4H"}:
+        return None
+    direction = normalize_direction(delivered.get("side") or ticket_state.get("side"), delivered.get("pattern"))
+    tp1 = _as_positive_float(_ticket_field(delivered, ticket_state, "tp1", "target_1h"))
+    rr = _as_float(_ticket_field(delivered, ticket_state, "rr"))
+    if rr is None:
+        rr = calc_rr_abs(entry, stop, tp1)
+    angle = neckline_angle_of(delivered, ticket_state)
+    remaining = remaining_fib_pct(delivered, ticket_state)
+    detected = detected_at_of(delivered, ticket_state, now)
+    sig = {
+        "signal_id": sanitize_signal_id(item["event_id"]),
+        "symbol": symbol,
+        "exchange": normalize_exchange(delivered.get("exchange") or ticket_state.get("exchange"), symbol),
+        "tf": tf,
+        "direction": direction,
+        "stage": map_hub_stage(ticket_state, delivered),
+        "entry_price": entry,
+        "stop_loss": stop,
+        "tp1": tp1,
+        "rr": rr,
+        "neckline_angle_deg": angle,
+        "market_regime": map_market_regime(delivered, ticket_state),
+        "cluster_count": cluster_count_for(item, peers),
+        "remaining_to_fib10_pct": remaining,
+        "defect_flags": map_defect_flags(delivered, ticket_state, angle, remaining),
+        "chart_path": None,
+        "detected_at_bj": detected,
+    }
+    # Drop optional nulls that privacy_check allows as absent, but keep chart_path.
+    for key in ("tp1", "rr", "neckline_angle_deg", "remaining_to_fib10_pct"):
+        if sig.get(key) is None:
+            sig.pop(key, None)
+    if not sig.get("defect_flags"):
+        sig["defect_flags"] = []
+    return whitelist_signal(sig)
+
+
+def _case_dir(side: Any) -> str:
+    text = str(side or "")
+    if "做空" in text or str(side or "").lower() in {"short", "hs", "sell"}:
+        return "short"
+    if "做多" in text or str(side or "").lower() in {"long", "ihs", "buy"}:
+        return "long"
+    return ""
+
+
+def _self_case_ids(sig: dict) -> set[str]:
+    ids = {
+        str(sig.get("case_id") or ""),
+        str(sig.get("signal_id") or ""),
+        str(sig.get("source_signal_id") or ""),
+        str(sig.get("source_event_id") or ""),
+    }
+    ids.discard("")
+    return ids
+
+
+def _case_is_self(sig: dict, case: dict) -> bool:
+    self_ids = _self_case_ids(sig)
+    if not self_ids or not isinstance(case, dict):
+        return False
+    case_ids = {
+        str(case.get("case_id") or ""),
+        str(case.get("source_signal_id") or ""),
+        str(case.get("source_event_id") or ""),
+    }
+    for extra in case.get("source_event_ids") or []:
+        case_ids.add(str(extra))
+    case_ids.discard("")
+    return bool(self_ids & case_ids)
+
+
+def similar_cases(sig: dict, cases: list, matched_tags: list, limit: int = 3) -> list[str]:
+    base_sym = re.sub(r"[^A-Z0-9]", "", str(sig.get("symbol", "")).upper()).replace("SWAP", "")
+    scored = []
+    for idx, case in enumerate(cases):
+        if _case_is_self(sig, case):
+            continue
+        score = 0
+        if _case_dir(case.get("side")) == sig.get("direction"):
+            score += 3
+        tags = set(case.get("error_tags") or [])
+        score += 2 * len(tags & set(matched_tags))
+        if sig.get("tf") and sig["tf"] in str(case.get("tf", "")):
+            score += 1
+        if base_sym and base_sym[:4] and base_sym[:4] in re.sub(r"[^A-Z0-9]", "", str(case.get("symbol", "")).upper()):
+            score += 1
+        if not matched_tags and not tags and case.get("category") == "good_practice":
+            score += 1
+        scored.append((-score, idx, case.get("case_id")))
+    scored.sort()
+    return [cid for neg, _, cid in scored[:limit] if -neg > 0 and cid]
+
+
+def exclude_self_similar_ids(sig: dict, ev: dict, ledger_obj: dict) -> dict:
+    if not isinstance(ev, dict):
+        return ev
+    cases = (ledger_obj or {}).get("cases", [])
+    blocked = set()
+    for case in cases:
+        if _case_is_self(sig, case) and case.get("case_id"):
+            blocked.add(str(case["case_id"]))
+    kept = [cid for cid in (ev.get("similar_case_ids") or []) if cid and str(cid) not in blocked]
+    if len(kept) < 3:
+        for cid in similar_cases(sig, cases, ev.get("matched_rules") or []):
+            if cid not in kept and str(cid) not in blocked:
+                kept.append(cid)
+            if len(kept) >= 3:
+                break
+    out = dict(ev)
+    out["similar_case_ids"] = kept[:3]
+    return out
+
+
+def builtin_evaluate(sig: dict, rules_obj: dict, ledger_obj: dict, now: dt.datetime | None = None) -> dict:
+    """Byte-for-byte口径 of hs-review-hub/scripts/sync_active_signal.evaluate."""
+    rules = {r["tag"]: r for r in (rules_obj or {}).get("rules", []) if isinstance(r, dict) and r.get("tag")}
+    cases = (ledger_obj or {}).get("cases", [])
+    reasons: list[str] = []
+    matched: list[str] = []
+    core_red = 0
+
+    def add_rule(tag: str) -> None:
+        if tag in rules and tag not in matched:
+            matched.append(tag)
+
+    rr = sig.get("rr")
+    if rr is None:
+        rr = calc_rr(sig.get("direction"), sig.get("entry_price"), sig.get("stop_loss"), sig.get("tp1"))
+    flags = list(sig.get("defect_flags") or [])
+    angle = sig.get("neckline_angle_deg")
+    if isinstance(angle, (int, float)) and abs(angle) >= 15 and "steep_neckline" not in flags:
+        flags.append("steep_neckline")
+    remaining = sig.get("remaining_to_fib10_pct")
+    if isinstance(remaining, (int, float)) and remaining < 20 and "near_fib10" not in flags:
+        flags.append("near_fib10")
+
+    skip, half = False, False
+    if rr is None:
+        reasons.append("盈亏比无法计算（缺入场/止损/TP1 或方向不符），按不放行处理")
+        half = True
+    elif rr < 1.0:
+        reasons.append(f"盈亏比 {rr:.2f} < 1.0，低于硬门")
+        skip = True
+    if "near_fib10" in flags:
+        txt = f"距 fib 1.0 剩余空间 {remaining:g}%" if isinstance(remaining, (int, float)) else "距 fib 1.0 空间近尽"
+        reasons.append(txt + " < 20%，空间近尽，已兑现放弃")
+        skip = True
+
+    seen_core: set[str] = set()
+    for flag in DEFECT_FLAGS:
+        if flag not in flags or flag not in RISK_MAP:
+            continue
+        tag, label, core = RISK_MAP[flag]
+        rule = rules.get(tag, {})
+        status = rule.get("status", "green")
+        add_rule(tag)
+        light = {"red": "红灯", "yellow": "黄灯", "green": "绿灯"}.get(status, status)
+        reasons.append(f"{label} → #{rule.get('name', tag)}（{light}，历史 {rule.get('count', 0)} 次）")
+        if status == "red" and core:
+            if flag not in seen_core:
+                seen_core.add(flag)
+                core_red += 1
+        elif status == "red":
+            half = True
+        elif status == "yellow":
+            half = True
+
+    regime = sig.get("market_regime", "neutral")
+    cluster = sig.get("cluster_count") or 1
+    if regime == "counter_btc":
+        add_rule("counter_trend_cluster")
+        status = rules.get("counter_trend_cluster", {}).get("status", "red")
+        reasons.append(
+            f"逆大盘（逆 BTC/ETH）→ #逆大盘同源扎堆（历史 {rules.get('counter_trend_cluster', {}).get('count', 0)} 次）"
+        )
+        if status == "red":
+            core_red += 1
+        else:
+            half = True
+    if cluster >= 2:
+        add_rule("cluster_overexposure")
+        reasons.append(f"同向同批 {cluster} 笔 → #同源批簇/跨所叠加，全组最多选 1 笔")
+        if cluster >= 3 or regime == "counter_btc":
+            half = True
+    if sig.get("stage") == "first_break_prep":
+        reasons.append("15m 首破预备：尚未满有效突破确认根数，仅预备观察")
+        half = True
+
+    if core_red >= 2:
+        reasons.append(f"命中 {core_red} 条红灯核心结构缺陷")
+        skip = True
+    elif core_red == 1:
+        half = True
+
+    verdict = "skip" if skip else ("half_size" if half else "pass")
+    if verdict == "pass":
+        reasons.append(f"无红/黄灯踩雷，盈亏比 {rr:.2f} ≥ 1.0")
+    return {
+        "verdict": verdict,
+        "verdict_label": VERDICT_LABEL[verdict],
+        "rr": rr,
+        "matched_rules": matched,
+        "reasons": [sanitize_text(x) for x in reasons],
+        "similar_case_ids": similar_cases(sig, cases, matched),
+        "evaluated_at_bj": format_iso_bj(now),
+        "engine": "v2.2",
+    }
+
+
+def load_hub_evaluate(hub_dir: Path):
+    path = Path(hub_dir) / "scripts" / "sync_active_signal.py"
+    if not path.is_file():
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("hs_review_hub_sync_active_signal", path)
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        fn = getattr(mod, "evaluate", None)
+        return fn if callable(fn) else None
+    except Exception:
+        return None
+
+
+def evaluate_signal(
+    sig: dict,
+    rules_obj: dict,
+    ledger_obj: dict,
+    hub_dir: Path | None = None,
+    now: dt.datetime | None = None,
+    evaluate_fn=None,
+) -> dict:
+    fn = evaluate_fn
+    if fn is None and hub_dir is not None:
+        fn = load_hub_evaluate(hub_dir)
+    if fn is not None:
+        try:
+            ev = fn(sig, rules_obj, ledger_obj)
+            if isinstance(ev, dict) and ev.get("verdict") in VERDICT_LABEL:
+                ev = dict(ev)
+                ev["reasons"] = [sanitize_text(x) for x in (ev.get("reasons") or [])]
+                if now is not None:
+                    ev["evaluated_at_bj"] = format_iso_bj(now)
+                return exclude_self_similar_ids(sig, ev, ledger_obj)
+        except Exception:
+            pass
+    return exclude_self_similar_ids(sig, builtin_evaluate(sig, rules_obj, ledger_obj, now=now), ledger_obj)
+
+
+def stabilize_eval(new_eval: dict, old_eval: dict | None) -> dict:
+    if not isinstance(old_eval, dict):
+        return new_eval
+    if all(new_eval.get(k) == old_eval.get(k) for k in EVAL_STABLE_KEYS) and old_eval.get("evaluated_at_bj"):
+        kept = dict(new_eval)
+        kept["evaluated_at_bj"] = old_eval["evaluated_at_bj"]
+        return kept
+    return new_eval
+
+
+def map_outcome(ticket_state: dict) -> str:
+    reason = terminal_reason_of(ticket_state).lower()
+    tokens = _reason_tokens(ticket_state)
+    if tokens & TP_REASONS or any(k in reason for k in ("tp1", "tp2", "tp3", "take_profit")):
+        return "tp1"
+    if tokens & SL_REASONS or "stop" in reason or reason in {"sl", "sl_hit"}:
+        return "stop_loss"
+    if "rs_reclaim" in reason or "broken_rs" in reason or reason == "rs_reclaim_failed":
+        return "broken_rs"
+    if "missed_reached_fib10" in reason:
+        return "missed_reached_fib10"
+    if tokens & {"horizon_expired", "horizon_expired_stale", "expired"} or "expir" in reason:
+        return "horizon_expired"
+    return reason or "horizon_expired"
+
+
+def attach_active_chart(
+    sig: dict,
+    item: dict,
+    scanner_root: Path,
+    hub_dir: Path | None,
+    dry_run: bool,
+) -> dict:
+    date_str = _detected_date(str(sig.get("detected_at_bj") or ""))
+    chart = find_chart(scanner_root, item["delivered"], date_str)
+    if chart is None:
+        sig["chart_path"] = None
+        return sig
+    rel = f"assets/charts/active_{sig['signal_id']}.jpg"
+    wrote = False
+    dest = (hub_dir / rel) if hub_dir is not None else None
+    if dest is not None and dest.is_file() and dest.stat().st_size >= 1024:
+        wrote = True
+    elif dry_run:
+        # Dry-run must not claim a path that does not exist on disk.
+        sig["chart_path"] = None
+        return sig
+    elif dest is not None:
+        wrote = compress_chart(chart, dest)
+    if wrote:
+        sig["chart_path"] = rel
+    else:
+        sig["chart_path"] = None
+    return sig
+
+
+def active_compare_payload(obj: dict | None) -> dict:
+    data = obj if isinstance(obj, dict) else {}
+    signals = []
+    for sig in data.get("signals") or []:
+        if isinstance(sig, dict):
+            signals.append(whitelist_signal(sig))
+    signals.sort(key=lambda s: str(s.get("signal_id") or ""))
+    return {"schema_version": data.get("schema_version"), "signals": signals}
+
+
+def find_existing_case(cases: list[dict], candidate: dict) -> dict | None:
+    cid = str(candidate.get("case_id") or "")
+    eid = str(candidate.get("source_event_id") or "")
+    sid = str(candidate.get("source_signal_id") or "")
+    extras = {str(x) for x in (candidate.get("source_event_ids") or [])}
+    key = (
+        normalize_symbol(candidate.get("symbol")),
+        normalize_tf(candidate.get("tf")),
+        normalize_side(candidate.get("side")),
+        str(candidate.get("date") or ""),
+    )
+    nearby_hit = None
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        if cid and str(case.get("case_id") or "") == cid:
+            return case
+        if eid and str(case.get("source_event_id") or "") == eid:
+            return case
+        if sid and str(case.get("source_signal_id") or "") == sid:
+            return case
+        case_eids = {str(case.get("source_event_id") or "")} | {str(x) for x in (case.get("source_event_ids") or [])}
+        if extras & case_eids or (eid and eid in case_eids):
+            return case
+        if str(case.get("ledger_type") or "") != LEDGER_TYPE:
+            continue
+        aliases = symbol_aliases(case.get("symbol"))
+        tf = normalize_tf(case.get("tf"))
+        side = normalize_side(case.get("side"))
+        date = str(case.get("date") or "")
+        for alias in aliases:
+            if (alias, tf, side, date) == key:
+                return case
+            if alias == key[0] and tf == key[1] and side == key[2] and _date_close(key[3], date, 1):
+                nearby_hit = case
+    return nearby_hit
+
+
+def eval_for_terminal_item(
+    item: dict,
+    wall_by_id: dict[str, dict],
+    rules: dict | None = None,
+    ledger: dict | None = None,
+    hub_dir: Path | None = None,
+    now: dt.datetime | None = None,
+    evaluate_fn=None,
+) -> dict | None:
+    """Only回流 a real pre-trade eval captured while the ticket was on the wall."""
+    del rules, ledger, hub_dir, now, evaluate_fn
+    sid = sanitize_signal_id(item["event_id"])
+    wall = wall_by_id.get(sid) or wall_by_id.get(item["event_id"])
+    if isinstance(wall, dict) and isinstance(wall.get("pre_trade_eval"), dict):
+        return wall["pre_trade_eval"]
+    return None
+
+
+def attach_terminal_eval_fields(case: dict, item: dict, ev: dict | None) -> dict:
+    case["source_signal_id"] = sanitize_signal_id(item["event_id"])
+    case["outcome"] = map_outcome(item["state"])
+    if ev:
+        case["pre_trade_eval"] = ev
+    return case
+
+
+def dump_json(path: Path, obj: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def cleanup_orphan_active_charts(hub_dir: Path, active_obj: dict, ledger_obj: dict) -> list[str]:
+    """Delete unreferenced assets/charts/active_*.jpg leftovers after delist."""
+    charts = Path(hub_dir) / "assets" / "charts"
+    if not charts.is_dir():
+        return []
+    referenced: set[str] = set()
+    for sig in (active_obj or {}).get("signals") or []:
+        if isinstance(sig, dict) and sig.get("chart_path"):
+            referenced.add(str(sig["chart_path"]))
+    for case in (ledger_obj or {}).get("cases") or []:
+        if not isinstance(case, dict):
+            continue
+        for img in case.get("images") or []:
+            referenced.add(str(img))
+    removed: list[str] = []
+    for path in sorted(charts.glob("active_*.jpg")):
+        rel = f"assets/charts/{path.name}"
+        if rel in referenced:
+            continue
+        try:
+            path.unlink()
+            removed.append(rel)
+        except OSError:
+            continue
+    return removed
+
+
 def sync_review_hub(
     *,
     scanner_root: Path,
@@ -842,13 +1697,48 @@ def sync_review_hub(
     ledger_path = hub_dir / "data" / "review_ledger.json"
     rules_path = hub_dir / "data" / "lesson_rules.json"
     periodic_path = hub_dir / "data" / "periodic_summaries.json"
+    active_path = hub_dir / "data" / "active_signals.json"
     ledger = _load_json(ledger_path, empty_ledger())
     rules = _load_json(rules_path, empty_rules())
     periodic = _load_json(periodic_path, empty_periodic())
+    prev_active = _load_json(active_path, None)
     cases = list(ledger.get("cases") or [])
     whitelist = {str(r.get("tag")) for r in (rules.get("rules") or []) if r.get("tag")}
     oos_target = int(ledger.get("oos_target") or OOS_TARGET_DEFAULT)
     stamp = format_updated_at_bj(now)
+    iso_stamp = format_iso_bj(now)
+    evaluate_fn = load_hub_evaluate(hub_dir)
+
+    prev_signals = []
+    if isinstance(prev_active, dict):
+        prev_signals = [s for s in (prev_active.get("signals") or []) if isinstance(s, dict)]
+    wall_by_id = {str(s.get("signal_id")): s for s in prev_signals if s.get("signal_id")}
+
+    active_items = iter_active_qualified_tickets(followup, now=now)
+    new_signals: list[dict] = []
+    for item in active_items:
+        stub = build_active_signal_stub(item, active_items, now=now)
+        if stub is None:
+            continue
+        prev = wall_by_id.get(stub["signal_id"])
+        if isinstance(prev, dict) and prev.get("detected_at_bj"):
+            stub["detected_at_bj"] = prev["detected_at_bj"]
+        attach_active_chart(stub, item, scanner_root, None if dry_run else hub_dir, dry_run=dry_run)
+        ev = evaluate_signal(stub, rules, ledger, hub_dir=hub_dir, now=now, evaluate_fn=evaluate_fn)
+        if isinstance(prev, dict):
+            ev = stabilize_eval(ev, prev.get("pre_trade_eval") if isinstance(prev.get("pre_trade_eval"), dict) else None)
+        stub["pre_trade_eval"] = ev
+        new_signals.append(whitelist_signal(stub))
+    new_signals.sort(key=lambda s: str(s.get("signal_id") or ""))
+    new_ids = {s["signal_id"] for s in new_signals}
+    delisted = [s for s in prev_signals if str(s.get("signal_id") or "") not in new_ids]
+    delisted_eval = {
+        str(s.get("signal_id")): s.get("pre_trade_eval")
+        for s in delisted
+        if isinstance(s.get("pre_trade_eval"), dict)
+    }
+    for sid, ev in delisted_eval.items():
+        wall_by_id[sid] = {"signal_id": sid, "pre_trade_eval": ev}
 
     extracted = collapse_twins(iter_official_terminal_tickets(followup))
     if since_date:
@@ -859,11 +1749,33 @@ def sync_review_hub(
     index = existing_official_index(cases)
     added: list[dict] = []
     skipped: list[dict] = []
+    backfilled: list[str] = []
+    ledger_dirty = False
     for item in extracted:
+        if ticket_is_hard_unqualified(item["delivered"], item["state"]):
+            skipped.append({
+                "case_id": None,
+                "source_event_id": item["event_id"],
+                "reason": "hard_structure_unqualified",
+            })
+            continue
         case = build_case(item, whitelist)
         twins = item.get("twin_event_ids") or [item["event_id"]]
         case["source_event_ids"] = list(dict.fromkeys(twins))
+        ev = eval_for_terminal_item(item, wall_by_id)
+        attach_terminal_eval_fields(case, item, ev)
         if is_duplicate_case(case, index):
+            existing = find_existing_case(cases, case)
+            # Only回流 a real wall eval. Never reconstruct one for tickets that
+            # never appeared on active_signals.json (T02–T06 and older OOS_*).
+            if (
+                existing is not None
+                and not existing.get("pre_trade_eval")
+                and isinstance(ev, dict)
+            ):
+                existing["pre_trade_eval"] = ev
+                backfilled.append(str(existing.get("case_id") or case["case_id"]))
+                ledger_dirty = True
             skipped.append({"case_id": case["case_id"], "source_event_id": case["source_event_id"], "reason": "duplicate"})
             continue
         attach_scan_chart(case, item, scanner_root, hub_dir if not dry_run else None, dry_run=dry_run)
@@ -882,34 +1794,65 @@ def sync_review_hub(
         index["tuples"].add(key)
         index["nearby"].append(key)
 
+    next_active = {
+        "schema_version": ACTIVE_SCHEMA_VERSION,
+        "updated_at_bj": (
+            prev_active.get("updated_at_bj")
+            if isinstance(prev_active, dict) and prev_active.get("updated_at_bj")
+            else iso_stamp
+        ),
+        "signals": new_signals,
+    }
+    active_changed = (not isinstance(prev_active, dict)) or (
+        active_compare_payload(prev_active) != active_compare_payload(next_active)
+    )
+    if active_changed:
+        next_active["updated_at_bj"] = iso_stamp
+
     report = {
         "dry_run": dry_run,
         "since_date": since_date,
         "extracted": len(extracted),
         "added": [c["case_id"] for c in added],
         "skipped": skipped,
+        "backfilled_eval": backfilled,
+        "active_signals": [s["signal_id"] for s in new_signals],
+        "delisted": [str(s.get("signal_id")) for s in delisted],
         "total_cases": len(cases),
         "official_oos": sum(1 for c in cases if c.get("ledger_type") == LEDGER_TYPE),
         "state_path": str(state_path),
         "wrote": False,
     }
 
-    if added and not dry_run:
-        cases.sort(key=lambda x: (x.get("date") or "", x.get("case_id") or ""), reverse=True)
-        ledger["cases"] = cases
-        ledger["updated_at_bj"] = stamp
-        ledger["schema_version"] = ledger.get("schema_version") or SCHEMA_VERSION
-        ledger["privacy_sanitized"] = True
-        rules = recalculate_rules(cases, rules, stamp)
-        periodic = update_periodic_summaries(periodic, cases, stamp, oos_target)
+    if not dry_run and (added or ledger_dirty or active_changed):
         ledger_path.parent.mkdir(parents=True, exist_ok=True)
         (hub_dir / "assets" / "charts").mkdir(parents=True, exist_ok=True)
-        ledger_path.write_text(json.dumps(ledger, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        rules_path.write_text(json.dumps(rules, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        periodic_path.write_text(json.dumps(periodic, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if added or ledger_dirty:
+            if added:
+                cases.sort(key=lambda x: (x.get("date") or "", x.get("case_id") or ""), reverse=True)
+            ledger["cases"] = cases
+            ledger["updated_at_bj"] = stamp
+            ledger["schema_version"] = ledger.get("schema_version") or SCHEMA_VERSION
+            ledger["privacy_sanitized"] = True
+            dump_json(ledger_path, ledger)
+            if added:
+                rules = recalculate_rules(cases, rules, stamp)
+                periodic = update_periodic_summaries(periodic, cases, stamp, oos_target)
+                dump_json(rules_path, rules)
+                dump_json(periodic_path, periodic)
+        if active_changed:
+            dump_json(active_path, next_active)
         report["wrote"] = True
         report["total_cases"] = len(cases)
         report["official_oos"] = sum(1 for c in cases if c.get("ledger_type") == LEDGER_TYPE)
+
+    if not dry_run:
+        active_now = _load_json(active_path, next_active if active_path.exists() else empty_active(now))
+        ledger_now = _load_json(ledger_path, ledger)
+        removed = cleanup_orphan_active_charts(hub_dir, active_now, ledger_now)
+        if removed:
+            report["wrote"] = True
+            report["removed_orphan_charts"] = removed
 
     state_bytes_after = state_path.read_bytes() if state_path.exists() else b""
     if state_bytes_after != state_bytes_before:
@@ -919,7 +1862,7 @@ def sync_review_hub(
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Track A: sync official terminal tickets into hs-review-hub")
+    p = argparse.ArgumentParser(description="Track A + v2.2: sync official tickets and active wall into hs-review-hub")
     p.add_argument("--scanner-root", default=str(Path(__file__).resolve().parents[1]))
     p.add_argument("--hub-dir", required=True, help="Local checkout of JamesKu2023/hs-review-hub")
     p.add_argument("--state-path", default=None)
