@@ -49,9 +49,12 @@ def test_long_three_close_left_is_pushed_with_sizing(monkeypatch):
     left = [c for c in cands if c.get("kind") == "stage_three_close_left"]
     assert left, [c.get("kind") for c in cands]
     c = left[0]
-    assert c.get("_push") is True
     text = c.get("text") or ""
-    assert "只记录不推送" not in text
+    # PR17：该 MORPHO 快照距 fib 1.0 剩余约 16.7% < 20%，按已兑现放弃降级不主推，但仍完整记账。
+    assert c.get("_push") is False
+    assert c.get("already_realized_skip") is True
+    assert c.get("downgrade_reason") == "already_realized_skip"
+    assert "已兑现放弃" in text
     assert "连续三根收盘已在颈线外侧确认" in text
     assert "不提示追价" in text
     assert ("四档综合加仓核算" in text) or ("三档综合加仓核算" in text) or ("仓位核算" in text)

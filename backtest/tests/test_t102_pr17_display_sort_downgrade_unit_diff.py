@@ -1,0 +1,358 @@
+"""PR #17: cluster labels, quality-over-neck sort, already-realized downgrade, unit-diff prices.
+
+三栋 2026-12-22 11:53（t790u）与 12:04（t792u）。Short and long mirrors share the same checks.
+Frozen gates (official stop, RR_MIN=1.0, angle, sizing, five-wave annotate-only) are not changed.
+Tests passing is not a profitability proof.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parents[1]
+ROOT = HERE.parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import cross_exchange_merge as CEM  # noqa: E402
+import neck_proximity_action as NPA  # noqa: E402
+import notify_display_policy as NDP  # noqa: E402
+import scan_health as SH  # noqa: E402
+import stage_tracking_followup as STF  # noqa: E402
+
+STEP = 900_000
+BASE = 1_800_000_000_000
+PIVOT = 200.0
+
+
+def _bar(t, o, h, l, c, v=1000.0):
+    return [t, float(o), float(h), float(l), float(c), float(v)]
+
+
+def _flip_bar(b, p=PIVOT):
+    return [b[0], p - b[1], p - b[3], p - b[2], p - b[4], b[5]]
+
+
+def _short_ticket(**over):
+    d = dict(
+        event_id="evt-t102-s",
+        signal_id="hs|binance|TESTUSDT|15m",
+        exchange="binance",
+        symbol="TESTUSDT",
+        tf="15m",
+        step=STEP,
+        side="short",
+        pattern="hs",
+        t1=BASE - 20 * STEP,
+        y1=100.0,
+        t2=BASE - 10 * STEP,
+        y2=100.0,
+        tb=BASE,
+        rs_t=BASE - 5 * STEP,
+        rs=103.0,
+        stop=106.0,
+        entry=100.0,
+        tp1=94.0,
+        tp2=90.0,
+        delivered_ms=BASE,
+        fib_ext={"1.0": 90.0, "1.272": 88.0, "1.618": 86.0},
+        _disable_ltf_extreme_fetch=True,
+        row={},
+    )
+    d.update(over)
+    return d
+
+
+def _long_ticket(**over):
+    s = _short_ticket()
+    d = dict(
+        s,
+        event_id="evt-t102-l",
+        signal_id="ihs-long|binance|TESTUSDT|15m",
+        side="long",
+        pattern="ihs",
+        y1=PIVOT - 100.0,
+        y2=PIVOT - 100.0,
+        rs=PIVOT - 103.0,
+        rs_low=PIVOT - 103.0,
+        stop=PIVOT - 106.0,
+        entry=PIVOT - 100.0,
+        tp1=PIVOT - 94.0,
+        tp2=PIVOT - 90.0,
+        head_low=PIVOT - 108.0,
+        fib_ext={"1.0": PIVOT - 90.0, "1.272": PIVOT - 88.0, "1.618": PIVOT - 86.0},
+    )
+    d.update(over)
+    return d
+
+
+def _confirm_bars_short(closes):
+    """tb break then three confirming closes. `closes` are the four post-break closes."""
+    rows = [
+        _bar(BASE - 2 * STEP, 102.0, 104.0, 101.0, 102.5),
+        _bar(BASE - 1 * STEP, 102.5, 102.6, 100.2, 100.4),
+        _bar(BASE + 0 * STEP, 100.4, 100.5, closes[0] - 0.2, closes[0]),
+        _bar(BASE + 1 * STEP, closes[0], closes[0] + 0.1, closes[1] - 0.2, closes[1]),
+        _bar(BASE + 2 * STEP, closes[1], closes[1] + 0.1, closes[2] - 0.2, closes[2]),
+        _bar(BASE + 3 * STEP, closes[2], closes[2] + 0.1, closes[3] - 0.2, closes[3]),
+    ]
+    return rows
+
+
+def _ledger(tmp_path, monkeypatch):
+    path = tmp_path / "display_review_ledger.json"
+    monkeypatch.setenv("HS_DISPLAY_REVIEW_LEDGER", str(path))
+    return path
+
+
+# ---------------------------------------------------------------------------
+# 1. Cluster labels
+# ---------------------------------------------------------------------------
+def test_cluster_labels_two_same_side_alts_short_and_long(tmp_path, monkeypatch):
+    path = _ledger(tmp_path, monkeypatch)
+    now = 1_800_000_000_000
+    shorts = [
+        {"symbol": "SOLUSDT", "exchange": "binance", "side": "short", "tf": "15m",
+         "htf_supports_short": False, "text": "SOL 做空", "confirm_close_ms": now},
+        {"symbol": "AVAXUSDT", "exchange": "binance", "side": "short", "tf": "1h",
+         "htf_supports_short": False, "text": "AVAX 做空", "confirm_close_ms": now},
+    ]
+    out_s = NDP.prepare_push_batch(shorts, now_ms=now, path=path)
+    for row in out_s:
+        assert "同批相关簇" in row["text"]
+        assert "本批 2 个同向山寨" in row["text"]
+        assert "SOL" in row["text"] and "AVAX" in row["text"]
+        assert "逆大盘" in row["text"]
+        assert "逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）" in row["text"]
+    longs = [
+        {"symbol": "SOLUSDT", "exchange": "binance", "side": "long", "pattern": "ihs",
+         "signal_id": "ihs-long|binance|SOLUSDT|15m", "tf": "4h",
+         "htf_supports_long": True, "text": "SOL 倒头肩做多", "confirm_close_ms": now},
+        {"symbol": "DOGEUSDT", "exchange": "binance", "side": "long", "pattern": "ihs",
+         "signal_id": "ihs-long|binance|DOGEUSDT|15m", "tf": "15m",
+         "htf_supports_long": True, "text": "DOGE 倒头肩做多", "confirm_close_ms": now},
+    ]
+    out_l = NDP.prepare_push_batch(longs, now_ms=now, path=path)
+    for row in out_l:
+        assert "同批相关簇" in row["text"]
+        assert "顺大盘" in row["text"]
+        assert "封顶 5U" in row["text"]
+    ledger = json.loads(path.read_text(encoding="utf-8"))
+    kinds = [e.get("kind") for e in ledger.get("events") or []]
+    assert kinds.count("cluster_related") >= 4
+
+
+def test_cluster_not_marked_for_single_alt_or_btc_eth(tmp_path, monkeypatch):
+    path = _ledger(tmp_path, monkeypatch)
+    now = 1_800_000_000_000
+    one = NDP.prepare_push_batch(
+        [{"symbol": "SOLUSDT", "side": "short", "text": "SOL", "confirm_close_ms": now}],
+        now_ms=now, path=path,
+    )
+    assert "同批相关簇" not in one[0]["text"]
+    majors = NDP.prepare_push_batch(
+        [
+            {"symbol": "BTCUSDT", "side": "short", "text": "BTC", "confirm_close_ms": now},
+            {"symbol": "ETHUSDT", "side": "short", "text": "ETH", "confirm_close_ms": now},
+        ],
+        now_ms=now, path=path,
+    )
+    assert all("同批相关簇" not in r["text"] for r in majors)
+    mixed = NDP.prepare_push_batch(
+        [
+            {"symbol": "BTCUSDT", "side": "short", "text": "BTC", "confirm_close_ms": now},
+            {"symbol": "SOLUSDT", "side": "short", "text": "SOL", "confirm_close_ms": now},
+        ],
+        now_ms=now, path=path,
+    )
+    assert all("同批相关簇" not in r["text"] for r in mixed)
+
+
+def test_cluster_unknown_market_when_btc_fields_missing(tmp_path, monkeypatch):
+    path = _ledger(tmp_path, monkeypatch)
+    now = 1_800_000_000_000
+    rows = NDP.prepare_push_batch(
+        [
+            {"symbol": "SOLUSDT", "side": "short", "text": "SOL", "confirm_close_ms": now},
+            {"symbol": "LINKUSDT", "side": "short", "text": "LINK", "confirm_close_ms": now},
+        ],
+        now_ms=now, path=path,
+    )
+    assert all("大盘方向未明" in r["text"] for r in rows)
+
+
+# ---------------------------------------------------------------------------
+# 2. Weak pattern caution + quality-over-neck sort
+# ---------------------------------------------------------------------------
+def test_weak_pattern_forces_caution_even_when_neck_ok_short_and_long():
+    bars_s = _confirm_bars_short([99.8, 99.7, 99.8, 99.85])
+    xs = _short_ticket(row={"pattern_quality_tier": "一般"}, pattern_quality_tier="一般")
+    xl = _long_ticket(row={"pattern_quality_tier": "一般"}, pattern_quality_tier="一般")
+    cs = STF.evaluate_ticket(xs, bars_s, BASE - STEP, {})
+    cl = STF.evaluate_ticket(xl, [_flip_bar(b) for b in bars_s], BASE - STEP, {})
+    hint_s = [c for c in cs if c.get("kind") == "stage_first_entry_hint"]
+    hint_l = [c for c in cl if c.get("kind") == "stage_first_entry_hint"]
+    assert hint_s and hint_s[0].get("_push") is True
+    assert hint_l and hint_l[0].get("_push") is True
+    assert "贴颈可入" in hint_s[0]["text"]
+    assert "弱形慎试" in hint_s[0]["text"]
+    assert "贴颈可入" in hint_l[0]["text"]
+    assert "弱形慎试" in hint_l[0]["text"]
+
+
+def test_batch_sort_quality_beats_neck_proximity_short_and_long():
+    strong_left = {
+        "symbol": "SOLUSDT", "side": "short", "pattern_quality_tier": "优质",
+        "neck_action": "left", "score100": 80, "text": "已离开，不追市价",
+    }
+    weak_neck = {
+        "symbol": "AVAXUSDT", "side": "short", "pattern_quality_tier": "一般",
+        "neck_action": "neck_ok", "score100": 90, "text": "贴颈可入",
+    }
+    ordered = NDP.sort_batch([weak_neck, strong_left])
+    assert [r["symbol"] for r in ordered] == ["SOLUSDT", "AVAXUSDT"]
+    strong_left_l = dict(strong_left, side="long", pattern="ihs", symbol="SOLUSDT")
+    weak_neck_l = dict(weak_neck, side="long", pattern="ihs", symbol="AVAXUSDT")
+    ordered_l = NDP.sort_batch([weak_neck_l, strong_left_l])
+    assert [r["symbol"] for r in ordered_l] == ["SOLUSDT", "AVAXUSDT"]
+
+
+# ---------------------------------------------------------------------------
+# 3. Already realized skip
+# ---------------------------------------------------------------------------
+def test_space_exhausted_copy_is_already_realized_and_classify_order_unchanged():
+    assert NPA.classify_break_action(price=91.0, entry=100.0, stop=104.0, fib10=90.0) == "space_exhausted"
+    # still judged before neck proximity
+    # Near the neck AND remaining space <20%: space_exhausted still wins.
+    assert NPA.near_official_entry(99.9, 100.0, 104.0) is True
+    assert NPA.classify_break_action(price=99.9, entry=100.0, stop=104.0, fib10=99.88) == "space_exhausted"
+    line = NPA.action_first_line(
+        action="space_exhausted", side="short", entry=100, stop=104, price=91, tf="15m", wind="顺风",
+    )
+    assert "已兑现放弃" in line
+    assert "空间近尽" not in line
+    long_line = NPA.action_first_line(
+        action="space_exhausted", side="long", entry=100, stop=96, price=109, tf="1h", wind="逆风",
+    )
+    assert "已兑现放弃" in long_line
+
+
+def test_already_realized_downgrades_webhook_but_keeps_ledger_short_and_long(tmp_path, monkeypatch):
+    path = _ledger(tmp_path, monkeypatch)
+    # remaining to fib 90 from 91 is 1 / 10 = 10% < 20%; still above fib so not silent-void
+    bars_s = _confirm_bars_short([91.8, 91.5, 91.2, 91.0])
+    ts_s, ts_l = {}, {}
+    cs = STF.evaluate_ticket(_short_ticket(), bars_s, BASE - STEP, ts_s)
+    cl = STF.evaluate_ticket(_long_ticket(), [_flip_bar(b) for b in bars_s], BASE - STEP, ts_l)
+    left_s = [c for c in cs if c.get("kind") == "stage_three_close_left"]
+    left_l = [c for c in cl if c.get("kind") == "stage_three_close_left"]
+    assert left_s, [c.get("kind") for c in cs]
+    assert left_l, [c.get("kind") for c in cl]
+    assert left_s[0].get("_push") is False
+    assert left_l[0].get("_push") is False
+    assert left_s[0].get("already_realized_skip") is True
+    assert left_l[0].get("already_realized_skip") is True
+    assert left_s[0].get("downgrade_reason") == "already_realized_skip"
+    assert "已兑现放弃" in left_s[0]["text"]
+    assert "已兑现放弃" in left_l[0]["text"]
+    assert "空间近尽" not in left_s[0]["text"]
+    ledger = json.loads(path.read_text(encoding="utf-8"))
+    realized = [e for e in ledger.get("events") or [] if e.get("kind") == "already_realized_skip"]
+    assert len(realized) >= 2
+    assert all(e.get("downgrade_reason") == "already_realized_skip" for e in realized)
+    assert all("已兑现放弃" in str(e.get("downgrade_reason_cn") or e.get("text") or "") for e in realized)
+
+
+# ---------------------------------------------------------------------------
+# 4. Cross-exchange unit difference
+# ---------------------------------------------------------------------------
+def test_unit_diff_1000shib_and_pepe_lists_both_venues_and_keeps_tiny_decimals():
+    bn = {
+        "exchange": "binance", "symbol": "1000SHIBUSDT", "timeframe": "15m", "side": "short",
+        "break_vol_ratio": 1.8, "current": 0.00751, "entry": 0.00751, "official_entry": 0.00751,
+        "stop": 0.00790, "tp1": 0.00710, "target_1h": 0.00710,
+    }
+    ok = {
+        "exchange": "okx", "symbol": "SHIB-USDT-SWAP", "timeframe": "15m", "side": "short",
+        "break_vol_ratio": 1.2, "current": 0.00000751, "entry": 0.00000751, "official_entry": 0.00000751,
+        "stop": 0.00000790, "tp1": 0.00000710, "target_1h": 0.00000710,
+    }
+    merged = CEM.merge_same_coin([bn, ok])
+    assert len(merged) == 1
+    blob = "\n".join(merged[0]["cross_exchange_lines"])
+    assert "计价单位差异" in blob
+    assert "1000" in blob
+    assert "币安" in blob and "欧易" in blob
+    assert "官方入场" in blob and "官方止损" in blob and "TP1" in blob
+    assert "0.00000751" in blob
+    assert "官方止损 0.0000079" in blob
+    assert "TP1 0.0000071" in blob
+    assert CEM.fmt_px(0.00000751) == "0.00000751"
+    assert CEM.fmt_px(0.00000751) != "0.0000"
+    pepe_bn = dict(bn, symbol="1000PEPEUSDT", current=0.01234, entry=0.01234, official_entry=0.01234,
+                   stop=0.01300, tp1=0.01100, target_1h=0.01100)
+    pepe_ok = dict(ok, symbol="PEPE-USDT-SWAP", current=0.00001234, entry=0.00001234,
+                   official_entry=0.00001234, stop=0.00001300, tp1=0.00001100, target_1h=0.00001100)
+    merged_p = CEM.merge_same_coin([pepe_bn, pepe_ok])
+    blob_p = "\n".join(merged_p[0]["cross_exchange_lines"])
+    assert "计价单位差异" in blob_p
+    assert "0.00001234" in blob_p
+    # long mirror
+    merged_l = CEM.merge_same_coin([dict(bn, side="long"), dict(ok, side="long")])
+    assert "计价单位差异" in "\n".join(merged_l[0]["cross_exchange_lines"])
+
+
+def test_same_unit_merge_keeps_compact_comparison_line():
+    bn = {"exchange": "binance", "symbol": "VVVUSDT", "timeframe": "15m", "side": "short",
+          "break_vol_ratio": 1.2, "current": 3.8, "entry": 3.9, "stop": 4.1}
+    ok = {"exchange": "okx", "symbol": "VVV-USDT-SWAP", "timeframe": "15m", "side": "short",
+          "break_vol_ratio": 2.4, "current": 3.81, "entry": 3.91, "stop": 4.11}
+    merged = CEM.merge_same_coin([bn, ok])
+    assert len(merged) == 1
+    line = merged[0]["cross_exchange_lines"][0]
+    assert line.startswith("对照 ")
+    assert "计价单位差异" not in line
+    assert merged[0].get("cross_exchange_unit_diff") is not True
+
+
+# ---------------------------------------------------------------------------
+# 5. first_break_prep must not roll back after valid-break confirmation
+# ---------------------------------------------------------------------------
+def test_first_break_prep_skipped_after_valid_break_confirmed(tmp_path, monkeypatch):
+    import scan_runner as SR
+
+    state_path = tmp_path / "stage_tracking_followup_state.json"
+    monkeypatch.setenv("HS_STAGE_TRACKING_STATE", str(state_path))
+    eid = "evt-doge-confirmed"
+    state_path.write_text(json.dumps({
+        "tickets": {eid: {"first_entry_hinted": True, "valid_break_confirmed": True}},
+        "delivered_tickets": {eid: {
+            "event_id": eid, "exchange": "binance", "symbol": "DOGEUSDT",
+            "tf": "15m", "side": "long", "pattern": "ihs",
+            "signal_id": "ihs-long|binance|DOGEUSDT|15m",
+        }},
+        "emitted": {},
+    }), encoding="utf-8")
+    posts = []
+    monkeypatch.setattr(SR, "post_webhook", lambda payload, styles=None: posts.append(payload) or (200, "bearer", "ok"))
+    row = {
+        "exchange": "binance", "symbol": "DOGEUSDT", "timeframe": "15m", "side": "long",
+        "pattern": "ihs", "signal_id": "ihs-long|binance|DOGEUSDT|15m",
+        "neck": 0.12, "official_entry": 0.12, "stop": 0.11, "target_1h": 0.14, "rr": 1.5,
+    }
+    assert NDP.row_already_valid_break(row) is True
+    assert SR._post_15m_first_break_prep([row]) is True
+    assert posts == []
+    # unconfirmed ticket still sends
+    fresh = dict(row, symbol="AAAUSDT", signal_id="hs|binance|AAAUSDT|15m", side="short", pattern="hs")
+    assert SR._post_15m_first_break_prep([fresh]) is True
+    assert posts and posts[0].get("kind") == "first_break_prep"
+
+
+def test_frozen_redlines_untouched():
+    assert SH.SCAN_SEC_15M_MAX == 180.0
+    scan_yml = (ROOT / ".github/workflows/scan.yml").read_text(encoding="utf-8")
+    assert 'HS_PUSH_DISABLED: "1"' in scan_yml
+    assert float(__import__("same_hr_ls").RR_MIN) == 1.0

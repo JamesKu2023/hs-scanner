@@ -2590,6 +2590,13 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None) -> bool:
     import first_break_prep as FBP
     import cross_exchange_merge as CEM
     ready = []
+    skipped_confirmed = 0
+    try:
+        import notify_display_policy as NDP
+        stage_state = NDP.load_stage_tracking_state()
+    except Exception:
+        NDP = None  # type: ignore
+        stage_state = {}
     for s in rows or []:
         if not isinstance(s, dict):
             continue
@@ -2597,10 +2604,22 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None) -> bool:
         row.setdefault("timeframe", row.get("tf") or "15m")
         if not FBP.is_15m(row):
             continue
+        # PR17：已确认有效突破的票严禁倒流补发 first_break_prep。
+        if NDP is not None and NDP.row_already_valid_break(row, stage_state):
+            skipped_confirmed += 1
+            if log:
+                log(f"15m first-break prep skip already-confirmed {row.get('exchange')} {row.get('symbol')}")
+            continue
         ready.append(row)
     if not ready:
-        return False
+        return bool(skipped_confirmed)
     merged = CEM.merge_same_coin(ready)
+    if NDP is not None:
+        try:
+            merged = NDP.prepare_push_batch(merged, record=True)
+        except Exception as _disp_ex:
+            if log:
+                log(f"15m first-break prep display-policy skip: {type(_disp_ex).__name__}: {_disp_ex}")
     all_sent = True
     for row in merged:
         payload = FBP.build_prep_payload(row)

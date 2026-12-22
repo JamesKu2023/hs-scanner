@@ -1889,6 +1889,8 @@ def _record_only_left_keys_for_ticket(state: dict, event_id: str) -> list[str]:
             continue
         if k in MANUALLY_BACKFILLED_STAGE_KEYS:
             continue
+        if v.get("already_realized_skip") or v.get("downgrade_reason") == "already_realized_skip":
+            continue
         owner = v.get("source_event_id")
         if owner is not None:
             if str(owner) == str(event_id):
@@ -1940,6 +1942,9 @@ def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None 
             and not prev.get("promoted_from_record_only")
             and str(cand.get("kind") or prev.get("kind") or "") not in STALE_RECORD_ONLY_KINDS
             and key not in MANUALLY_BACKFILLED_STAGE_KEYS
+            and not prev.get("already_realized_skip")
+            and prev.get("downgrade_reason") != "already_realized_skip"
+            and not cand.get("already_realized_skip")
         ):
             promote_record_only = True
         else:
@@ -1959,10 +1964,18 @@ def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None 
         "night": cand.get("night_signal"), "push": do_push,
         **(meta_extra or {}),
     }
+    if cand.get("already_realized_skip"):
+        meta["already_realized_skip"] = True
+        meta["downgrade_reason"] = cand.get("downgrade_reason") or "already_realized_skip"
+        meta["downgrade_reason_cn"] = cand.get("downgrade_reason_cn") or "已兑现放弃"
     state["emitted"][key] = {
         "at": report["run_at"], "path": str(out_path), "kind": cand.get("kind"),
         "push": do_push,
     }
+    if cand.get("already_realized_skip"):
+        state["emitted"][key]["already_realized_skip"] = True
+        state["emitted"][key]["downgrade_reason"] = cand.get("downgrade_reason") or "already_realized_skip"
+        state["emitted"][key]["downgrade_reason_cn"] = cand.get("downgrade_reason_cn") or "已兑现放弃"
     if do_push and dkey:
         sent_dedup[dkey] = {
             "at": report["run_at"], "key": key, "kind": cand.get("kind"), "push": True,
@@ -3374,21 +3387,31 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             )
             _left_stage = "第一次入场条件成立但已离开颈线，不追"
             _left_sit = f"{tf_lbl}在颈下站稳，但已离开颈线，不追"
-            if three.get("neck_action") == "space_exhausted":
+            _realized = three.get("neck_action") == "space_exhausted"
+            if _realized:
                 body = body.replace(
                     "已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤。",
-                    "空间近尽，慎挂/放弃。",
+                    "已兑现放弃。",
                 )
-                _left_stage = "空间近尽，慎挂/放弃"
-                _left_sit = "距 fib 1.0 剩余空间不足 20%，慎挂或放弃"
+                _left_stage = "已兑现放弃"
+                _left_sit = "距 fib 1.0 剩余空间不足 20%，已兑现放弃，降级不主推"
             cand_left = build_stage_candidate(
                 kind="stage_three_close_left", x=x_sz_l,
                 stage=_left_stage,
                 entry_hint="尚未提示第一次入场",
                 situation=_left_sit,
                 body=body, confirm_close_ms=three["complete_close_ms"],
-                extra_key=three["complete_bar"], push=True, stage_cash="15",
+                extra_key=three["complete_bar"], push=(not _realized), stage_cash="15",
             )
+            if _realized:
+                try:
+                    import notify_display_policy as _NDP
+                    _NDP.mark_already_realized(cand_left)
+                    _NDP.record_already_realized(cand_left)
+                except Exception:
+                    cand_left["_push"] = False
+                    cand_left["already_realized_skip"] = True
+                    cand_left["downgrade_reason"] = "already_realized_skip"
             try:
                 import neck_proximity_action as _NPA
                 _wind = _NPA.wind_label(x.get("row") if isinstance(x.get("row"), dict) else x, "short")
@@ -4563,6 +4586,9 @@ _LONG_PHRASES = [
     ("已离开，不追市价", "已离开，不追市价"),
     ("贴颈可入", "贴颈可入"),
     ("空间近尽，慎挂/放弃", "空间近尽，慎挂/放弃"),
+    ("已兑现放弃", "已兑现放弃"),
+    ("弱形慎试", "弱形慎试"),
+    ("同批相关簇", "同批相关簇"),
     ("首次回踩入场时机", "首次回踩入场时机"),
     ("RSI高位回落", "RSI低位回升"),
     ("RSI显著回落", "RSI显著回升"),
@@ -6177,6 +6203,18 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
                 continue
         filtered.append(c)
     filtered = _filter_pre_entry_noise(ticket_state, filtered)
+    try:
+        import notify_display_policy as _NDP
+        _row = x.get("row") if isinstance(x.get("row"), dict) else {}
+        for _c in filtered:
+            if not isinstance(_c, dict):
+                continue
+            for _k in ("pattern_quality_tier", "score100_pattern", "score100", "score100_total"):
+                if _c.get(_k) is None:
+                    _c[_k] = x.get(_k) if x.get(_k) is not None else _row.get(_k)
+            _NDP.apply_weak_label(_c)
+    except Exception:
+        pass
     step_ms = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
     cands = order_and_dedup_stage_candidates(filtered, ticket_id=str(x.get("event_id") or ""), step_ms=step_ms)
     _extra_annotate = [
@@ -6253,7 +6291,12 @@ def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list
         primary = CEM.pick_primary(items)
         others = [r for r in items if r.get("_wake_key") != primary.get("_wake_key")]
         cand = primary["_cand"]
-        lines = [CEM.comparison_line(r) for r in others]
+        unit_lines = []
+        try:
+            unit_lines = CEM.unit_diff_lines(primary, others)
+        except Exception:
+            unit_lines = []
+        lines = unit_lines or [CEM.comparison_line(r) for r in others]
         if lines:
             cand["text"] = str(cand.get("text") or "").rstrip() + "\n" + "\n".join(lines)
             if cand.get("signals"):
@@ -6283,6 +6326,50 @@ def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list
     # Preserve original order.
     keep_set = set(keep)
     return [k for k in wake_queue if k in keep_set]
+
+
+def _prepare_wake_batch(state: dict, wake_queue: list, log=None) -> list:
+    """Label clusters / weak patterns and sort the pending webhook batch.
+
+    Quality ranks above neck proximity. Does not change hard-gate pass/fail.
+    """
+    if not wake_queue:
+        return wake_queue
+    try:
+        import notify_display_policy as NDP
+    except Exception:
+        return wake_queue
+    loaded = []
+    passthrough = []
+    for k in wake_queue:
+        ent = state.get("emitted", {}).get(k) or {}
+        path = Path(ent.get("path") or "")
+        if not path.exists():
+            passthrough.append(k)
+            continue
+        try:
+            cand = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            passthrough.append(k)
+            continue
+        if not isinstance(cand, dict):
+            passthrough.append(k)
+            continue
+        cand["_wake_key"] = k
+        loaded.append(cand)
+    if not loaded:
+        return wake_queue
+    prepared = NDP.prepare_push_batch(loaded, record=True)
+    key_order = [c.get("_wake_key") for c in prepared if c.get("_wake_key")]
+    for cand in prepared:
+        k = cand.get("_wake_key")
+        cand.pop("_wake_key", None)
+        path = Path((state.get("emitted", {}).get(k) or {}).get("path") or "")
+        if path:
+            _atomic_write(path, cand)
+    if log:
+        log(f"display-policy batch n={len(prepared)} cluster={sum(1 for c in prepared if c.get('cluster_related'))}")
+    return passthrough + [k for k in key_order if k]
 
 
 def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = False,
@@ -6433,6 +6520,21 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             cands = _FZA.annotate_candidates(x, bars, cands)
         except Exception as ex:
             report["errors"].append({"event_id": tid, "error": f"freeze_annotations:{type(ex).__name__}:{ex}"[:160]})
+        try:  # PR17：弱形态即使贴颈可入也强制标「弱形慎试」，只改展示不改硬门
+            import notify_display_policy as _NDP
+            _row = x.get("row") if isinstance(x.get("row"), dict) else {}
+            for _c in cands:
+                if not isinstance(_c, dict):
+                    continue
+                for _k in (
+                    "pattern_quality_tier", "score100_pattern", "score100", "score100_total",
+                    "htf_supports_short", "htf_supports_long", "btc_wind", "btc_line",
+                ):
+                    if _c.get(_k) is None:
+                        _c[_k] = x.get(_k) if x.get(_k) is not None else _row.get(_k)
+                _NDP.apply_weak_label(_c)
+        except Exception as ex:
+            report["errors"].append({"event_id": tid, "error": f"weak_label:{type(ex).__name__}:{ex}"[:160]})
         try:  # T-84/T-93：阶段通知附图——精简 chart_spec 放 signal 最前并动态刷新 last_open_ms
             x["_eval_bars"] = bars
             attach_stage_chart_spec(x, cands)
@@ -6466,6 +6568,7 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             if ent.get("notification_id") and not ent.get("wake_attempted") and ent.get("push", True) and k not in wake_queue:
                 wake_queue.append(k)
         wake_queue = _merge_cross_exchange_wakes(state, wake_queue, _log)
+        wake_queue = _prepare_wake_batch(state, wake_queue, _log)
         if wake_queue:
             try:
                 fn = post_fn or _default_post_fn()

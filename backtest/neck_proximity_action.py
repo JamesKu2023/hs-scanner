@@ -1,4 +1,4 @@
-"""Valid-break action line: 贴颈可入 / 已离开挂回踩 / 空间近尽.
+"""Valid-break action line: 贴颈可入 / 已离开挂回踩 / 已兑现放弃.
 
 Mirror-safe. Short and long use the same absolute-distance tests.
 Does not change official stop, RR_MIN, or the silent fib-1.0 void.
@@ -109,8 +109,8 @@ def action_first_line(
         )
     if action == "space_exhausted":
         return (
-            f"{wind}｜空间近尽，慎挂/放弃｜官方入场 {en_s}｜"
-            f"现价/收盘 {px_s}｜先触 fib 1.0 或超时即撤"
+            f"{wind}｜已兑现放弃｜官方入场 {en_s}｜"
+            f"现价/收盘 {px_s}｜距 fib 1.0 剩余空间不足 20%，降级不主推"
         )
     return (
         f"{wind}｜已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤｜"
