@@ -3532,6 +3532,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|9e57a5a29e86f0985eec1b69": {
+   "at": "2026-12-23T00:54:07+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_9e57a5a29e86f0985eec1b69.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-f2a99824b3cbff51f30624aeb6614cd769800efea3682c6567fea3ed2914464c",
+   "notification_id": "notification-15509ea75a0cfb0469c70891722fb13e",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-23T00:54:13+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -5302,7 +5315,8 @@
     }
    },
    "rs_intrabar_pierce_bars": [
-    "1797957600000"
+    "1797957600000",
+    "1797958200000"
    ],
    "t85_rs_reject_emitted": true,
    "t85_rs_reject_bar": "12-23 00:40"
@@ -8244,6 +8258,12 @@
    "key": "stage|stage_reclaim_early_exit|5cb604ada996461a42583e70",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|binance|ONDOUSDT|15m|long|1797898500000|1797935400000|1797919200000|stage_rs_intrabar_pierce_alert|1797957552244": {
+   "at": "2026-12-23T00:54:07+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|9e57a5a29e86f0985eec1b69",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -8283,6 +8303,14 @@
     "tf": "15m",
     "ts_ms": 1797957900000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "ONDOUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1797958452244,
+    "kind": "stage_rs_intrabar_pierce_alert"
    }
   ]
  },
@@ -8319,6 +8347,14 @@
    "tf": "15m",
    "ts_ms": 1797957900000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "ONDOUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1797958452244,
+   "kind": "stage_rs_intrabar_pierce_alert"
   }
  ]
 }
