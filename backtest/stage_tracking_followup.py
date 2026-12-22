@@ -5302,6 +5302,8 @@ HTF_TICKET_DISPLAY_KEYS = (
     "htf_ema_bias", "htf_align_state", "htf_align_text", "htf_align_tf",
     "btc_wind", "btc_line",
     "htf_trend_bullish", "htf_trend_note",
+    "htf_strict_yellow", "htf_strict_yellow_text",
+    "strict_gate", "strict_mode",
 )
 COUNTERTREND_MARK = "逆势警示"
 
@@ -5400,6 +5402,11 @@ def countertrend_warning_line(x: dict | None) -> str | None:
                 regime = None
             if regime == "逆大盘":
                 bits.append("逆大盘")
+        yellow = _ticket_lookup(x, "htf_strict_yellow_text")
+        if yellow:
+            bits.append(str(yellow))
+        elif _ticket_lookup(x, "htf_strict_yellow") is True:
+            bits.append("黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）")
         if not bits:
             return None
         return f"⚠️ {COUNTERTREND_MARK}：" + "；".join(bits) + "（只提醒，不拦单）"

@@ -841,6 +841,11 @@ def summarize(sig: dict) -> dict:
         ),
         "btc_wind": sig.get("btc_wind"),
         "btc_line": sig.get("btc_line"),
+        "htf_strict_yellow": sig.get("htf_strict_yellow"),
+        "htf_strict_yellow_text": sig.get("htf_strict_yellow_text"),
+        "strict_gate": sig.get("strict_gate"),
+        "strict_mode": sig.get("strict_mode"),
+        "htf_strict_blocked": sig.get("htf_strict_blocked"),
     }
     # T-76：100 分评分带进 webhook signals（只展示，不作通知门）。行上没有评分时不加键，保持原样。
     for _k in ("score100", "score100_total", "score100_summary_line", "score100_pattern",

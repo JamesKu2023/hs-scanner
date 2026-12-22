@@ -390,6 +390,25 @@ def live_nested(symbol: str, tf: str, df, df_up, rows: list[dict], events: list[
         if row.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES and not NSP.may_enter_neck_break_notify_review(row):
             done.add(key)
             continue
+        if row.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES:
+            try:
+                import htf_strict_gate as HSG
+                HSG.attach_htf_strict_gate(
+                    row, side="short", tf=tf, asof_ts=_ts_htf, df_direct=df_up,
+                    direct_bar_delta=_up_delta, allow_fetch=True,
+                )
+                if HSG.htf_strict_notify_blocked(row) or not NSP.may_enter_neck_break_notify_review(row):
+                    done.add(key)
+                    continue
+            except Exception:
+                try:
+                    import htf_strict_gate as _HSG
+                    if _HSG.resolve_strict_mode() == "enforce":
+                        done.add(key)
+                        continue
+                except Exception:
+                    done.add(key)
+                    continue
         out.append(row); done.add(key)
     heads_entry = {r["H"] for r in out if r["status"] == HT.STATUS_ENTRY}
     heads_retest = {r["H"] for r in out if r["status"] == HT.STATUS_RETEST}

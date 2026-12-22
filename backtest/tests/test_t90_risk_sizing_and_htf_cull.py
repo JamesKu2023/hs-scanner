@@ -404,7 +404,17 @@ def test_scan_htf_live_rows_applies_cull_decision_filter():
          mock.patch.object(scan_htf.NSP, "may_enter_neck_break_notify_review", return_value=True), \
          mock.patch.object(scan_htf.S6, "attach_pattern_quality", return_value=None), \
          mock.patch.object(PCS, "attach_cull_and_score100", side_effect=fake_attach_cull) as m_cull:
-        res = scan_htf.live_rows("TESTUSDT", "1h", df, None, events=[ev_keep, ev_cull], nested=False)
+        # Direct 4H must be present and short-aligned so scheme-B enforce does not
+        # fail-close this cull-only fixture before attach_cull_and_score100 runs.
+        n_up = 80
+        up_i = np.arange(n_up)
+        up_close = 220.0 - 1.2 * up_i.astype(float)
+        df_up = pd.DataFrame({
+            "dt": pd.date_range("2026-11-20", periods=n_up, freq="4h", tz="UTC"),
+            "open": up_close + 0.4, "high": up_close + 0.8, "low": up_close - 0.8,
+            "close": up_close, "volume": np.full(n_up, 1000.0),
+        })
+        res = scan_htf.live_rows("TESTUSDT", "1h", df, df_up, events=[ev_keep, ev_cull], nested=False)
 
     assert m_cull.call_count == 2
     assert len(res) == 1

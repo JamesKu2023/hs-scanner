@@ -2757,6 +2757,26 @@ def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestam
             # Observe annotation must not resurrect a vetoed row (keep the veto, do not resend).
             if r.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES and not NSP.may_enter_neck_break_notify_review(r):
                 continue
+            # PR #24 方案 B：仅对已过初筛的候选评估直属 1H + 按需背景 4H/1D/BTC。
+            if r.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES:
+                try:
+                    import htf_strict_gate as HSG
+                    HSG.attach_htf_strict_gate(
+                        r, side="short", tf="15m", asof_ts=now, df_direct=df1,
+                        direct_bar_delta=BAR_1H, allow_fetch=True,
+                    )
+                    if HSG.htf_strict_notify_blocked(r):
+                        continue
+                    if not NSP.may_enter_neck_break_notify_review(r):
+                        continue
+                except Exception as e:  # noqa: BLE001
+                    print(f"  htf strict gate skipped: {type(e).__name__} {e}", flush=True)
+                    try:
+                        import htf_strict_gate as _HSG
+                        if _HSG.resolve_strict_mode() == "enforce":
+                            continue
+                    except Exception:
+                        continue
             rows.append(r)
     entry_heads = {r["H"] for r in rows if r["status"] == "可入场"}
     return [r for r in rows if r["status"] == "可入场" or r["H"] not in entry_heads]
@@ -2937,7 +2957,8 @@ def fetch_okx(sym: str, interval: str, limit: int) -> pd.DataFrame:
             KC.note_error(f"scan_15m.fetch_okx {sym} {interval}", e)
         except Exception:
             print(f"  kline_cache error scan_15m.fetch_okx {sym} {interval}: {type(e).__name__}: {e}", flush=True)
-        return okx_market.fetch_okx_klines(sym, "1H" if interval == "1h" else interval, limit)
+        okx_bar = {"1h": "1H", "4h": "4H", "1d": "1Dutc", "1D": "1Dutc"}.get(interval, interval)
+        return okx_market.fetch_okx_klines(sym, okx_bar, limit)
 
 
 OKX_MAX_CONSEC_FAIL = 5  # e.g. OKX down: stop hammering it this slot
@@ -2964,6 +2985,12 @@ def main() -> int:
     now = now_utc()
     rows: list[dict] = []
     bars_cache: dict = {}
+    try:
+        import htf_strict_gate as HSG
+        HSG.reset_round_cache()
+        HSG.prefetch_btc_background(EXCHANGE_BINANCE, allow_fetch=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"  htf strict BTC prefetch skip: {type(e).__name__}: {e}", flush=True)
     newest, b_ok, b_fail = run_exchange(EXCHANGE_BINANCE, symbols, fetch_klines, now, rows, bars_cache=bars_cache)
     t_binance = time.monotonic() - t_start
 
@@ -2976,6 +3003,11 @@ def main() -> int:
         if not okx_syms:
             raise okx_market.OkxError("okx pool unavailable")
         print(f"pool okx {len(okx_syms)} symbols", flush=True)
+        try:
+            import htf_strict_gate as HSG
+            HSG.prefetch_btc_background(EXCHANGE_OKX, allow_fetch=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"  htf strict BTC prefetch skip okx: {type(e).__name__}: {e}", flush=True)
         consec = {"n": 0}
 
         def guarded_fetch(sym, interval, limit):

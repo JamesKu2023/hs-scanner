@@ -253,6 +253,9 @@ def may_enter_neck_break_notify_review(row, band=None) -> bool:
     # （头跨度失败不再写入 structure blocks；见 five_wave_notify_gate.evaluate_row）
     if not FWG.structure_gate_passes(row):
         return False
+    # PR #24 方案 B：仅当 enforce 已写入 htf_strict_blocked 时硬拦；缺字段不改变既有红线。
+    if row.get("htf_strict_blocked") is True:
+        return False
     return True
 
 
