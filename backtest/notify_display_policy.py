@@ -649,12 +649,32 @@ def load_stage_tracking_state() -> dict:
     return {}
 
 
+def _committed_state_path() -> Path:
+    return (HERE.parent / "state" / "stage_tracking" / "stage_tracking_followup_state.json").resolve()
+
+
+def _writable_stage_state_path(path: Path | None = None) -> Path | None:
+    """Runtime / explicit override only. Never rewrite the committed state/ snapshot."""
+    if path is not None:
+        p = Path(path)
+    elif os.environ.get("HS_STAGE_TRACKING_STATE"):
+        p = Path(os.environ["HS_STAGE_TRACKING_STATE"])
+    else:
+        p = HERE / "notify_runtime" / "stage_tracking_followup_state.json"
+    try:
+        if p.resolve() == _committed_state_path():
+            return None
+    except Exception:
+        return None
+    return p
+
+
 def save_stage_tracking_state(state: dict, path: Path | None = None) -> None:
-    p = path or _LOADED_STATE_PATH
-    if p is None:
-        paths = _stage_state_paths()
-        p = paths[0] if paths else None
+    p = _writable_stage_state_path(path)
     if p is None or not isinstance(state, dict):
+        return
+    # Unit tests must not persist into the process runtime unless they opt in.
+    if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("HS_STAGE_TRACKING_STATE") and path is None:
         return
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(p.suffix + ".tmp")

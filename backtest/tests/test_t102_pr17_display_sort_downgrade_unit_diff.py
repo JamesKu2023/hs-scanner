@@ -572,6 +572,21 @@ def test_already_realized_summary_does_not_suggest_first_entry(tmp_path, monkeyp
         assert "建议第一次入场" not in head
 
 
+def test_persist_review_never_rewrites_committed_state_snapshot(tmp_path, monkeypatch):
+    committed = ROOT / "state" / "stage_tracking" / "stage_tracking_followup_state.json"
+    before = committed.read_bytes()
+    monkeypatch.delenv("HS_STAGE_TRACKING_STATE", raising=False)
+    monkeypatch.delenv("HS_DISPLAY_REVIEW_LEDGER", raising=False)
+    NDP.bind_stage_state(None)
+    NDP.persist_review({
+        "events": [{"kind": "already_realized_skip", "at_ms": 1, "symbol": "SOLUSDT"}],
+        "recent_signals": [{"symbol": "SOLUSDT", "side": "short", "ts_ms": 1}],
+    })
+    NDP.save_stage_tracking_state({"tickets": {}, "display_review": {"events": []}})
+    assert committed.read_bytes() == before
+    assert "evt-c77e63e316617709ee141ead39d98c1d1afebe96c339340066fdc35b5c7f9710" in committed.read_text(encoding="utf-8")
+
+
 def test_frozen_redlines_untouched():
     assert SH.SCAN_SEC_15M_MAX == 180.0
     scan_yml = (ROOT / ".github/workflows/scan.yml").read_text(encoding="utf-8")
