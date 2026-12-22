@@ -3077,6 +3077,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|748f4d81ac61f30cd71ffffd": {
+   "at": "2026-12-22T17:40:40+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_748f4d81ac61f30cd71ffffd.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-ef3111ea3d170cc8d41cb58304a2ebf26a171d0248e1b45be9827ba98d9e53dd",
+   "notification_id": "notification-359860459ab16b91fb31cb2b477e024b",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T17:40:45+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -4719,12 +4732,13 @@
    ],
    "t90_reclaim_warn_keys": [
     "ltf_single_close_beyond_reclaim|1797930900000",
-    "ltf_wick_pierce_reclaim|1797931800000"
+    "ltf_wick_pierce_reclaim|1797931800000",
+    "ltf_wick_pierce_reclaim|1797932100000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1797930900000,
-    "last_severity": 2,
-    "last_rule": "ltf_single_close_beyond_reclaim",
+    "last_bar_ms": 1797932100000,
+    "last_severity": 1,
+    "last_rule": "ltf_wick_pierce_reclaim",
     "last_vol_expand": false
    },
    "retest_started": true,
@@ -7307,6 +7321,12 @@
    "key": "stage|stage_reclaim_early_exit|22c310c1ba4ba27530a1086e",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "binance|CYSUSDT|15m|short||1797928200000|1797926400000|stage_reclaim_warn_no_add|1797932100000": {
+   "at": "2026-12-22T17:40:40+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|748f4d81ac61f30cd71ffffd",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -7354,6 +7374,14 @@
     "tf": "15m",
     "ts_ms": 1797931800000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "CYSUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "15m",
+    "ts_ms": 1797932400000,
+    "kind": "stage_reclaim_warn_no_add"
    }
   ]
  },
@@ -7398,6 +7426,14 @@
    "tf": "15m",
    "ts_ms": 1797931800000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "CYSUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "tf": "15m",
+   "ts_ms": 1797932400000,
+   "kind": "stage_reclaim_warn_no_add"
   }
  ]
 }
