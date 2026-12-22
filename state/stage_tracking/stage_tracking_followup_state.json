@@ -1666,6 +1666,30 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_first_entry_hint|5b0f20af7a003744297ccd71": {
+   "at": "2026-12-22T12:02:42+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_first_entry_hint_5b0f20af7a003744297ccd71.json",
+   "kind": "stage_first_entry_hint",
+   "push": true,
+   "source_event_id": "evt-832b5eafcd297e98a0f659cc34a774a4a4f32f28444775eb398b4963316c38ba",
+   "notification_id": "notification-d3e17f640addafdb311a74f44dc37cd0",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:02:59+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_first_entry_hint|e27f0f14b298402d0c3c7df5": {
+   "at": "2026-12-22T12:02:42+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_first_entry_hint_e27f0f14b298402d0c3c7df5.json",
+   "kind": "stage_first_entry_hint",
+   "push": false,
+   "source_event_id": "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226",
+   "notification_id": "notification-b3267c125a56e6845362d1e28bef49cf",
+   "cross_exchange_merged_into": "stage|stage_first_entry_hint|5b0f20af7a003744297ccd71",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
   }
  },
  "tickets": {
@@ -2811,6 +2835,76 @@
    "closed_at_ms": 1797907500000,
    "t57b_stages": {},
    "terminal_at": "2026-12-22T11:02:22+08:00"
+  },
+  "evt-832b5eafcd297e98a0f659cc34a774a4a4f32f28444775eb398b4963316c38ba": {
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1797911100000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 0.047150000000000025,
+    "wave1_extreme": 0.048130000000000006,
+    "entry_618": 0.04752435999999993,
+    "entry_50": 0.04764000000000013,
+    "_unmirrored": true
+   },
+   "first_entry_hinted": true,
+   "first_entry_bar": "12-22 11:30",
+   "first_entry_close_ms": 1797911100000,
+   "post_neck_extreme": 0.048170000000000046,
+   "post_neck_extreme_bar": "12-22 11:45",
+   "retest_final": "窗口内未回攻颈线",
+   "hv_warn_bars": [],
+   "t57b_stages": {
+    "15": {
+     "price": 0.04802,
+     "confirm_close_ms": 1797911100000,
+     "stop": 0.04704357142857143,
+     "locked": "30",
+     "size": "9633"
+    },
+    "1": {
+     "price": 0.04802,
+     "confirm_close_ms": 1797911100000,
+     "stop": 0.04704357142857143,
+     "locked": "30",
+     "size": "9633"
+    }
+   }
+  },
+  "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226": {
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1797911100000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 0.047150000000000025,
+    "wave1_extreme": 0.048130000000000006,
+    "entry_618": 0.04752435999999993,
+    "entry_50": 0.047639999999999905,
+    "_unmirrored": true
+   },
+   "first_entry_hinted": true,
+   "first_entry_bar": "12-22 11:30",
+   "first_entry_close_ms": 1797911100000,
+   "post_neck_extreme": 0.048170000000000046,
+   "post_neck_extreme_bar": "12-22 11:45",
+   "retest_final": "窗口内未回攻颈线",
+   "hv_warn_bars": [],
+   "t57b_stages": {
+    "15": {
+     "price": 0.04803,
+     "confirm_close_ms": 1797911100000,
+     "stop": 0.04704428571428571,
+     "locked": "30",
+     "size": "9.45"
+    },
+    "1": {
+     "price": 0.04803,
+     "confirm_close_ms": 1797911100000,
+     "stop": 0.04704428571428571,
+     "locked": "30",
+     "size": "9.45"
+    }
+   }
   }
  },
  "delivered_tickets": {
@@ -3921,6 +4015,108 @@
     "y2": 0.11152,
     "valid_until_shanghai": "2026-12-22 16:30"
    }
+  },
+  "evt-832b5eafcd297e98a0f659cc34a774a4a4f32f28444775eb398b4963316c38ba": {
+   "event_id": "evt-832b5eafcd297e98a0f659cc34a774a4a4f32f28444775eb398b4963316c38ba",
+   "signal_id": "ihs-long|binance|DOGEUSDT|15m|2026-12-22 04:15",
+   "exchange": "binance",
+   "symbol": "DOGEUSDT",
+   "tf": "15m",
+   "step": 900000,
+   "side": "long",
+   "pattern": "ihs",
+   "source": "main_scan",
+   "t1": 1797871500000,
+   "y1": 0.04803,
+   "t2": 1797892200000,
+   "y2": 0.04796,
+   "tb": 1797908400000,
+   "rs_t": 1797903000000,
+   "L_ms": 1797863400000,
+   "stop": 0.04704357142857143,
+   "entry": 0.04790521739130435,
+   "tp1": 0.04896260869565218,
+   "tp2": 0.049491304347826094,
+   "rs": 0.04715,
+   "rs_low": 0.04715,
+   "head_low": 0.04693,
+   "valid_until_shanghai": "2026-12-22 17:30",
+   "delivered_ms": 1797912153943,
+   "notification_id": "notification-c01f7a30088f4fb393283e06117b142f",
+   "neck_note": "ihs_row",
+   "fib_ext": {
+    "1.0": 0.04818,
+    "1.272": 0.04846016,
+    "1.618": 0.048816540000000005,
+    "2.0": 0.049210000000000004
+   },
+   "row": {
+    "exchange": "binance",
+    "symbol": "DOGEUSDT",
+    "side": "long",
+    "pattern": "ihs",
+    "stop": 0.04704357142857143,
+    "official_entry": 0.04790521739130435,
+    "entry": 0.04790521739130435,
+    "target_1h": 0.04896260869565218,
+    "target_15h": 0.049491304347826094,
+    "rs_low": 0.04715,
+    "head_low": 0.04693,
+    "y1": 0.04803,
+    "y2": 0.04796,
+    "valid_until_shanghai": "2026-12-22 17:30"
+   }
+  },
+  "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226": {
+   "event_id": "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226",
+   "signal_id": "ihs-long|okx|DOGE-USDT-SWAP|15m|2026-12-22 04:15",
+   "exchange": "okx",
+   "symbol": "DOGE-USDT-SWAP",
+   "tf": "15m",
+   "step": 900000,
+   "side": "long",
+   "pattern": "ihs",
+   "source": "ihs_long_pending_valid_break",
+   "t1": 1797871500000,
+   "y1": 0.04802,
+   "t2": 1797892200000,
+   "y2": 0.04797,
+   "tb": 1797908400000,
+   "rs_t": 1797903000000,
+   "L_ms": 1797863400000,
+   "stop": 0.04704428571428571,
+   "entry": 0.04793086956521739,
+   "tp1": 0.049020434782608695,
+   "tp2": 0.049565217391304345,
+   "rs": 0.04715,
+   "rs_low": 0.04715,
+   "head_low": 0.0469,
+   "valid_until_shanghai": "2026-12-22 17:30",
+   "delivered_ms": 1797912152748,
+   "notification_id": "notification-dc1fe311a73fcb59f12c2715d5932760",
+   "neck_note": "ihs_row",
+   "fib_ext": {
+    "1.0": 0.04822,
+    "1.272": 0.04851104,
+    "1.618": 0.04888126,
+    "2.0": 0.04929
+   },
+   "row": {
+    "exchange": "okx",
+    "symbol": "DOGE-USDT-SWAP",
+    "side": "long",
+    "pattern": "ihs",
+    "stop": 0.04704428571428571,
+    "official_entry": 0.04793086956521739,
+    "entry": 0.04793086956521739,
+    "target_1h": 0.049020434782608695,
+    "target_15h": 0.049565217391304345,
+    "rs_low": 0.04715,
+    "head_low": 0.0469,
+    "y1": 0.04802,
+    "y2": 0.04797,
+    "valid_until_shanghai": "2026-12-22 17:30"
+   }
   }
  },
  "sent_dedup_keys": {
@@ -4399,9 +4595,21 @@
    "push": true
   },
   "ihs-long|okx|TAO-USDT-SWAP|15m|long|1797884100000|1797906600000|1797901200000|stage_second_entry_hint|1797911100000": {
-   "at": "2026-12-22T12:00:10+08:00",
+   "at": "2026-12-22T12:01:08+08:00",
    "key": "stage|stage_second_entry_hint|cf23b3f5db866a09d6a5058d",
    "kind": "stage_second_entry_hint",
+   "push": true
+  },
+  "ihs-long|binance|DOGEUSDT|15m|long|1797884100000|1797908400000|1797903000000|stage_first_entry_hint|1797910200000": {
+   "at": "2026-12-22T12:02:42+08:00",
+   "key": "stage|stage_first_entry_hint|5b0f20af7a003744297ccd71",
+   "kind": "stage_first_entry_hint",
+   "push": true
+  },
+  "ihs-long|okx|DOGE-USDT-SWAP|15m|long|1797884100000|1797908400000|1797903000000|stage_first_entry_hint|1797910200000": {
+   "at": "2026-12-22T12:02:42+08:00",
+   "key": "stage|stage_first_entry_hint|e27f0f14b298402d0c3c7df5",
+   "kind": "stage_first_entry_hint",
    "push": true
   }
  },
