@@ -267,6 +267,97 @@ def test_workflows_share_idempotency_ledger_and_scan_yml_stays_disabled():
     assert SH.SCAN_SEC_15M_MAX == 180.0
 
 
+def test_watch_loop_commits_when_only_idempotency_ledger_changes(tmp_path, monkeypatch):
+    import gha_stage_watch as GSW
+
+    stage = tmp_path / GSW.STATE_REL
+    stage.parent.mkdir(parents=True)
+    stage.write_text('{"tickets":{}}\n', encoding="utf-8")
+    idem = tmp_path / GSW.IDEM_REL
+    idem.write_text('{"version":1,"entries":{}}\n', encoding="utf-8")
+    monkeypatch.setattr(GSW, "ROOT", tmp_path)
+    monkeypatch.setattr(GSW, "git_pull_latest_state", lambda branch="main": None)
+    commits = []
+    monkeypatch.setattr(GSW, "git_commit_and_push_state", lambda branch="main": commits.append(branch) or True)
+
+    def fake_watch(dry_run=False):
+        idem.write_text('{"version":1,"entries":{"local-key":{"at_ms":9}}}\n', encoding="utf-8")
+        return {"active": 1, "skipped_idle": False, "new_candidates": [], "wakes": [{"key": "k"}], "errors": []}
+
+    monkeypatch.setattr(GSW, "run_watch", fake_watch)
+    GSW.run_watch_loop(duration_sec=1, interval_sec=1, git_sync=True, branch="main", sleep_fn=lambda _s: None)
+    assert commits == ["main"]
+    assert GSW.state_files_changed("same", "same", "old", "new") is True
+    assert GSW.state_files_changed("same", "same", "same", "same") is False
+
+
+def test_rebase_remerge_restores_local_idempotency_keys_dropped_by_theirs(tmp_path, monkeypatch):
+    import subprocess
+    import gha_stage_watch as GSW
+
+    repo = tmp_path / "repo"
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+    subprocess.run(["git", "init", str(repo)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "t"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+    (repo / "state").mkdir()
+    local = {
+        "version": 1,
+        "entries": {
+            "local-only": {"at_ms": 2_000_000_000_000, "key": "local-only"},
+            "shared": {"at_ms": 2_000_000_000_000, "key": "shared"},
+        },
+    }
+    remote_ledger = {
+        "version": 1,
+        "entries": {
+            "remote-only": {"at_ms": 2_000_000_000_000, "key": "remote-only"},
+            "shared": {"at_ms": 2_000_000_000_000, "key": "shared"},
+        },
+    }
+    ledger = repo / "state" / "notify_idempotency.json"
+    ledger.write_text(json.dumps(remote_ledger), encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "state/notify_idempotency.json"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-m", "remote ledger"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "branch", "-M", "main"], check=True)
+    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", str(remote)], check=True)
+    subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "main"], check=True, capture_output=True)
+
+    # Simulate rebase -X theirs: working tree now holds only the remote ledger.
+    snapshot = json.dumps(local)
+    monkeypatch.setattr(GSW, "ROOT", repo)
+    GSW._remerge_idempotency_after_rebase("main", snapshot)
+    merged = json.loads(ledger.read_text(encoding="utf-8"))
+    assert set(merged["entries"]) == {"local-only", "remote-only", "shared"}
+    head = subprocess.run(
+        ["git", "-C", str(repo), "show", "HEAD:state/notify_idempotency.json"],
+        check=True, capture_output=True, text=True,
+    )
+    assert "local-only" in head.stdout
+
+
+def test_first_break_prep_returns_false_on_http_failure_and_true_when_sent(monkeypatch):
+    import scan_runner as SR
+
+    row = {
+        "exchange": "binance", "symbol": "AAAUSDT", "timeframe": "15m", "side": "short",
+        "neck": 100, "official_entry": 100, "stop": 104, "target_1h": 94, "rr": 1.5,
+        "H_time": "2026-12-22 09:00", "tb": "2026-12-22 09:30", "rs_t": "2026-12-22 09:15",
+    }
+    monkeypatch.setattr(SR, "post_webhook", lambda payload, styles=None: (500, "bearer", "fail"))
+    assert SR._post_15m_first_break_prep([row]) is False
+
+    monkeypatch.setattr(SR, "post_webhook", lambda payload, styles=None: (0, "exception:Timeout", "timeout"))
+    assert SR._post_15m_first_break_prep([row]) is False
+
+    monkeypatch.setattr(SR, "post_webhook", lambda payload, styles=None: (200, "bearer", "ok"))
+    assert SR._post_15m_first_break_prep([row]) is True
+
+    monkeypatch.setattr(SR, "post_webhook", lambda payload, styles=None: (0, "idempotent_skip", "already recorded"))
+    assert SR._post_15m_first_break_prep([row]) is True
+
+
 def test_fetch_okx_5m_does_not_raise_unsupported(monkeypatch):
     calls = []
 

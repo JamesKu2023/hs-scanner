@@ -36,6 +36,7 @@ MAPPED_FILES = [
 ]
 READONLY_AUX_FILES: list[tuple[str, str]] = []
 STATE_REL = "state/stage_tracking/stage_tracking_followup_state.json"
+IDEM_REL = "state/notify_idempotency.json"
 
 
 def log(msg: str) -> None:
@@ -128,6 +129,33 @@ def _merge_remote_idempotency(branch: str) -> None:
         remote_p.unlink(missing_ok=True)
 
 
+def _remerge_idempotency_after_rebase(branch: str, snapshot: str) -> None:
+    """Union the pre-rebase local ledger with the post-rebase file and origin, then amend if needed."""
+    local_p = ROOT / IDEM_REL
+    import notify_idempotency as NI
+    if snapshot.strip():
+        snap_p = ROOT / "state" / ".notify_idempotency.local.json"
+        try:
+            snap_p.parent.mkdir(parents=True, exist_ok=True)
+            snap_p.write_text(snapshot, encoding="utf-8")
+            if local_p.exists():
+                NI.merge_files(local_p, snap_p)
+            else:
+                local_p.parent.mkdir(parents=True, exist_ok=True)
+                local_p.write_text(snapshot, encoding="utf-8")
+        finally:
+            snap_p.unlink(missing_ok=True)
+    _merge_remote_idempotency(branch)
+    if local_p.exists() and _git("diff", "--quiet", "--", IDEM_REL).returncode != 0:
+        _git("add", "--", IDEM_REL)
+        _git("commit", "-q", "--amend", "--no-edit")
+
+
+def state_files_changed(before_stage: str, after_stage: str, before_idem: str, after_idem: str) -> bool:
+    """True when stage state or the shared notify ledger changed this round."""
+    return before_stage != after_stage or before_idem != after_idem
+
+
 def git_commit_and_push_state(branch: str = "main") -> bool:
     """Commit ONLY state/stage_tracking/ with merge_stage_state conflict protection and 3x rebase retry."""
     _git("config", "user.name", "hs-scanner-bot")
@@ -153,12 +181,19 @@ def git_commit_and_push_state(branch: str = "main") -> bool:
         log(f"git commit failed: {cr.stderr.strip()[:160]}")
         return False
     for attempt in range(1, 4):
+        # -X theirs keeps the remote ledger on conflict and would drop keys this
+        # run just wrote. Snapshot first, then union the snapshot back after rebase.
+        idem_snapshot = ""
+        idem_path = ROOT / IDEM_REL
+        if idem_path.exists():
+            idem_snapshot = idem_path.read_text(encoding="utf-8")
         pr = _git("pull", "-q", "--rebase", "-X", "theirs", "origin", branch)
         if pr.returncode == 0:
             _merge_with_remote_state(branch)
             if _git("diff", "--quiet", "--", STATE_REL).returncode != 0:
                 _git("add", "--", STATE_REL)
                 _git("commit", "-q", "--amend", "--no-edit")
+            _remerge_idempotency_after_rebase(branch, idem_snapshot)
             push = _git("push", "-q", "origin", f"HEAD:{branch}")
             if push.returncode == 0:
                 log(f"state pushed to origin/{branch} (attempt={attempt})")
@@ -229,6 +264,7 @@ def run_watch_loop(
         if git_sync and not dry_run:
             git_pull_latest_state(branch)
         before_hash = _file_sha256(state_path)
+        before_idem = _file_sha256(ROOT / IDEM_REL)
         rep = run_watch(dry_run=dry_run)
         elapsed = time.monotonic() - t0
         n_new = len(rep.get("new_candidates") or [])
@@ -241,7 +277,8 @@ def run_watch_loop(
             f"errors={len(rep.get('errors') or [])} dry_run={dry_run}"
         )
         after_hash = _file_sha256(state_path)
-        if git_sync and not dry_run and after_hash != before_hash:
+        after_idem = _file_sha256(ROOT / IDEM_REL)
+        if git_sync and not dry_run and state_files_changed(before_hash, after_hash, before_idem, after_idem):
             git_commit_and_push_state(branch)
 
         spent = time.monotonic() - start

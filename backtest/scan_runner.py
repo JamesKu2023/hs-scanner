@@ -2571,7 +2571,12 @@ def defer_delivery_flag(*args, **kwargs):
 
 
 def _post_15m_first_break_prep(rows: list[dict], *, log=None) -> bool:
-    """Send one lightweight 15m first-break prep alert per coin. Returns True if any post was attempted."""
+    """Send one lightweight 15m first-break prep alert per coin.
+
+    Returns True only when every merged notice was actually accepted (HTTP 2xx)
+    or the idempotency ledger already recorded that send. A network or HTTP
+    failure returns False so the caller does not set first_break_prep_sent.
+    """
     import first_break_prep as FBP
     import cross_exchange_merge as CEM
     ready = []
@@ -2586,18 +2591,20 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None) -> bool:
     if not ready:
         return False
     merged = CEM.merge_same_coin(ready)
-    posted_any = False
+    all_sent = True
     for row in merged:
         payload = FBP.build_prep_payload(row)
         status, style, _excerpt = post_webhook(payload)
-        posted_any = True
+        sent = (200 <= int(status or 0) < 300) or style in ("idempotent_skip", "ledger")
+        if not sent:
+            all_sent = False
         if log:
             log(
                 f"15m first-break prep {row.get('exchange')} {row.get('symbol')} "
                 f"HTTP {status} style={style}"
             )
         # Peer venues were not sent; mark them once the primary send succeeded.
-        if 200 <= int(status or 0) < 300:
+        if sent:
             try:
                 import notify_idempotency as NI
                 for peer in row.get("cross_exchange_peers") or []:
@@ -2605,7 +2612,7 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None) -> bool:
                     NI.mark_payload_sent(peer_payload)
             except Exception:
                 pass
-    return posted_any
+    return all_sent
 
 
 def post_webhook(payload, styles=None):
