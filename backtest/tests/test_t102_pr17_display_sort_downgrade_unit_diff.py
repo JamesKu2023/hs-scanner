@@ -573,18 +573,52 @@ def test_already_realized_summary_does_not_suggest_first_entry(tmp_path, monkeyp
 
 
 def test_persist_review_never_rewrites_committed_state_snapshot(tmp_path, monkeypatch):
+    import hashlib
+
     committed = ROOT / "state" / "stage_tracking" / "stage_tracking_followup_state.json"
-    before = committed.read_bytes()
+    before = hashlib.sha256(committed.read_bytes()).hexdigest()
+    runtime = HERE / "notify_runtime" / "stage_tracking_followup_state.json"
+    moved = None
+    if runtime.exists():
+        moved = tmp_path / "saved_runtime_stage_state.json"
+        runtime.replace(moved)
     monkeypatch.delenv("HS_STAGE_TRACKING_STATE", raising=False)
     monkeypatch.delenv("HS_DISPLAY_REVIEW_LEDGER", raising=False)
+    # Exercise the real save path used outside isolated ledger tests.
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     NDP.bind_stage_state(None)
-    NDP.persist_review({
-        "events": [{"kind": "already_realized_skip", "at_ms": 1, "symbol": "SOLUSDT"}],
-        "recent_signals": [{"symbol": "SOLUSDT", "side": "short", "ts_ms": 1}],
-    })
-    NDP.save_stage_tracking_state({"tickets": {}, "display_review": {"events": []}})
-    assert committed.read_bytes() == before
-    assert "evt-c77e63e316617709ee141ead39d98c1d1afebe96c339340066fdc35b5c7f9710" in committed.read_text(encoding="utf-8")
+    try:
+        assert not runtime.exists()
+        loaded = NDP.load_stage_tracking_state()
+        assert isinstance(loaded, dict)
+        NDP.persist_review({
+            "events": [{"kind": "already_realized_skip", "at_ms": 1, "symbol": "SOLUSDT"}],
+            "recent_signals": [{"symbol": "SOLUSDT", "side": "short", "ts_ms": 1}],
+        })
+        NDP.save_stage_tracking_state(loaded or {"tickets": {}, "display_review": {"events": []}})
+        after = hashlib.sha256(committed.read_bytes()).hexdigest()
+        assert after == before
+        assert "evt-c77e63e316617709ee141ead39d98c1d1afebe96c339340066fdc35b5c7f9710" in committed.read_text(encoding="utf-8")
+        if runtime.exists():
+            assert runtime.resolve() != committed.resolve()
+    finally:
+        if runtime.exists() and runtime.resolve() != committed.resolve():
+            runtime.unlink()
+        if moved is not None:
+            runtime.parent.mkdir(parents=True, exist_ok=True)
+            moved.replace(runtime)
+
+
+def test_prep_guard_parses_break_bar_shanghai_when_tb_missing():
+    old = {
+        "symbol": "DOGEUSDT", "exchange": "binance", "tf": "15m", "side": "long",
+        "pattern": "ihs", "break_bar_shanghai": "2026-12-22 09:00",
+    }
+    new = dict(old, break_bar_shanghai="2026-12-22 15:00")
+    near = dict(old, break_bar_shanghai="2026-12-22 09:15")
+    assert NDP._ticket_break_ms(old) is not None
+    assert NDP._same_pattern_window(old, new) is False
+    assert NDP._same_pattern_window(old, near) is True
 
 
 def test_frozen_redlines_untouched():

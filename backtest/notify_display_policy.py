@@ -14,7 +14,9 @@ from __future__ import annotations
 import json
 import os
 import time
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 HERE = Path(__file__).resolve().parent
 CLUSTER_WINDOW_MS = 30 * 60 * 1000
@@ -714,6 +716,25 @@ def _ms_of(v) -> int | None:
     return None
 
 
+def _shanghai_ms(v) -> int | None:
+    s = str(v or "").strip()
+    if not s:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+        try:
+            d = datetime.strptime(s, fmt).replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+            return int(d.timestamp() * 1000)
+        except ValueError:
+            continue
+    try:
+        d = datetime.fromisoformat(s)
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+        return int(d.timestamp() * 1000)
+    except Exception:
+        return None
+
+
 def _ticket_break_ms(ticket: dict | None) -> int | None:
     ticket = ticket or {}
     for k in ("tb", "break_ms", "break_i", "valid_break_confirm_ms", "first_entry_close_ms"):
@@ -725,7 +746,14 @@ def _ticket_break_ms(ticket: dict | None) -> int | None:
         n = _ms_of(row.get(k))
         if n is not None:
             return n
-    return None
+    for src in (ticket, row, _sig0(ticket)):
+        if not isinstance(src, dict):
+            continue
+        n = _shanghai_ms(src.get("break_bar_shanghai"))
+        if n is not None:
+            return n
+    n = _shanghai_ms(_get(ticket, "break_bar_shanghai"))
+    return n
 
 
 def _same_pattern_window(ticket: dict, row: dict) -> bool:
