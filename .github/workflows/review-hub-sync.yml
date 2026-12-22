@@ -1,8 +1,9 @@
 name: review-hub-sync
 
-# Track A: read-only ingest of official terminal tickets into hs-review-hub.
-# Does not scan, notify, or write hs-scanner state/. Independent of
-# hs-scan-chain and hs-stage-watch-fast.
+# Track A + v2.2 live wall: read-only ingest of official tickets into hs-review-hub.
+# Active qualified tickets go to data/active_signals.json; terminal tickets delist
+# and回流 pre_trade_eval into review_ledger.json. Does not scan, notify, or write
+# hs-scanner state/. Independent of hs-scan-chain and hs-stage-watch-fast.
 
 on:
   push:
@@ -56,7 +57,7 @@ jobs:
           ref: main
           token: ${{ secrets.REVIEW_HUB_TOKEN || github.token }}
 
-      - name: Sync official terminal tickets (dry-run when token missing)
+      - name: Sync official tickets and active wall (dry-run when token missing)
         env:
           TZ: Asia/Shanghai
           MPLBACKEND: Agg
@@ -71,6 +72,16 @@ jobs:
             --since-date 2026-12-22 \
             ${extra}
 
+      - name: Privacy check hs-review-hub before commit
+        if: ${{ steps.token.outputs.configured == '1' }}
+        run: |
+          hub="${GITHUB_WORKSPACE}/hs-review-hub"
+          if [ -f "${hub}/scripts/privacy_check.py" ]; then
+            python3 "${hub}/scripts/privacy_check.py" --root "${hub}"
+          else
+            echo "::notice::hs-review-hub 无 scripts/privacy_check.py，跳过隐私硬门。"
+          fi
+
       - name: Commit and push hs-review-hub
         if: ${{ steps.token.outputs.configured == '1' }}
         env:
@@ -84,6 +95,6 @@ jobs:
             echo "hs-review-hub unchanged"
             exit 0
           fi
-          git commit -m "review: Track A official OOS terminal ingest"
+          git commit -m "review: Track A official OOS + v2.2 active wall"
           git push "https://x-access-token:${REVIEW_HUB_TOKEN}@github.com/JamesKu2023/hs-review-hub.git" HEAD:main
           echo "pushed hs-review-hub main; GitHub Pages refreshes in ~30s"
