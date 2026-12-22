@@ -343,7 +343,7 @@ def test_first_break_prep_returns_false_on_http_failure_and_true_when_sent(monke
     row = {
         "exchange": "binance", "symbol": "AAAUSDT", "timeframe": "15m", "side": "short",
         "neck": 100, "official_entry": 100, "stop": 104, "target_1h": 94, "rr": 1.5,
-        "H_time": "2026-12-22 09:00", "tb": "2026-12-22 09:30", "rs_t": "2026-12-22 09:15",
+        "H_time": "2026-12-22 09:00", "tb": int(__import__("time").time() * 1000) - 10 * 60 * 1000, "rs_t": "2026-12-22 09:15",
     }
     monkeypatch.setattr(SR, "post_webhook", lambda payload, styles=None: (500, "bearer", "fail"))
     assert SR._post_15m_first_break_prep([row]) is False
