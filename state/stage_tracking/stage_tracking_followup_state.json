@@ -3545,6 +3545,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|d03dee791aa90c38f9a7b69d": {
+   "at": "2026-12-23T00:55:16+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_d03dee791aa90c38f9a7b69d.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true,
+   "source_event_id": "evt-f2a99824b3cbff51f30624aeb6614cd769800efea3682c6567fea3ed2914464c",
+   "notification_id": "notification-914a4ddf45aa226249ae9de7a84c853a",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-23T00:55:22+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -5319,7 +5332,14 @@
     "1797958200000"
    ],
    "t85_rs_reject_emitted": true,
-   "t85_rs_reject_bar": "12-23 00:40"
+   "t85_rs_reject_bar": "12-23 00:40",
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "no_more_entry": true,
+   "closed_at_ms": 1797958500000,
+   "terminal_at": "2026-12-23T00:55:22+08:00"
   },
   "evt-5fdf5a44206bee5822c20d1c19b8db9359ed3cfdce1461e185262901bbb99979": {
    "t57b_stages": {},
@@ -8264,6 +8284,12 @@
    "key": "stage|stage_rs_intrabar_pierce_alert|9e57a5a29e86f0985eec1b69",
    "kind": "stage_rs_intrabar_pierce_alert",
    "push": true
+  },
+  "ihs-long|binance|ONDOUSDT|15m|long|1797898500000|1797935400000|1797919200000|stage_rs_reclaim_exit|1797957600000": {
+   "at": "2026-12-23T00:55:16+08:00",
+   "key": "stage|stage_rs_reclaim_exit|d03dee791aa90c38f9a7b69d",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -8311,6 +8337,14 @@
     "tf": "15m",
     "ts_ms": 1797958452244,
     "kind": "stage_rs_intrabar_pierce_alert"
+   },
+   {
+    "symbol": "ONDOUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1797958500000,
+    "kind": "stage_rs_reclaim_exit"
    }
   ]
  },
@@ -8355,6 +8389,14 @@
    "tf": "15m",
    "ts_ms": 1797958452244,
    "kind": "stage_rs_intrabar_pierce_alert"
+  },
+  {
+   "symbol": "ONDOUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1797958500000,
+   "kind": "stage_rs_reclaim_exit"
   }
  ]
 }
