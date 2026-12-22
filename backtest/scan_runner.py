@@ -2610,17 +2610,19 @@ def defer_delivery_flag(*args, **kwargs):
     log("paper delivery flag NOT set on HTTP acceptance; notify_runtime ledger is authoritative")
 
 
-def _post_15m_first_break_prep(rows: list[dict], *, log=None) -> bool:
+def _post_15m_first_break_prep(rows: list[dict], *, log=None, now_ms=None) -> bool:
     """Send one lightweight 15m first-break prep alert per coin.
 
     Returns True only when every merged notice was actually accepted (HTTP 2xx)
     or the idempotency ledger already recorded that send. A network or HTTP
     failure returns False so the caller does not set first_break_prep_sent.
+    Intentional skips (already confirmed / same terminal shape / stale break)
+    return True when nothing remains to send, so the scanner does not retry.
     """
     import first_break_prep as FBP
     import cross_exchange_merge as CEM
     ready = []
-    skipped_confirmed = 0
+    skipped_blocked = 0
     try:
         import notify_display_policy as NDP
         stage_state = NDP.load_stage_tracking_state()
@@ -2635,15 +2637,25 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None) -> bool:
         row.setdefault("timeframe", row.get("tf") or "15m")
         if not FBP.is_15m(row):
             continue
+        # PR19：破位棒超过新鲜窗口的 first_break_prep 一律拒发，state 被清空也不能倒流旧票。
+        if NDP is not None and NDP.is_first_break_prep_stale(row, now_ms=now_ms):
+            skipped_blocked += 1
+            if log:
+                log(
+                    f"15m first-break prep skip stale_first_break_prep "
+                    f"{row.get('exchange')} {row.get('symbol')}"
+                )
+            continue
         # PR17：已确认有效突破的票严禁倒流补发 first_break_prep。
+        # PR19：同一形态即使已终态，也不得再发预备预警；不同窗口的新形态仍放行。
         if NDP is not None and NDP.row_already_valid_break(row, stage_state):
-            skipped_confirmed += 1
+            skipped_blocked += 1
             if log:
                 log(f"15m first-break prep skip already-confirmed {row.get('exchange')} {row.get('symbol')}")
             continue
         ready.append(row)
     if not ready:
-        return bool(skipped_confirmed)
+        return bool(skipped_blocked)
     merged = CEM.merge_same_coin(ready)
     if NDP is not None:
         try:

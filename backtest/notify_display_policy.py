@@ -33,6 +33,8 @@ REVIEW_EVENT_CAP = 300
 REVIEW_SIGNAL_CAP = 200
 REVIEW_EVENT_TTL_MS = 7 * 24 * 3600 * 1000
 BREAK_MATCH_WINDOW_MS = 2 * 3600 * 1000
+FIRST_BREAK_PREP_MAX_AGE_ENV = "HS_FIRST_BREAK_PREP_MAX_AGE_SEC"
+DEFAULT_FIRST_BREAK_PREP_MAX_AGE_SEC = 45 * 60
 
 _QUALITY_HIGH = frozenset({"优质", "强", "优", "high", "strong"})
 _QUALITY_LOW = frozenset({"一般", "弱", "弱形态", "弱结构", "low", "weak"})
@@ -735,15 +737,22 @@ def _shanghai_ms(v) -> int | None:
         return None
 
 
+def _break_stamp_ms(v) -> int | None:
+    n = _ms_of(v)
+    if n is not None:
+        return n
+    return _shanghai_ms(v)
+
+
 def _ticket_break_ms(ticket: dict | None) -> int | None:
     ticket = ticket or {}
     for k in ("tb", "break_ms", "break_i", "valid_break_confirm_ms", "first_entry_close_ms"):
-        n = _ms_of(ticket.get(k))
+        n = _break_stamp_ms(ticket.get(k))
         if n is not None:
             return n
     row = ticket.get("row") if isinstance(ticket.get("row"), dict) else {}
     for k in ("tb", "break_ms", "break_i"):
-        n = _ms_of(row.get(k))
+        n = _break_stamp_ms(row.get(k))
         if n is not None:
             return n
     for src in (ticket, row, _sig0(ticket)):
@@ -754,6 +763,95 @@ def _ticket_break_ms(ticket: dict | None) -> int | None:
             return n
     n = _shanghai_ms(_get(ticket, "break_bar_shanghai"))
     return n
+
+
+def _h_time_key(src: dict | None) -> str:
+    if not isinstance(src, dict):
+        return ""
+    v = src.get("H_time")
+    if v in (None, ""):
+        v = _get(src, "H_time")
+    return str(v or "").strip()
+
+
+def _same_pattern_confirmed(ticket: dict, row: dict) -> bool:
+    """True only when break stamps or H_time identify the same pattern window.
+
+    Missing timestamps must not fall back to a coin-only match. Terminal tickets
+    use this so a closed old shape cannot suppress a later new shape, and a
+    rescan of the same closed shape cannot sneak through.
+    """
+    row_tb = _ticket_break_ms(row)
+    t_tb = _ticket_break_ms(ticket)
+    if row_tb is not None and t_tb is not None:
+        return abs(int(row_tb) - int(t_tb)) <= BREAK_MATCH_WINDOW_MS
+    r_h = _h_time_key(row)
+    t_h = _h_time_key(ticket)
+    return bool(r_h and t_h and r_h == t_h)
+
+
+def _terminal_same_pattern_blocks(ticket: dict, row: dict) -> bool:
+    if not _ticket_matches_row(ticket, row):
+        return False
+    return _same_pattern_confirmed(ticket, row)
+
+
+def first_break_prep_max_age_sec(max_age_sec=None) -> int:
+    if max_age_sec is not None:
+        try:
+            n = int(max_age_sec)
+            if n > 0:
+                return n
+        except (TypeError, ValueError):
+            pass
+    raw = os.environ.get(FIRST_BREAK_PREP_MAX_AGE_ENV)
+    if raw not in (None, ""):
+        try:
+            n = int(str(raw).strip())
+            if n > 0:
+                return n
+        except (TypeError, ValueError):
+            pass
+    return DEFAULT_FIRST_BREAK_PREP_MAX_AGE_SEC
+
+
+def prep_break_ms(row: dict | None) -> int | None:
+    """Break-bar timestamp for first_break_prep freshness. tb / break_ms / break_bar_shanghai."""
+    row = row or {}
+    for k in ("tb", "break_ms"):
+        n = _break_stamp_ms(_get(row, k))
+        if n is not None:
+            return n
+    n = _shanghai_ms(_get(row, "break_bar_shanghai"))
+    if n is not None:
+        return n
+    nested = _nested(row)
+    for src in (nested, _sig0(row)):
+        if not isinstance(src, dict):
+            continue
+        for k in ("tb", "break_ms"):
+            n = _break_stamp_ms(src.get(k))
+            if n is not None:
+                return n
+        n = _shanghai_ms(src.get("break_bar_shanghai"))
+        if n is not None:
+            return n
+    return None
+
+
+def is_first_break_prep_stale(row: dict | None, now_ms=None, max_age_sec=None) -> bool:
+    """True when the 15m first-break bar is older than the freshness window.
+
+    Missing break stamps are not treated as stale, so historical fixtures that
+    omit tb / break_bar_shanghai keep their original send path.
+    """
+    if not isinstance(row, dict):
+        return False
+    break_ms = prep_break_ms(row)
+    if break_ms is None:
+        return False
+    age_ms = _now_ms(now_ms) - int(break_ms)
+    return age_ms > first_break_prep_max_age_sec(max_age_sec) * 1000
 
 
 def _same_pattern_window(ticket: dict, row: dict) -> bool:
@@ -795,7 +893,12 @@ def _ticket_matches_row(ticket: dict, row: dict) -> bool:
 
 
 def row_already_valid_break(row: dict, state: dict | None = None) -> bool:
-    """True only for an active, unterminated ticket that already confirmed a valid break."""
+    """True when first_break_prep must not be sent for this row.
+
+    Active confirmed tickets still block the same pattern. Terminal tickets no
+    longer get a free pass: the same closed shape is blocked, while a later
+    different pattern window (or an unconfirmed coin-only fallback) is not.
+    """
     if not isinstance(row, dict):
         return False
     if ticket_already_confirmed(row) and not ticket_is_terminal(row):
@@ -808,18 +911,31 @@ def row_already_valid_break(row: dict, state: dict | None = None) -> bool:
     for eid, snap in delivered.items():
         snap_d = snap if isinstance(snap, dict) else {}
         ts = tickets.get(eid) if isinstance(tickets.get(eid), dict) else {}
+        merged = dict(ts)
+        merged.update(snap_d)
         if ticket_is_terminal(ts, snap_d):
+            # Same closed shape must never roll back into first_break_prep.
+            if (
+                _terminal_same_pattern_blocks(snap_d, row)
+                or _terminal_same_pattern_blocks(merged, row)
+                or _terminal_same_pattern_blocks(ts, row)
+            ):
+                return True
             continue
         if not _ticket_matches_row(snap_d, row):
             continue
         if ticket_already_confirmed(ts) or ticket_already_confirmed(snap_d):
             return True
     for eid, ts in tickets.items():
-        if not isinstance(ts, dict) or ticket_is_terminal(ts):
+        if not isinstance(ts, dict):
+            continue
+        snap = delivered.get(eid) if isinstance(delivered.get(eid), dict) else {"event_id": eid, **ts}
+        if ticket_is_terminal(ts, snap if isinstance(snap, dict) else None):
+            if _terminal_same_pattern_blocks(snap, row) or _terminal_same_pattern_blocks(ts, row):
+                return True
             continue
         if not ticket_already_confirmed(ts):
             continue
-        snap = delivered.get(eid) if isinstance(delivered.get(eid), dict) else {"event_id": eid, **ts}
         if _ticket_matches_row(snap, row) or _ticket_matches_row(ts, row):
             return True
     return False

@@ -496,8 +496,9 @@ def test_first_break_prep_guard_ignores_terminal_old_ticket_and_blocks_active_bo
 
     state_path = tmp_path / "stage_tracking_followup_state.json"
     monkeypatch.setenv("HS_STAGE_TRACKING_STATE", str(state_path))
-    old_tb = 1_700_000_000_000
-    new_tb = old_tb + 6 * 3600 * 1000
+    # Keep the 6h new-shape gap, but pin the live prep bar inside the 45m freshness window.
+    new_tb = int(__import__("time").time() * 1000) - 10 * 60 * 1000
+    old_tb = new_tb - 6 * 3600 * 1000
     state_path.write_text(json.dumps({
         "tickets": {
             "evt-old-doge": {
