@@ -274,6 +274,19 @@ def test_cys_hard_structure_unqualified_never_walls(tmp_path):
     blob = json.dumps(active, ensure_ascii=False)
     assert "CYSUSDT" not in blob
 
+    # Terminal CYS must also stay out of official OOS.
+    scanner2 = _scanner(tmp_path / "cys-term", _state_from([_cys_ticket(closed=True), _ok_ticket()]))
+    hub2 = _hub(tmp_path / "cys-term")
+    RHS.sync_review_hub(scanner_root=scanner2, hub_dir=hub2, dry_run=False, since_date="2026-12-22")
+    ledger = _load_ledger(hub2)
+    ledger_blob = json.dumps(ledger, ensure_ascii=False)
+    assert "CYSUSDT" not in ledger_blob
+    assert CYS_EID not in ledger_blob
+    assert not any("CYS" in str(c.get("case_id") or "") for c in ledger["cases"])
+    assert not any(c.get("source_event_id") == CYS_EID for c in ledger["cases"])
+    extracted = RHS.iter_official_terminal_tickets(_state_from([_cys_ticket(closed=True)]))
+    assert extracted == []
+
 
 def test_terminal_delist_flows_eval_without_double_counting_oos(tmp_path):
     existing = [{
@@ -337,7 +350,7 @@ def test_terminal_delist_flows_eval_without_double_counting_oos(tmp_path):
     assert case["pre_trade_eval"]["verdict"] == wall_eval["verdict"]
     assert case["pre_trade_eval"]["engine"] == "v2.2"
     t02 = next(c for c in ledger["cases"] if c["case_id"] == "T02")
-    assert t02.get("pre_trade_eval")  # in-place backfill only
+    assert not t02.get("pre_trade_eval")  # never on wall: do not reconstruct
     official_before = sum(1 for c in ledger["cases"] if c.get("ledger_type") == "official_oos")
 
     report2 = RHS.sync_review_hub(
@@ -443,3 +456,138 @@ def test_hub_evaluate_loader_matches_builtin_when_scripts_present(tmp_path):
     builtin = RHS.builtin_evaluate(sig, rules, ledger)
     for key in ("verdict", "verdict_label", "rr", "matched_rules", "engine"):
         assert hub_ev[key] == builtin[key]
+
+
+def test_zombie_tickets_never_wall(tmp_path):
+    expired = _ok_ticket(
+        "evt-zombie-expired",
+        extra_del={"symbol": "EXPUSDT", "valid_until_shanghai": "2026-12-19 12:00", "expire_ms": 1},
+    )
+    fib = _ok_ticket(
+        "evt-zombie-fib",
+        extra_del={"symbol": "FIBUSDT"},
+        extra_state={"reached_fib10": True, "time_exit_emitted": True},
+    )
+    broken = _ok_ticket(
+        "evt-zombie-retest",
+        extra_del={"symbol": "BRKUSDT"},
+        extra_state={"retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）"},
+    )
+    voided = _ok_ticket(
+        "evt-zombie-void",
+        extra_del={"symbol": "VOIDUSDT"},
+        extra_state={"retest_final": "回踩作废"},
+    )
+    live = _ok_ticket()
+    scanner = _scanner(tmp_path, _state_from([expired, fib, broken, voided, live]))
+    hub = _hub(tmp_path)
+    RHS.sync_review_hub(scanner_root=scanner, hub_dir=hub, dry_run=False)
+    ids = [s["signal_id"] for s in _load_active(hub)["signals"]]
+    symbols = [s["symbol"] for s in _load_active(hub)["signals"]]
+    assert ids == [OK_EID]
+    assert symbols == ["ENAUSDT"]
+    for banned in ("EXPUSDT", "FIBUSDT", "BRKUSDT", "VOIDUSDT"):
+        assert banned not in symbols
+
+
+def test_never_walled_history_is_not_backfilled_and_similar_excludes_self(tmp_path):
+    existing = [{
+        "case_id": "T02",
+        "category": "failure_lesson",
+        "ledger_type": "official_oos",
+        "symbol": "SHIB (1000SHIBUSDT / SHIB-USDT-SWAP)",
+        "tf": "15m",
+        "side": "倒头肩做多",
+        "date": "2026-12-22",
+        "iso_week": "2026-W52",
+        "month": "2026-12",
+        "title": "manual T02",
+        "summary": "manual",
+        "absorbed": "manual",
+        "error_tags": ["counter_trend_cluster"],
+        "images": [],
+        "script_vs_actual": {"entry": "a", "sizing": "b", "sl_move": "c", "tp_split": "d", "cleanup": "e"},
+    }, {
+        "case_id": "SELFCASE",
+        "category": "good_practice",
+        "ledger_type": "official_oos",
+        "symbol": "ENAUSDT",
+        "tf": "15m",
+        "side": "头肩顶做空",
+        "date": "2026-12-21",
+        "iso_week": "2026-W52",
+        "month": "2026-12",
+        "title": "self",
+        "summary": "self",
+        "absorbed": "self",
+        "error_tags": [],
+        "images": [],
+        "source_event_id": OK_EID,
+        "source_signal_id": OK_EID,
+        "script_vs_actual": {"entry": "a", "sizing": "b", "sl_move": "c", "tp_split": "d", "cleanup": "e"},
+    }]
+    shib = _ok_ticket(
+        "evt-shib-bn",
+        extra_del={"symbol": "1000SHIBUSDT", "side": "long", "pattern": "ihs",
+                   "entry": 0.01, "stop": 0.009, "tp1": 0.012},
+        closed=True, reason="rs_reclaim_failed",
+    )
+    never_walled = _ok_ticket(
+        "evt-never-wall",
+        extra_del={"symbol": "NEWUSDT"},
+        closed=True, reason="tp1_hit",
+        extra_state={"tp1_hit_recorded": True, "terminal_at": "2026-12-22T18:00:00+08:00"},
+    )
+    scanner = _scanner(tmp_path, _state_from([_ok_ticket(), shib, never_walled]))
+    hub = _hub(tmp_path, cases=existing)
+    RHS.sync_review_hub(scanner_root=scanner, hub_dir=hub, dry_run=False, since_date="2026-12-22")
+    active = _load_active(hub)
+    assert len(active["signals"]) == 1
+    similar = active["signals"][0]["pre_trade_eval"]["similar_case_ids"]
+    assert "SELFCASE" not in similar
+    assert OK_EID not in similar
+    ledger = _load_ledger(hub)
+    t02 = next(c for c in ledger["cases"] if c["case_id"] == "T02")
+    assert "pre_trade_eval" not in t02
+    never = [c for c in ledger["cases"] if c.get("source_event_id") == "evt-never-wall"]
+    assert len(never) == 1
+    assert not never[0].get("pre_trade_eval")
+    self_case = next(c for c in ledger["cases"] if c["case_id"] == "SELFCASE")
+    assert "pre_trade_eval" not in self_case
+
+
+def test_orphan_active_charts_are_removed_after_delist(tmp_path):
+    from PIL import Image
+
+    scanner = _scanner(tmp_path, _state_from([_ok_ticket()]))
+    Image.new("RGB", (640, 320), (10, 20, 30)).save(
+        scanner / "charts" / "2026-12-22" / "1200_15m_binance_ENAUSDT.png"
+    )
+    hub = _hub(tmp_path)
+    orphan = hub / "assets" / "charts" / "active_evt-stale-orphan.jpg"
+    Image.new("RGB", (320, 160), (1, 2, 3)).save(orphan, "JPEG")
+    RHS.sync_review_hub(scanner_root=scanner, hub_dir=hub, dry_run=False)
+    live_chart = hub / "assets" / "charts" / f"active_{OK_EID}.jpg"
+    assert live_chart.is_file()
+    assert not orphan.exists()
+
+    state_path = scanner / "state" / "stage_tracking" / "stage_tracking_followup_state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state["tickets"][OK_EID].update({
+        "closed": True,
+        "closed_reason": "tp1_hit",
+        "terminal_reason": "tp1_hit",
+        "tp1_hit_recorded": True,
+        "terminal_at": "2026-12-22T18:00:00+08:00",
+    })
+    _write_json(state_path, state)
+    report = RHS.sync_review_hub(scanner_root=scanner, hub_dir=hub, dry_run=False, since_date="2026-12-22")
+    assert _load_active(hub)["signals"] == []
+    assert not live_chart.exists()
+    ledger = _load_ledger(hub)
+    ena = [c for c in ledger["cases"] if c.get("source_event_id") == OK_EID]
+    assert len(ena) == 1
+    assert ena[0].get("pre_trade_eval")
+    assert report["wrote"] is True
+    leftover = list((hub / "assets" / "charts").glob("active_*.jpg"))
+    assert leftover == []

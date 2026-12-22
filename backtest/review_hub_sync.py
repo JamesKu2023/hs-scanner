@@ -414,6 +414,8 @@ def iter_official_terminal_tickets(state: dict) -> list[dict]:
         ticket_state = tickets.get(tid) if isinstance(tickets.get(tid), dict) else {}
         if not is_terminal_ticket(ticket_state):
             continue
+        if ticket_is_hard_unqualified(meta, ticket_state):
+            continue
         event_id = str(meta.get("event_id") or tid)
         if event_id in seen:
             continue
@@ -428,6 +430,8 @@ def iter_official_terminal_tickets(state: dict) -> list[dict]:
         if not is_terminal_ticket(ticket_state):
             continue
         if not (ticket_state.get("symbol") and ticket_state.get("tf") and ticket_state.get("side")):
+            continue
+        if ticket_is_hard_unqualified(ticket_state, ticket_state):
             continue
         event_id = str(ticket_state.get("event_id") or tid)
         if event_id in seen:
@@ -1154,12 +1158,57 @@ def iter_followup_tickets(state: dict) -> list[dict]:
     return out
 
 
-def iter_active_qualified_tickets(state: dict) -> list[dict]:
+def _parse_deadline_ms(value: Any) -> int | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, (int, float)):
+        ms = int(value)
+        if ms < 10_000_000_000:
+            ms *= 1000
+        return ms
+    text = str(value).strip()
+    if not text:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+        try:
+            parsed = dt.datetime.strptime(text, fmt).replace(tzinfo=CST)
+            return int(parsed.timestamp() * 1000)
+        except ValueError:
+            pass
+    try:
+        parsed = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=CST)
+        return int(parsed.timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def ticket_is_inactive_zombie(delivered: dict, ticket_state: dict, now: dt.datetime | None = None) -> bool:
+    """True when a non-terminal ticket is no longer a live pre-trade opportunity."""
+    if _ticket_field(delivered, ticket_state, "time_exit_emitted") is True:
+        return True
+    if _ticket_field(delivered, ticket_state, "reached_fib10") is True:
+        return True
+    retest_final = str(_ticket_field(delivered, ticket_state, "retest_final") or "")
+    if "失效" in retest_final or "作废" in retest_final:
+        return True
+    now_ms = int(now_bj(now).timestamp() * 1000)
+    for key in ("expire_ms", "valid_until_ms", "valid_until_shanghai", "valid_until"):
+        deadline = _parse_deadline_ms(_ticket_field(delivered, ticket_state, key))
+        if deadline is not None and deadline < now_ms:
+            return True
+    return False
+
+
+def iter_active_qualified_tickets(state: dict, now: dt.datetime | None = None) -> list[dict]:
     out = []
     for item in iter_followup_tickets(state):
         if is_terminal_ticket(item["state"]):
             continue
         if ticket_is_hard_unqualified(item["delivered"], item["state"]):
+            continue
+        if ticket_is_inactive_zombie(item["delivered"], item["state"], now=now):
             continue
         out.append(item)
     return out
@@ -1261,10 +1310,38 @@ def _case_dir(side: Any) -> str:
     return ""
 
 
+def _self_case_ids(sig: dict) -> set[str]:
+    ids = {
+        str(sig.get("case_id") or ""),
+        str(sig.get("signal_id") or ""),
+        str(sig.get("source_signal_id") or ""),
+        str(sig.get("source_event_id") or ""),
+    }
+    ids.discard("")
+    return ids
+
+
+def _case_is_self(sig: dict, case: dict) -> bool:
+    self_ids = _self_case_ids(sig)
+    if not self_ids or not isinstance(case, dict):
+        return False
+    case_ids = {
+        str(case.get("case_id") or ""),
+        str(case.get("source_signal_id") or ""),
+        str(case.get("source_event_id") or ""),
+    }
+    for extra in case.get("source_event_ids") or []:
+        case_ids.add(str(extra))
+    case_ids.discard("")
+    return bool(self_ids & case_ids)
+
+
 def similar_cases(sig: dict, cases: list, matched_tags: list, limit: int = 3) -> list[str]:
     base_sym = re.sub(r"[^A-Z0-9]", "", str(sig.get("symbol", "")).upper()).replace("SWAP", "")
     scored = []
     for idx, case in enumerate(cases):
+        if _case_is_self(sig, case):
+            continue
         score = 0
         if _case_dir(case.get("side")) == sig.get("direction"):
             score += 3
@@ -1279,6 +1356,26 @@ def similar_cases(sig: dict, cases: list, matched_tags: list, limit: int = 3) ->
         scored.append((-score, idx, case.get("case_id")))
     scored.sort()
     return [cid for neg, _, cid in scored[:limit] if -neg > 0 and cid]
+
+
+def exclude_self_similar_ids(sig: dict, ev: dict, ledger_obj: dict) -> dict:
+    if not isinstance(ev, dict):
+        return ev
+    cases = (ledger_obj or {}).get("cases", [])
+    blocked = set()
+    for case in cases:
+        if _case_is_self(sig, case) and case.get("case_id"):
+            blocked.add(str(case["case_id"]))
+    kept = [cid for cid in (ev.get("similar_case_ids") or []) if cid and str(cid) not in blocked]
+    if len(kept) < 3:
+        for cid in similar_cases(sig, cases, ev.get("matched_rules") or []):
+            if cid not in kept and str(cid) not in blocked:
+                kept.append(cid)
+            if len(kept) >= 3:
+                break
+    out = dict(ev)
+    out["similar_case_ids"] = kept[:3]
+    return out
 
 
 def builtin_evaluate(sig: dict, rules_obj: dict, ledger_obj: dict, now: dt.datetime | None = None) -> dict:
@@ -1412,10 +1509,10 @@ def evaluate_signal(
                 ev["reasons"] = [sanitize_text(x) for x in (ev.get("reasons") or [])]
                 if now is not None:
                     ev["evaluated_at_bj"] = format_iso_bj(now)
-                return ev
+                return exclude_self_similar_ids(sig, ev, ledger_obj)
         except Exception:
             pass
-    return builtin_evaluate(sig, rules_obj, ledger_obj, now=now)
+    return exclude_self_similar_ids(sig, builtin_evaluate(sig, rules_obj, ledger_obj, now=now), ledger_obj)
 
 
 def stabilize_eval(new_eval: dict, old_eval: dict | None) -> dict:
@@ -1525,20 +1622,19 @@ def find_existing_case(cases: list[dict], candidate: dict) -> dict | None:
 def eval_for_terminal_item(
     item: dict,
     wall_by_id: dict[str, dict],
-    rules: dict,
-    ledger: dict,
-    hub_dir: Path,
-    now: dt.datetime | None,
+    rules: dict | None = None,
+    ledger: dict | None = None,
+    hub_dir: Path | None = None,
+    now: dt.datetime | None = None,
     evaluate_fn=None,
 ) -> dict | None:
+    """Only回流 a real pre-trade eval captured while the ticket was on the wall."""
+    del rules, ledger, hub_dir, now, evaluate_fn
     sid = sanitize_signal_id(item["event_id"])
     wall = wall_by_id.get(sid) or wall_by_id.get(item["event_id"])
     if isinstance(wall, dict) and isinstance(wall.get("pre_trade_eval"), dict):
         return wall["pre_trade_eval"]
-    stub = build_active_signal_stub(item, [item], now=now)
-    if stub is None:
-        return None
-    return evaluate_signal(stub, rules, ledger, hub_dir=hub_dir, now=now, evaluate_fn=evaluate_fn)
+    return None
 
 
 def attach_terminal_eval_fields(case: dict, item: dict, ev: dict | None) -> dict:
@@ -1552,6 +1648,33 @@ def attach_terminal_eval_fields(case: dict, item: dict, ev: dict | None) -> dict
 def dump_json(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def cleanup_orphan_active_charts(hub_dir: Path, active_obj: dict, ledger_obj: dict) -> list[str]:
+    """Delete unreferenced assets/charts/active_*.jpg leftovers after delist."""
+    charts = Path(hub_dir) / "assets" / "charts"
+    if not charts.is_dir():
+        return []
+    referenced: set[str] = set()
+    for sig in (active_obj or {}).get("signals") or []:
+        if isinstance(sig, dict) and sig.get("chart_path"):
+            referenced.add(str(sig["chart_path"]))
+    for case in (ledger_obj or {}).get("cases") or []:
+        if not isinstance(case, dict):
+            continue
+        for img in case.get("images") or []:
+            referenced.add(str(img))
+    removed: list[str] = []
+    for path in sorted(charts.glob("active_*.jpg")):
+        rel = f"assets/charts/{path.name}"
+        if rel in referenced:
+            continue
+        try:
+            path.unlink()
+            removed.append(rel)
+        except OSError:
+            continue
+    return removed
 
 
 def sync_review_hub(
@@ -1591,7 +1714,7 @@ def sync_review_hub(
         prev_signals = [s for s in (prev_active.get("signals") or []) if isinstance(s, dict)]
     wall_by_id = {str(s.get("signal_id")): s for s in prev_signals if s.get("signal_id")}
 
-    active_items = iter_active_qualified_tickets(followup)
+    active_items = iter_active_qualified_tickets(followup, now=now)
     new_signals: list[dict] = []
     for item in active_items:
         stub = build_active_signal_stub(item, active_items, now=now)
@@ -1629,15 +1752,22 @@ def sync_review_hub(
     backfilled: list[str] = []
     ledger_dirty = False
     for item in extracted:
+        if ticket_is_hard_unqualified(item["delivered"], item["state"]):
+            skipped.append({
+                "case_id": None,
+                "source_event_id": item["event_id"],
+                "reason": "hard_structure_unqualified",
+            })
+            continue
         case = build_case(item, whitelist)
         twins = item.get("twin_event_ids") or [item["event_id"]]
         case["source_event_ids"] = list(dict.fromkeys(twins))
-        ev = eval_for_terminal_item(
-            item, wall_by_id, rules, ledger, hub_dir, now, evaluate_fn=evaluate_fn,
-        )
+        ev = eval_for_terminal_item(item, wall_by_id)
         attach_terminal_eval_fields(case, item, ev)
         if is_duplicate_case(case, index):
             existing = find_existing_case(cases, case)
+            # Only回流 a real wall eval. Never reconstruct one for tickets that
+            # never appeared on active_signals.json (T02–T06 and older OOS_*).
             if (
                 existing is not None
                 and not existing.get("pre_trade_eval")
@@ -1715,6 +1845,14 @@ def sync_review_hub(
         report["wrote"] = True
         report["total_cases"] = len(cases)
         report["official_oos"] = sum(1 for c in cases if c.get("ledger_type") == LEDGER_TYPE)
+
+    if not dry_run:
+        active_now = _load_json(active_path, next_active if active_path.exists() else empty_active(now))
+        ledger_now = _load_json(ledger_path, ledger)
+        removed = cleanup_orphan_active_charts(hub_dir, active_now, ledger_now)
+        if removed:
+            report["wrote"] = True
+            report["removed_orphan_charts"] = removed
 
     state_bytes_after = state_path.read_bytes() if state_path.exists() else b""
     if state_bytes_after != state_bytes_before:
