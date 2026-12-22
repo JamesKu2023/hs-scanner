@@ -54,7 +54,9 @@ _SANITIZE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9]{8,}\b"), "[已脱敏密钥]"),
     (re.compile(r"(?i)\b(?:uid|user[_-]?id|account[_-]?id|账户(?:UID|id)?)\b\s*[:=]?\s*[A-Za-z0-9_-]{4,}"), "[已脱敏UID]"),
     (re.compile(r"(?i)\b(?:order[_-]?id|client[_-]?oid|委托单号|订单号|ordId)\b\s*[:=]?\s*[A-Za-z0-9_-]{4,}"), "[已脱敏单号]"),
-    (re.compile(r"[+-]?\d+(?:\.\d+)?\s*U(?:SDT)?(?![A-Za-z])"), "[已脱敏]"),
+    (re.compile(r"(?i)(?:USDT\s*)?(?:账户)?(?:余额|保证金|可用余额|钱包余额|账户余额)\s*[:：]?\s*[+-]?\d+(?:\.\d+)?\s*(?:USDT|U)?"), "[已脱敏]"),
+    (re.compile(r"(?i)(?:余额|保证金)\s*[:：]?\s*[+-]?\d+(?:\.\d+)?\s*[uU](?![A-Za-z])"), "[已脱敏]"),
+    (re.compile(r"[+-]?\d+(?:\.\d+)?\s*U(?:SDT)?(?![A-Za-z])", re.I), "[已脱敏]"),
     (re.compile(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?\s*(?:USDT|U)\b", re.I), "[已脱敏]"),
     (re.compile(r"\b\d{1,3}(?:,\d{3})+\s*张"), "[已脱敏仓位]"),
 )
@@ -265,6 +267,10 @@ def classify_category(ticket_state: dict) -> str:
         or "stop_hit" in blob
     )
     imperfect_hint = any(h in flags or h in blob for h in PARTIAL_HINTS)
+    expired_like = bool(tokens & {"horizon_expired", "horizon_expired_stale", "expired"})
+    # TP1 recorded then horizon close is incomplete, not a full take-profit.
+    if expired_like and hit_tp and not hit_sl:
+        return "good_imperfect"
     if hit_tp and not hit_sl:
         return "good_imperfect" if imperfect_hint else "good_practice"
     if hit_sl:
@@ -308,8 +314,10 @@ def map_error_tags(ticket_state: dict, delivered: dict, whitelist: set[str]) -> 
         add("cluster_overexposure")
     if any(k in blob for k in ("weak_pattern", "弱形", "弱形态", "cull")):
         add("weak_pattern_chase")
-    if reason in {"missed_reached_fib10"} or "fib10" in blob or "fib 1.0" in blob or "空间近尽" in blob:
-        add("tail_wave_chase")
+    # missed_reached_fib10 / already_realized are system-rule skips, not chase errors.
+    if reason not in {"missed_reached_fib10", "already_realized", "already_realized_skip"}:
+        if "空间近尽" in blob or "tail_wave_chase" in blob:
+            add("tail_wave_chase")
     if any(k in blob for k in ("fake_volume", "假量", "低量")):
         add("fake_volume_break")
     if any(k in blob for k in ("stale_neck", "夹角", "失效斜线")):
@@ -346,9 +354,22 @@ def build_script_vs_actual(ticket_state: dict, delivered: dict, category: str, r
         f"官方剧本：{tf} {side}，计划入场 {_fmt_px(entry)}，官方止损 {_fmt_px(stop)}，"
         f"TP1 {_fmt_px(tp1)}" + (f"，TP2 {_fmt_px(tp2)}" if tp2 is not None else "")
     )
+    tp1_then_expired = (
+        str(reason or "").lower() in {"horizon_expired", "horizon_expired_stale", "expired"}
+        and bool(
+            ticket_state.get("tp1_hit_recorded")
+            or ticket_state.get("tp2_hit_recorded")
+            or ticket_state.get("tp3_hit_recorded")
+            or ticket_state.get("tp1_hit")
+        )
+    )
+    if tp1_then_expired:
+        imperfect_actual = f"终态路径：已触 TP1 后到期收口（{reason}），未按完整三段目标走完。"
+    else:
+        imperfect_actual = f"终态路径：{reason or '未完成最大化'}，信号结束但未按完整三段目标走完。"
     actual_map = {
         "good_practice": f"终态路径：命中止盈（{reason or 'tp'}），按官方目标兑现记录，不另计账户盈亏金额。",
-        "good_imperfect": f"终态路径：{reason or '未完成最大化'}，信号结束但未按完整三段目标走完。",
+        "good_imperfect": imperfect_actual,
         "failure_lesson": f"终态路径：命中止损/失效离场（{reason or 'stop'}），按官方止损纪律关闭。",
     }
     return {
@@ -483,12 +504,46 @@ def is_duplicate_case(candidate: dict, index: dict[str, set]) -> bool:
     return False
 
 
+def _chart_exchange_kind(filename: str) -> str:
+    name = filename.lower()
+    if "okx" in name or "-usdt-swap" in name or name.endswith("-swap.png") or "_swap" in name:
+        return "okx"
+    if "binance" in name:
+        return "binance"
+    return "binance_plain"
+
+
+def chart_matches_exchange(filename: str, exchange: Any) -> bool:
+    kind = _chart_exchange_kind(filename)
+    ex = str(exchange or "").strip().lower()
+    if ex == "okx":
+        return kind == "okx"
+    if ex == "binance":
+        return kind in {"binance", "binance_plain"}
+    return True
+
+
+def chart_filename_timestamp(path: Path) -> tuple[str, str, str]:
+    """Sort key from directory date + HHMM filename prefix, never filesystem mtime."""
+    folder = path.parent.name
+    date = folder if re.fullmatch(r"\d{4}-\d{2}-\d{2}", folder) else "0000-00-00"
+    m = re.match(r"(\d{4})_", path.name)
+    hhmm = m.group(1) if m else "0000"
+    compact = re.match(r"(\d{8})_(\d{4})", path.name)
+    if compact:
+        raw = compact.group(1)
+        date = f"{raw[:4]}-{raw[4:6]}-{raw[6:8]}"
+        hhmm = compact.group(2)
+    return (date, hhmm, path.name)
+
+
 def find_chart(scanner_root: Path, delivered: dict, date_str: str) -> Path | None:
     charts_root = scanner_root / "charts"
     if not charts_root.is_dir():
         return None
     symbol = str(delivered.get("symbol") or "")
     tf = str(delivered.get("tf") or "").lower()
+    exchange = delivered.get("exchange")
     aliases = {symbol, symbol.replace("-", ""), normalize_symbol(symbol)}
     aliases |= {a for a in symbol_aliases(symbol)}
     date_dirs = []
@@ -506,6 +561,8 @@ def find_chart(scanner_root: Path, delivered: dict, date_str: str) -> Path | Non
         for path in folder.rglob("*"):
             if path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
                 continue
+            if not chart_matches_exchange(path.name, exchange):
+                continue
             name = path.name.upper()
             if tf and tf.upper() not in name and tf.replace("H", "H").upper() not in name:
                 # filenames use 15m / 1h / 4h
@@ -515,7 +572,7 @@ def find_chart(scanner_root: Path, delivered: dict, date_str: str) -> Path | Non
                 candidates.append(path)
     if not candidates:
         return None
-    candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    candidates.sort(key=chart_filename_timestamp, reverse=True)
     return candidates[0]
 
 
@@ -540,10 +597,8 @@ def compress_chart(src: Path, dest: Path) -> bool:
 def build_case(
     item: dict,
     whitelist: set[str],
-    scanner_root: Path,
-    hub_dir: Path | None,
-    dry_run: bool,
 ) -> dict:
+    """Build a ledger case without writing any chart files."""
     ticket_state = item["state"]
     delivered = item["delivered"]
     event_id = item["event_id"]
@@ -561,14 +616,6 @@ def build_case(
         f"分类 {category}，仅记录信号路径，不含账户金额或委托单号。"
     )
     absorbed = "轨 A 自动入库：对照官方剧本与终态路径，持续跟踪样本外记录。测试通过不代表盈利验证。"
-    images: list[str] = []
-    chart = find_chart(scanner_root, delivered, date_str)
-    if chart is not None and hub_dir is not None and not dry_run:
-        rel = f"assets/charts/{cid}_01.jpg"
-        if compress_chart(chart, hub_dir / rel):
-            images.append(rel)
-    elif chart is not None and dry_run:
-        images.append(f"assets/charts/{cid}_01.jpg")
     case = {
         "case_id": cid,
         "category": category,
@@ -585,11 +632,37 @@ def build_case(
         "r_multiple": None,
         "cluster_id": delivered.get("cluster_id") or ticket_state.get("cluster_id"),
         "error_tags": map_error_tags(ticket_state, delivered, whitelist),
-        "images": images,
+        "images": [],
         "source_event_id": event_id,
         "script_vs_actual": build_script_vs_actual(ticket_state, delivered, category, reason),
     }
     return sanitize_obj(case)
+
+
+def attach_scan_chart(
+    case: dict,
+    item: dict,
+    scanner_root: Path,
+    hub_dir: Path | None,
+    dry_run: bool,
+) -> dict:
+    """Write a scan-period snapshot chart only after the case is confirmed new."""
+    chart = find_chart(scanner_root, item["delivered"], case["date"])
+    if chart is None:
+        return case
+    rel = f"assets/charts/{case['case_id']}_01.jpg"
+    wrote = False
+    if dry_run:
+        wrote = True
+    elif hub_dir is not None:
+        wrote = compress_chart(chart, hub_dir / rel)
+    if not wrote:
+        return case
+    case["images"] = [rel]
+    note = "配图为扫描期公开K线快照图，不是终态实时抓图。"
+    if note not in str(case.get("summary") or ""):
+        case["summary"] = sanitize_text(f"{case.get('summary') or ''} {note}".strip())
+    return case
 
 
 def collapse_twins(items: list[dict]) -> list[dict]:
@@ -626,7 +699,12 @@ def collapse_twins(items: list[dict]) -> list[dict]:
 
 
 def recalculate_rules(cases: list, rules_obj: dict, now_label: str) -> dict:
-    chrono = sorted(cases, key=lambda x: (x.get("date") or "", x.get("case_id") or ""))
+    # Chronological (date, id) order so a backfilled older case cannot jump the
+    # queue and inflate zero_recurrence_streak for recent tags.
+    chrono = sorted(
+        cases,
+        key=lambda x: (x.get("date") or "", x.get("case_id") or x.get("id") or ""),
+    )
     latest_date = dt.date.fromisoformat(chrono[-1]["date"]) if chrono else now_bj().date()
     recent_10_ids = {c["case_id"] for c in chrono[-10:]}
     for rule in rules_obj.get("rules") or []:
@@ -750,6 +828,7 @@ def sync_review_hub(
     hub_dir: Path,
     state_path: Path | None = None,
     dry_run: bool = False,
+    since_date: str | None = None,
     now: dt.datetime | None = None,
 ) -> dict:
     scanner_root = Path(scanner_root)
@@ -772,16 +851,22 @@ def sync_review_hub(
     stamp = format_updated_at_bj(now)
 
     extracted = collapse_twins(iter_official_terminal_tickets(followup))
+    if since_date:
+        extracted = [
+            item for item in extracted
+            if ticket_date(item["state"], item["delivered"]) >= since_date
+        ]
     index = existing_official_index(cases)
     added: list[dict] = []
     skipped: list[dict] = []
     for item in extracted:
-        case = build_case(item, whitelist, scanner_root, hub_dir if not dry_run else None, dry_run=dry_run)
+        case = build_case(item, whitelist)
         twins = item.get("twin_event_ids") or [item["event_id"]]
         case["source_event_ids"] = list(dict.fromkeys(twins))
         if is_duplicate_case(case, index):
             skipped.append({"case_id": case["case_id"], "source_event_id": case["source_event_id"], "reason": "duplicate"})
             continue
+        attach_scan_chart(case, item, scanner_root, hub_dir if not dry_run else None, dry_run=dry_run)
         added.append(case)
         cases.append(case)
         index["case_ids"].add(case["case_id"])
@@ -797,30 +882,34 @@ def sync_review_hub(
         index["tuples"].add(key)
         index["nearby"].append(key)
 
-    cases.sort(key=lambda x: (x.get("date") or "", x.get("case_id") or ""), reverse=True)
-    ledger["cases"] = cases
-    ledger["updated_at_bj"] = stamp
-    ledger["schema_version"] = ledger.get("schema_version") or SCHEMA_VERSION
-    ledger["privacy_sanitized"] = True
-    rules = recalculate_rules(cases, rules, stamp)
-    periodic = update_periodic_summaries(periodic, cases, stamp, oos_target)
-
     report = {
         "dry_run": dry_run,
+        "since_date": since_date,
         "extracted": len(extracted),
         "added": [c["case_id"] for c in added],
         "skipped": skipped,
         "total_cases": len(cases),
         "official_oos": sum(1 for c in cases if c.get("ledger_type") == LEDGER_TYPE),
         "state_path": str(state_path),
+        "wrote": False,
     }
 
-    if not dry_run:
+    if added and not dry_run:
+        cases.sort(key=lambda x: (x.get("date") or "", x.get("case_id") or ""), reverse=True)
+        ledger["cases"] = cases
+        ledger["updated_at_bj"] = stamp
+        ledger["schema_version"] = ledger.get("schema_version") or SCHEMA_VERSION
+        ledger["privacy_sanitized"] = True
+        rules = recalculate_rules(cases, rules, stamp)
+        periodic = update_periodic_summaries(periodic, cases, stamp, oos_target)
         ledger_path.parent.mkdir(parents=True, exist_ok=True)
         (hub_dir / "assets" / "charts").mkdir(parents=True, exist_ok=True)
         ledger_path.write_text(json.dumps(ledger, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         rules_path.write_text(json.dumps(rules, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         periodic_path.write_text(json.dumps(periodic, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        report["wrote"] = True
+        report["total_cases"] = len(cases)
+        report["official_oos"] = sum(1 for c in cases if c.get("ledger_type") == LEDGER_TYPE)
 
     state_bytes_after = state_path.read_bytes() if state_path.exists() else b""
     if state_bytes_after != state_bytes_before:
@@ -835,6 +924,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--hub-dir", required=True, help="Local checkout of JamesKu2023/hs-review-hub")
     p.add_argument("--state-path", default=None)
     p.add_argument("--dry-run", action="store_true", help="Compute only; do not write hub files")
+    p.add_argument("--since-date", default=None, help="Only ingest tickets on/after YYYY-MM-DD (Beijing)")
     return p
 
 
@@ -845,6 +935,7 @@ def main(argv: list[str] | None = None) -> int:
         hub_dir=Path(args.hub_dir),
         state_path=Path(args.state_path) if args.state_path else None,
         dry_run=bool(args.dry_run),
+        since_date=args.since_date,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if args.dry_run:

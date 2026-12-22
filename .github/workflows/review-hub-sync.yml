@@ -68,6 +68,7 @@ jobs:
           python backtest/review_hub_sync.py \
             --scanner-root "${GITHUB_WORKSPACE}" \
             --hub-dir "${GITHUB_WORKSPACE}/hs-review-hub" \
+            --since-date 2026-12-22 \
             ${extra}
 
       - name: Commit and push hs-review-hub

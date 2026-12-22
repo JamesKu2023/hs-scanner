@@ -270,7 +270,7 @@ def test_error_tags_strict_whitelist(tmp_path):
         assert "invented_profit_tag" not in case["error_tags"]
     assert "counter_trend_cluster" in by_eid["evt-tags"]["error_tags"]
     assert "weak_pattern_chase" in by_eid["evt-tags"]["error_tags"]
-    assert "tail_wave_chase" in by_eid["evt-fib"]["error_tags"]
+    assert "tail_wave_chase" not in by_eid["evt-fib"]["error_tags"]
 
 
 def test_privacy_sanitization_strips_amount_uid_key_webhook():
@@ -428,5 +428,157 @@ def test_frozen_redlines_and_scan_yml_untouched():
     assert "stage_tracking_followup_state.json" in wf
     assert "workflow_dispatch" in wf
     assert "concurrency:" in wf
+    assert "--since-date 2026-12-22" in wf
     src = (HERE / "review_hub_sync.py").read_text(encoding="utf-8")
     assert "SCAN_SEC_15M_MAX" not in src
+
+
+def test_duplicate_skip_does_not_write_orphan_charts(tmp_path):
+    from PIL import Image
+
+    existing = [{
+        "case_id": "T02",
+        "category": "failure_lesson",
+        "ledger_type": "official_oos",
+        "symbol": "SHIB (1000SHIBUSDT / SHIB-USDT-SWAP)",
+        "tf": "15m",
+        "side": "倒头肩做多",
+        "date": "2026-12-22",
+        "error_tags": [],
+        "images": [],
+    }]
+    rows = [_ticket("evt-shib-bn", "1000SHIBUSDT", "15m", "long", "rs_reclaim_failed")]
+    scanner = _scanner(tmp_path, _state_from(rows))
+    Image.new("RGB", (800, 400), (1, 2, 3)).save(
+        scanner / "charts" / "2026-12-22" / "1046_15m_binance_1000SHIBUSDT_ihs.png"
+    )
+    hub = _hub(tmp_path, cases=existing)
+    before = list((hub / "assets" / "charts").glob("*"))
+    report = RHS.sync_review_hub(scanner_root=scanner, hub_dir=hub, dry_run=False)
+    after = list((hub / "assets" / "charts").glob("*"))
+    assert report["added"] == []
+    assert after == before
+    ledger = json.loads((hub / "data" / "review_ledger.json").read_text(encoding="utf-8"))
+    assert [c["case_id"] for c in ledger["cases"]] == ["T02"]
+
+
+def test_chart_match_is_exchange_strict_and_sorted_by_filename_time(tmp_path):
+    from PIL import Image
+    import os
+    import time
+
+    rows = [_ticket("evt-vvv", "VVVUSDT", "15m", "short", "missed_reached_fib10")]
+    scanner = _scanner(tmp_path, _state_from(rows))
+    older = scanner / "charts" / "2026-12-22" / "0817_15m_VVVUSDT_retest.png"
+    newer_okx = scanner / "charts" / "2026-12-22" / "1647_15m_okx_VVV-USDT-SWAP_retest.png"
+    later_bn = scanner / "charts" / "2026-12-22" / "1201_15m_binance_VVVUSDT_retest.png"
+    Image.new("RGB", (640, 320), (10, 20, 30)).save(older)
+    Image.new("RGB", (640, 320), (40, 50, 60)).save(newer_okx)
+    Image.new("RGB", (640, 320), (70, 80, 90)).save(later_bn)
+    # Make the OKX file look newest by mtime; matching must ignore mtime.
+    now = time.time()
+    os.utime(older, (now - 30, now - 30))
+    os.utime(later_bn, (now - 20, now - 20))
+    os.utime(newer_okx, (now, now))
+    picked = RHS.find_chart(scanner, {"symbol": "VVVUSDT", "tf": "15m", "exchange": "binance"}, "2026-12-22")
+    assert picked is not None
+    assert picked.name == "1201_15m_binance_VVVUSDT_retest.png"
+    okx_pick = RHS.find_chart(
+        scanner, {"symbol": "VVV-USDT-SWAP", "tf": "15m", "exchange": "okx"}, "2026-12-22"
+    )
+    assert okx_pick is not None
+    assert "okx" in okx_pick.name.lower() or "swap" in okx_pick.name.lower()
+    hub = _hub(tmp_path)
+    RHS.sync_review_hub(scanner_root=scanner, hub_dir=hub, dry_run=False)
+    ledger = json.loads((hub / "data" / "review_ledger.json").read_text(encoding="utf-8"))
+    case = ledger["cases"][0]
+    assert case["images"]
+    assert "扫描期" in case["summary"]
+    assert "不是终态实时抓图" in case["summary"]
+
+
+def test_missed_fib10_and_already_realized_do_not_auto_tag_tail_wave(tmp_path):
+    rows = [
+        _ticket("evt-fib", "FIBUSDT", "15m", "short", "missed_reached_fib10", extra_state={"reached_fib10": True}),
+        _ticket("evt-real", "REALUSDT", "15m", "long", "already_realized"),
+    ]
+    scanner = _scanner(tmp_path, _state_from(rows))
+    hub = _hub(tmp_path)
+    RHS.sync_review_hub(scanner_root=scanner, hub_dir=hub, dry_run=False)
+    ledger = json.loads((hub / "data" / "review_ledger.json").read_text(encoding="utf-8"))
+    for case in ledger["cases"]:
+        assert "tail_wave_chase" not in case["error_tags"]
+        assert case["category"] == "good_imperfect"
+
+
+def test_since_date_skips_historical_backfill_and_noop_does_not_refresh_timestamps(tmp_path):
+    rows = [
+        _ticket("evt-old", "OLDUSDT", "15m", "short", "horizon_expired", date="2026-12-18"),
+        _ticket("evt-new", "NEWUSDT", "15m", "short", "stop_hit", date="2026-12-22"),
+    ]
+    scanner = _scanner(tmp_path, _state_from(rows))
+    hub = _hub(tmp_path)
+    report = RHS.sync_review_hub(
+        scanner_root=scanner, hub_dir=hub, dry_run=False, since_date="2026-12-22"
+    )
+    ledger = json.loads((hub / "data" / "review_ledger.json").read_text(encoding="utf-8"))
+    eids = {c.get("source_event_id") for c in ledger["cases"]}
+    assert "evt-old" not in eids
+    assert "evt-new" in eids
+    assert report["added"]
+    stamps = {
+        name: json.loads((hub / "data" / name).read_text(encoding="utf-8"))["updated_at_bj"]
+        for name in ("review_ledger.json", "lesson_rules.json", "periodic_summaries.json")
+    }
+    hashes = {name: (hub / "data" / name).read_bytes() for name in stamps}
+    report2 = RHS.sync_review_hub(
+        scanner_root=scanner, hub_dir=hub, dry_run=False, since_date="2026-12-22"
+    )
+    assert report2["added"] == []
+    assert report2["wrote"] is False
+    for name, blob in hashes.items():
+        assert (hub / "data" / name).read_bytes() == blob
+        assert json.loads((hub / "data" / name).read_text(encoding="utf-8"))["updated_at_bj"] == stamps[name]
+
+
+def test_recalculate_rules_orders_by_date_not_append_order():
+    rules = {
+        "schema_version": "2.0",
+        "rules": [{"tag": "recent_tag", "count": 0, "status": "red", "case_ids": []}],
+    }
+    cases = [
+        {"case_id": "NEW", "date": "2026-12-22", "error_tags": ["recent_tag"]},
+        {"case_id": "MID", "date": "2026-12-21", "error_tags": []},
+        {"case_id": "OLD", "date": "2026-12-18", "error_tags": []},
+    ]
+    out = RHS.recalculate_rules(cases, rules, "2026-12-22 18:00 (UTC+8)")
+    rule = out["rules"][0]
+    # Chronological order is OLD, MID, NEW so the hit is last and streak is 0.
+    assert rule["zero_recurrence_streak"] == 0
+    assert rule["status"] == "red"
+
+
+def test_chinese_fund_phrases_are_sanitized():
+    dirty = "余额 1234.5，USDT 余额 500，保证金 20u，可用余额 88.8 USDT"
+    clean = RHS.sanitize_text(dirty)
+    for token in ("1234.5", "500", "20u", "88.8"):
+        assert token not in clean
+    assert "ENAUSDT" == RHS.sanitize_text("ENAUSDT")
+
+
+def test_horizon_expired_after_tp1_is_imperfect_with_accurate_copy(tmp_path):
+    rows = [
+        _ticket(
+            "evt-morpho", "MORPHOUSDT", "15m", "long", "horizon_expired",
+            extra_state={"tp1_hit_recorded": True, "reached_fib10": True},
+        )
+    ]
+    scanner = _scanner(tmp_path, _state_from(rows))
+    hub = _hub(tmp_path)
+    RHS.sync_review_hub(scanner_root=scanner, hub_dir=hub, dry_run=False)
+    ledger = json.loads((hub / "data" / "review_ledger.json").read_text(encoding="utf-8"))
+    case = ledger["cases"][0]
+    assert case["category"] == "good_imperfect"
+    blob = json.dumps(case, ensure_ascii=False)
+    assert "已触 TP1 后到期收口（horizon_expired）" in blob
+    assert "命中止盈（horizon_expired）" not in blob
