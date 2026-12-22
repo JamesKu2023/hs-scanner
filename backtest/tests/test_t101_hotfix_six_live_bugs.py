@@ -442,6 +442,43 @@ def test_scan_chain_blocks_resend_after_stage_watch_wrote_earlier_bar(tmp_path, 
     assert NI.payload_already_sent(second_later, path) is True
 
 
+def _kind_payload(kind, bar_open_ms, nid, wake):
+    return {
+        "kind": kind,
+        "notification_id": nid,
+        "_key": wake,
+        "signals": [_phys_row(bar_open_ms, kind, nid, wake)],
+    }
+
+
+def test_stable_phys_kind_key_only_blocks_once_kinds_across_bars(tmp_path, monkeypatch):
+    """Bar-repeating kinds must not be blocked on a later candle; once-kinds must."""
+    path = tmp_path / "notify_idempotency.json"
+    monkeypatch.setenv("HS_NOTIFY_IDEMPOTENCY_PATH", str(path))
+    bar1, bar2 = 1797908400000, 1797909300000
+
+    for kind in ("stage_high_vol_up_warn", "stage_trail_stop_hint"):
+        assert kind not in NI.ONCE_KINDS
+        NI.mark_payload_sent(_kind_payload(kind, bar1, f"nid-{kind}-1", f"wake-{kind}-1"), path=path)
+        later = _kind_payload(kind, bar2, f"nid-{kind}-2", f"wake-{kind}-2")
+        assert NI.payload_already_sent(later, path) is False, kind
+        same_bar = _kind_payload(kind, bar1, f"nid-{kind}-1b", f"wake-{kind}-1b")
+        assert NI.payload_already_sent(same_bar, path) is True, kind
+        assert NI.stable_key(NI.physical_key_of(later["signals"][0]), kind) not in NI.identity_keys_from_payload(later)
+
+    for kind in (
+        "stage_first_entry_hint",
+        "stage_first_retest_entry",
+        "stage_second_entry_hint",
+        "first_break_prep",
+    ):
+        assert kind in NI.ONCE_KINDS
+        NI.mark_payload_sent(_kind_payload(kind, bar1, f"nid-{kind}-1", f"wake-{kind}-1"), path=path)
+        later = _kind_payload(kind, bar2, f"nid-{kind}-2", f"wake-{kind}-2")
+        assert NI.payload_already_sent(later, path) is True, kind
+        assert NI.stable_key(NI.physical_key_of(later["signals"][0]), kind) in NI.identity_keys_from_payload(later)
+
+
 def test_union_merge_keeps_both_workflow_keys(tmp_path):
     local = {
         "version": 1,

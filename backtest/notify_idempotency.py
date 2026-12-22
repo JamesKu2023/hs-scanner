@@ -161,10 +161,13 @@ def identity_keys_from_payload(payload: dict | None) -> list[str]:
         phys = physical_key_of(sig) or physical_key_of(payload if isinstance(payload, dict) else None)
         bar = _bar_open_ms(sig, payload if isinstance(payload, dict) else None)
         if phys and knd:
-            _add(stable_key(phys, knd))
-            _add(f"{phys}|{knd}|{int(bar)}")
+            # Stable phys|kind is only for once-per-ticket events. Bar-repeating
+            # kinds (high-vol warn, trailing-stop hints, ...) must keep bar_open_ms
+            # so a later candle is not treated as already sent.
             if is_once_kind(knd):
+                _add(stable_key(phys, knd))
                 _add(make_key(phys, knd, bar))
+            _add(f"{phys}|{knd}|{int(bar)}")
         nid = sig.get("notification_id")
         if nid:
             _add(f"nid|{nid}")
