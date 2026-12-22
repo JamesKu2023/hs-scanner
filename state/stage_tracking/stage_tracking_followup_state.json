@@ -1866,6 +1866,45 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|29dbf7cb25baf86fc44a96ca": {
+   "at": "2026-12-22T12:40:57+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_29dbf7cb25baf86fc44a96ca.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-b4e3e6c3c40000fd3915ab0879cf95a6d199a673dcb627bf96b82d77c55541c3",
+   "notification_id": "notification-a394840fe35bb7bacd602dd2f1935d6f",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:41:13+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|808bcf11f1a3a8dc5faedbe3": {
+   "at": "2026-12-22T12:40:57+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_808bcf11f1a3a8dc5faedbe3.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226",
+   "notification_id": "notification-0cdb639a9ac070f423a7d2d2acdd8944",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:41:13+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|1bb9de1365b52545d54083ad": {
+   "at": "2026-12-22T12:40:57+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_1bb9de1365b52545d54083ad.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-87a62ba34e8a98d3e5f235b287cb9ed6bfefc7a0aeaeadc0e447b4eb6befb226",
+   "notification_id": "notification-3c0590bb32c4c9870194b147bff83b24",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:41:14+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2978,7 +3017,8 @@
    "soft_reclaim_emitted": "soft_reclaim|1|12-22 11:45",
    "retest_success_open": true,
    "t90_reclaim_exit_keys": [
-    "htf_close_beyond_reclaim_line|1797912900000"
+    "htf_close_beyond_reclaim_line|1797912900000",
+    "ltf_two_close_reclaim_confirm|1797914100000"
    ],
    "t85_ltf_reclaim_emitted": true,
    "ltf_neck_reclaim_confirmed": true,
@@ -3131,7 +3171,19 @@
    "fib_emitted": [
     "1.0"
    ],
-   "reached_fib10": true
+   "reached_fib10": true,
+   "t85_start_episodes": [
+    "1"
+   ],
+   "t90_reclaim_warn_keys": [
+    "ltf_wick_pierce_reclaim|1797914100000"
+   ],
+   "t90_reclaim_warn_state": {
+    "last_bar_ms": 1797914100000,
+    "last_severity": 2,
+    "last_rule": "ltf_wick_pierce_reclaim",
+    "last_vol_expand": true
+   }
   },
   "evt-e887c4340ef2cf3763f68796dd9e46ecc9106c5d42d4f59d40a7fa9368c97361": {
    "t57b_stages": {}
@@ -4969,6 +5021,24 @@
    "at": "2026-12-22T12:35:59+08:00",
    "key": "stage|stage_ltf_neck_reclaim_success|61ef698a934517f92e709411",
    "kind": "stage_ltf_neck_reclaim_success",
+   "push": true
+  },
+  "okx|ETH-USDT-SWAP|15m|short|1797884100000|1797906600000|1797903000000|stage_reclaim_early_exit|1797914100000": {
+   "at": "2026-12-22T12:40:57+08:00",
+   "key": "stage|stage_reclaim_early_exit|29dbf7cb25baf86fc44a96ca",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
+  },
+  "ihs-long|okx|DOGE-USDT-SWAP|15m|long|1797884100000|1797908400000|1797903000000|stage_ltf_neck_retest_start|1797914100000": {
+   "at": "2026-12-22T12:40:57+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|808bcf11f1a3a8dc5faedbe3",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "okx|DOGE-USDT-SWAP|15m|short|1797884100000|1797908400000|1797903000000|stage_reclaim_warn_no_add|1797914100000": {
+   "at": "2026-12-22T12:40:57+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|1bb9de1365b52545d54083ad",
+   "kind": "stage_reclaim_warn_no_add",
    "push": true
   }
  },
