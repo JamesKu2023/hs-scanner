@@ -3168,6 +3168,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|3c3a92dfe666e5b643d37109": {
+   "at": "2026-12-22T18:13:27+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_3c3a92dfe666e5b643d37109.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-ef3111ea3d170cc8d41cb58304a2ebf26a171d0248e1b45be9827ba98d9e53dd",
+   "notification_id": "notification-7716b309ee1bbbfd0c57dd87312f586e",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T18:13:33+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -4846,7 +4859,8 @@
    "t85_rs_strong_vol_warned": true,
    "t85_rs_strong_vol_bar": "12-22 17:55",
    "rs_intrabar_pierce_bars": [
-    "1797933600000"
+    "1797933600000",
+    "1797934200000"
    ]
   },
   "evt-b31a42b34162b487ae670655cf0d8006d8aebfa4d420f5ca0a8221e2bdaf18e2": {
@@ -7512,6 +7526,12 @@
    "key": "stage|stage_rs_intrabar_pierce_alert|fb8d58ceff3d3854490ee460",
    "kind": "stage_rs_intrabar_pierce_alert",
    "push": true
+  },
+  "binance|CYSUSDT|15m|short||1797928200000|1797926400000|stage_rs_intrabar_pierce_alert|1797933511832": {
+   "at": "2026-12-22T18:13:27+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|3c3a92dfe666e5b643d37109",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -7520,14 +7540,6 @@
  "display_review": {
   "events": [],
   "recent_signals": [
-   {
-    "symbol": "CYSUSDT",
-    "exchange": "binance",
-    "side": "short",
-    "tf": "15m",
-    "ts_ms": 1797932400000,
-    "kind": "stage_reclaim_warn_no_add"
-   },
    {
     "symbol": "CYSUSDT",
     "exchange": "binance",
@@ -7567,19 +7579,19 @@
     "tf": "15m",
     "ts_ms": 1797933781171,
     "kind": "stage_rs_intrabar_pierce_alert"
+   },
+   {
+    "symbol": "CYSUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "15m",
+    "ts_ms": 1797934411832,
+    "kind": "stage_rs_intrabar_pierce_alert"
    }
   ]
  },
  "display_review_events": [],
  "display_review_recent_signals": [
-  {
-   "symbol": "CYSUSDT",
-   "exchange": "binance",
-   "side": "short",
-   "tf": "15m",
-   "ts_ms": 1797932400000,
-   "kind": "stage_reclaim_warn_no_add"
-  },
   {
    "symbol": "CYSUSDT",
    "exchange": "binance",
@@ -7618,6 +7630,14 @@
    "side": "short",
    "tf": "15m",
    "ts_ms": 1797933781171,
+   "kind": "stage_rs_intrabar_pierce_alert"
+  },
+  {
+   "symbol": "CYSUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "tf": "15m",
+   "ts_ms": 1797934411832,
    "kind": "stage_rs_intrabar_pierce_alert"
   }
  ]
