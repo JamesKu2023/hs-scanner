@@ -3584,6 +3584,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_fib_1.0|456add4d9ad06acedf72cb14": {
+   "at": "2026-12-23T07:00:49+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_fib_1.0_456add4d9ad06acedf72cb14.json",
+   "kind": "stage_fib_1.0",
+   "push": true,
+   "source_event_id": "evt-b31a42b34162b487ae670655cf0d8006d8aebfa4d420f5ca0a8221e2bdaf18e2",
+   "notification_id": "notification-e0192c4ba2610a9758da087ca6ac8c2b",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-23T07:00:57+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -5305,10 +5318,14 @@
    "first_entry_hinted": true,
    "first_entry_bar": "12-23 05:00",
    "first_entry_close_ms": 1797976800000,
-   "post_neck_extreme": 0.15910000000000002,
-   "post_neck_extreme_bar": "12-23 04:00",
+   "post_neck_extreme": 0.1652,
+   "post_neck_extreme_bar": "12-23 06:00",
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
-   "hv_warn_bars": []
+   "hv_warn_bars": [],
+   "fib_emitted": [
+    "1.0"
+   ],
+   "reached_fib10": true
   },
   "evt-f2a99824b3cbff51f30624aeb6614cd769800efea3682c6567fea3ed2914464c": {
    "valid_break_confirmed": true,
@@ -8545,6 +8562,12 @@
    "key": "stage|stage_first_entry_hint|ba01710bf36a4e96efe4868d",
    "kind": "stage_first_entry_hint",
    "push": true
+  },
+  "ihs-long|okx|ONDO-USDT-SWAP|1h|long|1797897600000|1797930000000|1797919200000|stage_fib_1.0|1797976800000": {
+   "at": "2026-12-23T07:00:49+08:00",
+   "key": "stage|stage_fib_1.0|456add4d9ad06acedf72cb14",
+   "kind": "stage_fib_1.0",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -8552,8 +8575,26 @@
  },
  "display_review": {
   "events": [],
-  "recent_signals": []
+  "recent_signals": [
+   {
+    "symbol": "ONDO-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "1h",
+    "ts_ms": 1797980400000,
+    "kind": "stage_fib_1.0"
+   }
+  ]
  },
  "display_review_events": [],
- "display_review_recent_signals": []
+ "display_review_recent_signals": [
+  {
+   "symbol": "ONDO-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "1h",
+   "ts_ms": 1797980400000,
+   "kind": "stage_fib_1.0"
+  }
+ ]
 }
