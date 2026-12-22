@@ -1596,6 +1596,19 @@
    "cross_exchange_merged_into": "stage|stage_first_retest_entry|7b3d15cb5e32b9f353213567",
    "wake_attempted": true,
    "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_high_vol_up_warn|5a5cc63f9f73caef37a9eb59": {
+   "at": "2026-12-22T11:31:13+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_5a5cc63f9f73caef37a9eb59.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": true,
+   "source_event_id": "evt-1f8ef07a93ff53d4d67cd96f5aba979a6310af7464002964f8bdd139fc6b62d3",
+   "notification_id": "notification-4008ab2b9442c6556ec3788331ddad2b",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T11:31:26+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2463,8 +2476,10 @@
    "left_recorded": true,
    "post_neck_extreme": 168.97,
    "post_neck_extreme_bar": "12-22 11:00",
-   "retest_final": "窗口内未回攻颈线",
-   "hv_warn_bars": [],
+   "retest_final": "未到颈线反弹进行中/未决（窗口结束）",
+   "hv_warn_bars": [
+    "12-22 11:15"
+   ],
    "first_retest_entry_hinted": true,
    "first_entry_hinted": true
   },
@@ -2494,8 +2509,8 @@
     "_unmirrored": true
    },
    "left_recorded": true,
-   "post_neck_extreme": 4.833,
-   "post_neck_extreme_bar": "12-22 11:00",
+   "post_neck_extreme": 4.837,
+   "post_neck_extreme_bar": "12-22 11:15",
    "retest_final": "回攻失败（未到颈线）",
    "hv_warn_bars": [],
    "t57b_stages": {
@@ -4168,6 +4183,12 @@
    "at": "2026-12-22T11:19:33+08:00",
    "key": "stage|stage_first_retest_entry|d092c3a28a29d049309f3e95",
    "kind": "stage_first_retest_entry",
+   "push": true
+  },
+  "ihs-long|binance|TAOUSDT|15m|long|1797884100000|1797906600000|1797901200000|stage_high_vol_up_warn|1797909300000": {
+   "at": "2026-12-22T11:31:13+08:00",
+   "key": "stage|stage_high_vol_up_warn|5a5cc63f9f73caef37a9eb59",
+   "kind": "stage_high_vol_up_warn",
    "push": true
   }
  },
