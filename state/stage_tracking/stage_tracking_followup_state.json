@@ -3155,6 +3155,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|fb8d58ceff3d3854490ee460": {
+   "at": "2026-12-22T18:02:56+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_fb8d58ceff3d3854490ee460.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-ef3111ea3d170cc8d41cb58304a2ebf26a171d0248e1b45be9827ba98d9e53dd",
+   "notification_id": "notification-e55306b98dcce305ef7f0f4ac2916d3d",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T18:03:03+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -4831,7 +4844,13 @@
    "neck_reclaim_complete_i": 8,
    "neck_reclaim_close_ms": 1797933600000,
    "t85_rs_strong_vol_warned": true,
-   "t85_rs_strong_vol_bar": "12-22 17:55"
+   "t85_rs_strong_vol_bar": "12-22 17:55",
+   "rs_intrabar_pierce_bars": [
+    "1797933600000"
+   ]
+  },
+  "evt-b31a42b34162b487ae670655cf0d8006d8aebfa4d420f5ca0a8221e2bdaf18e2": {
+   "t57b_stages": {}
   }
  },
  "delivered_tickets": {
@@ -6250,7 +6269,6 @@
   "evt-b31a42b34162b487ae670655cf0d8006d8aebfa4d420f5ca0a8221e2bdaf18e2": {
    "event_id": "evt-b31a42b34162b487ae670655cf0d8006d8aebfa4d420f5ca0a8221e2bdaf18e2",
    "signal_id": "ihs-long|okx|ONDO-USDT-SWAP|1h|2026-12-22 08:00",
-   "notification_id": "notification-eb10feac1b61dd4d9685e438f13375a1",
    "exchange": "okx",
    "symbol": "ONDO-USDT-SWAP",
    "tf": "1h",
@@ -6274,6 +6292,7 @@
    "head_low": 0.1401,
    "valid_until_shanghai": "2026-12-22 21:00",
    "delivered_ms": 1797933703106,
+   "notification_id": "notification-eb10feac1b61dd4d9685e438f13375a1",
    "neck_note": "ihs_row",
    "fib_ext": {
     "1.0": 0.1652,
@@ -6296,61 +6315,6 @@
     "y1": 0.1595,
     "y2": 0.1577,
     "valid_until_shanghai": "2026-12-22 21:00"
-   },
-   "chart_spec": {
-    "v": 2,
-    "compact": true,
-    "side": "long",
-    "pattern": "ihs",
-    "tf": "1h",
-    "tf_label": "1H",
-    "title_extra": "",
-    "n_bars": 600,
-    "first_open_ms": 1795773600000,
-    "last_open_ms": 1797930000000,
-    "idx_ms": {
-     "L": 1797868800000,
-     "H": 1797897600000,
-     "R": 1797919200000,
-     "lt": 1797883200000,
-     "rt": 1797904800000,
-     "break_i": 1797930000000,
-     "p0": 1797807600000
-    },
-    "y1": 0.1595,
-    "y2": 0.1577,
-    "display": {
-     "exchange": "okx",
-     "exchange_cn": "欧易",
-     "symbol": "ONDO-USDT-SWAP",
-     "status": "可入场",
-     "side": "long",
-     "pattern": "ihs",
-     "entry": 0.15560000000000002,
-     "official_entry": 0.15560000000000002,
-     "break_level": 0.15560000000000002,
-     "neck": 0.15560000000000002,
-     "stop": 0.14455,
-     "target_1h": 0.1738,
-     "target_15h": 0.1829,
-     "rr": 1.6470588235294106,
-     "neck_standard_angle_deg": -5.3,
-     "wave_case": "情形甲",
-     "four_layer_summary_line": "形态 3.5 · 量能 8.0 · RSI 10.0 · MACD 10.0｜31.5/40",
-     "four_layer_intra_leg_short_label": "段内 左↓红明显>绿 / 头↓绿明显>红 / 右↓绿≈红｜左↑红略强 / 头↑绿明显>红 / 右↑一侧无根",
-     "ls_low": 0.1513,
-     "head_low": 0.1401,
-     "rs_low": 0.1476,
-     "_row_ls_wave": "其他"
-    },
-    "wave_ms": {
-     "p0": 1797667200000,
-     "w1": 1797699600000,
-     "w2": 1797717600000,
-     "w3": 1797814800000,
-     "w4": 1797822000000,
-     "w5": 1797897600000
-    }
    }
   }
  },
@@ -7542,6 +7506,12 @@
    "key": "stage|stage_reclaim_early_exit|e16ef683951ca461d4afe412",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "binance|CYSUSDT|15m|short||1797928200000|1797926400000|stage_rs_intrabar_pierce_alert|1797932881171": {
+   "at": "2026-12-22T18:02:56+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|fb8d58ceff3d3854490ee460",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -7589,6 +7559,14 @@
     "tf": "15m",
     "ts_ms": 1797933600000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "CYSUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "15m",
+    "ts_ms": 1797933781171,
+    "kind": "stage_rs_intrabar_pierce_alert"
    }
   ]
  },
@@ -7633,6 +7611,14 @@
    "tf": "15m",
    "ts_ms": 1797933600000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "CYSUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "tf": "15m",
+   "ts_ms": 1797933781171,
+   "kind": "stage_rs_intrabar_pierce_alert"
   }
  ]
 }
