@@ -3116,6 +3116,32 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_rs_strong_vol_warn|66c5c56e0d3f298dbff816ad": {
+   "at": "2026-12-22T18:00:38+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_rs_strong_vol_warn_66c5c56e0d3f298dbff816ad.json",
+   "kind": "stage_ltf_rs_strong_vol_warn",
+   "push": true,
+   "source_event_id": "evt-ef3111ea3d170cc8d41cb58304a2ebf26a171d0248e1b45be9827ba98d9e53dd",
+   "notification_id": "notification-b2326e53ee9ae0465fe75a5293b51d99",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T18:00:45+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|bfa9f030b4e6b8aac86ad146": {
+   "at": "2026-12-22T18:00:38+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_bfa9f030b4e6b8aac86ad146.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-ef3111ea3d170cc8d41cb58304a2ebf26a171d0248e1b45be9827ba98d9e53dd",
+   "notification_id": "notification-65e5314671057d65ffdd41e72b19237e",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T18:00:45+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -4781,8 +4807,17 @@
    "ltf_neck_reclaim_bar": "12-22 17:25",
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1797930900000",
-    "htf_close_beyond_reclaim_line|1797931800000"
-   ]
+    "htf_close_beyond_reclaim_line|1797931800000",
+    "htf_close_beyond_reclaim_line|1797932700000"
+   ],
+   "neck_reclaim_warned": true,
+   "neck_reclaim_confirmed": true,
+   "branch": "B",
+   "neck_reclaim_bar": "12-22 17:45",
+   "neck_reclaim_complete_i": 8,
+   "neck_reclaim_close_ms": 1797933600000,
+   "t85_rs_strong_vol_warned": true,
+   "t85_rs_strong_vol_bar": "12-22 17:55"
   }
  },
  "delivered_tickets": {
@@ -7369,6 +7404,18 @@
    "key": "stage|stage_reclaim_warn_no_add|69c5761bed13a80728cf751b",
    "kind": "stage_reclaim_warn_no_add",
    "push": true
+  },
+  "binance|CYSUSDT|15m|short||1797928200000|1797926400000|stage_ltf_rs_strong_vol_warn|1797933300000": {
+   "at": "2026-12-22T18:00:38+08:00",
+   "key": "stage|stage_ltf_rs_strong_vol_warn|66c5c56e0d3f298dbff816ad",
+   "kind": "stage_ltf_rs_strong_vol_warn",
+   "push": true
+  },
+  "binance|CYSUSDT|15m|short||1797928200000|1797926400000|stage_reclaim_early_exit|1797932700000": {
+   "at": "2026-12-22T18:00:38+08:00",
+   "key": "stage|stage_reclaim_early_exit|bfa9f030b4e6b8aac86ad146",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -7377,22 +7424,6 @@
  "display_review": {
   "events": [],
   "recent_signals": [
-   {
-    "symbol": "CYSUSDT",
-    "exchange": "binance",
-    "side": "short",
-    "tf": "15m",
-    "ts_ms": 1797931800000,
-    "kind": "stage_ltf_neck_reclaim_success"
-   },
-   {
-    "symbol": "CYSUSDT",
-    "exchange": "binance",
-    "side": "short",
-    "tf": "15m",
-    "ts_ms": 1797931800000,
-    "kind": "stage_reclaim_early_exit"
-   },
    {
     "symbol": "CYSUSDT",
     "exchange": "binance",
@@ -7416,27 +7447,27 @@
     "tf": "15m",
     "ts_ms": 1797932700000,
     "kind": "stage_reclaim_warn_no_add"
+   },
+   {
+    "symbol": "CYSUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "15m",
+    "ts_ms": 1797933600000,
+    "kind": "stage_ltf_rs_strong_vol_warn"
+   },
+   {
+    "symbol": "CYSUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "15m",
+    "ts_ms": 1797933600000,
+    "kind": "stage_reclaim_early_exit"
    }
   ]
  },
  "display_review_events": [],
  "display_review_recent_signals": [
-  {
-   "symbol": "CYSUSDT",
-   "exchange": "binance",
-   "side": "short",
-   "tf": "15m",
-   "ts_ms": 1797931800000,
-   "kind": "stage_ltf_neck_reclaim_success"
-  },
-  {
-   "symbol": "CYSUSDT",
-   "exchange": "binance",
-   "side": "short",
-   "tf": "15m",
-   "ts_ms": 1797931800000,
-   "kind": "stage_reclaim_early_exit"
-  },
   {
    "symbol": "CYSUSDT",
    "exchange": "binance",
@@ -7460,6 +7491,22 @@
    "tf": "15m",
    "ts_ms": 1797932700000,
    "kind": "stage_reclaim_warn_no_add"
+  },
+  {
+   "symbol": "CYSUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "tf": "15m",
+   "ts_ms": 1797933600000,
+   "kind": "stage_ltf_rs_strong_vol_warn"
+  },
+  {
+   "symbol": "CYSUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "tf": "15m",
+   "ts_ms": 1797933600000,
+   "kind": "stage_reclaim_early_exit"
   }
  ]
 }
