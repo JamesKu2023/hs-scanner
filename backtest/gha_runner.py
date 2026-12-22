@@ -85,6 +85,11 @@ def restore_state() -> None:
             dst.write_text(json.dumps({"last_bar_shanghai": bars[tf], "signals": [], "restored_stub": True},
                                       ensure_ascii=False, default=str) + "\n", encoding="utf-8")
     ledger = STATE / "notify_idempotency.json"
+    try:
+        import notify_idempotency as NI
+        NI.sync_remote_ledger(path=ledger, fetch=True)
+    except Exception as ex:  # noqa: BLE001
+        log(f"notify idempotency remote sync skip: {type(ex).__name__}: {ex}")
     log(f"state restored: last_bars={bars} notify_idempotency={'yes' if ledger.exists() else 'missing'}")
 
 
@@ -112,6 +117,7 @@ def save_state() -> dict:
     try:
         import notify_idempotency as NI
         path = STATE / "notify_idempotency.json"
+        NI.sync_remote_ledger(path=path, fetch=True)
         NI.save(NI.prune(NI.load(path)), path)
     except Exception as ex:  # noqa: BLE001
         log(f"notify idempotency prune skip: {type(ex).__name__}: {ex}")

@@ -152,6 +152,9 @@ jobs:
             echo "::warning::HS_WEBHOOK_URL secret is empty; scan will still run without webhook push."
           fi
           echo "::notice::hs-scan-chain primary live mode: HS_PUSH_DISABLED=${HS_PUSH_DISABLED} (scan.yml remains disabled to prevent double-push)."
+          # Stage-watch may have written keys while this run waited for the 15m close.
+          git fetch -q --no-tags origin "${GITHUB_REF_NAME}"
+          python backtest/notify_idempotency.py sync-remote "${GITHUB_REF_NAME}"
           python backtest/gha_runner.py
 
       - name: Commit state
@@ -165,9 +168,10 @@ jobs:
           if [ -f /tmp/remote_stage_state.json ]; then
             python backtest/merge_stage_state.py state/stage_tracking/stage_tracking_followup_state.json /tmp/remote_stage_state.json || true
           fi
+          git fetch -q --no-tags origin "${GITHUB_REF_NAME}"
           git show "origin/${GITHUB_REF_NAME}:state/notify_idempotency.json" > /tmp/remote_notify_idempotency.json 2>/dev/null || rm -f /tmp/remote_notify_idempotency.json
           if [ -f /tmp/remote_notify_idempotency.json ]; then
-            python backtest/notify_idempotency.py merge state/notify_idempotency.json /tmp/remote_notify_idempotency.json || true
+            python backtest/notify_idempotency.py merge state/notify_idempotency.json /tmp/remote_notify_idempotency.json
           fi
           git add -- state charts core_pool.json core_pool.md okx_pool.json
           bad="$(git diff --cached --name-only | grep -Ev '^(state/|charts/|core_pool.json$|core_pool.md$|okx_pool.json$)' || true)"
@@ -189,7 +193,13 @@ jobs:
           echo "tracked status after isolating non-whitelist files:"
           git status --short --untracked-files=no || true
           for i in 1 2 3; do
+            # -X theirs would drop keys the other workflow just wrote. Snapshot first.
+            idem_snapshot=""
+            if [ -f state/notify_idempotency.json ]; then
+              idem_snapshot="$(cat state/notify_idempotency.json)"
+            fi
             if git pull -q --rebase -X theirs origin "${GITHUB_REF_NAME}"; then
+              git fetch -q --no-tags origin "${GITHUB_REF_NAME}"
               git show "origin/${GITHUB_REF_NAME}:state/stage_tracking/stage_tracking_followup_state.json" > /tmp/remote_stage_state.json 2>/dev/null || rm -f /tmp/remote_stage_state.json
               if [ -f /tmp/remote_stage_state.json ] && [ -f state/stage_tracking/stage_tracking_followup_state.json ]; then
                 python backtest/merge_stage_state.py state/stage_tracking/stage_tracking_followup_state.json /tmp/remote_stage_state.json || true
@@ -198,13 +208,17 @@ jobs:
                   git commit -q --amend --no-edit
                 fi
               fi
+              if [ -n "$idem_snapshot" ]; then
+                printf '%s\n' "$idem_snapshot" > /tmp/local_notify_idempotency.snapshot.json
+                python backtest/notify_idempotency.py merge state/notify_idempotency.json /tmp/local_notify_idempotency.snapshot.json
+              fi
               git show "origin/${GITHUB_REF_NAME}:state/notify_idempotency.json" > /tmp/remote_notify_idempotency.json 2>/dev/null || rm -f /tmp/remote_notify_idempotency.json
               if [ -f /tmp/remote_notify_idempotency.json ]; then
-                python backtest/notify_idempotency.py merge state/notify_idempotency.json /tmp/remote_notify_idempotency.json || true
-                if ! git diff --quiet -- state/notify_idempotency.json; then
-                  git add -- state/notify_idempotency.json
-                  git commit -q --amend --no-edit
-                fi
+                python backtest/notify_idempotency.py merge state/notify_idempotency.json /tmp/remote_notify_idempotency.json
+              fi
+              if ! git diff --quiet -- state/notify_idempotency.json; then
+                git add -- state/notify_idempotency.json
+                git commit -q --amend --no-edit
               fi
               git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
             fi

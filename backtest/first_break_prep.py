@@ -83,6 +83,19 @@ def build_prep_text(row: dict) -> str:
         f"顺逆风：{wind_text(row, side)}｜{five_wave_text(row)}",
         "只通知不下单。未满 3 根收盘站稳前，不启动小周期回攻跟踪。",
     ]
+    score = row.get("score100_summary_line")
+    total = row.get("score100") if row.get("score100") is not None else row.get("score100_total")
+    if score or total is not None:
+        score_s = str(score).strip() if score else ""
+        if score_s and not score_s.startswith("100分评分"):
+            score_s = "100分评分：" + score_s
+        elif not score_s and total is not None:
+            try:
+                score_s = f"100分评分：{float(total):.0f}/100"
+            except (TypeError, ValueError):
+                score_s = ""
+        if score_s:
+            lines.insert(1, score_s)
     for extra in row.get("cross_exchange_lines") or []:
         lines.append(str(extra))
     return "\n".join(lines)

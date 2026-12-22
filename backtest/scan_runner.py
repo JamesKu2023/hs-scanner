@@ -296,6 +296,7 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
     # P0-1: shared ledger across hs-scan-chain and hs-stage-watch-fast. Check before send.
     try:
         import notify_idempotency as _NI
+        _NI.sync_remote_ledger()
         if _NI.payload_already_sent(payload):
             log(f"notify idempotency skip kind={payload.get('kind')} n={len(payload.get('signals') or [])}")
             return 0, "idempotent_skip", "already recorded in notify_idempotency ledger"
@@ -648,12 +649,21 @@ def apply_notify_presentation(sig: dict, delivery_delay: str | None = None) -> d
     if vat and vat not in existing:
         out["note"] = (existing + ("\n" if existing else "") + vat).strip()
     prev_body = out.get("notify_body") or ""
+    _score_keep = out.get("score100_summary_line") or ""
     sizing_block = out.get("t57_sizing_text") or ""
     _sizing_marks = ("四档综合加仓核算", "三档综合加仓核算")
     if not sizing_block and any(m in prev_body for m in _sizing_marks):
         idx_m = min(prev_body.find(m) for m in _sizing_marks if m in prev_body)
         sizing_block = prev_body[idx_m:].strip()
     out["notify_body"] = out.get("note") or prev_body or ""
+    if _score_keep:
+        _score_txt = _score_keep if str(_score_keep).startswith("100分评分") else ("100分评分：" + str(_score_keep))
+        for _f in ("notify_body", "notify_line", "text"):
+            _t = out.get(_f)
+            if isinstance(_t, str) and _t and "100分评分" not in _t and str(_score_keep) not in _t:
+                _lines = _t.split("\n")
+                _lines.insert(1 if _lines and _lines[0].startswith("概要：") else 0, _score_txt)
+                out[_f] = "\n".join(_lines)
     # T-45/T-46：通知文案附各点位 K 线形态（只作参考；无命中不加行；异常不影响通知）
     try:
         import candle_pattern_labels as _CPL

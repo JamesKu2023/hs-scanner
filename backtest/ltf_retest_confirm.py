@@ -599,6 +599,11 @@ def analyze_ltf_bundle(
         if not bars or not step:
             per_tf[tf] = {"ok": False, "reason": "无K线"}
             continue
+        try:
+            import ltf_indicator_guard as _LIG
+            bars = _LIG.prepare_ltf_bars(bars)
+        except Exception:
+            bars = sorted(bars, key=lambda b: int(b[0]))
         end_i = _end_index_at_or_before(bars, confirm_close_ms, step)
         if end_i < 0:
             per_tf[tf] = {"ok": False, "reason": "确认时点前无已收盘棒"}
