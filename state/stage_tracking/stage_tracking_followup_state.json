@@ -2217,7 +2217,7 @@
     "htf_close_beyond_reclaim_line|1797886800000"
    ],
    "terminal_reason": "horizon_expired",
-   "terminal_at": "2026-12-22T10:45:15+08:00"
+   "terminal_at": "2026-12-22T10:46:09+08:00"
   },
   "evt-9febcee09ae465e2f26bc8f0e87f4441bdfb3822729cd69f7c17e46c256ef4a2": {
    "t57b_stages": {
@@ -2298,6 +2298,12 @@
    "no_more_entry": true,
    "closed_at_ms": 1797900300000,
    "terminal_at": "2026-12-22T09:01:34+08:00"
+  },
+  "evt-31a28267a4b0b1c4853bd19a59b25f5f1488b0fb7187d4d2e37a2efc9f1773b9": {
+   "t57b_stages": {}
+  },
+  "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6": {
+   "t57b_stages": {}
   }
  },
  "delivered_tickets": {
@@ -2999,6 +3005,108 @@
      "2.0": 28.131
     },
     "valid_until_shanghai": "2026-12-22 14:15"
+   }
+  },
+  "evt-31a28267a4b0b1c4853bd19a59b25f5f1488b0fb7187d4d2e37a2efc9f1773b9": {
+   "event_id": "evt-31a28267a4b0b1c4853bd19a59b25f5f1488b0fb7187d4d2e37a2efc9f1773b9",
+   "signal_id": "ihs-long|binance|1000SHIBUSDT|15m|2026-12-22 04:15",
+   "exchange": "binance",
+   "symbol": "1000SHIBUSDT",
+   "tf": "15m",
+   "step": 900000,
+   "side": "long",
+   "pattern": "ihs",
+   "source": "ihs_long_pending_valid_break",
+   "t1": 1797858900000,
+   "y1": 0.003156,
+   "t2": 1797892200000,
+   "y2": 0.003137,
+   "tb": 1797906600000,
+   "rs_t": 1797903000000,
+   "L_ms": 1797852600000,
+   "stop": 0.00309125,
+   "entry": 0.003128783783783784,
+   "tp1": 0.0032074054054054054,
+   "tp2": 0.003246716216216216,
+   "rs": 0.003097,
+   "rs_low": 0.003097,
+   "head_low": 0.003063,
+   "valid_until_shanghai": "2026-12-22 17:00",
+   "delivered_ms": 1797907586149,
+   "notification_id": "notification-adac4fa53c3dd8fd4fb8677b86f206a6",
+   "neck_note": "ihs_row",
+   "fib_ext": {
+    "1.0": 0.0031709999999999998,
+    "1.272": 0.0031911279999999997,
+    "1.618": 0.0032167319999999995,
+    "2.0": 0.0032449999999999996
+   },
+   "row": {
+    "exchange": "binance",
+    "symbol": "1000SHIBUSDT",
+    "side": "long",
+    "pattern": "ihs",
+    "stop": 0.00309125,
+    "official_entry": 0.003128783783783784,
+    "entry": 0.003128783783783784,
+    "target_1h": 0.0032074054054054054,
+    "target_15h": 0.003246716216216216,
+    "rs_low": 0.003097,
+    "head_low": 0.003063,
+    "y1": 0.003156,
+    "y2": 0.003137,
+    "valid_until_shanghai": "2026-12-22 17:00"
+   }
+  },
+  "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6": {
+   "event_id": "evt-d58e0e9a5bbc513e5cb89fac358aea58f7632c771ccc4ee4838cf8597c15e9b6",
+   "signal_id": "ihs-long|okx|SHIB-USDT-SWAP|15m|2026-12-22 04:15",
+   "exchange": "okx",
+   "symbol": "SHIB-USDT-SWAP",
+   "tf": "15m",
+   "step": 900000,
+   "side": "long",
+   "pattern": "ihs",
+   "source": "ihs_long_pending_valid_break",
+   "t1": 1797858900000,
+   "y1": 3.154e-06,
+   "t2": 1797892200000,
+   "y2": 3.136e-06,
+   "tb": 1797906600000,
+   "rs_t": 1797903000000,
+   "L_ms": 1797852600000,
+   "stop": 3.090714285714286e-06,
+   "entry": 3.1282162162162165e-06,
+   "tp1": 3.2095945945945953e-06,
+   "tp2": 3.2502837837837848e-06,
+   "rs": 3.096e-06,
+   "rs_low": 3.096e-06,
+   "head_low": 3.059e-06,
+   "valid_until_shanghai": "2026-12-22 17:00",
+   "delivered_ms": 1797907586149,
+   "notification_id": "notification-e4825e23aa4737e4c42c192ebdcba9fe",
+   "neck_note": "ihs_row",
+   "fib_ext": {
+    "1.0": 3.1730000000000004e-06,
+    "1.272": 3.1939440000000004e-06,
+    "1.618": 3.2205860000000006e-06,
+    "2.0": 3.2500000000000006e-06
+   },
+   "row": {
+    "exchange": "okx",
+    "symbol": "SHIB-USDT-SWAP",
+    "side": "long",
+    "pattern": "ihs",
+    "stop": 3.090714285714286e-06,
+    "official_entry": 3.1282162162162165e-06,
+    "entry": 3.1282162162162165e-06,
+    "target_1h": 3.2095945945945953e-06,
+    "target_15h": 3.2502837837837848e-06,
+    "rs_low": 3.096e-06,
+    "head_low": 3.059e-06,
+    "y1": 3.154e-06,
+    "y2": 3.136e-06,
+    "valid_until_shanghai": "2026-12-22 17:00"
    }
   }
  },
