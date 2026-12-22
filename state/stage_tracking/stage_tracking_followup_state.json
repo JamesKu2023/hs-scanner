@@ -1729,6 +1729,32 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|a958d40eceddb490bd282eac": {
+   "at": "2026-12-22T12:20:52+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_a958d40eceddb490bd282eac.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-b4e3e6c3c40000fd3915ab0879cf95a6d199a673dcb627bf96b82d77c55541c3",
+   "notification_id": "notification-4c98a15222424fb590cd53809a2a178b",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:21:11+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|ffffa63b6c5b4568c2bef4a4": {
+   "at": "2026-12-22T12:20:52+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_ffffa63b6c5b4568c2bef4a4.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-b4e3e6c3c40000fd3915ab0879cf95a6d199a673dcb627bf96b82d77c55541c3",
+   "notification_id": "notification-281c53fc420d59927189b6243158cd97",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-22T12:21:11+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -2814,6 +2840,18 @@
     "ok_rr": false,
     "trigger_level": "htf",
     "trigger_tf": "15m"
+   },
+   "t85_start_episodes": [
+    "1"
+   ],
+   "t90_reclaim_warn_keys": [
+    "ltf_wick_pierce_reclaim|1797912900000"
+   ],
+   "t90_reclaim_warn_state": {
+    "last_bar_ms": 1797912900000,
+    "last_severity": 1,
+    "last_rule": "ltf_wick_pierce_reclaim",
+    "last_vol_expand": false
    }
   },
   "evt-25855c709defd40885dd296de326c9827410d1e7edd8c182388a994d483e3be4": {
@@ -4736,6 +4774,18 @@
    "at": "2026-12-22T12:15:56+08:00",
    "key": "stage|stage_fib_1.0|9bbb5b96aab73abc0a7312dc",
    "kind": "stage_fib_1.0",
+   "push": true
+  },
+  "ihs-long|okx|ETH-USDT-SWAP|15m|long|1797884100000|1797906600000|1797903000000|stage_ltf_neck_retest_start|1797912900000": {
+   "at": "2026-12-22T12:20:52+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|a958d40eceddb490bd282eac",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "okx|ETH-USDT-SWAP|15m|short|1797884100000|1797906600000|1797903000000|stage_reclaim_warn_no_add|1797912900000": {
+   "at": "2026-12-22T12:20:52+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|ffffa63b6c5b4568c2bef4a4",
+   "kind": "stage_reclaim_warn_no_add",
    "push": true
   }
  },
