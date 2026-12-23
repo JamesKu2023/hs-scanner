@@ -29,6 +29,7 @@ ONCE_KINDS = frozenset({
     "stage_first_retest_entry",
     "stage_second_entry_hint",
     "first_break_prep",
+    "missed_fib10_notice",
     "valid_break_confirm",
     "stage_first_entry_hint",
     "stage_three_close_left",

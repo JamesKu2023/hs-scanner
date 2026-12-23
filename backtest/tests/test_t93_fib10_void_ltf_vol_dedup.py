@@ -1,4 +1,4 @@
-"""T-93: Comprehensive regression tests for fib 1.0 silent void, HTF/LTF division,
+"""T-93: fib 1.0 missed-notice close, HTF/LTF division,
 terminal closed state, sender-side dedup/ordering/mutex, dynamic chart_spec window,
 LTF counter-attack volume vs right-shoulder avg, and early TP/breakeven guidance.
 """
@@ -136,7 +136,7 @@ def _gram_pre_bars() -> list[list]:
 
 
 # ---------------------------------------------------------------------------
-# 1. 未入场先触及斐波那契 1.0 → 静默作废终结（HS & IHS 镜像）
+# 1. 未入场先触及斐波那契 1.0 → 关票 + 仅 1 次极简已错失提示（HS & IHS 镜像）
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("side", ["short", "long"])
 def test_gram_unentered_hits_fib10_before_valid_break_silent_void(side):
@@ -159,7 +159,11 @@ def test_gram_unentered_hits_fib10_before_valid_break_silent_void(side):
     ts = {}
     with mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
         cands = STF.evaluate_ticket(x, bars, _cst(0, 0), ts)
-    assert cands == [], f"{side}: unentered ticket hitting fib 1.0 must emit nothing, got {[c['kind'] for c in cands]}"
+    kinds = [c["kind"] for c in cands]
+    assert kinds == ["missed_fib10_notice"], f"{side}: expected one missed notice, got {kinds}"
+    text = cands[0].get("text") or ""
+    assert "未入场先触 fib 1.0 已错失不追单" in text
+    assert "杠杆" not in text and "开仓数量" not in text
     assert ts.get("closed") is True
     assert ts.get("closed_reason") == "missed_reached_fib10"
     assert ts.get("terminal_reason") == "missed_reached_fib10"
@@ -188,13 +192,14 @@ def test_unentered_after_three_close_left_hits_fib10_later_silent_void():
     assert not ts.get("closed")
     assert not ts.get("first_entry_hinted")
 
-    # Round 2: price reaches fib 1.0 while still unentered -> silent void & closed
+    # Round 2: price reaches fib 1.0 while still unentered -> close + one missed notice
     bars2 = bars1 + [
         [_cst(2, 15), 0.7555, 0.7556, 0.7535, 0.7540, 35000.0],
     ]
     with mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
         c2 = STF.evaluate_ticket(x, bars2, _cst(0, 0), ts)
-    assert c2 == [], [c["kind"] for c in c2]
+    assert [c["kind"] for c in c2] == ["missed_fib10_notice"], [c["kind"] for c in c2]
+    assert "已错失不追单" in (c2[0].get("text") or "")
     assert ts.get("closed") is True
     assert ts.get("closed_reason") == "missed_reached_fib10"
 

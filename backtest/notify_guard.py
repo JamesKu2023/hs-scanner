@@ -146,6 +146,8 @@ def audit_notification_text(text: str, event_type: str | None = None, *, require
         if m:
             v.append(f"grade_letter:{m.group(0).strip()}")
             break
+    if et == "missed_fib10_notice":
+        require_rr = False
     if require_rr and not _RR_NUM_RE.search(text):
         v.append("missing_numeric_rr")
     if et in ADD_KINDS and not _MERGED_RR_RE.search(text) and "合并盈亏比" not in text and "综合盈亏比" not in text:

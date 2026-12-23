@@ -93,6 +93,19 @@ UNFINISHED_REB_UP = "反扑↑"
 UNFINISHED_REB_DN = "反扑后↓"
 
 
+def _json_time(v):
+    """Keep HTF align timestamps JSON-safe (ISO string) without changing display text."""
+    if v is None:
+        return None
+    try:
+        ts = pd.Timestamp(v)
+        if pd.isna(ts):
+            return None
+        return ts.isoformat()
+    except Exception:
+        return str(v)
+
+
 def _finite(x):
     try:
         v = float(x)
@@ -664,7 +677,7 @@ def compute_htf_align(row: dict, df_htf=None, htf_ts=None, htf_bar_delta=None) -
     state, score = classify_htf_align(e20, e60)
     if state == "数据缺失":
         out = _empty_htf_align(tf_label=tf_label)
-        out["htf_align_bar_open"] = bar["dt"] if "dt" in work.columns else None
+        out["htf_align_bar_open"] = _json_time(bar["dt"] if "dt" in work.columns else None)
         return out
     open_t = bar["dt"] if "dt" in work.columns else None
     close_t = None
@@ -673,6 +686,8 @@ def compute_htf_align(row: dict, df_htf=None, htf_ts=None, htf_bar_delta=None) -
             close_t = pd.Timestamp(open_t) + pd.Timedelta(htf_bar_delta)
         except (TypeError, ValueError):
             close_t = None
+    open_t = _json_time(open_t)
+    close_t = _json_time(close_t)
     return {
         "htf_align_state": state,
         "htf_align_tf": tf_label or "",

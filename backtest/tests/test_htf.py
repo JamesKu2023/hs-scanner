@@ -237,9 +237,10 @@ def test_run_htf_posts_once_dedups_and_ignores_15m_breaker(tmp_path, monkeypatch
     monkeypatch.setattr(scan_runner, "post_webhook", lambda payload, styles=None: (posts.append(payload) or (200, "bearer", "")))
     monkeypatch.setattr(scan_runner, "remembered_auth_style", lambda: "bearer")
     assert scan_runner.run_htf(["1h"]) == 0
-    assert posts == []  # T-89: first HTF break is registered silently, no webhook
+    assert len(posts) == 1 and posts[0].get("kind") == "first_break_prep"  # 1H first-break prep now allowed
+    assert all(p.get("kind") != "signals" for p in posts)
     assert scan_runner.run_htf(["1h"]) == 0
-    assert posts == []  # same heads: not registered/pushed again
+    assert len(posts) == 1  # same heads: not registered/pushed again
     # HTF journal is queued after notifications; the json book is drained later.
     st = json.loads((tmp_path / "state.json").read_text())
     assert all(v["tier"] == "htf" for v in st["pushed"].values())
@@ -252,7 +253,7 @@ def test_run_htf_posts_once_dedups_and_ignores_15m_breaker(tmp_path, monkeypatch
     data2["n_entry"], data2["n_watch"] = 2, 0
     (out / "1h" / "signals.json").write_text(json.dumps(data2, ensure_ascii=False), encoding="utf-8")
     assert scan_runner.run_htf(["1h"]) == 0
-    assert posts == []
+    assert len(posts) == 2 and posts[-1].get("kind") == "first_break_prep"
     st2 = json.loads((tmp_path / "state.json").read_text())
     assert any(v.get("symbol") == "ETHUSDT" for v in st2["pushed"].values())
 

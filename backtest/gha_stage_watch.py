@@ -212,7 +212,13 @@ def run_watch(*, dry_run: bool = False, push_disabled: bool | None = None, post_
     import stage_tracking_followup as STF
 
     active = STF.list_active_tickets()
-    if not active:
+    pool_live = False
+    try:
+        import prebreak_watch_pool as PWP
+        pool_live = PWP.pool_nonempty()
+    except Exception as _pwp_ex:
+        log(f"[ERROR] prebreak pool probe failed err={type(_pwp_ex).__name__}: {_pwp_ex}")
+    if not active and not pool_live:
         log("no active tickets; fast exit (0 fetches, no state change)")
         return {"active": 0, "skipped_idle": True}
 

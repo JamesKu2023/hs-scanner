@@ -238,8 +238,13 @@ def test_4h_compromise_paths_and_single_normal_bar_blocked(side):
 
 
 def test_ihs_long_main_scan_registers_silently_without_webhook(tmp_path, monkeypatch):
-    """ihs_long_notify_path.run_ihs_long_notify registers fresh signals silently and NEVER calls post_fn."""
+    """IHS long scan registers the ticket and may send first_break_prep via scan_runner.post_webhook.
+
+    The legacy IHS post_fn path stays unused. Prep send is mocked so CI does not
+    depend on a live webhook key or a leftover delivery ledger.
+    """
     import ihs_long_notify_path as ILN
+    import scan_runner as SR
 
     fake_sig = {
         "signal_id": "ihs-long|okx|TEST-USDT-SWAP|1h|2026-12-19 10:00|可入场",
@@ -254,6 +259,7 @@ def test_ihs_long_main_scan_registers_silently_without_webhook(tmp_path, monkeyp
         "target_1h": 110.0,
     }
     posted = []
+    prep_posts = []
     registered = []
 
     monkeypatch.setattr(ILN, "STATE_PATH", tmp_path / "ihs_state.json")
@@ -262,6 +268,7 @@ def test_ihs_long_main_scan_registers_silently_without_webhook(tmp_path, monkeyp
     monkeypatch.setattr(ILN, "enabled", lambda: True)
     monkeypatch.setattr(ILN, "scan_pool", lambda **kw: ([fake_sig], {"scanned": 1, "last_bar_shanghai": "2026-12-19 10:00"}))
     monkeypatch.setattr(STF, "register_delivered_tickets", lambda rows, **kw: registered.append((rows, kw)) or len(rows))
+    monkeypatch.setattr(SR, "post_webhook", lambda payload, styles=None: prep_posts.append(payload) or (200, "bearer", "ok"))
 
     summary = ILN.run_ihs_long_notify(
         dry_run=False,
@@ -269,8 +276,10 @@ def test_ihs_long_main_scan_registers_silently_without_webhook(tmp_path, monkeyp
         timeframe="1h",
         log=lambda _m: None,
     )
-    assert posted == [], "single-bar IHS long scan must NOT post webhook"
-    assert summary["posted"] is False
+    assert posted == [], "IHS long scan still does not use the legacy post_fn webhook"
+    assert len(prep_posts) == 1 and prep_posts[0].get("kind") == "first_break_prep"
+    assert summary["posted"] is True
+    assert summary.get("first_break_prep") is True
     assert summary.get("pending_valid_break") == 1
     assert len(registered) == 1 and registered[0][1]["source"] == "ihs_long_pending_valid_break"
 
