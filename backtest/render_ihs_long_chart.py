@@ -300,11 +300,16 @@ def ihs_decision_bar_text(row: dict, tf_label: str = "15m") -> str:
         wave_s = f"五浪 {wc}"
         score_s = "形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
     name = f"{exch} {sym}  {tf_label}".strip()
-    return (
+    raw = (
         f"{name}    夹角 {ang_s}    盈亏比 {rr_s}    {wave_s}    "
         f"{ihs_volume_ratio_brief(row)}    纸面 · 未验证\n"
         f"{score_s}"
     )
+    try:
+        import chart_payload_spec as CPS
+        return CPS.wrap_decision_bar(raw)
+    except Exception:
+        return raw
 
 
 def _ratio_lines_ihs(row: dict) -> list[str]:
@@ -673,43 +678,15 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
         )
         _an_rl.set_gid("ihs_reclaim")
 
-    rr = row.get("rr") if row.get("rr") is not None else row.get("rr_est")
-    try:
-        rr_s = f"{float(rr):.2f}" if rr is not None and np.isfinite(float(rr)) else "—"
-    except (TypeError, ValueError):
-        rr_s = "—"
-    wc = row.get("wave_case") or (row.get("notify_structure_gate") or {}).get("wave_case") or "—"
     chip = ihs_decision_bar_text(row, tf_label)
-    board = row.get("score100_board_lines") or row.get("score100_summary_lines")
-    if isinstance(board, (list, tuple)) and board:
-        fl = "\n".join(str(x) for x in board)
-        fl_prefix = ""
-        multi_fl = True
-    else:
-        try:
-            import symmetry_select_and_score100 as S100
-            fl = S100.public_score_line(row, prefix=False) or row.get("score100_summary_line") or "—"
-        except Exception:  # noqa: BLE001
-            fl = row.get("score100_summary_line") or "—"
-        fl_prefix = ""
-        multi_fl = False
     exch = row.get("exchange_cn") or row.get("exchange") or ""
     sym = row.get("symbol") or ""
     tb = ax.text(0.01, 0.985, chip, transform=ax.transAxes, fontproperties=FONT, fontsize=8.2,
             color="#222", va="top", ha="left", linespacing=1.25,
             bbox=dict(boxstyle="round,pad=0.28", facecolor="white", edgecolor="#cfcfcf",
-                      alpha=0.92, lw=0.6), zorder=9)
+                      alpha=0.92, lw=0.6), zorder=9, clip_on=True)
     tb.set_gid("ihs_decision_bar")
-    # 旧右下角板保留作回退；有右侧分数板时 overlay 会移除
-    if fl and fl != "—":
-        body = f"{fl_prefix}{fl}"
-        if "未验证" not in body:
-            body = body + ("\n（只标注，未验证）" if multi_fl else "（只标注，未验证）")
-        ax.text(0.99, 0.02, body, transform=ax.transAxes,
-                fontproperties=FONT, fontsize=(7.2 if multi_fl else 8.0), color="#111",
-                va="bottom", ha="right", linespacing=1.25,
-                bbox=dict(boxstyle="round,pad=0.22", facecolor="white", edgecolor="#bdbdbd",
-                          alpha=0.96, lw=0.7), zorder=9)
+    # Score100 is already on the top decision bar; skip the duplicate corner board.
 
     # Volume
     if "volume" in df.columns:

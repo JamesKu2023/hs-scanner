@@ -1718,10 +1718,18 @@ def _decision_bar_text(row: dict, tf_label: str = "15m") -> str:
         vol_s = "量能几比几 未核到"
         score_s = "形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
     name = f"{exch + ' ' if exch else ''}{sym}  {tf_label}".strip()
-    return (
-        f"{name}    {ang}    {rr_s}    {wave_s}    {vol_s}    纸面 · 未验证\n"
-        f"{score_s}"
-    )
+    try:
+        import chart_payload_spec as CPS
+        return CPS.wrap_decision_bar(
+            f"{name}    {ang}    {rr_s}    {wave_s}    {vol_s}    纸面 · 未验证\n"
+            f"{score_s}"
+        )
+    except Exception:
+        return (
+            f"{name}    {ang}    {rr_s}    {wave_s}    纸面 · 未验证\n"
+            f"{vol_s}\n"
+            f"{score_s}"
+        )
 
 
 def _neck_right_label(row: dict) -> str:
@@ -2397,9 +2405,9 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     ymin = min(float(np.nanmin(l[idx])), float(row["target_1h"] or np.nanmin(l[idx])))
     ymax = float(np.nanmax(h[idx]))
     rng = max(ymax - ymin, 1e-9)
-    band = 0.22 * rng
+    band = 0.28 * rng
     tick = 0.018 * rng
-    y_brace = ymin - 0.42 * band
+    y_brace = ymin - 0.34 * band
     ax.set_ylim(ymin - band, ymax + 0.26 * rng)
     span_l, span_h, span_r = span.get("span_left"), span.get("span_head"), span.get("span_right")
     x0 = span.get("p0") if span.get("p0") is not None else (adv or {}).get("p0") or L
@@ -2411,7 +2419,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
         _time_brace(ax, int(x_lt), int(x_rt), y_brace, tick, f"头  {span_h if span_h is not None else '—'}根", "#c9a227")
         _time_brace(ax, int(x_rt), int(x_brk), y_brace, tick, f"右  {span_r if span_r is not None else '—'}根", "#e76f51")
         note = ax.text(
-            (int(x0) + int(x_brk)) / 2, y_brace - 1.35 * tick,
+            (int(x0) + int(x_brk)) / 2, y_brace - 2.55 * tick,
             f"时间跨度  {span.get('ratio', '—')}    {span.get('note', '越对称越好')}",
             ha="center", va="top", color="#444", fontproperties=FONT, fontsize=8.0, zorder=9, clip_on=True,
         )
@@ -2423,7 +2431,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
         0.01, 0.985, chip, transform=ax.transAxes, fontproperties=FONT,
         fontsize=8.6, color="#222", va="top", ha="left", linespacing=1.25,
         bbox=dict(boxstyle="round,pad=0.28", facecolor="white", edgecolor="#cfcfcf", alpha=0.92, lw=0.6),
-        zorder=9,
+        zorder=9, clip_on=True,
     )
     tb.set_gid("hs_decision_bar")
 
@@ -2455,7 +2463,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     labels = [to_shanghai(times.iloc[i])[5:] for i in ticks]  # MM-DD HH:MM
     ax_mh.set_xticks(ticks)
     ax_mh.set_xticklabels(labels, rotation=20, ha="right")
-    fig.subplots_adjust(left=0.07, right=0.90, top=0.94, bottom=0.06, hspace=0.12)
+    fig.subplots_adjust(left=0.07, right=0.96, top=0.94, bottom=0.06, hspace=0.12)
     # 2026-12-08 四层打分上图 + 段内红绿（只标注；row 无 four_layer_* 字段时不画，图形与原先一致）
     try:
         import four_layer_chart_overlay as FLCH

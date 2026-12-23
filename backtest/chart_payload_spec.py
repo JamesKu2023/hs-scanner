@@ -319,13 +319,48 @@ def volume_ratio_brief(row: dict | None) -> str:
                 elif isinstance(item, str) and item.strip():
                     bits.append(item.strip())
             if bits:
-                return "量能几比几 " + "；".join(bits)
+                return "量能几比几 " + "；".join(_compact_ratio_bit(b) for b in bits)
     legs = row.get("intra_leg_legs") or {}
     if isinstance(legs, dict) and legs:
         bits = [str(v.get("text")) for v in legs.values() if isinstance(v, dict) and v.get("text")]
         if bits:
-            return "量能几比几 " + "；".join(bits[:2])
+            return "量能几比几 " + "；".join(_compact_ratio_bit(b) for b in bits[:2])
     return "量能几比几 未核到"
+
+
+def _compact_ratio_bit(text: str) -> str:
+    s = str(text or "").strip()
+    if " = " in s:
+        left, right = s.split(" = ", 1)
+        ratio = right.split()[0] if right.split() else right
+        name = left.split("  ")[0].strip()
+        return f"{name} {ratio}".strip()
+    return s[:28]
+
+
+def wrap_decision_bar(text: str, width: int = 72) -> str:
+    """Keep the top decision chip inside the price panel by wrapping long lines."""
+    out: list[str] = []
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if len(line) <= width:
+            out.append(line)
+            continue
+        parts = [p for p in line.replace("    ", "｜").split("｜") if p.strip()]
+        cur = ""
+        for part in parts:
+            piece = part.strip()
+            cand = piece if not cur else f"{cur}    {piece}"
+            if cur and len(cand) > width:
+                out.append(cur)
+                cur = piece
+            else:
+                cur = cand
+        if cur:
+            out.append(cur)
+    return "\n".join(out)
 
 
 def wave_annotate_text(row: dict | None) -> str:

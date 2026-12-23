@@ -533,6 +533,58 @@ def test_ltf_last_two_xticks_do_not_overlap(tmp_path, monkeypatch):
     assert last_txt  # latest bar time stays visible
 
 
+def test_main_charts_have_no_right_score_panel_and_chip_stays_inside(tmp_path, monkeypatch):
+    df_s = _hs_frame()
+    captured = _capture_savefig(monkeypatch)
+    SC.plot_setup(df_s, _short_row(df_s), tmp_path / "short_panel.png", tf_label="4小时")
+    fig = captured["fig"]
+    assert not any((ax.get_gid() or "") == "score100_side_panel" for ax in fig.axes)
+    blob = _blob(captured["texts"])
+    assert "只标注，未验证" not in blob
+    ax = fig.axes[0]
+    chip = next(t for t in ax.texts if t.get_gid() == "hs_decision_bar")
+    if not hasattr(fig.canvas, "get_renderer"):
+        FigureCanvasAgg(fig)
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    assert chip.get_window_extent(rend).x1 <= ax.get_window_extent(rend).x1 + 2.0
+    w, _h = fig.get_size_inches()
+    assert float(w) <= 13.4
+
+    df_l = _ihs_frame()
+    IHS.plot_ihs_long(df_l, _long_row(df_l), tmp_path / "long_panel.png", tf_label="15m")
+    fig_l = captured["fig"]
+    assert not any((ax.get_gid() or "") == "score100_side_panel" for ax in fig_l.axes)
+    ax_l = fig_l.axes[0]
+    chip_l = next(t for t in ax_l.texts if t.get_gid() == "ihs_decision_bar")
+    if not hasattr(fig_l.canvas, "get_renderer"):
+        FigureCanvasAgg(fig_l)
+    fig_l.canvas.draw()
+    rend_l = fig_l.canvas.get_renderer()
+    assert chip_l.get_window_extent(rend_l).x1 <= ax_l.get_window_extent(rend_l).x1 + 2.0
+    w_l, _ = fig_l.get_size_inches()
+    assert float(w_l) <= 13.4
+
+
+def test_time_span_note_does_not_overlap_head_brace_label(tmp_path, monkeypatch):
+    df = _hs_frame()
+    captured = _capture_savefig(monkeypatch)
+    SC.plot_setup(df, _short_row(df), tmp_path / "span.png", tf_label="4小时")
+    fig = captured["fig"]
+    ax = fig.axes[0]
+    note = next(t for t in ax.texts if t.get_gid() == "hs_time_span")
+    heads = [t for t in ax.texts if str(t.get_text() or "").startswith("头  ") and "根" in str(t.get_text() or "")]
+    assert heads
+    if not hasattr(fig.canvas, "get_renderer"):
+        FigureCanvasAgg(fig)
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    nb = note.get_window_extent(rend)
+    assert nb.y0 >= ax.get_window_extent(rend).y0 - 1.0
+    for h in heads:
+        assert not nb.overlaps(h.get_window_extent(rend)), (note.get_text(), h.get_text())
+
+
 def test_frozen_gates_untouched():
     import same_hr_ls as SHLS
     import neck_slope_priority as NSP
