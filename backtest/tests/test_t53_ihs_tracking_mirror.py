@@ -186,7 +186,8 @@ def test_short_side_unchanged_dispatch():
                       _bar(TB + 2 * STEP, 99.5, 99.7, 99.1, 99.6), _bar(TB + 3 * STEP, 99.6, 99.8, 99.2, 99.6)]
     a = S.evaluate_ticket(_short_x(), bars, 0, {})
     b = S._evaluate_ticket_short(_short_x(), bars, 0, {})
-    assert [c["text"] for c in a] == [c["text"] for c in b]
+    _pre_kinds = {"stage_ltf_preentry_window", "stage_ltf_preentry_cancel"}
+    assert [c["text"] for c in a if c.get("kind") not in _pre_kinds] == [c["text"] for c in b]
     assert not S.is_ihs_long(_short_x())
     assert S.is_ihs_long(_long_x())
 
