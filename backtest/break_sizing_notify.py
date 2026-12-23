@@ -659,7 +659,11 @@ def attach_to_signal(sig: dict, log=_noop, deadline: float | None = None) -> boo
                 f"建议入场价（1浪回调0.618）：{e618_s}（1浪 {rs_s}→{w1_s}）{split_seg}"
                 f"｜官方止损：{st_s}｜已开启小周期跟踪\n"
             )
-        full_block = prefix_line + block
+        cap_line = ""
+        if sig.get("daily_headwind_yellow") or sig.get("yellow_risk_cap_u") is not None:
+            cap_u = sig.get("suggested_risk_u") or sig.get("yellow_risk_cap_u") or 5.0
+            cap_line = f"日线逆风·黄牌：建议风险减半，封顶 ≤{float(cap_u):.0f}U，勿按满档数量开仓。\n"
+        full_block = prefix_line + cap_line + block
         for f in missing_fields:
             sig[f] = (sig.get(f) or "").rstrip() + "\n" + full_block
         sig["t57_sizing_text"] = block

@@ -91,6 +91,11 @@ def next_greater(high: np.ndarray) -> np.ndarray:
     return out
 
 
+def neck_level_at(lt, y1, rt, y2, t) -> float:
+    """Sloped neckline projection at bar t."""
+    return float(neck_at(lt, y1, rt, y2, t))
+
+
 def v6_break_level(lt, y1, rt, y2, t, atr_t) -> tuple[float, float]:
     """(sloped v6 neck at t, break level). 三栋 2026-11-14: a break is a CLOSE below the v6
     neckline itself (the line through the two pullback lows) -> break level = neck, no band;
@@ -274,14 +279,18 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
         L = P["L"]; W = C6.RightWalker(high, low, H, u, K); combo: dict = {}; lowrr = None
         head_invalidated = False; head_broken = False
         broken_R = None; broken_neck = None; awaiting_reclaim = False
+        broken_geom = None
         t_max = min(n - 1, H + V.MAX_SIDE + C6.MAX_RS_TO_BREAK)
         for t in range(H + 1, t_max + 1):
             if high[t] >= high[H] - 1e-15:
                 head_invalidated = True
                 break
             if awaiting_reclaim:
-                # Same RS stays locked until price reclaims inside the neckline.
-                if broken_neck is not None and float(close[t]) >= float(broken_neck) - 1e-15:
+                # Same RS stays locked until price reclaims inside the actual broken neck.
+                reclaim_nk = broken_neck
+                if broken_geom is not None:
+                    reclaim_nk = neck_level_at(broken_geom[0], broken_geom[1], broken_geom[2], broken_geom[3], t)
+                if reclaim_nk is not None and float(close[t]) >= float(reclaim_nk) - 1e-15:
                     W.release_locked_rs(t)
                     awaiting_reclaim = False
                     head_broken = False
@@ -335,7 +344,18 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
                 continue
             head_broken = True
             broken_R = int(R)
-            broken_neck = float(brk)
+            if primary_break:
+                broken_neck = float(brk)
+                broken_geom = (int(lt), float(y1), int(rt), float(y2))
+            elif alt_hit is not None:
+                broken_neck = float(alt_hit.get("break_level") or alt_hit.get("neck") or brk)
+                broken_geom = (
+                    int(alt_hit.get("lt", lt)), float(alt_hit.get("y1", y1)),
+                    int(alt_hit.get("rt", rt)), float(alt_hit.get("y2", y2)),
+                )
+            else:
+                broken_neck = float(brk)
+                broken_geom = (int(lt), float(y1), int(rt), float(y2))
             awaiting_reclaim = True
             if rsi_[t] >= 50 or not macd_break_ok(ml, ms, mh, t):
                 continue

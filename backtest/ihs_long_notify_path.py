@@ -773,10 +773,54 @@ def _load_state(path: Path) -> dict:
     return {"pushed": {}}
 
 
+def _legacy_ihs_ids(sig: dict) -> list[str]:
+    sid = str(sig.get("signal_id") or "")
+    parts = sid.split("|")
+    out = []
+    # New key: ihs-long|ex|sym|tf|H|R  → legacy ihs-long|ex|sym|tf|H
+    if len(parts) >= 6 and parts[0] == "ihs-long":
+        out.append("|".join(parts[:5]))
+        status = str(sig.get("status") or "")
+        if status:
+            out.append("|".join(parts[:5] + [status]))
+    h_time = str(sig.get("H_time") or "")
+    exchange = str(sig.get("exchange") or "binance")
+    symbol = str(sig.get("symbol") or "")
+    tf = str(sig.get("timeframe") or sig.get("tf") or "")
+    if h_time and symbol:
+        base = "|".join(["ihs-long", exchange, symbol, tf, h_time])
+        if base not in out:
+            out.append(base)
+        status = str(sig.get("status") or "")
+        if status:
+            with_status = base + "|" + status
+            if with_status not in out:
+                out.append(with_status)
+    return out
+
+
+def _ihs_legacy_blocks(sig: dict, rec) -> bool:
+    try:
+        import paper_journal as PJ
+        return PJ.legacy_record_matches_signal(sig, rec)
+    except Exception:
+        return True
+
+
+def _ihs_already_pushed(sig: dict, pushed: dict) -> bool:
+    sid = str(sig.get("signal_id") or "")
+    if sid and sid in pushed:
+        return True
+    for legacy in _legacy_ihs_ids(sig):
+        if legacy in pushed and _ihs_legacy_blocks(sig, pushed.get(legacy)):
+            return True
+    return False
+
+
 def _fresh(signals: list[dict], state: dict, now: datetime) -> list[dict]:
     out = []
     for s in signals:
-        if s["signal_id"] in state["pushed"]:
+        if _ihs_already_pushed(s, state.get("pushed") or {}):
             continue
         vu = s.get("valid_until_shanghai")
         if vu:
@@ -794,6 +838,7 @@ def _mark(signals: list[dict], state: dict, now: datetime) -> None:
     for s in signals:
         state["pushed"][s["signal_id"]] = {"first_pushed": ts, "symbol": s.get("symbol"),
                                            "exchange": s.get("exchange"), "status": s.get("status"),
+                                           "R_time": s.get("R_time"),
                                            "delivery_status": "accepted_not_delivered"}
     cutoff = pd.Timestamp(now) - pd.Timedelta(days=STATE_KEEP_DAYS)
     for k in list(state["pushed"]):

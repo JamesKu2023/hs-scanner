@@ -719,28 +719,6 @@ def evaluate_htf_strict(
             out["allow"] = not bool(out.get("blocked"))
     except Exception:
         pass
-    # 4H only: daily headwind (CHOCH fail / cross red) is a yellow card, not a silent hard block.
-    # Missing direct daily data stays fail-closed. 15m red-card and 1H yellow stay unchanged.
-    if (
-        tf_s == "4h"
-        and mode_s == "enforce"
-        and bool(out.get("would_block") or out.get("blocked"))
-        and str(out.get("reason_code") or "") != "direct_missing"
-        and str((out.get("direct") or {}).get("reason_code") or "") != "direct_missing"
-        and str(out.get("strict_gate") or "") != "direct_missing"
-    ):
-        daily_mark = "日线逆风·黄牌"
-        prev_reason = str(out.get("reason") or "日线逆风")
-        extra = f"⚠️ {daily_mark}：{prev_reason}（{YELLOW_SIZE_HINT}）"
-        prev_y = str(out.get("yellow_text") or "")
-        out["blocked"] = False
-        out["allow"] = True
-        out["yellow"] = True
-        out["mode"] = "yellow"
-        out["reason_code"] = "yellow_card"
-        out["strict_gate"] = "yellow_card"
-        out["yellow_text"] = extra if not prev_y else (prev_y + "；" + extra)
-        out["reason"] = f"{daily_mark}：{prev_reason}"
     return out
 
 
@@ -992,6 +970,36 @@ def attach_htf_strict_gate(
         row["strict_mode"] = audit.get("strict_mode")
         row["htf_strict_blocked"] = bool(audit.get("blocked"))
         row["htf_strict_would_block"] = bool(audit.get("would_block"))
+        # 4H only: relax scheme-B hard block solely when daily structure is not_support.
+        try:
+            import htf_short_support as _HSS
+            daily_mode = str(row.get("htf_mode") or row.get("htf_support_mode") or "")
+            if (
+                str(tf_s) == "4h"
+                and mode_s == "enforce"
+                and row.get("htf_strict_blocked") is True
+                and daily_mode == "not_support"
+                and str(audit.get("reason_code") or "") != "direct_missing"
+                and str(audit.get("strict_gate") or "") != "direct_missing"
+            ):
+                audit = dict(audit)
+                audit["blocked"] = False
+                audit["allow"] = True
+                audit["yellow"] = True
+                audit["reason_code"] = "yellow_card"
+                audit["strict_gate"] = "yellow_card"
+                mark = _HSS.DAILY_YELLOW_MARK
+                prev_reason = str(audit.get("reason") or "日线逆风")
+                extra = f"⚠️ {mark}：{prev_reason}（{YELLOW_SIZE_HINT}）"
+                prev_y = str(audit.get("yellow_text") or "")
+                audit["yellow_text"] = extra if not prev_y else (prev_y + "；" + extra)
+                audit["reason"] = f"{mark}：{prev_reason}"
+                row[AUDIT_KEY] = audit
+                row["strict_gate"] = audit.get("strict_gate")
+                row["htf_strict_blocked"] = False
+                row["htf_strict_would_block"] = True
+        except Exception:
+            pass
         try:
             import market_regime as MR
             MR.stamp_regime_fields(row, audit.get("plan_b_regime_eval") or {

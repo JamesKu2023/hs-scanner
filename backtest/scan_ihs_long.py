@@ -99,6 +99,7 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
         head_invalidated = False
         broken_R = None
         broken_neck = None
+        broken_geom = None
         awaiting_reclaim = False
         for t in range(H + 1, n):
             if low[t] <= low[H] + 1e-15:
@@ -106,7 +107,20 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
                 break
             if awaiting_reclaim:
                 # Same RS stays locked. Reclaim = close back inside (below) the neck.
+                reclaim_nk = broken_neck
+                if broken_geom is not None:
+                    reclaim_nk = float(IHLS.ihs_break_level(
+                        broken_geom[0], broken_geom[1], broken_geom[2], broken_geom[3], t
+                    )[1])
+                # Sloped neck at t, plus the break-bar neck: a steep IHS neck can
+                # project below a genuine pullback that has already reclaimed the
+                # level that was actually broken.
+                inside = False
+                if reclaim_nk is not None and float(close[t]) <= float(reclaim_nk) + 1e-15:
+                    inside = True
                 if broken_neck is not None and float(close[t]) <= float(broken_neck) + 1e-15:
+                    inside = True
+                if inside:
                     W.release_locked_rs(t)
                     awaiting_reclaim = False
                     broke_once = False
@@ -154,6 +168,7 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
             first_break_t = int(t)
             broken_R = int(R)
             broken_neck = float(brk)
+            broken_geom = (int(lt), float(y1), int(rt), float(y2))
             awaiting_reclaim = True
 
             packed = IHLS.pack_structure(

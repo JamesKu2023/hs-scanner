@@ -191,11 +191,15 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
         W6 = S6.C6.RightWalker(high, low, H, u, k)
         forming_done = False; broken = False; retest_done = False
         broken_R = None; broken_neck = None; awaiting_reclaim = False
+        broken_geom = None
         for t in range(H + 1, min(n - 1, H + V.MAX_SIDE + BREAK_LOOKAHEAD) + 1):
             if high[t] >= high[H] - 1e-15:
                 break
             if awaiting_reclaim:
-                if broken_neck is not None and float(close[t]) >= float(broken_neck) - 1e-15:
+                reclaim_nk = broken_neck
+                if broken_geom is not None:
+                    reclaim_nk = S6.neck_level_at(broken_geom[0], broken_geom[1], broken_geom[2], broken_geom[3], t)
+                if reclaim_nk is not None and float(close[t]) >= float(reclaim_nk) - 1e-15:
                     W6.release_locked_rs(t)
                     awaiting_reclaim = False
                     broken = False
@@ -256,6 +260,7 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
                     broken = True
                     broken_R = int(R)
                     broken_neck = float(brk)
+                    broken_geom = (int(lt), float(y1), int(rt), float(y2))
                     awaiting_reclaim = True
                     entry = float(close[t])
                     rr = (entry - t1) / (stop - entry) if stop > entry else 0.0
@@ -273,7 +278,11 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
                 # Only a companion neck (independently R:R-ok) broke; primary fields stay pick_ls.
                 broken = True
                 broken_R = int(R)
-                broken_neck = float(brk)
+                broken_neck = float(alt_hit.get("break_level") or alt_hit.get("neck") or brk)
+                broken_geom = (
+                    int(alt_hit.get("lt", lt)), float(alt_hit.get("y1", y1)),
+                    int(alt_hit.get("rt", rt)), float(alt_hit.get("y2", y2)),
+                )
                 awaiting_reclaim = True
                 a_stop, a_brk, a_t1, a_t2 = alt_hit["stop"], alt_hit["break_level"], alt_hit["t1"], alt_hit["t2"]
                 entry = float(close[t])

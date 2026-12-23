@@ -43,14 +43,14 @@ def _load_csv(name: str) -> pd.DataFrame:
     return add_indicators(d)
 
 
-def _downtrend_htf(n=120, freq="1h"):
+def _downtrend_htf(n=120, freq="1h", start="2026-10-01"):
     i = np.arange(n)
     high = 220 - 0.4 * i
     low = high - 4
     close = high - 1.5
     open_ = high - 0.5
     return add_indicators(pd.DataFrame({
-        "dt": pd.date_range("2026-10-01", periods=n, freq=freq, tz="UTC"),
+        "dt": pd.date_range(start, periods=n, freq=freq, tz="UTC"),
         "open": open_, "high": high, "low": low, "close": close, "volume": 1000.0,
     }))
 
@@ -269,47 +269,76 @@ def test_4h_still_up_remains_hard_block():
     assert NSP.may_enter_neck_break_notify_review(short) is False
 
 
+def _choch_long_1h():
+    """Direct 1H that can pass CHOCH so the 15m red-card branch is reachable."""
+    pts = []
+    px = 320.0
+    for _ in range(100):
+        px -= 1.5
+        pts.append(px)
+    for _ in range(5):
+        px += 0.5
+        pts.append(px)
+    for _ in range(8):
+        px -= 1.1
+        pts.append(px)
+    for _ in range(12):
+        px += 0.95
+        pts.append(px)
+    close = np.asarray(pts, dtype=float)
+    open_ = np.r_[close[0], close[:-1]]
+    return add_indicators(pd.DataFrame({
+        "dt": pd.date_range("2026-07-01", periods=len(close), freq="1h", tz="UTC"),
+        "open": open_, "high": np.maximum(open_, close) + 0.12,
+        "low": np.minimum(open_, close) - 0.12, "close": close, "volume": 1000.0,
+    }))
+
+
 def test_15m_double_aligned_red_card_still_blocks():
-    down = _downtrend_htf(n=80, freq="1h")
+    h1 = _choch_long_1h()
+    asof = pd.Timestamp(h1["dt"].iloc[-1]) + pd.Timedelta(hours=1)
+    direct = HSG.evaluate_direct_htf(h1, side="long", asof_ts=asof, bar_delta="1h")
+    assert direct.get("ok") is True
     row = {"exchange": "binance", "symbol": "ONDOUSDT", "timeframe": "15m", "side": "long"}
     HSG.attach_htf_strict_gate(
-        row, side="long", tf="15m", df_direct=down,
-        asof_ts=pd.Timestamp(down["dt"].iloc[-1]) + pd.Timedelta(hours=1),
+        row, side="long", tf="15m", df_direct=h1, asof_ts=asof,
         direct_bar_delta="1h", mode="enforce",
-        df_own_4h=_downtrend_htf(n=90, freq="4h"),
-        df_own_1d=_downtrend_htf(n=90, freq="1D"),
-        df_btc_4h=_downtrend_htf(n=90, freq="4h"),
-        df_btc_1d=_downtrend_htf(n=90, freq="1D"),
+        df_own_4h=_downtrend_htf(n=90, freq="4h", start="2026-06-01"),
+        df_own_1d=_downtrend_htf(n=90, freq="1D", start="2026-03-01"),
+        df_btc_4h=_downtrend_htf(n=90, freq="4h", start="2026-06-01"),
+        df_btc_1d=_downtrend_htf(n=90, freq="1D", start="2026-03-01"),
     )
-    # Direct downtrend without CHOCH is already a hard block; red-card path stays closed.
     assert row["htf_strict_blocked"] is True
+    assert row.get("strict_gate") == "red_card"
     assert HSG.htf_strict_notify_blocked(row) is True
 
 
-def test_4h_scheme_b_daily_choch_fail_is_yellow_not_hard_block():
+def test_4h_scheme_b_relaxes_only_when_daily_not_support():
     down = _downtrend_htf(n=80, freq="1D")
-    audit = HSG.evaluate_htf_strict(
-        side="long", tf="4h",
-        asof_ts=pd.Timestamp(down["dt"].iloc[-1]) + pd.Timedelta(days=1),
-        df_direct=down, direct_bar_delta="1D",
-        df_own_4h=_downtrend_htf(n=90, freq="4h"),
-        df_own_1d=down,
-        df_btc_4h=_downtrend_htf(n=90, freq="4h"),
-        df_btc_1d=down,
-        mode="enforce",
+    asof = pd.Timestamp(down["dt"].iloc[-1]) + pd.Timedelta(days=1)
+    # Without not_support, 4H CHOCH fail stays a hard block.
+    bare = {"exchange": "binance", "symbol": "BTCUSDT", "timeframe": "4h", "side": "long"}
+    HSG.attach_htf_strict_gate(
+        bare, side="long", tf="4h", asof_ts=asof, df_direct=down, direct_bar_delta="1D",
+        df_own_4h=_downtrend_htf(n=90, freq="4h"), df_own_1d=down,
+        df_btc_4h=_downtrend_htf(n=90, freq="4h"), df_btc_1d=down, mode="enforce",
     )
-    assert audit["blocked"] is False
-    assert audit["allow"] is True
-    assert audit["yellow"] is True
-    assert "日线逆风·黄牌" in str(audit.get("yellow_text") or audit.get("reason") or "")
-    # 15m direct CHOCH fail remains a hard block.
-    h1 = _downtrend_htf(n=80, freq="1h")
-    audit15 = HSG.evaluate_htf_strict(
-        side="long", tf="15m",
-        asof_ts=pd.Timestamp(h1["dt"].iloc[-1]) + pd.Timedelta(hours=1),
-        df_direct=h1, direct_bar_delta="1h", mode="enforce",
+    assert bare["htf_strict_blocked"] is True
+    # With daily not_support, the same 4H headwind becomes a yellow card.
+    row = {
+        "exchange": "binance", "symbol": "BTCUSDT", "timeframe": "4h", "side": "long",
+        "htf_mode": "not_support", "htf_support_mode": "not_support",
+        "htf_supports_long": False,
+        "htf_long_support": {"evaluated": True, "supports_long": False, "mode": "not_support"},
+    }
+    HSG.attach_htf_strict_gate(
+        row, side="long", tf="4h", asof_ts=asof, df_direct=down, direct_bar_delta="1D",
+        df_own_4h=_downtrend_htf(n=90, freq="4h"), df_own_1d=down,
+        df_btc_4h=_downtrend_htf(n=90, freq="4h"), df_btc_1d=down, mode="enforce",
     )
-    assert audit15["blocked"] is True
+    assert row["htf_strict_blocked"] is False
+    assert row.get("daily_headwind_yellow_text") == "日线逆风·黄牌"
+    assert float(row.get("suggested_risk_u") or 0) <= 5.0
 
 
 def test_1h_headwind_yellow_halved_still_works():
@@ -367,6 +396,14 @@ def test_btc_4h_fixture_replay_new_rs_yellow(exchange, sym, f4, f1d, neck, stop,
     assert row.get("daily_headwind_yellow_text") == "日线逆风·黄牌"
     assert float(row.get("suggested_risk_u")) <= 5.0
     assert IG.may_enter_ihs_neck_break_notify_review(row) is True
+    HSG.attach_htf_strict_gate(
+        row, side="long", tf="4h", asof_ts=last_close, df_direct=up,
+        direct_bar_delta=pd.Timedelta(days=1),
+        df_own_4h=df, df_own_1d=up, df_btc_4h=df, df_btc_1d=up, mode="enforce",
+    )
+    row["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(row)
+    assert row.get("htf_strict_blocked") is False
+    assert row.get("may_enter_notify_review") is True
     assert to_shanghai(df["dt"].iloc[int(row["L"])]).startswith("2026-12-11")
     assert abs(float(row["neck"]) - neck) < 0.05
     assert abs(float(row["stop"]) - stop) < 0.05
@@ -376,3 +413,99 @@ def test_btc_4h_fixture_replay_new_rs_yellow(exchange, sym, f4, f1d, neck, stop,
     assert float(sig.get("suggested_risk_u")) <= 5.0
     assert sig["R_time"] == "2026-12-22 04:00"
     assert sig["break_bar_shanghai"] == "2026-12-23 04:00"
+
+
+def test_legacy_pushed_state_does_not_duplicate_or_block_new_rs():
+    legacy = {
+        "symbol": "BTCUSDT", "status": "可入场", "tier": "htf", "timeframe": "4h",
+        "H_time": "2026-12-17 00:00", "R_time": "2026-12-18 20:00",
+    }
+    pushed = {
+        "4h|BTCUSDT|可入场|2026-12-17 00:00": {
+            "first_pushed": "2026-12-19 08:10:00",
+            "symbol": "BTCUSDT", "status": "可入场",
+        }
+    }
+    assert SR.resolve_pushed_key(legacy, pushed) == "4h|BTCUSDT|可入场|2026-12-17 00:00"
+    newer = dict(legacy, R_time="2026-12-22 04:00")
+    assert SR.resolve_pushed_key(newer, pushed) == SR.pattern_id(newer)
+    assert SR.resolve_pushed_key(newer, pushed) not in pushed
+    # Same RS after the new key is written stays idempotent.
+    pushed[SR.pattern_id(legacy)] = {"first_pushed": "2026-12-19 08:10:00", "R_time": "2026-12-18 20:00"}
+    assert SR.resolve_pushed_key(legacy, pushed) == SR.pattern_id(legacy)
+
+
+def test_legacy_ihs_notify_state_does_not_duplicate_or_block_new_rs():
+    df = _ihs_second_rs_frame("4h")
+    old = ILN.ihs_row_to_signal(
+        dict(L=90, H=108, R=122, t=127, break_i=127, status="可入场",
+             neck=116.0, break_level=116.0, stop=107.0, t1=130.0, t2=136.0, rr_est=1.5),
+        df, exchange="binance", symbol="BTCUSDT", timeframe="4h",
+    )
+    new = ILN.ihs_row_to_signal(
+        dict(L=90, H=108, R=141, t=149, break_i=149, status="可入场",
+             neck=118.0, break_level=118.0, stop=107.0, t1=130.0, t2=136.0, rr_est=1.5),
+        df, exchange="binance", symbol="BTCUSDT", timeframe="4h",
+    )
+    state = {"pushed": {
+        "ihs-long|binance|BTCUSDT|4h|" + str(old["H_time"]): {
+            "first_pushed": "2026-11-22 08:10:00",
+            "symbol": "BTCUSDT", "status": "可入场",
+        }
+    }}
+    now = pd.Timestamp("2026-11-08 00:00", tz="Asia/Shanghai").to_pydatetime()
+    fresh_old = ILN._fresh([old], state, now)
+    fresh_new = ILN._fresh([new], state, now)
+    assert fresh_old == []
+    assert len(fresh_new) == 1
+    assert fresh_new[0]["R_time"] == new["R_time"]
+
+
+def test_legacy_prebreak_pool_migrates_without_duplicate_entry():
+    item = {
+        "exchange": "binance", "symbol": "NEARUSDT", "tf": "1h", "side": "long",
+        "H_time": "2026-12-23 01:00", "R_time": "2026-12-23 13:00",
+        "early_bird_sent": True,
+    }
+    pool = PWP.migrate_pool_keys({
+        "binance|NEARUSDT|1h|long|2026-12-23 01:00": dict(item),
+    })
+    new_key = PWP.pool_key(item)
+    assert new_key in pool
+    assert "binance|NEARUSDT|1h|long|2026-12-23 01:00" not in pool
+    key, prev = PWP.lookup_pool_item(pool, item)
+    assert key == new_key
+    assert prev.get("early_bird_sent") is True
+    other = dict(item, R_time="2026-12-23 17:00")
+    key2, prev2 = PWP.lookup_pool_item(pool, other)
+    assert key2 == PWP.pool_key(other)
+    assert prev2 == {}
+
+
+def test_binance_btc_4h_short_does_not_emit_bogus_companion_reclaim_structures():
+    df = _load_csv("btcusdt_4h_20261223.csv")
+    evs = HTF.detect(df)
+    stamps = []
+    for e in evs:
+        if e.get("kind") not in ("entry", "retest"):
+            continue
+        stamps.append((
+            to_shanghai(df["dt"].iloc[int(e["R"])]),
+            to_shanghai(df["dt"].iloc[int(e["t"])]),
+            e.get("kind"),
+        ))
+    bogus_r = {"2026-12-15 20:00", "2026-12-17 08:00"}
+    assert not any(r in bogus_r for r, _t, _k in stamps), stamps
+
+
+def test_notify_router_merges_daily_and_strict_yellow_text():
+    import notify_router as NR
+    line = NR._weak_structure_line(
+        {
+            "daily_headwind_yellow_text": "日线逆风·黄牌",
+            "htf_strict_yellow_text": "⚠️ 黄牌强警示：单侧逆风",
+        },
+        {},
+    )
+    assert "日线逆风·黄牌" in line
+    assert "黄牌强警示" in line
