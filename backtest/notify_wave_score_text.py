@@ -26,7 +26,7 @@ def wave_line(row: dict) -> str:
 def four_layer_line(row: dict) -> str:
     try:
         import symmetry_select_and_score100 as S100
-        return S100.public_score_line(row, prefix=True)
+        return S100.notification_score_line(row, prefix=True)
     except Exception:  # noqa: BLE001
         return ""
 

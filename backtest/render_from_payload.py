@@ -59,7 +59,30 @@ def _signals(obj) -> list[dict]:
 LTF_MAP = {"15m": "5m", "1h": "15m", "4h": "1h"}
 LTF_STEP_MS = {"5m": 5 * 60_000, "15m": 15 * 60_000, "1h": 3_600_000}
 LTF_OKX_BAR = {"5m": "5m", "15m": "15m", "1h": "1H"}
+# Confirmed-break / LTF-timing stages attach chart 1 (main TF) + chart 2 (LTF live).
+# Pure exit/terminal kinds stay out unless they were already LTF kinds.
 LTF_STAGE_KINDS = frozenset({
+    "valid_break_confirm",
+    "stage_first_entry_hint",
+    "stage_three_close_left",
+    "stage_first_retest_entry",
+    "stage_second_entry_hint",
+    "stage_third_entry_hint",
+    "stage_fourth_entry_hint",
+    "stage_retest_fail_nonideal",
+    "stage_rebreak_third_entry",
+    "stage_rs_reject_second_entry",
+    "stage_rs_reject_third_entry",
+    "stage_retest_fail_after_fib",
+    "stage_retest_fail_after_second",
+    "stage_retest_fail_no_pullback_confirm",
+    "stage_neck_reclaim_warn",
+    "stage_retest_wick_only",
+    "stage_retest_success_watch",
+    "stage_high_vol_up_warn",
+    "neckline_retest_failure",
+    "stage_ltf_preentry_window",
+    "stage_ltf_preentry_cancel",
     "stage_ltf_neck_retest_start",
     "stage_reclaim_warn_no_add",
     "stage_ltf_neck_reclaim_success",
@@ -70,6 +93,9 @@ LTF_STAGE_KINDS = frozenset({
     "stage_ltf_rs_strong_vol_warn",
     "stage_reclaim_early_exit",
     "stage_intrabar_rs_pierce",
+    "stage_intrabar_rs_pierce_warn",
+    "stage_rs_intrabar_pierce_alert",
+    "stage_rs_reclaim_exit",
 })
 
 
@@ -157,11 +183,18 @@ def fetch_ltf_frame(sig: dict, spec: dict, *, limit: int = 120, end_ms: int | No
 def _needs_ltf_chart(sig: dict, *, force: bool = False) -> bool:
     if force:
         return True
+    if not isinstance(sig, dict):
+        return False
     kind = str(sig.get("kind") or sig.get("stage_kind") or "")
     if kind in LTF_STAGE_KINDS:
         return True
     sid = str(sig.get("signal_id") or "")
-    return any(sid.startswith(k + "|") for k in LTF_STAGE_KINDS)
+    if any(sid.startswith(k + "|") or sid == k for k in LTF_STAGE_KINDS):
+        return True
+    for nested in sig.get("signals") or []:
+        if isinstance(nested, dict) and nested is not sig and _needs_ltf_chart(nested):
+            return True
+    return False
 
 
 def render_ltf_status_for_signal(sig: dict, out_dir: Path, payload_spec=None, *, end_ms: int | None = None) -> Path:

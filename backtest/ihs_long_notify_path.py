@@ -381,6 +381,10 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         # T-76：补 score100 数值（评分模块写 score100_total），只展示
         "score100": row.get("score100") if row.get("score100") is not None else row.get("score100_total"),
         "score100_total": row.get("score100_total"),
+        "score100_pattern": row.get("score100_pattern"),
+        "score100_volume": row.get("score100_volume"),
+        "score100_rsi": row.get("score100_rsi"),
+        "score100_macd": row.get("score100_macd"),
         "chart": None,
         "chart_note": None,  # filled after plot_ihs_long; None means not yet drawn
         # T-45/T-46 2026-12-17：倒头肩峰谷 K 线形态标注带进通知（只展示）
@@ -416,18 +420,17 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
 
 
 def score100_display_line(sig: dict) -> str:
-    line = str(sig.get("score100_summary_line") or "").strip()
-    total = sig.get("score100") if sig.get("score100") is not None else sig.get("score100_total")
-    if not line and total is None:
-        return ""
-    if line and not line.startswith("100分评分"):
-        return "100分评分：" + line
-    if line:
-        return line
     try:
-        return f"100分评分：{float(total):.0f}/100"
-    except (TypeError, ValueError):
-        return ""
+        import symmetry_select_and_score100 as S100
+        return S100.notification_score_line(sig, prefix=True)
+    except Exception:  # noqa: BLE001
+        pass
+    line = str(sig.get("score100_summary_line") or "").strip()
+    if line and "/40" not in line.replace("40/100", ""):
+        if not line.startswith("100分评分"):
+            return "100分评分：" + line
+        return line
+    return "100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
 
 
 def attach_ihs_score100_text(sig: dict) -> dict:

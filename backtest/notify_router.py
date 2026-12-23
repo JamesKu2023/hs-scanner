@@ -79,22 +79,33 @@ ACTIONABLE_KINDS = frozenset({
     "neckline_retest_failure",
 })
 
-LTF_CHART_KINDS = frozenset({
-    "stage_ltf_neck_retest_start",
-    "stage_reclaim_warn_no_add",
-    "stage_ltf_neck_reclaim_success",
-    "stage_ltf_neck_reclaim_fail",
-    "stage_ltf_rs_retest_start",
-    "stage_ltf_rs_reclaim_success",
-    "stage_ltf_rs_reclaim_fail",
-    "stage_ltf_rs_strong_vol_warn",
-    "stage_reclaim_early_exit",
-    "stage_intrabar_rs_pierce",
-    "stage_rs_intrabar_pierce_alert",
-    "stage_ltf_preentry_window",
-    "stage_ltf_preentry_cancel",
-    "stage_rs_reclaim_exit",
-})
+try:
+    import render_from_payload as _RFP_KINDS
+    LTF_CHART_KINDS = _RFP_KINDS.LTF_STAGE_KINDS
+except Exception:  # noqa: BLE001
+    LTF_CHART_KINDS = frozenset({
+        "valid_break_confirm",
+        "stage_first_entry_hint",
+        "stage_three_close_left",
+        "stage_first_retest_entry",
+        "stage_second_entry_hint",
+        "stage_third_entry_hint",
+        "stage_fourth_entry_hint",
+        "stage_ltf_preentry_window",
+        "stage_ltf_preentry_cancel",
+        "stage_ltf_neck_retest_start",
+        "stage_reclaim_warn_no_add",
+        "stage_ltf_neck_reclaim_success",
+        "stage_ltf_neck_reclaim_fail",
+        "stage_ltf_rs_retest_start",
+        "stage_ltf_rs_reclaim_success",
+        "stage_ltf_rs_reclaim_fail",
+        "stage_ltf_rs_strong_vol_warn",
+        "stage_reclaim_early_exit",
+        "stage_intrabar_rs_pierce",
+        "stage_rs_intrabar_pierce_alert",
+        "stage_rs_reclaim_exit",
+    })
 
 _CHART_KEYS = (
     "chart", "chart_path", "chart_png", "ltf_chart", "ltf_chart_path",
@@ -371,35 +382,73 @@ def _collect_existing_charts(payload: dict) -> list[Path]:
     return found
 
 
+def _is_ltf_chart_path(path: Path) -> bool:
+    name = path.name.lower()
+    return "_ltf_" in name or name.startswith("ltf_")
+
+
+def _needs_dual_charts(payload: dict, sig: dict | None = None) -> bool:
+    kind = _kind_of(payload, sig)
+    if kind in LTF_CHART_KINDS:
+        return True
+    try:
+        import render_from_payload as RFP
+        if RFP._needs_ltf_chart(sig or {}):
+            return True
+        if RFP._needs_ltf_chart(payload):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
 def _maybe_render_charts(payload: dict, existing: list[Path]) -> list[Path]:
-    if existing:
-        return existing
     if os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("HS_TELEGRAM_RENDER_CHARTS") != "1":
         return existing
     if os.environ.get("HS_TELEGRAM_RENDER_CHARTS", "1").strip() in {"0", "false", "no"}:
         return existing
     out_dir = HERE / "scan_out" / "telegram_charts"
     rendered: list[Path] = []
+    seen: set[str] = set()
+
+    def _add(path: Path | None) -> None:
+        if path is None:
+            return
+        p = Path(path)
+        if not p.is_file():
+            return
+        key = str(p.resolve())
+        if key in seen:
+            return
+        seen.add(key)
+        rendered.append(p)
+
+    for p in existing:
+        _add(p)
+    has_main = any(not _is_ltf_chart_path(p) for p in rendered)
+    has_ltf = any(_is_ltf_chart_path(p) for p in rendered)
     try:
         import render_from_payload as RFP
         payload_spec = payload.get("chart_spec") if isinstance(payload.get("chart_spec"), dict) else None
         for sig in _rows(payload):
-            try:
-                p = RFP.render_one(sig, out_dir, payload_spec)
-                if p and Path(p).is_file():
-                    rendered.append(Path(p))
-            except Exception:  # noqa: BLE001
-                pass
-            kind = _kind_of(payload, sig)
-            if kind in LTF_CHART_KINDS or RFP._needs_ltf_chart(sig):
+            if not has_main:
+                try:
+                    p = RFP.render_one(sig, out_dir, payload_spec)
+                    if p and Path(p).is_file():
+                        _add(Path(p))
+                        has_main = True
+                except Exception:  # noqa: BLE001
+                    pass
+            if (not has_ltf) and _needs_dual_charts(payload, sig):
                 try:
                     lp = RFP.render_ltf_status_for_signal(sig, out_dir, payload_spec)
                     if lp and Path(lp).is_file():
-                        rendered.append(Path(lp))
+                        _add(Path(lp))
+                        has_ltf = True
                 except Exception:  # noqa: BLE001
                     pass
     except Exception:  # noqa: BLE001
-        return existing
+        return rendered or existing
     return rendered or existing
 
 
@@ -413,11 +462,22 @@ def format_notification(payload: dict | None) -> dict:
         for sig in _rows(payload):
             if isinstance(sig, dict):
                 _S100.sanitize_score_fields(sig)
-        pub = _S100.public_score_line(payload, prefix=True)
+        _S100.ensure_payload_score_line(payload)
+        kind = _kind_of(payload, (_rows(payload) or [{}])[0])
+        pub = payload.get("score100_display_line")
         if not pub:
-            rows = _rows(payload)
-            if rows:
-                pub = _S100.public_score_line(rows[0], prefix=True)
+            if _S100.kind_needs_score_line(kind):
+                pub = _S100.notification_score_line(payload, prefix=True)
+                if not pub:
+                    rows = _rows(payload)
+                    if rows:
+                        pub = _S100.notification_score_line(rows[0], prefix=True)
+            else:
+                pub = _S100.public_score_line(payload, prefix=True)
+                if not pub:
+                    rows = _rows(payload)
+                    if rows:
+                        pub = _S100.public_score_line(rows[0], prefix=True)
         if pub:
             payload["score100_display_line"] = pub
     except Exception:  # noqa: BLE001
@@ -428,7 +488,15 @@ def format_notification(payload: dict | None) -> dict:
     body = "\n\n".join(parts).strip()
     extras: list[str] = []
     score_line = payload.get("score100_display_line")
-    if isinstance(score_line, str) and score_line.strip() and score_line.strip() not in body:
+    if (
+        isinstance(score_line, str)
+        and score_line.strip()
+        and score_line.strip() not in body
+        and not (
+            "形态" in body and "量能" in body and "RSI" in body and "MACD" in body
+            and "/100" in body and "/50" in body
+        )
+    ):
         extras.append(score_line.strip())
     for key in ("big_money_line", "big_money_liq_warning", "freshness_line"):
         val = payload.get(key)

@@ -93,7 +93,7 @@ def build_prep_text(row: dict) -> str:
         pass
     try:
         import symmetry_select_and_score100 as S100
-        score_s = S100.public_score_line(row, prefix=True)
+        score_s = S100.notification_score_line(row, prefix=True)
     except Exception:  # noqa: BLE001
         score_s = ""
     if not score_s:
@@ -102,6 +102,8 @@ def build_prep_text(row: dict) -> str:
             score_s = str(score).strip()
             if score_s and not score_s.startswith("100分评分"):
                 score_s = "100分评分：" + score_s
+        else:
+            score_s = "100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
     if score_s and "/40" not in score_s:
         lines.insert(1, score_s)
     for extra in row.get("cross_exchange_lines") or []:
