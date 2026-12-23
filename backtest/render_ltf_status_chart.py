@@ -32,6 +32,7 @@ TZ8 = timezone(timedelta(hours=8))
 def _load_cjk_font() -> FontProperties:
     for cand in (
         "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     ):
@@ -258,9 +259,9 @@ def plot_ltf_status_chart(df_ltf: pd.DataFrame, meta: dict, out_path: Path) -> P
             arrow = "↓" if val < p_lo else "↑"
             edge_notes.append(f"{arrow} {lbl} {fmt_chart_px(val)}")
 
-    pad_y = max(p_hi - p_lo, 1e-9) * 0.12
+    pad_y = max(p_hi - p_lo, 1e-9) * 0.18
     ax_p.set_ylim(p_lo - pad_y, p_hi + pad_y)
-    ax_p.set_xlim(-0.8, n + max(7.5, n * 0.13))
+    ax_p.set_xlim(-0.8, n + max(8.5, n * 0.15))
 
     if edge_notes:
         va_e = "bottom" if is_long else "top"
@@ -348,6 +349,47 @@ def plot_ltf_status_chart(df_ltf: pd.DataFrame, meta: dict, out_path: Path) -> P
     ax_m.set_xticklabels(labels, fontsize=8.0, fontproperties=FONT)
     for ax in (ax_p, ax_v, ax_r):
         plt.setp(ax.get_xticklabels(), visible=False)
+
+    # Beijing-time labels: shoulders/head when in window, corner box when left of window, last bar always.
+    try:
+        import chart_cst_time as CCT
+        spec = meta.get("chart_spec") if isinstance(meta.get("chart_spec"), dict) else None
+        shoulders = CCT.resolve_shoulder_ms(meta, spec)
+        htf_step = CCT.htf_step_ms(htf_tf)
+        in_window = {"L": False, "H": False, "R": False}
+        for kind in ("L", "H", "R"):
+            ms = shoulders.get(kind)
+            ix = CCT.ltf_extreme_index_for_ms(
+                ot_w, ms, htf_step, h_w, l_w, side=("long" if is_long else "short"),
+            )
+            if ix is None:
+                continue
+            in_window[kind] = True
+            y = float(l_w[ix] if is_long else h_w[ix])
+            CCT.annotate_peak_cst(
+                ax_p, ix, y, CCT.PEAK_NAMES[kind], ms,
+                side=("long" if is_long else "short"),
+                color=CCT.PEAK_COLORS[kind], font=FONT,
+                gid=f"ltf_peak_label:{kind}", fontsize=8.2,
+            )
+        if not all(in_window.values()):
+            # Judgment box sits top-left; right edge holds RS/stop/neck labels.
+            # Place the compact shoulder-time chip under the judgment box.
+            CCT.annotate_shoulder_corner_cst(
+                ax_p, shoulders.get("L"), shoulders.get("H"), shoulders.get("R"),
+                font=FONT, gid="ltf_shoulder_corner_cst", loc="upper left",
+                y=0.80,
+            )
+        if n:
+            CCT.annotate_last_bar_cst(
+                ax_p, n - 1, float(h_w[-1]), float(l_w[-1]), int(ot_w[-1]),
+                side=("long" if is_long else "short"),
+                font=FONT, gid="ltf_last_bar_cst",
+            )
+            CCT.expand_xlim_right(ax_p, extra=1.2)
+            CCT.expand_ylim_for_time_labels(ax_p, side=("long" if is_long else "short"), extra=0.06)
+    except Exception:
+        pass
 
     fig.subplots_adjust(left=0.07, right=0.91, top=0.94, bottom=0.06)
     fig.savefig(out_path, dpi=135)

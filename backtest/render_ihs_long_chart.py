@@ -21,6 +21,7 @@ for fp in (
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
 ):
     if Path(fp).exists():
         FONT = font_manager.FontProperties(fname=fp)
@@ -494,15 +495,22 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     ax.plot(xs, ys, color="#e63946", lw=1.8, zorder=5)
     ax.scatter(xs, ys, s=36, color="#e63946", zorder=6, edgecolors="k", linewidths=0.3)
 
+    import chart_cst_time as CCT
     peaks = [
-        (L, float(l[L]), "左肩", "#3d5a80"),
-        (H, float(l[H]), "头", "#c9a227"),
-        (R, float(l[R]), "右肩", "#e76f51"),
+        (L, float(l[L]), "左肩", "#3d5a80", "L"),
+        (H, float(l[H]), "头", "#c9a227", "H"),
+        (R, float(l[R]), "右肩", "#e76f51", "R"),
     ]
-    for x, y, lab, col in peaks:
+    for x, y, lab, col, kind in peaks:
         ax.scatter([x], [y], s=58, color=col, zorder=7, edgecolors="k", linewidths=0.35)
-        ax.annotate(lab, (x, y), xytext=(0, -12), textcoords="offset points",
-                    ha="center", va="top", color=col, fontproperties=FONT, fontsize=9.5, zorder=8)
+        ts = CCT.bar_open_ts(df, x)
+        an = CCT.annotate_peak_cst(
+            ax, x, y, lab, ts, side="long", color=col, font=FONT,
+            gid=f"ihs_peak_label:{kind}", fontsize=9.0,
+        )
+        if an is None:
+            ax.annotate(lab, (x, y), xytext=(0, -12), textcoords="offset points",
+                        ha="center", va="top", color=col, fontproperties=FONT, fontsize=9.5, zorder=8)
 
     for x, y, lab, col in ((lt, y1, "左颈", "#457b9d"), (rt, y2, "右颈", "#457b9d")):
         ax.scatter([x], [y], s=36, color=col, zorder=6, edgecolors="k", linewidths=0.3)
@@ -617,8 +625,16 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     ymin = min(float(np.nanmin(l[idx])), float(stop or np.nanmin(l[idx])))
     ymax = max(float(np.nanmax(h[idx])), float(tp1 or np.nanmax(h[idx])))
     rng = max(ymax - ymin, 1e-9)
-    ax.set_ylim(ymin - 0.08 * rng, ymax + 0.16 * rng)
-    ax.set_xlim(left - 1, right + 8)
+    ax.set_ylim(ymin - 0.24 * rng, ymax + 0.18 * rng)
+    ax.set_xlim(left - 1, right + 11)
+    try:
+        CCT.annotate_last_bar_cst(
+            ax, right, float(h[right]), float(l[right]), CCT.bar_open_ts(df, right),
+            side="long", font=FONT, gid="ihs_last_bar_cst",
+        )
+        CCT.expand_xlim_right(ax, extra=1.6)
+    except Exception as e:
+        print(f"  last-bar CST label skipped: {type(e).__name__} {e}", flush=True)
 
     try:
         import four_layer_chart_overlay as FLCH
