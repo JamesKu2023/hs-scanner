@@ -433,6 +433,35 @@ def test_frozen_redlines_and_scan_yml_untouched():
     assert "SCAN_SEC_15M_MAX" not in src
 
 
+def test_review_hub_sync_auto_trigger_not_only_skip_ci_state_push():
+    """State writers push [skip ci] with GITHUB_TOKEN, so push cannot auto-sync."""
+    wf = (ROOT / ".github/workflows/review-hub-sync.yml").read_text(encoding="utf-8")
+    chain = (ROOT / ".github/workflows/scan_chain.yml").read_text(encoding="utf-8")
+    watch = (ROOT / ".github/workflows/stage-watch-fast.yml").read_text(encoding="utf-8")
+    watch_py = (HERE / "gha_stage_watch.py").read_text(encoding="utf-8")
+    scan_yml = (ROOT / ".github/workflows/scan.yml").read_text(encoding="utf-8")
+
+    assert "workflow_dispatch" in wf
+    assert "workflow_run:" in wf
+    assert "hs-scan-chain" in wf
+    assert "hs-stage-watch-fast" in wf
+    assert "types: [completed]" in wf
+    assert "github.event.workflow_run.conclusion == 'success'" in wf
+    assert "github.event.repository.default_branch" in wf
+
+    # Auto-run must not be reintroduced as a clock, and skip-ci must stay so
+    # state commits do not start tests or other push workflows.
+    assert "\nschedule:" not in wf
+    assert "cron:" not in wf
+    assert "[skip ci]" in chain
+    assert "[skip ci]" in watch_py
+    assert 'HS_PUSH_DISABLED: "1"' in scan_yml
+    assert "review-hub-sync" not in chain
+    assert "review-hub-sync" not in watch
+    assert "gh workflow run" not in chain
+    assert "gh workflow run" not in watch
+
+
 def test_duplicate_skip_does_not_write_orphan_charts(tmp_path):
     from PIL import Image
 

@@ -3,7 +3,13 @@ name: review-hub-sync
 # Track A + v2.2 live wall: read-only ingest of official tickets into hs-review-hub.
 # Active qualified tickets go to data/active_signals.json; terminal tickets delist
 # and回流 pre_trade_eval into review_ledger.json. Does not scan, notify, or write
-# hs-scanner state/. Independent of hs-scan-chain and hs-stage-watch-fast.
+# hs-scanner state/.
+#
+# Auto-run cannot depend on the state-file push trigger alone:
+# hs-scan-chain / hs-stage-watch-fast commit with "[skip ci]" and GITHUB_TOKEN,
+# and GitHub starts no push workflow for either. workflow_run fires when those
+# writers finish, independent of skip-ci and GITHUB_TOKEN. Keep workflow_dispatch
+# for a manual catch-up. Do not add a schedule.
 
 on:
   push:
@@ -11,6 +17,10 @@ on:
     paths:
       - state/stage_tracking/stage_tracking_followup_state.json
   workflow_dispatch:
+  workflow_run:
+    workflows: ["hs-scan-chain", "hs-stage-watch-fast"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -23,10 +33,16 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Failed or cancelled scans must not write hs-review-hub. Manual dispatch
+    # and a human state push still run.
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 1
+          # After a writer finishes, ingest the default-branch tip that already
+          # contains the [skip ci] state commit, not the writer's start SHA.
+          ref: ${{ github.event_name == 'workflow_run' && github.event.repository.default_branch || github.sha }}
 
       - uses: actions/setup-python@v6
         with:
