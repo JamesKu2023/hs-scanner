@@ -30,6 +30,8 @@ DISPLAY_KEYS = (
     "score100_board_lines", "score100_summary_lines",
     "four_layer_summary_line", "four_layer_intra_leg_short_label",
     "ls_low", "head_low", "rs_low", "ls_high", "head_high", "rs_high",
+    "reclaim_line", "five_wave_note", "wave_status_line", "five_wave_label",
+    "volume_ratio_brief", "neck_price", "H_high",
 )
 MAX_SPEC_BYTES = 6000  # 单条精简 spec 上限（契约测试校验）
 TF_LABEL = {"15m": "15m", "1h": "1小时", "4h": "4小时"}
@@ -268,7 +270,328 @@ def resolve_indices(spec: dict, df: pd.DataFrame) -> dict:
     for k, v in (spec.get("display") or {}).items():
         if not k.startswith("_"):
             row.setdefault(k, v)
+    hydrate_chart_display(row, df, side=spec.get("side") or side_of(row))
     return row
+
+
+def _finite_num(v):
+    try:
+        if v is None or isinstance(v, bool):
+            return None
+        x = float(v)
+        return x if math.isfinite(x) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def chart_score_line(row: dict | None) -> str:
+    """Main-chart score line. Missing blocks use em-dash; never a legacy /40 total."""
+    try:
+        import symmetry_select_and_score100 as S100
+        view = dict(row or {})
+        S100.apply_recovered_scores(view)
+        return S100.notification_score_line(view, prefix=False)
+    except Exception:  # noqa: BLE001
+        return "形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
+
+
+def volume_ratio_brief(row: dict | None) -> str:
+    row = row if isinstance(row, dict) else {}
+    stored = row.get("volume_ratio_brief")
+    if isinstance(stored, str) and stored.strip() and "—" not in stored and "未核到" not in stored:
+        text = stored.strip()
+        return text if text.startswith("量能几比几") else f"量能几比几 {text}"
+    adv = row.get("volume_advance") or row.get("volume_advance_sets")
+    if isinstance(adv, dict):
+        comps = adv.get("comparisons")
+        if not isinstance(comps, dict):
+            try:
+                import volume_score_annotate as VSA
+                comps = VSA.five_comparisons(adv)
+            except Exception:  # noqa: BLE001
+                comps = None
+        if isinstance(comps, dict):
+            bits = []
+            for key in ("row1", "row2"):
+                item = comps.get(key)
+                if isinstance(item, dict) and item.get("text"):
+                    bits.append(str(item["text"]))
+                elif isinstance(item, str) and item.strip():
+                    bits.append(item.strip())
+            if bits:
+                return "量能几比几 " + "；".join(_compact_ratio_bit(b) for b in bits)
+    legs = row.get("intra_leg_legs") or {}
+    if isinstance(legs, dict) and legs:
+        bits = [str(v.get("text")) for v in legs.values() if isinstance(v, dict) and v.get("text")]
+        if bits:
+            return "量能几比几 " + "；".join(_compact_ratio_bit(b) for b in bits[:2])
+    return "量能几比几 未核到"
+
+
+def _compact_ratio_bit(text: str) -> str:
+    s = str(text or "").strip()
+    if " = " in s:
+        left, right = s.split(" = ", 1)
+        ratio = right.split()[0] if right.split() else right
+        name = left.split("  ")[0].strip()
+        return f"{name} {ratio}".strip()
+    return s[:28]
+
+
+def wrap_decision_bar(text: str, width: int = 72) -> str:
+    """Keep the top decision chip inside the price panel by wrapping long lines."""
+    out: list[str] = []
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if len(line) <= width:
+            out.append(line)
+            continue
+        parts = [p for p in line.replace("    ", "｜").split("｜") if p.strip()]
+        cur = ""
+        for part in parts:
+            piece = part.strip()
+            cand = piece if not cur else f"{cur}    {piece}"
+            if cur and len(cand) > width:
+                out.append(cur)
+                cur = piece
+            else:
+                cur = cand
+        if cur:
+            out.append(cur)
+    return "\n".join(out)
+
+
+def wave_annotate_text(row: dict | None) -> str:
+    row = row if isinstance(row, dict) else {}
+    for k in ("wave_status_line", "five_wave_note", "five_wave_label", "wave_note"):
+        v = row.get(k)
+        if isinstance(v, str) and v.strip():
+            text = v.strip()
+            return text if text.startswith("五浪") else f"五浪 {text}"
+    wc = row.get("wave_case")
+    if not wc:
+        gate = row.get("notify_structure_gate") if isinstance(row.get("notify_structure_gate"), dict) else {}
+        wc = gate.get("wave_case")
+    if wc:
+        return f"五浪 {wc}"
+    return "五浪 未判定"
+
+
+def hydrate_chart_display(row: dict, df=None, *, side: str | None = None) -> dict:
+    """Fill display-only chart fields from ticket values or re-fetched klines.
+
+    Never changes recognition, gates, stops, or sizing.
+    """
+    if not isinstance(row, dict):
+        return row
+    side = side or side_of(row)
+    try:
+        hh = int(row["H"]) if row.get("H") is not None else None
+    except (TypeError, ValueError):
+        hh = None
+    if df is not None and hh is not None and 0 <= hh < len(df):
+        try:
+            if side == "long":
+                if row.get("head_low") is None:
+                    row["head_low"] = float(df["low"].iloc[hh])
+            elif row.get("head_high") is None and row.get("H_high") is None:
+                row["head_high"] = float(df["high"].iloc[hh])
+        except Exception:  # noqa: BLE001
+            pass
+    if row.get("neck_standard_angle_deg") is None:
+        try:
+            if side == "long":
+                import ihs_notify_gate as IG
+                head_low = row.get("head_low")
+                if head_low is None and df is not None and hh is not None:
+                    head_low = float(df["low"].iloc[hh])
+                ang = IG.rounded_standard_neck_angle_deg_ihs(
+                    row.get("lt"), row.get("y1"), row.get("rt"), row.get("y2"), head_low,
+                )
+            else:
+                import neck_slope_priority as NSP
+                ang = NSP.rounded_standard_angle_from_row(row, df=df)
+            if ang is not None:
+                row["neck_standard_angle_deg"] = ang
+        except Exception:  # noqa: BLE001
+            pass
+    if row.get("rr") is None and row.get("rr_est") is None:
+        entry = _finite_num(
+            row.get("official_entry") if row.get("official_entry") is not None
+            else (row.get("entry") if row.get("entry") is not None else row.get("suggest_entry"))
+        )
+        stop = _finite_num(row.get("stop") if row.get("stop") is not None else row.get("official_stop"))
+        tp1 = _finite_num(row.get("target_1h") if row.get("target_1h") is not None else row.get("tp1"))
+        if entry is not None and stop is not None and tp1 is not None:
+            if side == "long":
+                risk, rew = entry - stop, tp1 - entry
+            else:
+                risk, rew = stop - entry, entry - tp1
+            if risk > 0 and rew == rew:
+                row["chart_display_rr"] = rew / risk
+            elif abs(entry - stop) > 0:
+                row["chart_display_rr"] = abs(tp1 - entry) / abs(entry - stop)
+    try:
+        lt, rt = int(row["lt"]), int(row["rt"])
+        y1, y2 = float(row["y1"]), float(row["y2"])
+        x = (len(df) - 1) if df is not None else rt
+        if rt != lt:
+            neck_px = y1 + (y2 - y1) * (float(x) - lt) / float(rt - lt)
+            row.setdefault("neck_price", float(neck_px))
+    except Exception:  # noqa: BLE001
+        pass
+    if not row.get("wave_case"):
+        gate = row.get("notify_structure_gate") if isinstance(row.get("notify_structure_gate"), dict) else {}
+        if gate.get("wave_case"):
+            row["wave_case"] = gate.get("wave_case")
+    if df is not None and "volume" in getattr(df, "columns", ()) and not isinstance(row.get("volume_advance"), dict):
+        try:
+            import volume_score_annotate as VSA
+            adv = VSA.preferred_adv(VSA.volumes_for_row(df, row))
+            if adv:
+                row["volume_advance"] = adv
+        except Exception:  # noqa: BLE001
+            pass
+    brief = volume_ratio_brief(row)
+    if brief and "未核到" not in brief:
+        row["volume_ratio_brief"] = brief
+    ensure_chart_score100(row, df, side=side)
+    return row
+
+
+def _score_components_missing(row: dict) -> bool:
+    return any(row.get(k) is None for k in (
+        "score100_pattern", "score100_volume", "score100_rsi", "score100_macd",
+    ))
+
+
+def ensure_chart_score100(row: dict, df=None, *, side: str | None = None) -> dict:
+    """Fill missing score100 blocks for chart display only. Never culls or changes gates."""
+    if not isinstance(row, dict):
+        return row
+    try:
+        import symmetry_select_and_score100 as S100
+        S100.apply_recovered_scores(row)
+    except Exception:  # noqa: BLE001
+        S100 = None
+    if not _score_components_missing(row):
+        if not row.get("score100_summary_line") and S100 is not None:
+            row["score100_summary_line"] = S100.format_separated_score_line(row=row)
+        return row
+    if df is None or S100 is None:
+        return row
+    if any(row.get(k) is None for k in ("L", "H", "R", "lt", "rt", "y1", "y2")):
+        return row
+    side = side or side_of(row)
+    try:
+        L, H, R = int(row["L"]), int(row["H"]), int(row["R"])
+        lt, rt = int(row["lt"]), int(row["rt"])
+        y1, y2 = float(row["y1"]), float(row["y2"])
+        if min(L, H, R, lt, rt) < 0 or max(L, H, R, lt, rt) >= len(df):
+            return row
+        if side == "long":
+            ls_px = float(df["low"].iloc[L])
+            head_px = float(df["low"].iloc[H])
+            rs_px = float(df["low"].iloc[R])
+            hgt = max(y1, y2) - head_px
+            ls_prot, rs_prot = y1 - ls_px, y2 - rs_px
+        else:
+            ls_px = float(df["high"].iloc[L])
+            head_px = float(df["high"].iloc[H])
+            rs_px = float(df["high"].iloc[R])
+            hgt = head_px - min(y1, y2)
+            ls_prot, rs_prot = ls_px - y1, rs_px - y2
+        pref = {
+            "L": L, "H": H, "R": R, "y1": y1, "y2": y2,
+            "peak_ratio": S100.peak_ratio(L, H, R),
+            "peak_left_bars": H - L, "peak_right_bars": R - H,
+        }
+        pref.update(S100.vertical_metrics(
+            ls_px, rs_px, head_px, hgt, side=side,
+            ls_protrusion=ls_prot, rs_protrusion=rs_prot, y2=y2,
+        ))
+        adv = row.get("volume_advance") if isinstance(row.get("volume_advance"), dict) else {}
+        p0 = row.get("p0") if row.get("p0") is not None else adv.get("p0")
+        break_i = row.get("break_i") if row.get("break_i") is not None else adv.get("break_i")
+        pref.update(S100.chart_time_span(p0, lt, rt, break_i))
+        work = dict(row)
+        work.setdefault("side", side)
+        scored = S100.score_100(work, pref, df=df, side=side, passed=True)
+        for key in (
+            "score100_pattern", "score100_volume", "score100_rsi", "score100_macd",
+            "score100_summary_line", "score100_total",
+        ):
+            if row.get(key) is None and scored.get(key) is not None:
+                row[key] = scored[key]
+        if not row.get("score100_summary_line"):
+            row["score100_summary_line"] = S100.format_separated_score_line(row=row)
+    except Exception:  # noqa: BLE001
+        return row
+    return row
+
+
+def separate_decision_bar_from_peaks(ax, chip_gid: str, peak_prefixes, last_gid: str | None = None) -> None:
+    """Keep the top decision chip from covering LS / head / RS / last-bar labels."""
+    chip = None
+    labels = []
+    prefixes = tuple(peak_prefixes or ())
+    for t in list(ax.texts):
+        gid = str(t.get_gid() or "")
+        if gid == chip_gid:
+            chip = t
+        elif gid.startswith(prefixes) or (last_gid and gid == last_gid):
+            labels.append(t)
+    if chip is None or not labels:
+        return
+    fig = ax.figure
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+
+    def _hits():
+        cb = chip.get_window_extent(rend)
+        return any(cb.overlaps(lb.get_window_extent(rend)) for lb in labels)
+
+    if not _hits():
+        return
+    # Prefer the top-right corner when the left side is occupied by a peak label.
+    chip.set_ha("right")
+    chip.set_va("top")
+    chip.set_position((0.99, 0.985))
+    chip.set_clip_on(True)
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    if not _hits():
+        return
+    # Last resort: sit the chip just above the price panel, under the title.
+    chip.set_ha("left")
+    chip.set_va("bottom")
+    chip.set_position((0.01, 1.012))
+    chip.set_clip_on(False)
+    fig.canvas.draw()
+
+
+def annotate_macd_pivot(ax, i, val, lab, *, gid=None):
+    """Place MACD H/RS/LS labels off the histogram bars and the zero axis."""
+    positive = float(val) >= 0
+    yoff = 11 if positive else -13
+    va = "bottom" if positive else "top"
+    an = ax.annotate(
+        f"{lab} {float(val):.3g}",
+        (i, val),
+        xytext=(0, yoff),
+        textcoords="offset points",
+        ha="center",
+        va=va,
+        fontsize=7,
+        color="k",
+        zorder=7,
+        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.88),
+    )
+    if gid:
+        an.set_gid(gid)
+    return an
 
 
 def spec_from_touch(ev: dict, entry: dict) -> dict | None:

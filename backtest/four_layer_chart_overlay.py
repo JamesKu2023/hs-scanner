@@ -182,15 +182,16 @@ def draw_overlay(fig, row: dict) -> dict:
     if not isinstance(row, dict):
         return drawn
     import scan_15m as SC
+    # Score100 already sits in the main-chart decision bar. Do not widen the
+    # canvas with a duplicate right-side board that clips and leaves blank space.
+    _remove_inline_boards(fig)
     lines = _board_lines(row)
     if lines:
-        try:
-            if draw_side_panel(fig, row):
-                drawn["summary"] = True
-                drawn["score100"] = bool(
-                    row.get("score100_summary_line") or row.get("score100_board_lines"))
-        except Exception as e:  # cosmetic only
-            print(f"  score board side panel skipped: {type(e).__name__} {e}", flush=True)
+        drawn["summary"] = True
+        drawn["score100"] = bool(
+            row.get("score100_summary_line") or row.get("score100_board_lines")
+            or row.get("score100_pattern") is not None
+        )
     short = row.get("four_layer_intra_leg_short_label")
     ax_ratio = _ratio_axes(fig)
     if short and ax_ratio is not None:

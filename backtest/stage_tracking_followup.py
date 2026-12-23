@@ -1781,6 +1781,9 @@ def build_stage_candidate(
         "wave1_fib618_entry", "wave1_fib50_entry", "wave1_fib618_meta",
         "rs_high", "rs_low", "pattern", "market_regime_state", "plan_b_regime",
         "btc_line", "htf_strict_yellow_text",
+        "neck_standard_angle_deg", "wave_case", "rr", "official_entry",
+        "head_high", "head_low", "five_wave_note", "wave_status_line",
+        "volume_ratio_brief", "reclaim_line",
     ):
         if sig.get(_k) is None:
             sig[_k] = x.get(_k) if x.get(_k) is not None else row.get(_k)
@@ -5590,7 +5593,11 @@ def ticket_from_signal_row(
                 k: row.get(k) for k in (
                     "exchange", "symbol", "side", "pattern", "direction", "stop",
                     "official_entry", "entry", "target_1h", "target_15h", "fib_ext",
-                    "rs_low", "head_low", "y1", "y2", "valid_until_shanghai",
+                    "rs_low", "head_low", "head_high", "y1", "y2", "valid_until_shanghai",
+                    "neck_standard_angle_deg", "wave_case", "rr", "score100_pattern",
+                    "score100_volume", "score100_rsi", "score100_macd",
+                    "score100_summary_line", "five_wave_note", "wave_status_line",
+                    "volume_ratio_brief", "reclaim_line",
                 ) if row.get(k) is not None
             },
         }
@@ -5639,7 +5646,11 @@ def ticket_from_signal_row(
             k: row.get(k) for k in (
                 "exchange", "symbol", "side", "pattern", "direction", "stop",
                 "official_entry", "entry", "target_1h", "target_15h", "fib_ext",
-                "rs_high", "valid_until_shanghai",
+                "rs_high", "head_high", "valid_until_shanghai",
+                "neck_standard_angle_deg", "wave_case", "rr", "score100_pattern",
+                "score100_volume", "score100_rsi", "score100_macd",
+                "score100_summary_line", "five_wave_note", "wave_status_line",
+                "volume_ratio_brief", "reclaim_line",
             ) if row.get(k) is not None
         },
     }
@@ -5704,11 +5715,23 @@ def attach_stage_chart_spec(x: dict, cands: list, bars: list | None = None) -> N
             _side = _ticket_side(x)
             _nk_now = neck_at(x, int(c_spec["last_open_ms"])) if (x.get("t1") and x.get("t2")) else None
             _ent = x.get("entry") if x.get("entry") is not None else (x.get("row") or {}).get("official_entry")
+            _disp = dict(c_spec.get("display") or {}) if isinstance(c_spec.get("display"), dict) else {}
             if _nk_now is not None:
                 _rl = reclaim_line_for(_side, _nk_now, _ent)
-                _disp = dict(c_spec.get("display") or {}) if isinstance(c_spec.get("display"), dict) else {}
                 _disp["reclaim_line"] = float(_rl)
-                c_spec["display"] = _disp
+            for _dk in (
+                "neck_standard_angle_deg", "wave_case", "rr",
+                "score100_pattern", "score100_volume", "score100_rsi", "score100_macd",
+                "score100_summary_line", "five_wave_note", "wave_status_line",
+                "volume_ratio_brief", "head_high", "head_low", "official_entry",
+            ):
+                if _disp.get(_dk) is None:
+                    _dv = x.get(_dk)
+                    if _dv is None and isinstance(x.get("row"), dict):
+                        _dv = x["row"].get(_dk)
+                    if _dv is not None:
+                        _disp[_dk] = _dv
+            c_spec["display"] = _disp
         except Exception:
             pass
         _CPS.put_front(c, "chart_spec", c_spec)
