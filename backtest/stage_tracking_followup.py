@@ -6443,7 +6443,15 @@ def _t111_ltf_preentry_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dic
     snap = LPS.evaluate_ticket_preentry(x, bars, ltf_bars, ticket_state, now_ms=now_ms)
     LPS.persist_snapshot(ticket_state, snap)
     try:
-        LPS.attach_to_row(x, htf_bars=bars, ltf_bars=ltf_bars, now_ms=now_ms)
+        x[LPS.AUDIT_KEY] = snap
+        x["ltf_preentry_dynamic_neck"] = snap.get("dynamic_neck")
+        x["ltf_preentry_concession"] = snap.get("micro_concession")
+        x["ltf_preentry_rr_ceiling"] = snap.get("rr_ceiling")
+        x["ltf_preentry_split"] = snap.get("split")
+        x["ltf_preentry_trigger"] = snap.get("trigger")
+        x["ltf_preentry_window_open"] = snap.get("window_open")
+        x["ltf_preentry_cancel_reason"] = snap.get("cancel_reason")
+        x["ltf_preentry_forbid_chase"] = snap.get("forbid_chase")
     except Exception:
         pass
     side = "long" if is_ihs_long(x) else "short"
