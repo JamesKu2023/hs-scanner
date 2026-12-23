@@ -701,7 +701,7 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     ax.set_ylabel("价格", fontproperties=FONT, fontsize=9)
     extra = str(title_extra or "").replace("候选统一出图", "").strip()
     title = f"{exch} {sym}  {tf_label}  倒头肩做多  {extra}".strip()
-    ax.set_title(title, fontproperties=FONT, fontsize=13, pad=8)
+    ax.set_title(title, fontproperties=FONT, fontsize=13, pad=14)
     ax.grid(True, alpha=0.25)
     ax_vol.grid(True, alpha=0.2)
 
@@ -716,7 +716,7 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     ymin = min(float(np.nanmin(l[idx])), float(stop or np.nanmin(l[idx])))
     ymax = max(float(np.nanmax(h[idx])), float(tp1 or np.nanmax(h[idx])))
     rng = max(ymax - ymin, 1e-9)
-    ax.set_ylim(ymin - 0.24 * rng, ymax + 0.18 * rng)
+    ax.set_ylim(ymin - 0.24 * rng, ymax + 0.32 * rng)
     ax.set_xlim(left - 1, right + 11)
     try:
         CCT.annotate_last_bar_cst(
@@ -756,6 +756,13 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
             _separate_last_bar_price_labels(ax)
         except Exception as e:
             print(f"  last-bar/price label split skipped: {type(e).__name__} {e}", flush=True)
+        try:
+            import chart_payload_spec as CPS
+            CPS.separate_decision_bar_from_peaks(
+                ax, "ihs_decision_bar", ("ihs_peak_label:",), last_gid="ihs_last_bar_cst",
+            )
+        except Exception as e:
+            print(f"  decision-bar/peak split skipped: {type(e).__name__} {e}", flush=True)
         return _prev_save(*a, **k)
     fig.savefig = _savefig_then_move
     try:
@@ -770,6 +777,13 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
         _separate_last_bar_price_labels(ax)
     except Exception as e:
         print(f"  last-bar/price label split skipped: {type(e).__name__} {e}", flush=True)
+    try:
+        import chart_payload_spec as CPS
+        CPS.separate_decision_bar_from_peaks(
+            ax, "ihs_decision_bar", ("ihs_peak_label:",), last_gid="ihs_last_bar_cst",
+        )
+    except Exception as e:
+        print(f"  decision-bar/peak split skipped: {type(e).__name__} {e}", flush=True)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, bbox_inches="tight", facecolor="white")

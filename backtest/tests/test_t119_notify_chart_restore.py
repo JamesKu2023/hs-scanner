@@ -585,6 +585,42 @@ def test_time_span_note_does_not_overlap_head_brace_label(tmp_path, monkeypatch)
         assert not nb.overlaps(h.get_window_extent(rend)), (note.get_text(), h.get_text())
 
 
+def test_decision_bar_does_not_cover_head_or_shoulder_labels(tmp_path, monkeypatch):
+    df = _hs_frame()
+    row = _short_row(df)
+    captured = _capture_savefig(monkeypatch)
+    SC.plot_setup(df, row, tmp_path / "head_chip.png", tf_label="4小时")
+    fig = captured["fig"]
+    ax = fig.axes[0]
+    chip = next(t for t in ax.texts if t.get_gid() == "hs_decision_bar")
+    heads = [t for t in ax.texts if str(t.get_gid() or "").startswith("hs_peak_label:")]
+    last = next((t for t in ax.texts if t.get_gid() == "hs_last_bar_cst"), None)
+    assert any(str(t.get_gid()) == "hs_peak_label:H" for t in heads)
+    if not hasattr(fig.canvas, "get_renderer"):
+        FigureCanvasAgg(fig)
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    cb = chip.get_window_extent(rend)
+    for lab in heads + ([last] if last is not None else []):
+        assert not cb.overlaps(lab.get_window_extent(rend)), (chip.get_text(), lab.get_text())
+        assert "头" in "".join(t.get_text() for t in heads)
+
+    df_l = _ihs_frame()
+    IHS.plot_ihs_long(df_l, _long_row(df_l), tmp_path / "long_head_chip.png", tf_label="15m")
+    fig_l = captured["fig"]
+    ax_l = fig_l.axes[0]
+    chip_l = next(t for t in ax_l.texts if t.get_gid() == "ihs_decision_bar")
+    heads_l = [t for t in ax_l.texts if str(t.get_gid() or "").startswith("ihs_peak_label:")]
+    last_l = next((t for t in ax_l.texts if t.get_gid() == "ihs_last_bar_cst"), None)
+    if not hasattr(fig_l.canvas, "get_renderer"):
+        FigureCanvasAgg(fig_l)
+    fig_l.canvas.draw()
+    rend_l = fig_l.canvas.get_renderer()
+    cb_l = chip_l.get_window_extent(rend_l)
+    for lab in heads_l + ([last_l] if last_l is not None else []):
+        assert not cb_l.overlaps(lab.get_window_extent(rend_l)), (chip_l.get_text(), lab.get_text())
+
+
 def test_frozen_gates_untouched():
     import same_hr_ls as SHLS
     import neck_slope_priority as NSP

@@ -532,6 +532,46 @@ def ensure_chart_score100(row: dict, df=None, *, side: str | None = None) -> dic
     return row
 
 
+def separate_decision_bar_from_peaks(ax, chip_gid: str, peak_prefixes, last_gid: str | None = None) -> None:
+    """Keep the top decision chip from covering LS / head / RS / last-bar labels."""
+    chip = None
+    labels = []
+    prefixes = tuple(peak_prefixes or ())
+    for t in list(ax.texts):
+        gid = str(t.get_gid() or "")
+        if gid == chip_gid:
+            chip = t
+        elif gid.startswith(prefixes) or (last_gid and gid == last_gid):
+            labels.append(t)
+    if chip is None or not labels:
+        return
+    fig = ax.figure
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+
+    def _hits():
+        cb = chip.get_window_extent(rend)
+        return any(cb.overlaps(lb.get_window_extent(rend)) for lb in labels)
+
+    if not _hits():
+        return
+    # Prefer the top-right corner when the left side is occupied by a peak label.
+    chip.set_ha("right")
+    chip.set_va("top")
+    chip.set_position((0.99, 0.985))
+    chip.set_clip_on(True)
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    if not _hits():
+        return
+    # Last resort: sit the chip just above the price panel, under the title.
+    chip.set_ha("left")
+    chip.set_va("bottom")
+    chip.set_position((0.01, 1.012))
+    chip.set_clip_on(False)
+    fig.canvas.draw()
+
+
 def annotate_macd_pivot(ax, i, val, lab, *, gid=None):
     """Place MACD H/RS/LS labels off the histogram bars and the zero axis."""
     positive = float(val) >= 0

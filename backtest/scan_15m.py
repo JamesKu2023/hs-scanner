@@ -2405,10 +2405,10 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     ymin = min(float(np.nanmin(l[idx])), float(row["target_1h"] or np.nanmin(l[idx])))
     ymax = float(np.nanmax(h[idx]))
     rng = max(ymax - ymin, 1e-9)
-    band = 0.28 * rng
+    band = 0.32 * rng
     tick = 0.018 * rng
-    y_brace = ymin - 0.34 * band
-    ax.set_ylim(ymin - band, ymax + 0.26 * rng)
+    y_brace = ymin - 0.30 * band
+    ax.set_ylim(ymin - band, ymax + 0.38 * rng)
     span_l, span_h, span_r = span.get("span_left"), span.get("span_head"), span.get("span_right")
     x0 = span.get("p0") if span.get("p0") is not None else (adv or {}).get("p0") or L
     x_lt = span.get("lt") if span.get("lt") is not None else lt
@@ -2419,7 +2419,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
         _time_brace(ax, int(x_lt), int(x_rt), y_brace, tick, f"头  {span_h if span_h is not None else '—'}根", "#c9a227")
         _time_brace(ax, int(x_rt), int(x_brk), y_brace, tick, f"右  {span_r if span_r is not None else '—'}根", "#e76f51")
         note = ax.text(
-            (int(x0) + int(x_brk)) / 2, y_brace - 2.55 * tick,
+            (int(x0) + int(x_brk)) / 2, y_brace - 3.15 * tick,
             f"时间跨度  {span.get('ratio', '—')}    {span.get('note', '越对称越好')}",
             ha="center", va="top", color="#444", fontproperties=FONT, fontsize=8.0, zorder=9, clip_on=True,
         )
@@ -2441,7 +2441,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     _st_show = "" if _st in {"可入场", "可入场（纸面）"} else _st
     title = f"{EXCHANGE_CN.get(row.get('exchange') or '', '')} {row.get('symbol', '')}  {tf_label}  {_st_show}  {title_extra}".strip()
     title = "  ".join(title.split())
-    ax.set_title(title, fontproperties=FONT, fontsize=13, pad=8)
+    ax.set_title(title, fontproperties=FONT, fontsize=13, pad=14)
     ax.grid(True, alpha=0.25)
     ax.set_xlim(left - 1.2, right + 12)
     try:
@@ -2489,6 +2489,13 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
             relayout_price_labels(ax, df15, row, font=FONT)
         except Exception as e:
             print(f"  price label relayout skipped: {type(e).__name__} {e}", flush=True)
+    try:
+        import chart_payload_spec as CPS
+        CPS.separate_decision_bar_from_peaks(
+            ax, "hs_decision_bar", ("hs_peak_label:",), last_gid="hs_last_bar_cst",
+        )
+    except Exception as e:
+        print(f"  decision-bar/peak split skipped: {type(e).__name__} {e}", flush=True)
     fig.savefig(out_path)
     plt.close(fig)
 
