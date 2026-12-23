@@ -539,6 +539,11 @@ def title_extra(r: dict) -> str:
     return "未验证·风险0.5%"
 
 
+def htf_row_needs_chart_png(r: dict) -> bool:
+    """Internal 观望 rows stay in signals.json and are never webhooked, so skip the PNG."""
+    return r.get("status") != STATUS_WATCH
+
+
 
 HTF_CYCLE_BARS_CACHE_PATH = HERE / "scan_out" / "_htf_cycle_bars_cache.pkl"
 
@@ -681,11 +686,13 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
                                     r[_k] = _v
                             if r.get("score100") is None and "score100_total" in r:
                                 r["score100"] = r.get("score100_total")
-                        SC.plot_setup(dfi, plot_r, cp, title_extra=title_extra(r), tf_label=TF_CFG[tf]["label"])
-                        # T-45/T-46 2026-12-17：出图副本上算出的 K 线形态标注同步回信号行，供通知文案展示（只展示）
-                        if isinstance(plot_r, dict) and plot_r is not r and plot_r.get("candle_pattern_labels") \
-                                and not r.get("candle_pattern_labels"):
-                            r["candle_pattern_labels"] = plot_r.get("candle_pattern_labels")
+                        # Internal unpushed 观望 stays in signals.json; PNG is unused by webhook / hub backup.
+                        if htf_row_needs_chart_png(r):
+                            SC.plot_setup(dfi, plot_r, cp, title_extra=title_extra(r), tf_label=TF_CFG[tf]["label"])
+                            # T-45/T-46 2026-12-17：出图副本上算出的 K 线形态标注同步回信号行，供通知文案展示（只展示）
+                            if isinstance(plot_r, dict) and plot_r is not r and plot_r.get("candle_pattern_labels") \
+                                    and not r.get("candle_pattern_labels"):
+                                r["candle_pattern_labels"] = plot_r.get("candle_pattern_labels")
                         if not r.get("candle_pattern_labels"):
                             try:
                                 import candle_pattern_labels as _CPL
