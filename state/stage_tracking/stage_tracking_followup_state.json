@@ -9692,7 +9692,7 @@
    "current": 2.178,
    "rr": 1.2019497186094525,
    "pool_key": "binance|NEARUSDT|1h|long|2026-12-23 01:00",
-   "updated_ms": 1798032626586,
+   "updated_ms": 1798033524044,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -11150,7 +11150,7 @@
    "pattern": "hs",
    "entry": 0.013260000000000001,
    "pool_key": "binance|龙虾USDT|1h|short|2026-12-23 06:00",
-   "updated_ms": 1798032630694,
+   "updated_ms": 1798033526586,
    "early_bird_sent": false,
    "first_break_prep_sent": true,
    "cancelled": false
@@ -11183,7 +11183,7 @@
    "current": 7.669,
    "rr": 1.062872502045111,
    "pool_key": "binance|LINKUSDT|4h|long|2026-12-22 12:00",
-   "updated_ms": 1798032631334,
+   "updated_ms": 1798033526440,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -11216,7 +11216,7 @@
    "current": 5.702,
    "rr": 1.2467242293418157,
    "pool_key": "binance|AVAXUSDT|1h|long|2026-12-23 02:00",
-   "updated_ms": 1798032633383,
+   "updated_ms": 1798033527892,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -13487,7 +13487,7 @@
    "pattern": "hs",
    "entry": 5.54609090909091,
    "pool_key": "binance|AVAXUSDT|4h|short|2026-12-19 16:00",
-   "updated_ms": 1798032633544,
+   "updated_ms": 1798033527978,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -13520,7 +13520,7 @@
    "current": 0.4418,
    "rr": 1.5072170099372664,
    "pool_key": "binance|FILUSDT|1h|long|2026-12-23 00:00",
-   "updated_ms": 1798032634788,
+   "updated_ms": 1798033528875,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -13553,7 +13553,7 @@
    "current": 0.10498,
    "rr": 1.1827588318128957,
    "pool_key": "binance|ARBUSDT|1h|long|2026-12-23 01:00",
-   "updated_ms": 1798032637016,
+   "updated_ms": 1798033530324,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -15793,7 +15793,7 @@
    "pattern": "hs",
    "entry": 0.09962191489361703,
    "pool_key": "binance|ARBUSDT|4h|short|2026-12-20 20:00",
-   "updated_ms": 1798032637149,
+   "updated_ms": 1798033530395,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -15826,7 +15826,7 @@
    "current": 0.5517,
    "rr": 1.2273327729074095,
    "pool_key": "binance|DOTUSDT|1h|long|2026-12-23 00:00",
-   "updated_ms": 1798032638286,
+   "updated_ms": 1798033531103,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -16974,11 +16974,11 @@
     }
    },
    "candle_pattern_labels": {
-    "p0": "看涨吞没、纺锤线、风高浪大线",
-    "L": "看跌收盘光头光脚",
-    "H": "三内部下跌、看跌陷阱",
-    "R": "三外部上涨、看涨捉腰带线",
-    "rt": "看涨吞没、看涨收盘光头光脚"
+    "p0": "相同低价、十字星、纺锤线、长腿十字、风高浪大线",
+    "L": "看涨吞没",
+    "H": "看跌陷阱、看跌吞没",
+    "R": "看涨陷阱、看涨捉腰带线",
+    "lt": "看涨收盘光头光脚"
    },
    "candle_pattern_soft_gap": {
     "p0": [
@@ -17185,12 +17185,14 @@
       "pts": 3.0,
       "cap": 3.0,
       "labels": [
-       "看涨吞没",
+       "相同低价",
+       "十字星",
        "纺锤线",
+       "长腿十字",
        "风高浪大线"
       ],
       "used": {
-       "name": "看涨吞没",
+       "name": "相同低价",
        "kind": "bull_rev"
       }
      },
@@ -17198,42 +17200,41 @@
       "pts": 0.0,
       "cap": 4.0,
       "labels": [
-       "看跌收盘光头光脚"
+       "看涨吞没"
       ],
       "used": null
      },
      "lt": {
       "pts": 0.0,
       "cap": 3.0,
-      "labels": [],
+      "labels": [
+       "看涨收盘光头光脚"
+      ],
       "used": null
      },
      "H": {
       "pts": 5.0,
       "cap": 5.0,
       "labels": [
-       "三内部下跌",
-       "看跌陷阱"
+       "看跌陷阱",
+       "看跌吞没"
       ],
       "used": {
-       "name": "三内部下跌",
+       "name": "看跌陷阱",
        "kind": "bear_rev"
       }
      },
      "rt": {
       "pts": 0.0,
       "cap": 3.0,
-      "labels": [
-       "看涨吞没",
-       "看涨收盘光头光脚"
-      ],
+      "labels": [],
       "used": null
      },
      "R": {
       "pts": 0.0,
       "cap": 4.0,
       "labels": [
-       "三外部上涨",
+       "看涨陷阱",
        "看涨捉腰带线"
       ],
       "used": null
@@ -17456,7 +17457,7 @@
    "pattern": "hs",
    "entry": 0.518611111111111,
    "pool_key": "binance|DOTUSDT|4h|short|2026-12-20 20:00",
-   "updated_ms": 1798032638419,
+   "updated_ms": 1798033531170,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -17489,7 +17490,7 @@
    "current": 119.77,
    "rr": 1.2793171876450045,
    "pool_key": "binance|QNTUSDT|4h|long|2026-12-17 00:00",
-   "updated_ms": 1798032640555,
+   "updated_ms": 1798033532512,
    "early_bird_sent": false,
    "first_break_prep_sent": true,
    "cancelled": false
@@ -17522,7 +17523,7 @@
    "current": 0.06235,
    "rr": 1.400809077554845,
    "pool_key": "binance|OPUSDT|4h|long|2026-12-22 04:00",
-   "updated_ms": 1798032640845,
+   "updated_ms": 1798033532702,
    "early_bird_sent": false,
    "first_break_prep_sent": true,
    "cancelled": false
@@ -17555,7 +17556,7 @@
    "current": 0.04491,
    "rr": 1.2299122807017555,
    "pool_key": "binance|HBARUSDT|1h|long|2026-12-23 01:00",
-   "updated_ms": 1798032642950,
+   "updated_ms": 1798033533824,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -17588,7 +17589,7 @@
    "current": 0.003182,
    "rr": 1.2280701754385963,
    "pool_key": "binance|PENGUUSDT|1h|long|2026-12-22 23:00",
-   "updated_ms": 1798032643734,
+   "updated_ms": 1798033534336,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19130,7 +19131,7 @@
    "pattern": "hs",
    "entry": 0.12101111111111111,
    "pool_key": "binance|PONSUSDT|4h|short|2026-12-20 20:00",
-   "updated_ms": 1798032644436,
+   "updated_ms": 1798033535055,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19163,7 +19164,7 @@
    "current": 0.3414,
    "rr": 1.1198522673627491,
    "pool_key": "binance|APTUSDT|1h|long|2026-12-23 02:00",
-   "updated_ms": 1798032644869,
+   "updated_ms": 1798033534654,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19196,7 +19197,7 @@
    "current": 0.0003808,
    "rr": 1.1268057784911716,
    "pool_key": "binance|AKEUSDT|1h|long|2026-12-23 01:00",
-   "updated_ms": 1798032646386,
+   "updated_ms": 1798033536286,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19229,7 +19230,7 @@
    "current": 0.06541,
    "rr": 1.260393029784546,
    "pool_key": "binance|FARTCOINUSDT|1h|long|2026-12-23 02:00",
-   "updated_ms": 1798032646938,
+   "updated_ms": 1798033536469,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19262,7 +19263,7 @@
    "current": 0.07277,
    "rr": 1.1095854399618519,
    "pool_key": "binance|EIGENUSDT|1h|long|2026-12-23 02:00",
-   "updated_ms": 1798032649348,
+   "updated_ms": 1798033537913,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19295,7 +19296,7 @@
    "current": 0.03856,
    "rr": 1.7153153153153158,
    "pool_key": "binance|FLUXUSDT|4h|long|2026-12-22 16:00",
-   "updated_ms": 1798032649749,
+   "updated_ms": 1798033538147,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19328,7 +19329,7 @@
    "current": 0.05664,
    "rr": 1.3074341562978367,
    "pool_key": "binance|POLUSDT|1h|long|2026-12-22 23:00",
-   "updated_ms": 1798032650528,
+   "updated_ms": 1798033538432,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19361,7 +19362,7 @@
    "current": 2.177,
    "rr": 1.2062648558234832,
    "pool_key": "okx|NEAR-USDT-SWAP|1h|long|2026-12-23 01:00",
-   "updated_ms": 1798032677990,
+   "updated_ms": 1798033563683,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19394,7 +19395,7 @@
    "current": 0.5655,
    "rr": 1.077636767288512,
    "pool_key": "okx|SUI-USDT-SWAP|1h|long|2026-12-23 02:00",
-   "updated_ms": 1798032681875,
+   "updated_ms": 1798033564910,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19427,7 +19428,7 @@
    "current": 0.4418,
    "rr": 1.521481397843389,
    "pool_key": "okx|FIL-USDT-SWAP|1h|long|2026-12-23 00:00",
-   "updated_ms": 1798032684403,
+   "updated_ms": 1798033566974,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -19460,7 +19461,7 @@
    "current": 0.10498,
    "rr": 1.1885646687697158,
    "pool_key": "okx|ARB-USDT-SWAP|1h|long|2026-12-23 01:00",
-   "updated_ms": 1798032686282,
+   "updated_ms": 1798033568467,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -21694,7 +21695,7 @@
    "pattern": "hs",
    "entry": 0.09963531914893617,
    "pool_key": "okx|ARB-USDT-SWAP|4h|short|2026-12-20 20:00",
-   "updated_ms": 1798032686424,
+   "updated_ms": 1798033568546,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -21727,7 +21728,7 @@
    "current": 5.703,
    "rr": 1.2480483505414244,
    "pool_key": "okx|AVAX-USDT-SWAP|1h|long|2026-12-23 02:00",
-   "updated_ms": 1798032687024,
+   "updated_ms": 1798033569070,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -23993,7 +23994,7 @@
    "pattern": "hs",
    "entry": 5.54609090909091,
    "pool_key": "okx|AVAX-USDT-SWAP|4h|short|2026-12-19 16:00",
-   "updated_ms": 1798032687193,
+   "updated_ms": 1798033569222,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -24037,7 +24038,7 @@
    "htf_trend_note": null,
    "confirm_text": "头部背离(对左肩): RSI否 柱是 量否 | 量能递减 LS>H>RS: 否",
    "exits": "TP1=1.0H 平60%后止损移到保本；TP2=1.5H 平余仓",
-   "note": "4H 头肩已成型、尚未破位：等 4H 阴线收盘跌破 0.094719 再进，不要提前空。 4H·v6 三栋认肩·未验证（1H/4H 回测为负），建议风险 0.5%，单独记账，不计入15m熔断。 同头同右肩·多左肩（全部合格左肩写在同一条通知，比例分未验证，不改入场字段，不替代主挑肩）：大浪 LS 2026-12-16 04:00 高 0.10188，H 2026-12-21 00:00，RS 2026-12-23 04:00；跨度 左11·头33·右7 根，时间对称 (R-H)/(H-L)=0.448；颈线点 2026-12-17 00:00@0.09118 → 2026-12-22 12:00@0.0941，颈/破位 0.0947194，s2=+0.1281；比例分 71/100；预估R:R 1.216（已过R:R≥1.0门槛）。紧凑【优先参考：只指形态对称，不以该未达标颈线作为交易依据】 LS 2026-12-18 00:00 高 0.10588，H 2026-12-21 00:00，RS 2026-12-23 04:00；跨度 左6·头27·右7 根，时间对称 (R-H)/(H-L)=0.722；颈线点 2026-12-18 00:00@0.09892 → 2026-12-22 12:00@0.0941，颈/破位 0.0928504，s2=-0.2364；比例分 77/100；预估R:R 0.989（未达R:R≥1.0，不能单独当入场）。优先参考只指形态对称，不以该未达标颈线作为交易依据。未过R:R≥1.0的套不能单独当入场。全部合格左肩（含未过R:R仅作对照的套）写在同一条通知，不删套、不拆条。 形态质量：中等（未验证；资格已合格；缺陷无）。破位状态：未破。未破颈线即使优质也不能当入场。质量三级未验证，只是叠在已合格结构上的说明，不是入场或新通知入口，不改通知档与风控。\n上涨段累计量（主口径·大浪（其余套））：左肩 VL=180,368,820  头部 VH=388,565,860  右肩 VR=161,032,470\n头下跌段累计量 V_HD=200,771,690（头高到右颈谷，不并入上涨段）\n头对左肩量能背离：否  （VL=180,368,820  VH=388,565,860  VH/VL=2.1543）\n右肩量能衰减：是  符合下降结构，不称背离  （VH=388,565,860  VR=161,032,470  VR/VH=0.4144）\n上涨段量能递减（左>头>右）：否\n头下跌量大于右肩上涨量：是  头下跌放量、右肩上涨相对缩量  （V_HD=200,771,690  VR=161,032,470  V_HD/VR=1.2468）\n上涨段累计量（主口径·紧凑（优先参考套））：左肩 VL=110,049,170  头部 VH=300,319,080  右肩 VR=161,032,470\n头下跌段累计量 V_HD=200,771,690（头高到右颈谷，不并入上涨段）\n头对左肩量能背离：否  （VL=110,049,170  VH=300,319,080  VH/VL=2.7290）\n右肩量能衰减：是  符合下降结构，不称背离  （VH=300,319,080  VR=161,032,470  VR/VH=0.5362）\n上涨段量能递减（左>头>右）：否\n头下跌量大于右肩上涨量：是  头下跌放量、右肩上涨相对缩量  （V_HD=200,771,690  VR=161,032,470  V_HD/VR=1.2468）\n对照，峰位 3 根均量：左肩 18,718,803  头部 28,571,357  右肩 31,299,760\n头对左肩量能背离（对照）：否\n右肩量能衰减：否  右肩量能未衰减（对照）\n左肩量>头部量>右肩量（对照）：否\n反攻量能：未核到（反攻段未结束）\n破位后观察：已破颈，尚未收盘站回，亦未收盘高于右肩高。\n双套标注：更好=2026-12-16 04:00；颜色 红=更好 紫=伴生\n100分评分：形态 20/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
+   "note": "4H 头肩已成型、尚未破位：等 4H 阴线收盘跌破 0.094719 再进，不要提前空。 4H·v6 三栋认肩·未验证（1H/4H 回测为负），建议风险 0.5%，单独记账，不计入15m熔断。 同头同右肩·多左肩（全部合格左肩写在同一条通知，比例分未验证，不改入场字段，不替代主挑肩）：大浪 LS 2026-12-16 04:00 高 0.10188，H 2026-12-21 00:00，RS 2026-12-23 04:00；跨度 左11·头33·右7 根，时间对称 (R-H)/(H-L)=0.448；颈线点 2026-12-17 00:00@0.09118 → 2026-12-22 12:00@0.0941，颈/破位 0.0947194，s2=+0.1281；比例分 71/100；预估R:R 1.216（已过R:R≥1.0门槛）。紧凑【优先参考：只指形态对称，不以该未达标颈线作为交易依据】 LS 2026-12-18 00:00 高 0.10588，H 2026-12-21 00:00，RS 2026-12-23 04:00；跨度 左6·头27·右7 根，时间对称 (R-H)/(H-L)=0.722；颈线点 2026-12-18 00:00@0.09892 → 2026-12-22 12:00@0.0941，颈/破位 0.0928504，s2=-0.2364；比例分 77/100；预估R:R 0.989（未达R:R≥1.0，不能单独当入场）。优先参考只指形态对称，不以该未达标颈线作为交易依据。未过R:R≥1.0的套不能单独当入场。全部合格左肩（含未过R:R仅作对照的套）写在同一条通知，不删套、不拆条。 形态质量：中等（未验证；资格已合格；缺陷无）。破位状态：未破。未破颈线即使优质也不能当入场。质量三级未验证，只是叠在已合格结构上的说明，不是入场或新通知入口，不改通知档与风控。\n上涨段累计量（主口径·大浪（其余套））：左肩 VL=180,368,820  头部 VH=388,565,860  右肩 VR=161,032,470\n头下跌段累计量 V_HD=200,771,690（头高到右颈谷，不并入上涨段）\n头对左肩量能背离：否  （VL=180,368,820  VH=388,565,860  VH/VL=2.1543）\n右肩量能衰减：是  符合下降结构，不称背离  （VH=388,565,860  VR=161,032,470  VR/VH=0.4144）\n上涨段量能递减（左>头>右）：否\n头下跌量大于右肩上涨量：是  头下跌放量、右肩上涨相对缩量  （V_HD=200,771,690  VR=161,032,470  V_HD/VR=1.2468）\n上涨段累计量（主口径·紧凑（优先参考套））：左肩 VL=110,049,170  头部 VH=300,319,080  右肩 VR=161,032,470\n头下跌段累计量 V_HD=200,771,690（头高到右颈谷，不并入上涨段）\n头对左肩量能背离：否  （VL=110,049,170  VH=300,319,080  VH/VL=2.7290）\n右肩量能衰减：是  符合下降结构，不称背离  （VH=300,319,080  VR=161,032,470  VR/VH=0.5362）\n上涨段量能递减（左>头>右）：否\n头下跌量大于右肩上涨量：是  头下跌放量、右肩上涨相对缩量  （V_HD=200,771,690  VR=161,032,470  V_HD/VR=1.2468）\n对照，峰位 3 根均量：左肩 18,718,803  头部 28,571,357  右肩 31,299,760\n头对左肩量能背离（对照）：否\n右肩量能衰减：否  右肩量能未衰减（对照）\n左肩量>头部量>右肩量（对照）：否\n反攻量能：未核到（反攻段未结束）\n破位后观察：已破颈，尚未收盘站回，亦未收盘高于右肩高。\n双套标注：更好=2026-12-16 04:00；颜色 红=更好 紫=伴生\n100分评分：形态 26/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
    "neck_s2": 0.1281,
    "neck_class_cn": "上翘",
    "neck_standard_angle_deg": 2.7,
@@ -25153,7 +25154,7 @@
    "four_dim_placeholder_tier": "",
    "four_dim_tier_locked": null,
    "four_dim_unfinished": [],
-   "four_dim_score_text": "形态 20/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
+   "four_dim_score_text": "形态 26/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
    "alt_stop": null,
    "alt_stop_anchor": null,
    "alt_stop_atr": null,
@@ -25285,17 +25286,13 @@
     }
    },
    "candle_pattern_labels": {
-    "L": "看跌吞没、看跌长线",
-    "H": "看涨吞没、看涨长线",
-    "R": "启明星、看涨陷阱、看涨吞没、看涨捉腰带线",
-    "lt": "看涨收盘光头光脚",
-    "rt": "看涨陷阱、看跌吞没、看跌捉腰带线"
+    "p0": "看涨陷阱",
+    "L": "看跌陷阱、看跌短线",
+    "H": "看涨吞没、看涨捉腰带线",
+    "lt": "启明星、向下跳空三法",
+    "rt": "看跌吞没、锤子线"
    },
-   "candle_pattern_soft_gap": {
-    "lt": [
-     "向下跳空三法"
-    ]
-   },
+   "candle_pattern_soft_gap": {},
    "pivot_engulfing": true,
    "dark_cloud_cover": false,
    "intra_leg_legs": {
@@ -25447,8 +25444,8 @@
      "text": "右肩↓ 未核到"
     }
    },
-   "score100_total": 95.0,
-   "score100_pattern": 20.0,
+   "score100_total": 101.0,
+   "score100_pattern": 26.0,
    "score100_pass_base": 0.0,
    "score100_horizontal": 0.0,
    "score100_horizontal_lr": 0.0,
@@ -25469,7 +25466,7 @@
    "score100_htf": 0.0,
    "score100_htf_tier": null,
    "score100_htf_missing": "高周期缺失",
-   "score100_key_candle": 7.0,
+   "score100_key_candle": 13.0,
    "score100_key_candle_detail": {
     "pending": [
      "回攻颈线识别",
@@ -25489,37 +25486,46 @@
       "why": "回攻失败识别待定"
      },
      "p0": {
-      "pts": 0.0,
+      "pts": 3.0,
       "cap": 3.0,
-      "labels": [],
-      "used": null
+      "labels": [
+       "看涨陷阱"
+      ],
+      "used": {
+       "name": "看涨陷阱",
+       "kind": "bull_rev"
+      }
      },
      "L": {
       "pts": 4.0,
       "cap": 4.0,
       "labels": [
-       "看跌吞没",
-       "看跌长线"
+       "看跌陷阱",
+       "看跌短线"
       ],
       "used": {
-       "name": "看跌吞没",
+       "name": "看跌陷阱",
        "kind": "bear_rev"
       }
      },
      "lt": {
-      "pts": 0.0,
+      "pts": 3.0,
       "cap": 3.0,
       "labels": [
-       "看涨收盘光头光脚"
+       "启明星",
+       "向下跳空三法"
       ],
-      "used": null
+      "used": {
+       "name": "向下跳空三法",
+       "kind": "bear_cont"
+      }
      },
      "H": {
       "pts": 0.0,
       "cap": 5.0,
       "labels": [
        "看涨吞没",
-       "看涨长线"
+       "看涨捉腰带线"
       ],
       "used": null
      },
@@ -25527,9 +25533,8 @@
       "pts": 3.0,
       "cap": 3.0,
       "labels": [
-       "看涨陷阱",
        "看跌吞没",
-       "看跌捉腰带线"
+       "锤子线"
       ],
       "used": {
        "name": "看跌吞没",
@@ -25539,12 +25544,7 @@
      "R": {
       "pts": 0.0,
       "cap": 4.0,
-      "labels": [
-       "启明星",
-       "看涨陷阱",
-       "看涨吞没",
-       "看涨捉腰带线"
-      ],
+      "labels": [],
       "used": null
      },
      "break_i": {
@@ -25658,9 +25658,9 @@
     "rsi": 50,
     "macd": 50
    },
-   "score100_summary_line": "形态 20/100 · 量能 20/100 · RSI 30/50 · MACD 25/50｜盈亏比 —　高周期 缺失｜跨度 —；盈亏比缺失；高周期缺失",
+   "score100_summary_line": "形态 26/100 · 量能 20/100 · RSI 30/50 · MACD 25/50｜盈亏比 —　高周期 缺失｜跨度 —；盈亏比缺失；高周期缺失",
    "score100_summary_lines": [
-    "形态 20/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
+    "形态 26/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
     "盈亏比 —　高周期 缺失",
     "形态细分",
     "横向 0/30",
@@ -25672,7 +25672,7 @@
     "  头 2/10",
     "颈线 5/10",
     "  夹角 5/5 · 肩高低 0/5",
-    "关键K 7/30",
+    "关键K 13/30",
     "量能细分",
     "  段间 15/50",
     "  段内 5/30",
@@ -25692,7 +25692,7 @@
     "盈亏比缺失；高周期缺失"
    ],
    "score100_board_lines": [
-    "形态 20/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
+    "形态 26/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
     "盈亏比 —　高周期 缺失",
     "形态细分",
     "横向 0/30",
@@ -25704,7 +25704,7 @@
     "  头 2/10",
     "颈线 5/10",
     "  夹角 5/5 · 肩高低 0/5",
-    "关键K 7/30",
+    "关键K 13/30",
     "量能细分",
     "  段间 15/50",
     "  段内 5/30",
@@ -25760,15 +25760,15 @@
    },
    "dual_hs_pessimistic": false,
    "dual_hs_pessimistic_reasons": [],
-   "four_layer_summary_line": "形态 20/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
-   "four_layer_notify_line": "形态 20/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
+   "four_layer_summary_line": "形态 26/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
+   "four_layer_notify_line": "形态 26/100 · 量能 20/100 · RSI 30/50 · MACD 25/50",
    "side": "short",
    "tf": "4h",
    "exchange": "okx",
    "pattern": "hs",
    "entry": 0.09471939393939394,
    "pool_key": "okx|ALGO-USDT-SWAP|4h|short|2026-12-21 00:00",
-   "updated_ms": 1798032687891,
+   "updated_ms": 1798033569781,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -25801,7 +25801,7 @@
    "current": 0.5517,
    "rr": 1.234738474552375,
    "pool_key": "okx|DOT-USDT-SWAP|1h|long|2026-12-23 00:00",
-   "updated_ms": 1798032689762,
+   "updated_ms": 1798033570912,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -26949,11 +26949,11 @@
     }
    },
    "candle_pattern_labels": {
-    "p0": "相同低价、探水竿、十字星、纺锤线、蜻蜓十字、长腿十字",
-    "L": "看涨吞没",
-    "H": "看跌陷阱、看跌吞没",
-    "R": "启明星、看涨陷阱、看涨吞没、看涨捉腰带线",
-    "lt": "看涨收盘光头光脚"
+    "p0": "看涨吞没、纺锤线、风高浪大线",
+    "L": "看跌收盘光头光脚",
+    "H": "三内部下跌、看跌陷阱",
+    "R": "看涨捉腰带线",
+    "rt": "看涨吞没、看涨收盘光头光脚"
    },
    "candle_pattern_soft_gap": {
     "rt": [
@@ -27157,15 +27157,12 @@
       "pts": 3.0,
       "cap": 3.0,
       "labels": [
-       "相同低价",
-       "探水竿",
-       "十字星",
+       "看涨吞没",
        "纺锤线",
-       "蜻蜓十字",
-       "长腿十字"
+       "风高浪大线"
       ],
       "used": {
-       "name": "相同低价",
+       "name": "看涨吞没",
        "kind": "bull_rev"
       }
      },
@@ -27173,43 +27170,41 @@
       "pts": 0.0,
       "cap": 4.0,
       "labels": [
-       "看涨吞没"
+       "看跌收盘光头光脚"
       ],
       "used": null
      },
      "lt": {
       "pts": 0.0,
       "cap": 3.0,
-      "labels": [
-       "看涨收盘光头光脚"
-      ],
+      "labels": [],
       "used": null
      },
      "H": {
       "pts": 5.0,
       "cap": 5.0,
       "labels": [
-       "看跌陷阱",
-       "看跌吞没"
+       "三内部下跌",
+       "看跌陷阱"
       ],
       "used": {
-       "name": "看跌陷阱",
+       "name": "三内部下跌",
        "kind": "bear_rev"
       }
      },
      "rt": {
       "pts": 0.0,
       "cap": 3.0,
-      "labels": [],
+      "labels": [
+       "看涨吞没",
+       "看涨收盘光头光脚"
+      ],
       "used": null
      },
      "R": {
       "pts": 0.0,
       "cap": 4.0,
       "labels": [
-       "启明星",
-       "看涨陷阱",
-       "看涨吞没",
        "看涨捉腰带线"
       ],
       "used": null
@@ -27432,7 +27427,7 @@
    "pattern": "hs",
    "entry": 0.5182777777777777,
    "pool_key": "okx|DOT-USDT-SWAP|4h|short|2026-12-20 20:00",
-   "updated_ms": 1798032689897,
+   "updated_ms": 1798033570984,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -27465,7 +27460,7 @@
    "current": 0.06234,
    "rr": 1.421532473112846,
    "pool_key": "okx|OP-USDT-SWAP|4h|long|2026-12-22 04:00",
-   "updated_ms": 1798032690231,
+   "updated_ms": 1798033571427,
    "early_bird_sent": false,
    "first_break_prep_sent": true,
    "cancelled": false
@@ -28518,11 +28513,11 @@
     }
    },
    "candle_pattern_labels": {
-    "p0": "看跌吞没、看跌长线",
-    "L": "看涨陷阱",
-    "H": "看跌陷阱、看跌吞没",
-    "R": "启明星、看涨陷阱、看涨吞没、看涨捉腰带线",
-    "lt": "看涨收盘光头光脚"
+    "p0": "看跌收盘光头光脚、看跌长线",
+    "L": "三外部上涨",
+    "H": "三内部下跌、看跌陷阱",
+    "R": "看涨捉腰带线",
+    "rt": "看涨吞没、看涨收盘光头光脚"
    },
    "candle_pattern_soft_gap": {},
    "pivot_engulfing": true,
@@ -28722,7 +28717,7 @@
       "pts": 0.0,
       "cap": 3.0,
       "labels": [
-       "看跌吞没",
+       "看跌收盘光头光脚",
        "看跌长线"
       ],
       "used": null
@@ -28731,43 +28726,41 @@
       "pts": 0.0,
       "cap": 4.0,
       "labels": [
-       "看涨陷阱"
+       "三外部上涨"
       ],
       "used": null
      },
      "lt": {
       "pts": 0.0,
       "cap": 3.0,
-      "labels": [
-       "看涨收盘光头光脚"
-      ],
+      "labels": [],
       "used": null
      },
      "H": {
       "pts": 5.0,
       "cap": 5.0,
       "labels": [
-       "看跌陷阱",
-       "看跌吞没"
+       "三内部下跌",
+       "看跌陷阱"
       ],
       "used": {
-       "name": "看跌陷阱",
+       "name": "三内部下跌",
        "kind": "bear_rev"
       }
      },
      "rt": {
       "pts": 0.0,
       "cap": 3.0,
-      "labels": [],
+      "labels": [
+       "看涨吞没",
+       "看涨收盘光头光脚"
+      ],
       "used": null
      },
      "R": {
       "pts": 0.0,
       "cap": 4.0,
       "labels": [
-       "启明星",
-       "看涨陷阱",
-       "看涨吞没",
        "看涨捉腰带线"
       ],
       "used": null
@@ -28990,7 +28983,7 @@
    "pattern": "hs",
    "entry": 0.12102888888888888,
    "pool_key": "okx|PONS-USDT-SWAP|4h|short|2026-12-20 20:00",
-   "updated_ms": 1798032690604,
+   "updated_ms": 1798033571844,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -29023,7 +29016,7 @@
    "current": 0.0449,
    "rr": 1.2357187048876044,
    "pool_key": "okx|HBAR-USDT-SWAP|1h|long|2026-12-23 01:00",
-   "updated_ms": 1798032694532,
+   "updated_ms": 1798033574026,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -29056,7 +29049,7 @@
    "current": 0.003181,
    "rr": 1.1587091519902275,
    "pool_key": "okx|PENGU-USDT-SWAP|1h|long|2026-12-23 01:00",
-   "updated_ms": 1798032695257,
+   "updated_ms": 1798033574628,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -29089,7 +29082,7 @@
    "current": 0.7265,
    "rr": 1.1676022453889332,
    "pool_key": "okx|GRAM-USDT-SWAP|4h|long|2026-12-16 20:00",
-   "updated_ms": 1798032697079,
+   "updated_ms": 1798033575229,
    "early_bird_sent": false,
    "first_break_prep_sent": true,
    "cancelled": false
@@ -29122,7 +29115,7 @@
    "current": 0.3414,
    "rr": 1.1242150747464876,
    "pool_key": "okx|APT-USDT-SWAP|1h|long|2026-12-23 02:00",
-   "updated_ms": 1798032697281,
+   "updated_ms": 1798033575569,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -29155,7 +29148,7 @@
    "current": 0.006282,
    "rr": 1.2360788323882121,
    "pool_key": "okx|CHZ-USDT-SWAP|1h|long|2026-12-23 04:00",
-   "updated_ms": 1798032700384,
+   "updated_ms": 1798033577547,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -29188,7 +29181,7 @@
    "current": 0.05682,
    "rr": 1.324333268546875,
    "pool_key": "okx|DATA-USDT-SWAP|1h|long|2026-12-23 02:00",
-   "updated_ms": 1798032701480,
+   "updated_ms": 1798033578155,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -29221,7 +29214,106 @@
    "current": 0.03038,
    "rr": 1.690383351193641,
    "pool_key": "okx|ZAMA-USDT-SWAP|1h|long|2026-12-23 00:00",
-   "updated_ms": 1798032702207,
+   "updated_ms": 1798033578559,
+   "early_bird_sent": false,
+   "first_break_prep_sent": false,
+   "cancelled": false
+  },
+  "binance|MIRAUSDT|1h|long|2026-12-21 21:00": {
+   "exchange": "binance",
+   "symbol": "MIRAUSDT",
+   "tf": "1h",
+   "timeframe": "1h",
+   "side": "long",
+   "pattern": "ihs",
+   "status": "观望",
+   "L": 226,
+   "H": 252,
+   "R": 294,
+   "lt": 228,
+   "rt": 275,
+   "y1": 0.02602,
+   "y2": 0.03166,
+   "H_time": "2026-12-21 21:00",
+   "neck": 0.03454,
+   "break_level": 0.03454,
+   "official_entry": 0.03454,
+   "entry": 0.03454,
+   "stop": 0.024599642857142855,
+   "target_1h": 0.046270000000000006,
+   "rs_low": 0.02498,
+   "head_low": 0.02281,
+   "head_height": 0.01173,
+   "current": 0.02571,
+   "rr": 1.1800380842884346,
+   "pool_key": "binance|MIRAUSDT|1h|long|2026-12-21 21:00",
+   "updated_ms": 1798033527517,
+   "early_bird_sent": false,
+   "first_break_prep_sent": false,
+   "cancelled": false
+  },
+  "binance|MIRAUSDT|4h|long|2026-12-21 20:00": {
+   "exchange": "binance",
+   "symbol": "MIRAUSDT",
+   "tf": "4h",
+   "timeframe": "4h",
+   "side": "long",
+   "pattern": "ihs",
+   "status": "观望",
+   "L": 462,
+   "H": 491,
+   "R": 501,
+   "lt": 477,
+   "rt": 497,
+   "y1": 0.02766,
+   "y2": 0.03166,
+   "H_time": "2026-12-21 20:00",
+   "neck": 0.03266,
+   "break_level": 0.03266,
+   "official_entry": 0.03266,
+   "entry": 0.03266,
+   "stop": 0.024171071428571427,
+   "target_1h": 0.042510000000000006,
+   "rs_low": 0.02498,
+   "head_low": 0.02281,
+   "head_height": 0.009850000000000001,
+   "current": 0.02549,
+   "rr": 1.1603348899827508,
+   "pool_key": "binance|MIRAUSDT|4h|long|2026-12-21 20:00",
+   "updated_ms": 1798033527564,
+   "early_bird_sent": false,
+   "first_break_prep_sent": false,
+   "cancelled": false
+  },
+  "binance|1000BONKUSDT|1h|long|2026-12-23 02:00": {
+   "exchange": "binance",
+   "symbol": "1000BONKUSDT",
+   "tf": "1h",
+   "timeframe": "1h",
+   "side": "long",
+   "pattern": "ihs",
+   "status": "观望",
+   "L": 259,
+   "H": 281,
+   "R": 294,
+   "lt": 265,
+   "rt": 285,
+   "y1": 0.001922,
+   "y2": 0.002034,
+   "H_time": "2026-12-23 02:00",
+   "neck": 0.0021123999999999995,
+   "break_level": 0.0021123999999999995,
+   "official_entry": 0.0021123999999999995,
+   "entry": 0.0021123999999999995,
+   "stop": 0.0018900357142857143,
+   "target_1h": 0.002375799999999999,
+   "rs_low": 0.0019,
+   "head_low": 0.001849,
+   "head_height": 0.00026339999999999957,
+   "current": 0.00192,
+   "rr": 1.1845427387491576,
+   "pool_key": "binance|1000BONKUSDT|1h|long|2026-12-23 02:00",
+   "updated_ms": 1798033538798,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
