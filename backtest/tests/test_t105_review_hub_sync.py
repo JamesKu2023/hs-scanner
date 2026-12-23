@@ -456,8 +456,14 @@ def test_review_hub_sync_auto_trigger_not_only_skip_ci_state_push():
     assert "[skip ci]" in chain
     assert "[skip ci]" in watch_py
     assert 'HS_PUSH_DISABLED: "1"' in scan_yml
-    assert "review-hub-sync" not in chain
-    assert "review-hub-sync" not in watch
+    # GITHUB_TOKEN self-chain runs do not emit workflow_run, so each writer
+    # must POST a non-blocking workflow_dispatch to review-hub-sync.yml.
+    for writer in (chain, watch):
+        assert "review-hub-sync.yml/dispatches" in writer
+        assert "continue-on-error: true" in writer
+        assert '{"ref":"main"}' in writer
+        assert "|| true" in writer
+        assert "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}" in writer
     assert "gh workflow run" not in chain
     assert "gh workflow run" not in watch
 
