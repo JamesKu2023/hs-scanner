@@ -3658,6 +3658,30 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_preentry_cancel|97ee17e3af0b8f1babe7ef9a": {
+   "at": "2026-12-23T17:36:03+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_preentry_cancel_97ee17e3af0b8f1babe7ef9a.json",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true,
+   "source_event_id": "evt-08724a503133b59f3fe731a921fa64ba66f032d0517d3c22d4596ba57ce0ae25",
+   "notification_id": "notification-24eddf64e54346dd58df2fae323fa173",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-23T17:36:14+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_preentry_cancel|cfd85be7ba9aa9fe013eba58": {
+   "at": "2026-12-23T17:36:03+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_preentry_cancel_cfd85be7ba9aa9fe013eba58.json",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": false,
+   "source_event_id": "evt-b3d3ec779094c7e43a9fa1f67f2a5aee11eba7bb39a2d8f32cc25729344d37be",
+   "notification_id": "notification-33963f3eddeab724bb8099082444aed4",
+   "cross_exchange_merged_into": "stage|stage_ltf_preentry_cancel|97ee17e3af0b8f1babe7ef9a",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
   }
  },
  "tickets": {
@@ -5670,26 +5694,27 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798011900000,
-    "window_open": true,
-    "cancel_reason": null,
+    "window_open": false,
+    "cancel_reason": "fib10",
     "forbid_chase": true,
     "no_chase": {
      "forbid_chase": true,
      "reasons": [
+      "fib10",
       "rr_ceiling",
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.7627455357142856,
-     "deviation_frac": 0.9208136409971259,
-     "price": 0.7648,
+     "deviation_frac": 1.1309887869520823,
+     "price": 0.7675,
      "side": "long"
     },
     "plan_b_yellow": false,
     "plan_b_blocked": false,
-    "reached_fib10": false,
+    "reached_fib10": true,
     "param_mark": "未验证候选参数"
    },
-   "ltf_preentry_window_open": true,
+   "ltf_preentry_window_open": false,
    "ltf_preentry_trigger": "htf_first_close",
    "ltf_preentry_trigger_ms": 1798011900000,
    "ltf_preentry_window_emitted": true,
@@ -5746,7 +5771,10 @@
    "hv_warn_bars": [],
    "second_entry_hinted": true,
    "second_entry_ep": 1,
-   "last_fail_low": 0.7570999999999999
+   "last_fail_low": 0.7570999999999999,
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "fib10",
+   "ltf_preentry_cancel_emitted": true
   },
   "evt-b3d3ec779094c7e43a9fa1f67f2a5aee11eba7bb39a2d8f32cc25729344d37be": {
    "ltf_preentry_snapshot": {
@@ -5811,26 +5839,27 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798011900000,
-    "window_open": true,
-    "cancel_reason": null,
+    "window_open": false,
+    "cancel_reason": "fib10",
     "forbid_chase": true,
     "no_chase": {
      "forbid_chase": true,
      "reasons": [
+      "fib10",
       "rr_ceiling",
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.7626857142857143,
-     "deviation_frac": 0.9304862266592662,
-     "price": 0.7649,
+     "deviation_frac": 1.1323719726381838,
+     "price": 0.7675,
      "side": "long"
     },
     "plan_b_yellow": false,
     "plan_b_blocked": false,
-    "reached_fib10": false,
+    "reached_fib10": true,
     "param_mark": "未验证候选参数"
    },
-   "ltf_preentry_window_open": true,
+   "ltf_preentry_window_open": false,
    "ltf_preentry_trigger": "htf_first_close",
    "ltf_preentry_trigger_ms": 1798011900000,
    "ltf_preentry_window_emitted": true,
@@ -5876,7 +5905,10 @@
     "ok_rr": false,
     "trigger_level": "ltf",
     "trigger_tf": "5m"
-   }
+   },
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "fib10",
+   "ltf_preentry_cancel_emitted": true
   }
  },
  "delivered_tickets": {
@@ -9121,6 +9153,18 @@
    "key": "stage|stage_second_entry_hint|c069eb2bca876401d18ce2bd",
    "kind": "stage_second_entry_hint",
    "push": true
+  },
+  "binance|TRUMPUSDT|15m|short|1797992100000|1798011000000|1798009200000|stage_ltf_preentry_cancel|1798017300000": {
+   "at": "2026-12-23T17:36:03+08:00",
+   "key": "stage|stage_ltf_preentry_cancel|97ee17e3af0b8f1babe7ef9a",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true
+  },
+  "okx|TRUMP-USDT-SWAP|15m|short|1797992100000|1798011000000|1798009200000|stage_ltf_preentry_cancel|1798017300000": {
+   "at": "2026-12-23T17:36:03+08:00",
+   "key": "stage|stage_ltf_preentry_cancel|cfd85be7ba9aa9fe013eba58",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -9128,8 +9172,26 @@
  },
  "display_review": {
   "events": [],
-  "recent_signals": []
+  "recent_signals": [
+   {
+    "symbol": "TRUMPUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798018200000,
+    "kind": "stage_ltf_preentry_cancel"
+   }
+  ]
  },
  "display_review_events": [],
- "display_review_recent_signals": []
+ "display_review_recent_signals": [
+  {
+   "symbol": "TRUMPUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798018200000,
+   "kind": "stage_ltf_preentry_cancel"
+  }
+ ]
 }
