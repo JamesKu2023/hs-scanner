@@ -6,3 +6,4 @@ import os
 os.environ.setdefault("HS_LIVE_VERIFY", "0")
 os.environ.setdefault("HS_STAGE_FLUSH", "0")
 os.environ.setdefault("HS_KLINE_CACHE", "0")
+os.environ.setdefault("HS_TELEGRAM_ENABLED", "0")

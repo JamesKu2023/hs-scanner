@@ -287,6 +287,15 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
         _g = _NG.apply_runtime_guard(payload, log=log)
         if _g.get("blocked"):
             log(f"notify_guard blocked payload; webhook not sent kind={payload.get('kind')}")
+            try:
+                import notify_router as _NR
+                _NR.log_route(
+                    {"kind": payload.get("kind"), "exchange": "-", "reason": "blocked",
+                     "mode": _NR.grok_webhook_mode()},
+                    tg="skip", grok="suppressed", log=log,
+                )
+            except Exception:  # noqa: BLE001
+                pass
             return 0, "guard_blocked", "blocked by notify_guard"
     except Exception as _ge:  # noqa: BLE001
         log(f"notify_guard skip: {type(_ge).__name__}: {_ge}")
@@ -299,21 +308,91 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
         _NI.sync_remote_ledger()
         if _NI.payload_already_sent(payload):
             log(f"notify idempotency skip kind={payload.get('kind')} n={len(payload.get('signals') or [])}")
+            try:
+                import notify_router as _NR
+                _NR.log_route(
+                    {"kind": payload.get("kind"), "exchange": "-", "reason": "deduplicated",
+                     "mode": _NR.grok_webhook_mode()},
+                    tg="skip", grok="suppressed", log=log,
+                )
+            except Exception:  # noqa: BLE001
+                pass
             return 0, "idempotent_skip", "already recorded in notify_idempotency ledger"
     except Exception as _ie:  # noqa: BLE001
         log(f"notify idempotency check skip: {type(_ie).__name__}: {_ie}")
     if push_disabled():
         log(f"push disabled (standby: {PUSH_DISABLED_FLAG.name} / HS_PUSH_DISABLED); webhook not sent "
             f"kind={payload.get('kind')} n={len(payload.get('signals') or [])}")
+        try:
+            import notify_router as _NR
+            _NR.log_route(
+                {"kind": payload.get("kind"), "exchange": "-", "reason": "push_disabled",
+                 "mode": _NR.grok_webhook_mode()},
+                tg="skip", grok="suppressed", log=log,
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return 0, "disabled", "push disabled"
+    # Package 5: repo-side pre-gate + Telegram direct push + Binance live-custody Grok routing.
+    _tg_sent = False
+    _grok_allowed = True
+    _route = None
+    try:
+        import notify_router as _NR
+        _route = _NR.decide_channels(payload, log=log)
+        if _route.get("blocked"):
+            _NR.log_route(_route, tg="skip", grok="suppressed", log=log)
+            return 0, "router_blocked", str(_route.get("reason") or "blocked")
+        if _route.get("send_telegram"):
+            _tg = _NR.send_telegram_for_payload(payload, log=log)
+            _tg_sent = bool(_tg.get("ok"))
+        _grok_allowed = bool(_route.get("send_grok"))
+        if not _grok_allowed:
+            _NR.log_route(
+                _route,
+                tg="sent" if _tg_sent else "skip",
+                grok="suppressed",
+                log=log,
+            )
+            if _tg_sent:
+                try:
+                    import notify_idempotency as _NI
+                    _NI.mark_payload_sent(payload)
+                except Exception as _ie:  # noqa: BLE001
+                    log(f"notify idempotency mark skip: {type(_ie).__name__}: {_ie}")
+                return 200, "telegram", "grok suppressed; telegram sent"
+            return 0, "no-telegram", "grok suppressed; telegram not sent"
+    except Exception as _re:  # noqa: BLE001
+        log(f"notify_router skip: {type(_re).__name__}")
+        _grok_allowed = True
     key = webhook_key_or_none()
     if not key:
         log("HS_WEBHOOK_KEY 未配置（GitHub Secrets 里加 HS_WEBHOOK_URL / HS_WEBHOOK_KEY）；跳过推送 "
             f"kind={payload.get('kind')} n={len(payload.get('signals') or [])}")
+        if _route is not None:
+            try:
+                import notify_router as _NR
+                _NR.log_route(_route, tg="sent" if _tg_sent else "skip", grok="suppressed", log=log)
+            except Exception:  # noqa: BLE001
+                pass
+        if _tg_sent:
+            try:
+                import notify_idempotency as _NI
+                _NI.mark_payload_sent(payload)
+            except Exception as _ie:  # noqa: BLE001
+                log(f"notify idempotency mark skip: {type(_ie).__name__}: {_ie}")
+            return 200, "telegram", "webhook key missing; telegram sent"
         return 0, "no-key", "webhook key missing"
     url = WEBHOOK_URL or load_webhook_url()
     if not url:
         log("HS_WEBHOOK_URL 未配置（GitHub Secrets 里加 HS_WEBHOOK_URL）；跳过推送")
+        if _tg_sent:
+            try:
+                import notify_idempotency as _NI
+                _NI.mark_payload_sent(payload)
+            except Exception as _ie:  # noqa: BLE001
+                log(f"notify idempotency mark skip: {type(_ie).__name__}: {_ie}")
+            return 200, "telegram", "webhook url missing; telegram sent"
         return 0, "no-url", "webhook url missing"
     styles = styles or [remembered_auth_style() or "bearer"]
     last_status, last_style, last_excerpt = 0, styles[0], ""
@@ -351,6 +430,17 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
                     _NI.mark_payload_sent(payload)
                 except Exception as _ie:  # noqa: BLE001
                     log(f"notify idempotency mark skip: {type(_ie).__name__}: {_ie}")
+                if _route is not None:
+                    try:
+                        import notify_router as _NR
+                        _NR.log_route(
+                            _route,
+                            tg="sent" if _tg_sent else "skip",
+                            grok="sent",
+                            log=log,
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
                 return r.status_code, style, excerpt
             # Only explicit authentication rejection permits another auth style.
             if r.status_code in (401, 403):

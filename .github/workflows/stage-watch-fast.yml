@@ -92,6 +92,10 @@ jobs:
           HS_PUSH_DISABLED: "0"
           HS_WEBHOOK_URL: ${{ secrets.HS_WEBHOOK_URL }}
           HS_WEBHOOK_KEY: ${{ secrets.HS_WEBHOOK_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          HS_TELEGRAM_ENABLED: ${{ vars.HS_TELEGRAM_ENABLED }}
+          HS_GROK_WEBHOOK_MODE: ${{ vars.HS_GROK_WEBHOOK_MODE }}
           HS_STAGE_WATCH_DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
           DURATION_SEC: ${{ github.event.inputs.duration_sec || '600' }}
           INTERVAL_SEC: ${{ github.event.inputs.interval_sec || '60' }}

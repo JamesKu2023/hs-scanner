@@ -217,6 +217,7 @@ def main() -> int:
         htf = SR.resolve_htf_tfs([], now=now)  # catch-up rule == "a new 1H/4H bar closed since last scan"
     log(f"plan: 15m={need_15m} htf={htf or '-'} force_all={force_all} night={SR.is_quiet_hours(now)} "
         f"webhook_secrets={'set' if os.environ.get('HS_WEBHOOK_KEY') and os.environ.get('HS_WEBHOOK_URL') else 'missing'} "
+        f"telegram_secrets={'set' if os.environ.get('TELEGRAM_BOT_TOKEN') and os.environ.get('TELEGRAM_CHAT_ID') else 'missing'} "
         f"push_disabled={SR.push_disabled()}")
     before = set((SR.load_state().get("pushed") or {}).keys())
     ihs_before = _ihs_pushed_ids()
