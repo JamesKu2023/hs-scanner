@@ -2053,15 +2053,31 @@ def relayout_price_labels(ax, df, row, font=None):
                         t1 = rr
         return True
 
+    axbb = ax.get_window_extent(rend)
+    pt_to_px = float(fig.dpi) / 72.0
+    extent_by_id = {}
+
+    def refresh_extent_cache():
+        extent_by_id.clear()
+        for txt in ax.texts:
+            if txt.get_visible() and str(txt.get_text()).strip():
+                extent_by_id[id(txt)] = txt.get_window_extent(rend)
+
+    refresh_extent_cache()
+
     def others_bb(skip):
         out = []
         for t in ax.texts:
             if t is skip or not t.get_visible() or not str(t.get_text()).strip():
                 continue
-            out.append(t.get_window_extent(rend))
+            bb_o = extent_by_id.get(id(t))
+            if bb_o is None:
+                bb_o = t.get_window_extent(rend)
+            out.append(bb_o)
         return out
 
-    axbb = ax.get_window_extent(rend)
+    def translated_bb(bb, dx_px, dy_px):
+        return Bbox.from_extents(bb.x0 + dx_px, bb.y0 + dy_px, bb.x1 + dx_px, bb.y1 + dy_px)
 
     def bad(bb, skip, margin=6.0):
         b = Bbox.from_extents(bb.x0 - margin, bb.y0 - margin, bb.x1 + margin, bb.y1 + margin)
@@ -2087,20 +2103,19 @@ def relayout_price_labels(ax, df, row, font=None):
         gid = t.get_gid() or ""
         if not gid.startswith("hs_peak_label:"):
             continue
-        bb = t.get_window_extent(rend)
+        bb = extent_by_id.get(id(t), t.get_window_extent(rend))
         if not bad(bb, t, margin=4.0):
             continue
         moved = False
         for dy in (6, 10, 14, 18, 24, -10, -16):
             for dx in (0, -12, 12, -20, 20):
-                shift_points(t, dx, dy)
-                cv.draw()
-                rend = cv.get_renderer()
-                bb2 = t.get_window_extent(rend)
+                # Trial offsets stay geometric: no full-figure redraw per candidate.
+                bb2 = translated_bb(bb, dx * pt_to_px, dy * pt_to_px)
                 if not bad(bb2, t, margin=4.0):
+                    shift_points(t, dx, dy)
+                    extent_by_id[id(t)] = bb2
                     moved = True
                     break
-                shift_points(t, -dx, -dy)
             if moved:
                 break
 
@@ -2111,24 +2126,24 @@ def relayout_price_labels(ax, df, row, font=None):
         elif t.get_gid() == "hs_entry_label":
             entry = t
     if neck is not None and entry is not None:
-        cv.draw()
-        rend = cv.get_renderer()
-        if neck.get_window_extent(rend).overlaps(entry.get_window_extent(rend)):
+        nb = extent_by_id.get(id(neck), neck.get_window_extent(rend))
+        eb = extent_by_id.get(id(entry), entry.get_window_extent(rend))
+        if nb.overlaps(eb):
             x, y = neck.get_position()
             px = ax.transData.transform((x, y))
             placed = False
-            for step in (16, 24, 32, -16, -24, -32):
-                ny = ax.transData.inverted().transform((px[0], px[1] + step))[1]
-                neck.set_position((x, float(ny)))
-                cv.draw()
-                rend = cv.get_renderer()
-                nb = neck.get_window_extent(rend)
-                eb = entry.get_window_extent(rend)
-                if (not nb.overlaps(eb)) and (not bad(nb, neck, margin=3.0)):
+            for step in (16, 24, 32, -16, -24, -32, 40, -40, 48, -48, 56, -56, 64, -64, 72, -72):
+                nb2 = translated_bb(nb, 0.0, float(step))
+                if (not nb2.overlaps(eb)) and (not bad(nb2, neck, margin=3.0)):
+                    ny = ax.transData.inverted().transform((px[0], px[1] + step))[1]
+                    neck.set_position((x, float(ny)))
+                    extent_by_id[id(neck)] = nb2
                     placed = True
                     break
             if not placed:
                 neck.set_position((x, y))
+
+    cv.draw()
 
 
 
