@@ -96,6 +96,7 @@ for fp in (
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
 ):
     if Path(fp).exists():
         FONT = font_manager.FontProperties(fname=fp)
@@ -2245,20 +2246,28 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
         an.set_gid("hs_other_ls_label")
         labeled_ls.add(lx)
 
-    # Short peak labels LS/H/RS on the preferred set.
-    if pref is not None:
+    # Short peak labels LS/H/RS on the preferred set, with Beijing time of the pivot bar.
+    import chart_cst_time as CCT
+    peak_src = pref if pref is not None else row
+    if peak_src is not None and all(peak_src.get(k) is not None for k in ("L", "H", "R")):
         peaks = [
-            (int(pref["L"]), float(h[int(pref["L"])]), "左肩", "#3d5a80", "L"),
-            (int(pref["H"]), float(h[int(pref["H"])]), "头", "#c9a227", "H"),
-            (int(pref["R"]), float(h[int(pref["R"])]), "右肩", "#e76f51", "R"),
+            (int(peak_src["L"]), float(h[int(peak_src["L"])]), "左肩", "#3d5a80", "L"),
+            (int(peak_src["H"]), float(h[int(peak_src["H"])]), "头", "#c9a227", "H"),
+            (int(peak_src["R"]), float(h[int(peak_src["R"])]), "右肩", "#e76f51", "R"),
         ]
         for x, y, lab, col, kind in peaks:
             ax.scatter([x], [y], s=52, color=col, zorder=6, edgecolors="k", linewidths=0.35)
-            an = ax.annotate(
-                lab, (x, y), xytext=(0, 8), textcoords="offset points",
-                ha="center", va="bottom", color=col, fontproperties=FONT, fontsize=9.5, zorder=8,
+            ts = CCT.bar_open_ts(df15, x)
+            an = CCT.annotate_peak_cst(
+                ax, x, y, lab, ts, side="short", color=col, font=FONT,
+                gid=f"hs_peak_label:{kind}", fontsize=9.0,
             )
-            an.set_gid(f"hs_peak_label:{kind}")
+            if an is None:
+                an = ax.annotate(
+                    lab, (x, y), xytext=(0, 8), textcoords="offset points",
+                    ha="center", va="bottom", color=col, fontproperties=FONT, fontsize=9.5, zorder=8,
+                )
+                an.set_gid(f"hs_peak_label:{kind}")
 
     # t516：五浪路径标注（不做空门；门在 notify_structure_gate）
     try:
@@ -2336,7 +2345,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     band = 0.13 * rng
     tick = 0.018 * rng
     y_brace = ymin - 0.62 * band
-    ax.set_ylim(ymin - band, ymax + 0.10 * rng)
+    ax.set_ylim(ymin - band, ymax + 0.26 * rng)
     span_l, span_h, span_r = span.get("span_left"), span.get("span_head"), span.get("span_right")
     x0 = span.get("p0") if span.get("p0") is not None else (adv or {}).get("p0") or L
     x_lt = span.get("lt") if span.get("lt") is not None else lt
@@ -2371,7 +2380,15 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     title = "  ".join(title.split())
     ax.set_title(title, fontproperties=FONT, fontsize=13, pad=8)
     ax.grid(True, alpha=0.25)
-    ax.set_xlim(left - 1.2, right + 10)
+    ax.set_xlim(left - 1.2, right + 12)
+    try:
+        CCT.annotate_last_bar_cst(
+            ax, right, float(h[right]), float(l[right]), CCT.bar_open_ts(df15, right),
+            side="short", font=FONT, gid="hs_last_bar_cst",
+        )
+        CCT.expand_xlim_right(ax, extra=1.6)
+    except Exception as e:
+        print(f"  last-bar CST label skipped: {type(e).__name__} {e}", flush=True)
     if ax.get_legend() is not None:
         ax.get_legend().remove()
 

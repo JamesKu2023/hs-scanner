@@ -197,6 +197,10 @@ def render_ltf_status_for_signal(sig: dict, out_dir: Path, payload_spec=None, *,
         "trigger_bar_ms": layer.get("bar_ms") or sig.get("bar_open_ms"),
         "vol_ratio": ev.get("vol_ratio"),
         "judgment": layer.get("reason") or "",
+        "L_ms": idx_ms.get("L") or sig.get("L_ms") or disp.get("L_ms"),
+        "H_ms": idx_ms.get("H") or sig.get("H_ms") or disp.get("H_ms"),
+        "R_ms": idx_ms.get("R") or sig.get("R_ms") or sig.get("rs_t") or disp.get("R_ms"),
+        "chart_spec": spec,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     sid = sig.get("signal_id") or "|".join(str(sig.get(k) or "") for k in ("exchange", "symbol", "timeframe"))
