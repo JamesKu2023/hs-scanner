@@ -35,6 +35,8 @@ import numpy as np
 import pandas as pd
 import requests
 
+import cjk_font as CJK  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 # Candidate snapshot: prefer local copies, then production helpers. Never write production.
 _PROD_BT = Path("/workspace/trading/backtest")
@@ -92,16 +94,7 @@ KLINE_LIMIT_1H = 300
 V6_15M = True  # 2026-11-14 三栋: 15m uses ONLY the v6 三栋认肩 rule (scan_v6.py); old formal/observe stopped
 NESTED_15M = True  # 2026-11-12: also look for nested (inner) H&S inside every right shoulder
 
-FONT = None
-for fp in (
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-):
-    if Path(fp).exists():
-        FONT = font_manager.FontProperties(fname=fp)
-        break
+FONT = CJK.ensure_cjk_font()
 
 SESSION = requests.Session()
 SESSION.headers.update(UA)
@@ -2186,6 +2179,8 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     No scoreboard essay, no dual-neckline long text, no Fibonacci label wall,
     no Bollinger on this main chart. Volume and RSI/MACD stay as annotation only.
     """
+    global FONT
+    FONT = CJK.ensure_cjk_font()
     import volume_score_annotate as VSA
     n = len(df15)
     L, Hh, R = row["L"], row["H"], row["R"]

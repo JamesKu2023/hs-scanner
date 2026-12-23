@@ -931,7 +931,11 @@ def run_ihs_long_notify(*, dry_run: bool = False, log=None, post_fn=None,
         if str(tf).lower() in ("15m", "1h", "4h") and not dry_run:
             try:
                 import scan_runner as _SR
-                posted = _SR._post_15m_first_break_prep(fresh, log=log)
+                fresh_prep = [
+                    s for s in (fresh or [])
+                    if isinstance(s, dict) and str(s.get("status") or "") not in ("观望", "watch")
+                ]
+                posted = _SR._post_15m_first_break_prep(fresh_prep, log=log)
                 summary["posted"] = bool(posted)
                 summary["first_break_prep"] = bool(posted)
             except Exception as _prep_ex:  # noqa: BLE001

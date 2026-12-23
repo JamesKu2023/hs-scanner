@@ -866,35 +866,14 @@ def main():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib import font_manager, rcParams
-    for fp in (
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
-        "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc",
-    ):
-        if Path(fp).exists():
-            font_manager.fontManager.addfont(fp)
-            name = font_manager.FontProperties(fname=fp).get_name()
-            rcParams["font.family"] = name
-            rcParams["axes.unicode_minus"] = False
-            break
+    try:
+        import cjk_font as CJK
+        CJK.ensure_cjk_font()
+    except Exception:
+        from matplotlib import rcParams
+        rcParams["axes.unicode_minus"] = False
 
     fig, ax = plt.subplots(figsize=(11, 5.5))
-    try:
-        from matplotlib import font_manager
-        cjk = [f.fname for f in font_manager.fontManager.ttflist
-               if any(k in f.name.lower() for k in ("noto sans cjk", "source han", "wqy", "droid sans fallback", "nimbus"))]
-        # prefer noto/wqy
-        picks = [f.fname for f in font_manager.fontManager.ttflist if "NotoSansCJK" in f.fname or "Noto Sans CJK" in f.name or "wqy" in f.fname.lower() or "DroidSansFallback" in f.fname]
-        if picks:
-            from matplotlib import rcParams
-            fp = font_manager.FontProperties(fname=picks[0])
-            rcParams["font.family"] = fp.get_name()
-            font_manager.fontManager.addfont(picks[0])
-            rcParams["font.sans-serif"] = [fp.get_name()]
-            rcParams["axes.unicode_minus"] = False
-    except Exception:
-        pass
     colors = {
         "full_1.0H": "C0",
         "partial60_trail": "C1",

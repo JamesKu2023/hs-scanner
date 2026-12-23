@@ -908,6 +908,12 @@ def _compact_card(payload: dict, sig: dict) -> str:
         lines.append(tags)
     extras: list[str] = []
     extras.extend(_cross_exchange_block(row, payload))
+    if kind == "first_break_prep":
+        try:
+            import first_break_prep as _FBP
+            extras.append(f"顺逆风：{_FBP.wind_text(row, side)}")
+        except Exception:  # noqa: BLE001
+            extras.append("顺逆风：顺逆风待核")
     for item in (
         _wave_status_line(row, payload),
         _cluster_line(row, payload),

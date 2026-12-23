@@ -26,19 +26,13 @@ from matplotlib.patches import Rectangle
 import numpy as np
 import pandas as pd
 
+import cjk_font as CJK
+
 TZ8 = timezone(timedelta(hours=8))
 
 
 def _load_cjk_font() -> FontProperties:
-    for cand in (
-        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    ):
-        if Path(cand).exists():
-            return FontProperties(fname=cand)
-    return FontProperties()
+    return CJK.ensure_cjk_font()
 
 
 FONT = _load_cjk_font()
@@ -135,6 +129,8 @@ def _separate_ltf_right_labels(ax) -> None:
 
 def plot_ltf_status_chart(df_ltf: pd.DataFrame, meta: dict, out_path: Path) -> Path:
     """Draw the LTF real-time counter-attack status chart and save PNG to out_path."""
+    global FONT
+    FONT = CJK.ensure_cjk_font()
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if df_ltf is None or len(df_ltf) == 0:
