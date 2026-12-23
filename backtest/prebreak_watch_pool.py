@@ -33,6 +33,7 @@ def pool_key(item: dict) -> str:
         str(item.get("tf") or item.get("timeframe") or ""),
         str(item.get("side") or "short"),
         str(item.get("H_time") or item.get("H_ms") or ""),
+        str(item.get("R_time") or item.get("R_ms") or item.get("rs_t") or ""),
     ])
 
 

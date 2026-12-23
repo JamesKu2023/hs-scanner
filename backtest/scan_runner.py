@@ -595,17 +595,26 @@ def signal_id(sig: dict) -> str:
 def pattern_id(sig: dict) -> str:
     # Binance and OKX symbol names never collide (BTCUSDT vs BTC-USDT-SWAP), so the key
     # stays identical to the pre-OKX format and old pushed_state.json entries remain valid.
-    # 1H/4H: one key per head (tf|symbol|status|H_time); must match paper_journal.pattern_id.
+    # 1H/4H and 15m v6: key includes R_time so a new right shoulder on the same head
+    # is not suppressed as a duplicate of an earlier aborted break. Same (H, RS) stays
+    # idempotent. Nested inner signals keep the per-head namespace.
     tf = sig.get("timeframe")
+    r_time = str(sig.get("R_time") or sig.get("rs_t") or "")
     if sig.get("nested_signal"):
         return "|".join(["nested", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
                          str(sig.get("H_time") or "")])
     if sig.get("tier") == TIER_V6:  # must match paper_journal.pattern_id
-        return "|".join(["v6", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
-                         str(sig.get("H_time") or "")])
+        parts = ["v6", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                 str(sig.get("H_time") or "")]
+        if r_time:
+            parts.append(r_time)
+        return "|".join(parts)
     if tf in HTF_TFS:
-        return "|".join([str(tf), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
-                         str(sig.get("H_time") or "")])
+        parts = [str(tf), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                 str(sig.get("H_time") or "")]
+        if r_time:
+            parts.append(r_time)
+        return "|".join(parts)
     return "|".join(
         [
             str(sig.get("symbol") or ""),
@@ -989,6 +998,11 @@ def summarize(sig: dict) -> dict:
         "strict_gate": sig.get("strict_gate"),
         "strict_mode": sig.get("strict_mode"),
         "htf_strict_blocked": sig.get("htf_strict_blocked"),
+        "daily_headwind_yellow": sig.get("daily_headwind_yellow"),
+        "daily_headwind_yellow_text": sig.get("daily_headwind_yellow_text"),
+        "suggested_risk_u": sig.get("suggested_risk_u"),
+        "yellow_risk_cap_u": sig.get("yellow_risk_cap_u"),
+        "suggested_risk_u_text": sig.get("suggested_risk_u_text"),
     }
     # T-76：100 分评分带进 webhook signals（只展示，不作通知门）。行上没有评分时不加键，保持原样。
     for _k in ("score100", "score100_total", "score100_summary_line", "score100_pattern",

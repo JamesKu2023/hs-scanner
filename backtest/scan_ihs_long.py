@@ -11,11 +11,11 @@ Far-from-neck after break (age=(n-1)-t > max_age_bars, 15m=24): marked
 Structure gate (five-wave 情形) written by detect is judged as of the break bar t
   (inclusive); later bars never re-judge it.
 
-First-break lock (T-33 顾问复验阻断项, 2026-12-08):
-  Each structure (same head H / recognized L-R suite) only recognizes the
-  chronologically first neck break. After that first break is emitted
-  (entry / lowrr / far), the H loop ends — a later re-cross must never be
-  labeled 可入场 (do not turn an expired break into a new opportunity).
+First-break lock (T-33 顾问复验阻断项, 2026-12-08), amended 2026-12-23:
+  Same (H, RS) still recognizes only the first neck break of that RS — a later
+  re-cross of the same RS is never a new 可入场. If price later reclaims inside
+  the neckline and a new valid independent RS forms, that new (LS, H, new_RS)
+  suite may emit its own first break.
 
 Does NOT connect to scan_runner daemon. Does NOT send webhooks. Notify-only stub.
 Default: returns structures; caller decides review. 观望 is never pushed.
@@ -64,8 +64,9 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
     Returns list of event dicts with kind in {entry, lowrr, far} and status.
     Does not filter by RSI/MACD/volume (those must not veto a passed neck break).
 
-    First-break discipline: for each head H, only the first is_ihs_break bar
-    produces an event; the loop then stops for that H.
+    First-break discipline: for each (H, RS), only the first is_ihs_break bar
+    produces an event. After a reclaim inside the neckline, a new independent
+    RS on the same head may produce a later event.
     """
     n = len(df)
     if n < 100:
@@ -96,10 +97,22 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
         broke_once = False
         first_break_t = None
         head_invalidated = False
+        broken_R = None
+        broken_neck = None
+        awaiting_reclaim = False
         for t in range(H + 1, n):
             if low[t] <= low[H] + 1e-15:
                 head_invalidated = True
                 break
+            if awaiting_reclaim:
+                # Same RS stays locked. Reclaim = close back inside (below) the neck.
+                if broken_neck is not None and float(close[t]) <= float(broken_neck) + 1e-15:
+                    W.release_locked_rs(t)
+                    awaiting_reclaim = False
+                    broke_once = False
+                else:
+                    W.update(t)
+                continue
             R = W.rs()
             W.update(t)
             if R is None or R >= t:
@@ -133,13 +146,15 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
             if not is_ihs_break(float(opn[t]), float(close[t]), brk):
                 continue
 
-            # --- first-break lock ---
-            if broke_once:
-                # Secondary re-cross after the first break of this H: never a new
-                # 可入场 opportunity (expired/far first break must not be patched).
-                break
+            # --- same-(H, RS) first-break lock ---
+            if broken_R is not None and int(R) == int(broken_R):
+                # Same RS re-cross after its first break is never a new opportunity.
+                continue
             broke_once = True
             first_break_t = int(t)
+            broken_R = int(R)
+            broken_neck = float(brk)
+            awaiting_reclaim = True
 
             packed = IHLS.pack_structure(
                 high, low, work_L, H, R, t, g, atrv=atrv,
@@ -200,19 +215,19 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
                 IG.attach_ihs_structure_gate(row, df)
                 row["may_enter_notify_review"] = False
                 out.append(row)
-                break
+                continue
 
             # Five-wave / 情形甲乙 structure audit (writes notify_structure_gate).
             IG.attach_ihs_structure_gate(row, df)
             row["row_ls_wave"] = (row.get("notify_structure_gate") or {}).get("row_ls_wave")
             row["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(row)
             out.append(row)
-            # Always end this H after the first break event (far / entry / lowrr).
-            # Do not keep scanning for a later re-cross to upgrade into 可入场.
-            break
-        # Intrabar watch snap: only export the CURRENT as-of-(n-1) RS when H is neither
-        # invalidated (<= low[H] anywhere in (H, n-1]) nor already close-broken.
-        if (not head_invalidated) and (not broke_once) and "open_time" in df.columns:
+            # Keep walking this H: a later reclaim + new independent RS may emit again.
+            # Same RS re-cross stays locked via broken_R / awaiting_reclaim.
+            continue
+        # Intrabar watch snap: export the CURRENT as-of-(n-1) RS when H is neither
+        # invalidated nor waiting on an unbroken same-RS lock after a live break.
+        if (not head_invalidated) and (not awaiting_reclaim) and "open_time" in df.columns:
             try:
                 R_cur = W.rs()
                 if (

@@ -197,20 +197,27 @@ def parse_shanghai(ts: str | None) -> pd.Timestamp | None:
 def pattern_id(sig: dict) -> str:
     """Must stay identical to scan_runner.pattern_id.
 
-    1H/4H rows (timeframe set) are keyed per head: tf|symbol|status|H_time, so a right shoulder
-    that shifts later never re-alerts the same head, and 15m ids are unchanged.
+    1H/4H and 15m v6 rows include R_time so a genuinely new right shoulder on the same
+    head is a new key, while the exact same (H, RS) stays idempotent.
     Nested inner signals (nested_signal=True, 2026-11-12) get their own namespace
     nested|tf|symbol|status|H_time so they never collide with a regular row."""
     tf = sig.get("timeframe")
+    r_time = str(sig.get("R_time") or sig.get("rs_t") or "")
     if sig.get("nested_signal"):
         return "|".join(["nested", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
                          str(sig.get("H_time") or "")])
-    if sig.get("tier") == TIER_V6:  # 2026-11-14: 15m v6 rows, one key per head (own namespace)
-        return "|".join(["v6", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
-                         str(sig.get("H_time") or "")])
+    if sig.get("tier") == TIER_V6:  # 2026-11-14: 15m v6 rows, own namespace; R_time distinguishes new RS
+        parts = ["v6", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                 str(sig.get("H_time") or "")]
+        if r_time:
+            parts.append(r_time)
+        return "|".join(parts)
     if tf in ("1h", "4h"):
-        return "|".join([str(tf), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
-                         str(sig.get("H_time") or "")])
+        parts = [str(tf), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                 str(sig.get("H_time") or "")]
+        if r_time:
+            parts.append(r_time)
+        return "|".join(parts)
     return "|".join(
         [
             str(sig.get("symbol") or ""),

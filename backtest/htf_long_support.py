@@ -146,7 +146,8 @@ def attach_htf_long_support(row: dict, df_htf=None, *, htf_ts=None, htf_bar_delt
             row["htf_reason"] = audit.get("reason")
         if not row["htf_supports_long"]:
             import htf_short_support as HSS
-            HSS.maybe_log_htf_gate_block(row, side="long", df_htf=df_htf, htf_ts=htf_ts)
+            if not HSS.is_4h_daily_not_support_yellow(row, side="long"):
+                HSS.maybe_log_htf_gate_block(row, side="long", df_htf=df_htf, htf_ts=htf_ts)
     except Exception as exc:  # noqa: BLE001
         row[AUDIT_KEY] = dict(
             evaluated=False, supports_long=False, reason="高周期数据缺失",

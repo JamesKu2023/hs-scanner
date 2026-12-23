@@ -719,6 +719,28 @@ def evaluate_htf_strict(
             out["allow"] = not bool(out.get("blocked"))
     except Exception:
         pass
+    # 4H only: daily headwind (CHOCH fail / cross red) is a yellow card, not a silent hard block.
+    # Missing direct daily data stays fail-closed. 15m red-card and 1H yellow stay unchanged.
+    if (
+        tf_s == "4h"
+        and mode_s == "enforce"
+        and bool(out.get("would_block") or out.get("blocked"))
+        and str(out.get("reason_code") or "") != "direct_missing"
+        and str((out.get("direct") or {}).get("reason_code") or "") != "direct_missing"
+        and str(out.get("strict_gate") or "") != "direct_missing"
+    ):
+        daily_mark = "日线逆风·黄牌"
+        prev_reason = str(out.get("reason") or "日线逆风")
+        extra = f"⚠️ {daily_mark}：{prev_reason}（{YELLOW_SIZE_HINT}）"
+        prev_y = str(out.get("yellow_text") or "")
+        out["blocked"] = False
+        out["allow"] = True
+        out["yellow"] = True
+        out["mode"] = "yellow"
+        out["reason_code"] = "yellow_card"
+        out["strict_gate"] = "yellow_card"
+        out["yellow_text"] = extra if not prev_y else (prev_y + "；" + extra)
+        out["reason"] = f"{daily_mark}：{prev_reason}"
     return out
 
 
@@ -984,6 +1006,19 @@ def attach_htf_strict_gate(
         if audit.get("yellow") and audit.get("yellow_text"):
             row["htf_strict_yellow"] = True
             row["htf_strict_yellow_text"] = audit.get("yellow_text")
+            if str(tf_s) == "4h" and "日线逆风·黄牌" in str(audit.get("yellow_text") or ""):
+                try:
+                    import htf_short_support as _HSS
+                    row["daily_headwind_yellow"] = True
+                    row["daily_headwind_yellow_text"] = _HSS.DAILY_YELLOW_MARK
+                    row["suggested_risk_u"] = _HSS.daily_yellow_risk_u(row)
+                    row["yellow_risk_cap_u"] = _HSS.DAILY_YELLOW_CAP_U
+                    row["suggested_risk_u_text"] = (
+                        f"建议风险 {float(row['suggested_risk_u']):.0f}U"
+                        f"（减半档，封顶 ≤{_HSS.DAILY_YELLOW_CAP_U:.0f}U）"
+                    )
+                except Exception:
+                    pass
             # C 链路透传：黄牌写入 btc_line / 逆势警示可读字段，不改拦单结论以外的交易硬门。
             prev = str(row.get("btc_line") or "")
             yt = str(audit.get("yellow_text"))

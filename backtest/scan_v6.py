@@ -273,11 +273,23 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
             continue
         L = P["L"]; W = C6.RightWalker(high, low, H, u, K); combo: dict = {}; lowrr = None
         head_invalidated = False; head_broken = False
+        broken_R = None; broken_neck = None; awaiting_reclaim = False
         t_max = min(n - 1, H + V.MAX_SIDE + C6.MAX_RS_TO_BREAK)
         for t in range(H + 1, t_max + 1):
             if high[t] >= high[H] - 1e-15:
                 head_invalidated = True
                 break
+            if awaiting_reclaim:
+                # Same RS stays locked until price reclaims inside the neckline.
+                if broken_neck is not None and float(close[t]) >= float(broken_neck) - 1e-15:
+                    W.release_locked_rs(t)
+                    awaiting_reclaim = False
+                    head_broken = False
+                    lowrr = None
+                    combo = {}
+                else:
+                    W.update(t)
+                continue
             R = W.rs(); W.update(t)
             if R is None or R >= t or t - R > C6.MAX_RS_TO_BREAK or R - H > V.MAX_SIDE:
                 continue
@@ -319,7 +331,12 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
             alt_hit = SHLS.companion_break_trigger(close[t], opn[t], same_raw, work_L)
             if not (primary_break or alt_hit is not None):
                 continue
+            if broken_R is not None and int(R) == int(broken_R):
+                continue
             head_broken = True
+            broken_R = int(R)
+            broken_neck = float(brk)
+            awaiting_reclaim = True
             if rsi_[t] >= 50 or not macd_break_ok(ml, ms, mh, t):
                 continue
             vr = float(vol[t] / vma[t]) if vma[t] > 0 else 0.0
@@ -339,13 +356,13 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
                       same_hr_ls_raw=same_raw, pick_ls_L=int(L), ls_promoted=bool(int(work_L) != int(L)), **vol_ann)
             if live_measured_ok(sig):
                 out.append(dict(ev, kind="entry"))
-                break
+                continue
             if lowrr is None:
                 lowrr = dict(ev, kind="lowrr")
                 out.append(lowrr)
-        # Intrabar watch snap: only export the CURRENT as-of-(n-1) RS when H is neither
-        # invalidated (>= high[H] anywhere in (H, n-1]) nor already close-broken.
-        if (not head_invalidated) and (not head_broken) and "open_time" in df.columns:
+        # Intrabar watch snap: export the CURRENT as-of-(n-1) RS when H is neither
+        # invalidated nor waiting on a same-RS lock after a live break.
+        if (not head_invalidated) and (not awaiting_reclaim) and "open_time" in df.columns:
             try:
                 R_cur = W.rs()
                 if (

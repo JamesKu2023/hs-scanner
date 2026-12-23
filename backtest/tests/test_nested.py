@@ -116,7 +116,7 @@ def test_pattern_id_namespaces_match():
     s = _nested_sig()
     assert pj.pattern_id(s) == scan_runner.pattern_id(s) == "nested|4h|UNIUSDT|可入场|2026-11-08 08:00"
     s2 = dict(s, nested_signal=False)
-    assert pj.pattern_id(s2) == "4h|UNIUSDT|可入场|2026-11-08 08:00"
+    assert pj.pattern_id(s2) == "4h|UNIUSDT|可入场|2026-11-08 08:00|2026-11-10 00:00"
     s15 = _nested_sig(tf="15m")
     assert scan_runner.pattern_id(s15).startswith("nested|15m|")
 

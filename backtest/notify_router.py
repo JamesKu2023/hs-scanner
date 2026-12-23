@@ -747,7 +747,7 @@ def _cluster_line(row: dict, payload: dict) -> str:
 
 def _weak_structure_line(row: dict, payload: dict) -> str:
     line = _lookup_text(
-        row, payload, "weak_structure_line", "htf_strict_yellow_text",
+        row, payload, "weak_structure_line", "daily_headwind_yellow_text", "htf_strict_yellow_text",
     )
     if line:
         return line

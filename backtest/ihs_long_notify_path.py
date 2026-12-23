@@ -325,7 +325,8 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
     h_time = _idx_time(df, row.get("H"))
     status = row.get("status")
     # P0-1：物理形态主键不含动态 status，同一倒头肩不随「可入场 / 已破位·等回踩」漂移。
-    sig_id = "|".join(["ihs-long", exchange, symbol, tf, str(h_time or "")])
+    r_time = _idx_time(df, row.get("R"))
+    sig_id = "|".join(["ihs-long", exchange, symbol, tf, str(h_time or ""), str(r_time or "")])
     gate = row.get("notify_structure_gate") or {}
     out = {
         "signal_id": sig_id,
@@ -412,6 +413,11 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         "strict_gate": row.get("strict_gate"),
         "strict_mode": row.get("strict_mode"),
         "htf_strict_blocked": row.get("htf_strict_blocked"),
+        "daily_headwind_yellow": row.get("daily_headwind_yellow"),
+        "daily_headwind_yellow_text": row.get("daily_headwind_yellow_text"),
+        "suggested_risk_u": row.get("suggested_risk_u"),
+        "yellow_risk_cap_u": row.get("yellow_risk_cap_u"),
+        "suggested_risk_u_text": row.get("suggested_risk_u_text"),
     }
     try:
         import first_break_prep as _FBP
@@ -420,6 +426,13 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         pass
     out["notify_title"] = f"【{SIDE_CN}·倒头肩】{EXCHANGE_CN.get(exchange, exchange)} {symbol} {cfg['label']} {status}"
     out["notify_line"] = format_notify_line(out)
+    yt = out.get("daily_headwind_yellow_text") or (
+        "日线逆风·黄牌" if out.get("daily_headwind_yellow") else None
+    )
+    if yt and yt not in str(out["notify_line"]):
+        out["notify_line"] = str(out["notify_line"]) + " " + str(yt)
+    if out.get("suggested_risk_u_text") and str(out["suggested_risk_u_text"]) not in str(out["notify_line"]):
+        out["notify_line"] = str(out["notify_line"]) + " " + str(out["suggested_risk_u_text"])
     out["notify_body"] = out["notify_line"]
     return attach_ihs_score100_text(out)
 
