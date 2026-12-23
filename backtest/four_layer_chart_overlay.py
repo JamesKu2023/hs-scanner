@@ -55,9 +55,13 @@ def _board_lines(row: dict) -> list[str] | None:
     s100 = row.get("score100_summary_line")
     if s100:
         return [str(s100)]
-    fl = row.get("four_layer_summary_line")
-    if fl:
-        return [f"四层 {fl}"]
+    try:
+        import symmetry_select_and_score100 as S100
+        line = S100.public_score_line(row, prefix=False)
+        if line:
+            return [line]
+    except Exception:  # noqa: BLE001
+        pass
     return None
 
 

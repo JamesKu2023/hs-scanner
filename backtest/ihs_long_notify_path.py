@@ -696,9 +696,11 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                         sig["candle_pattern_labels"] = plot_row.get("candle_pattern_labels")
                     sig["chart"] = str(cpath)
                     sig["chart_note"] = "倒头肩做多图（左肩/头/右肩/颈线）"
-                    if sig.get("four_layer_summary_line") and not sig.get("score100_summary_line"):
-                        sig["notify_line"] = (sig.get("notify_line") or "") + "｜" + sig["four_layer_summary_line"]
-                        sig["notify_body"] = sig["notify_line"]
+                    try:
+                        import symmetry_select_and_score100 as _S100
+                        _S100.sanitize_score_fields(sig)
+                    except Exception:  # noqa: BLE001
+                        pass
                 except Exception as e:  # noqa: BLE001
                     sig["chart"] = None
                     sig["chart_note"] = f"出图失败 {type(e).__name__}: {e}"

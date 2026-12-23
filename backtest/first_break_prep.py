@@ -91,19 +91,19 @@ def build_prep_text(row: dict) -> str:
                 lines.append(str(extra))
     except Exception:
         pass
-    score = row.get("score100_summary_line")
-    total = row.get("score100") if row.get("score100") is not None else row.get("score100_total")
-    if score or total is not None:
-        score_s = str(score).strip() if score else ""
-        if score_s and not score_s.startswith("100分评分"):
-            score_s = "100分评分：" + score_s
-        elif not score_s and total is not None:
-            try:
-                score_s = f"100分评分：{float(total):.0f}/100"
-            except (TypeError, ValueError):
-                score_s = ""
-        if score_s:
-            lines.insert(1, score_s)
+    try:
+        import symmetry_select_and_score100 as S100
+        score_s = S100.public_score_line(row, prefix=True)
+    except Exception:  # noqa: BLE001
+        score_s = ""
+    if not score_s:
+        score = row.get("score100_summary_line")
+        if score:
+            score_s = str(score).strip()
+            if score_s and not score_s.startswith("100分评分"):
+                score_s = "100分评分：" + score_s
+    if score_s and "/40" not in score_s:
+        lines.insert(1, score_s)
     for extra in row.get("cross_exchange_lines") or []:
         lines.append(str(extra))
     if row.get("cluster_line") and str(row.get("cluster_line")) not in "\n".join(lines):

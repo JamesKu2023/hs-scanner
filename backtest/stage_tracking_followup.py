@@ -5194,16 +5194,24 @@ def score100_webhook_line(x: dict) -> str:
         total = x.get("score100_total")
     if total is None:
         total = row.get("score100") if row.get("score100") is not None else row.get("score100_total")
+    try:
+        import symmetry_select_and_score100 as S100
+        pub = S100.public_score_line(x, prefix=True) or S100.public_score_line(row, prefix=True)
+        if pub:
+            return pub
+        if line:
+            line = S100.strip_legacy_score_text(str(line))
+    except Exception:  # noqa: BLE001
+        pass
     if not line and total is None:
         return ""
     body = str(line).strip()
     if body and not body.startswith("100分评分"):
         body = "100分评分：" + body
     elif not body and total is not None:
-        try:
-            body = f"100分评分：{float(total):.0f}/100"
-        except (TypeError, ValueError):
-            body = ""
+        return ""
+    if "/40" in body:
+        return ""
     return body
 
 
@@ -5293,6 +5301,14 @@ def enrich_stage_candidates(
             except Exception:
                 ref_px = None
         four_line = format_four_prices_block(x, ref_price=ref_px, kind=kind, side=side)
+        try:
+            import symmetry_select_and_score100 as _S100
+            c["text"] = _S100.strip_legacy_score_text(c.get("text") or "")
+            for s in c.get("signals") or []:
+                if isinstance(s, dict) and isinstance(s.get("text"), str):
+                    s["text"] = _S100.strip_legacy_score_text(s.get("text") or "")
+        except Exception:  # noqa: BLE001
+            pass
         score_line = score100_webhook_line(x)
         cms_key = int(cms) if cms is not None else 0
         if cms_key not in ma_cache:

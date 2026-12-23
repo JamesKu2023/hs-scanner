@@ -1074,11 +1074,9 @@ def format_score_text(pattern, volume, rsi, macd, total, denom, tier, volume_unf
     else:
         tier_txt = f"{tier}（未锁）"
 
-    return (
-        f"{SCORE_PREFIX}{dim_tok('形态', pattern)} / {vol_tok} / "
-        f"{dim_tok('RSI', rsi)} / {dim_tok('MACD', macd)}，"
-        f"合计 {_fmt_score(total)}/{_fmt_denom(denom)}，占位档：{tier_txt}"
-    )
+    # User-facing score text is score100 only. Never emit a /40 total.
+    _ = (pattern, volume, rsi, macd, total, denom, tier_txt, vol_tok)
+    return ""
 
 
 def _fmt_score(x):

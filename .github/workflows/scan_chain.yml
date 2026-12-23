@@ -15,9 +15,11 @@ name: hs-scan-chain
 # queued successor and then skipping its own job, which dropped the chain.
 # queue: max keeps that successor. A schedule run does not count as the
 # successor. If no chain run is queued or in progress, the cron scans once and
-# dispatches the next run. Set HS_CHAIN_STOP=1, or run once with stop_after=1,
-# to stop after the run that is already queued. Disabling this workflow in
-# the Actions tab stops it immediately.
+# dispatches the next run. Set HS_CHAIN_STOP=1 to halt the chain. A one-off
+# stop_after=1 run scans once and does not count as the production successor;
+# if no normal chain run is queued, that one-off re-links chain=1, stop_after=0
+# unless allow_break_chain=1. Disabling this workflow in the Actions tab stops
+# it immediately.
 
 on:
   push:
@@ -35,12 +37,20 @@ on:
         required: false
         default: "0"
       stop_after:
-        description: "1=scan this time but do not start another run"
+        description: "1=scan this time; does not count as the production successor"
+        required: false
+        default: "0"
+      allow_break_chain:
+        description: "1=with stop_after=1, leave the chain severed (HS_CHAIN_STOP still wins)"
         required: false
         default: "0"
   schedule:
     # UTC. Reconnect only, when no chain run is queued or in progress. Not the cadence.
     - cron: "7,37 * * * *"
+
+# List-runs API does not return workflow_dispatch inputs. Stamp one-off runs
+# so successor detection can ignore them with zero extra API calls.
+run-name: "hs-scan-chain${{ github.event.inputs.stop_after == '1' && ' [stop_after=1]' || '' }}"
 
 permissions:
   contents: write
@@ -78,6 +88,7 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           WF_FILE: scan_chain.yml
           STOP_AFTER: ${{ github.event.inputs.stop_after || '0' }}
+          ALLOW_BREAK_CHAIN: ${{ github.event.inputs.allow_break_chain || '0' }}
           HS_CHAIN_STOP: ${{ vars.HS_CHAIN_STOP }}
           # scan=0 when a chain run is already queued or running, or when stop is set.
           CHAIN_HEAL: ${{ github.event_name == 'schedule' && '1' || '0' }}
@@ -155,6 +166,8 @@ jobs:
           HS_CHAIN_STAGE_WATCH: "0"
           HS_CHAIN_SKIP_STAGE_WEBHOOK: "1"
           HS_BINANCE_SOURCE: auto
+          HS_BIG_MONEY_ENABLED: ${{ vars.HS_BIG_MONEY_ENABLED || '1' }}
+          HS_HL_WHALE_ADDRESSES: ${{ vars.HS_HL_WHALE_ADDRESSES }}
           TZ: Asia/Shanghai
           MPLBACKEND: Agg
           GITHUB_ACTIONS: "true"

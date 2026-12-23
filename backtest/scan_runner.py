@@ -270,6 +270,27 @@ def decorate_payload(payload: dict) -> dict:
     if any(x in ("okx_perp_proxy", "okx_swap_proxy") for x in srcs):
         notes.append("部分币安币种用欧易同名永续K线代替（币安合约主备源均不可用）")
     payload["data_source_note"] = "；".join(notes)
+    # Reference-only Hyperliquid big-money lean. Never blocks or alters gates.
+    try:
+        import big_money_bias as _BMB
+        _BMB.attach_to_payload(payload)
+    except Exception:  # noqa: BLE001
+        payload.setdefault("big_money_line", "大资金风向：暂不可用")
+        payload.setdefault("big_money_liq_warning", "")
+    try:
+        import chain_watchdog as _CW
+        fresh = _CW.freshness_summary()
+        line = fresh.get("freshness_line") or ""
+        if line:
+            payload["freshness_line"] = line
+            payload["freshness"] = {
+                "last_refresh_cst": fresh.get("last_refresh_cst"),
+                "runs_24h": fresh.get("runs_24h"),
+                "max_gap_min": fresh.get("max_gap_min"),
+                "watchdog_status": fresh.get("watchdog_status"),
+            }
+    except Exception:  # noqa: BLE001
+        pass
     return payload
 
 
@@ -746,6 +767,16 @@ def apply_notify_presentation(sig: dict, delivery_delay: str | None = None) -> d
         idx_m = min(prev_body.find(m) for m in _sizing_marks if m in prev_body)
         sizing_block = prev_body[idx_m:].strip()
     out["notify_body"] = out.get("note") or prev_body or ""
+    try:
+        import symmetry_select_and_score100 as _S100
+        for _f in ("notify_body", "notify_line", "text", "note"):
+            if isinstance(out.get(_f), str) and out.get(_f):
+                out[_f] = _S100.strip_legacy_score_text(out[_f])
+        _pub = _S100.public_score_line(out, prefix=True)
+        if _pub:
+            _score_keep = _pub
+    except Exception:  # noqa: BLE001
+        pass
     if _score_keep:
         _score_txt = _score_keep if str(_score_keep).startswith("100分评分") else ("100分评分：" + str(_score_keep))
         for _f in ("notify_body", "notify_line", "text"):

@@ -405,10 +405,37 @@ def _maybe_render_charts(payload: dict, existing: list[Path]) -> list[Path]:
 
 def format_notification(payload: dict | None) -> dict:
     payload = payload if isinstance(payload, dict) else {}
+    try:
+        import symmetry_select_and_score100 as _S100
+        for key in ("text", "notify_body", "notify_line", "note", "body"):
+            if isinstance(payload.get(key), str) and payload.get(key):
+                payload[key] = _S100.strip_legacy_score_text(payload[key])
+        for sig in _rows(payload):
+            if isinstance(sig, dict):
+                _S100.sanitize_score_fields(sig)
+        pub = _S100.public_score_line(payload, prefix=True)
+        if not pub:
+            rows = _rows(payload)
+            if rows:
+                pub = _S100.public_score_line(rows[0], prefix=True)
+        if pub:
+            payload["score100_display_line"] = pub
+    except Exception:  # noqa: BLE001
+        pass
     parts = _texts_of(payload)
     stamp = datetime.now(CST).strftime("%Y-%m-%d %H:%M:%S")
     header = f"北京时间 {stamp}"
     body = "\n\n".join(parts).strip()
+    extras: list[str] = []
+    score_line = payload.get("score100_display_line")
+    if isinstance(score_line, str) and score_line.strip() and score_line.strip() not in body:
+        extras.append(score_line.strip())
+    for key in ("big_money_line", "big_money_liq_warning", "freshness_line"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip() and val.strip() not in body:
+            extras.append(val.strip())
+    if extras:
+        body = (body + "\n" + "\n".join(extras)).strip() if body else "\n".join(extras)
     text = f"{header}\n{body}".strip() if body else header
     images = _maybe_render_charts(payload, _collect_existing_charts(payload))
     return {"text": text, "images": images}

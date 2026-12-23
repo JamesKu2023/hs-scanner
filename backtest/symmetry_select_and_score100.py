@@ -10,8 +10,8 @@
   另保留既有：肩差/高度、头相对两肩、凸起比硬门（案例校过，见 notes）。
 
 评分（t513 ABC 版，候选 score_abc_chart_20261211）：只对已过门合格形态打分；每一项只加不减；未出现/未走完/缺失记 0。
-  不再合成总分，去掉旧及格基线。分开显示：形态/100、量能/100、RSI/50、MACD/50。
-  形态 100 = 横30 + 纵30 + 颈线10 + 关键点K线30。盈亏比与高周期只标 A/B/C，不进分数。
+  不再合成总分，去掉旧及格基线。分开显示：形态 X/100 · 量能 Y/100 · RSI Z/50 · MACD W/50。
+  形态 100 = 横30 + 纵30 + 颈线10 + 关键点K线30。盈亏比只显示具体数值，不进分数，不标 A/B/C。
   量能 100 = 段间50 + 段内红绿30 + 破颈量20。RSI/MACD 各50。
   分数不作为通知门。倒头肩镜像。回攻/回攻失败无已定识别时记 0（待定）。
 
@@ -25,9 +25,101 @@
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import numpy as np
+
+# Legacy /40 four-layer / four-dim display. Denominator 40 only — never match 40/100.
+_LEGACY_40_DENOM = re.compile(r"(?<!\d)/40(?!\d)")
+_LEGACY_SCORE_LINE = re.compile(
+    r"(四维打分|四层\s*形态|合计\s*[\d.—]+\s*/\s*40)",
+)
+
+
+def _fmt_block(value, cap: int) -> str:
+    if value is None or value == "":
+        return f"—/{cap}"
+    try:
+        return f"{float(value):.0f}/{cap}"
+    except (TypeError, ValueError):
+        return f"—/{cap}"
+
+
+def format_separated_score_line(pattern=None, volume=None, rsi=None, macd=None, *,
+                                row: dict | None = None) -> str:
+    """Canonical user-facing score line. Additive blocks only; no /40 total."""
+    src = row if isinstance(row, dict) else {}
+    if pattern is None:
+        pattern = src.get("score100_pattern")
+    if volume is None:
+        volume = src.get("score100_volume")
+    if rsi is None:
+        rsi = src.get("score100_rsi")
+    if macd is None:
+        macd = src.get("score100_macd")
+    return (
+        f"形态 {_fmt_block(pattern, 100)} · 量能 {_fmt_block(volume, 100)} · "
+        f"RSI {_fmt_block(rsi, 50)} · MACD {_fmt_block(macd, 50)}"
+    )
+
+
+def is_legacy_score_line(text: str) -> bool:
+    s = str(text or "")
+    if _LEGACY_40_DENOM.search(s):
+        return True
+    if _LEGACY_SCORE_LINE.search(s):
+        return True
+    return False
+
+
+def strip_legacy_score_text(text: str) -> str:
+    """Drop leftover /40 four-layer and 四维打分 lines from notification text."""
+    if not text:
+        return text or ""
+    keep = [ln for ln in str(text).split("\n") if not is_legacy_score_line(ln)]
+    return "\n".join(keep).strip()
+
+
+def public_score_line(row: dict | None, *, prefix: bool = True) -> str:
+    """Notification / chart score line from score100 fields only."""
+    row = row if isinstance(row, dict) else {}
+    raw = str(row.get("score100_summary_line") or "").strip()
+    if row.get("score100_pattern") is not None or row.get("score100_volume") is not None:
+        line = format_separated_score_line(row=row)
+    elif raw and not is_legacy_score_line(raw) and "形态" in raw and "/100" in raw:
+        # Keep an already-separated or pipe-joined score100 line; drop RR/span tail.
+        head = raw.split("｜", 1)[0].strip()
+        if head.startswith("100分评分"):
+            head = head.split("：", 1)[-1].strip()
+        if all(tok in raw for tok in ("形态", "量能", "RSI", "MACD")):
+            line = raw.split("｜盈亏比", 1)[0].replace("｜", " · ").replace("　", " · ")
+            if line.startswith("100分评分"):
+                line = line.split("：", 1)[-1].strip()
+        else:
+            line = head
+    else:
+        return ""
+    if prefix and line and not line.startswith("100分评分"):
+        return "100分评分：" + line
+    return line
+
+
+def sanitize_score_fields(row: dict) -> dict:
+    """Rewrite display fields so notifications/charts never keep /40 text."""
+    if not isinstance(row, dict):
+        return row
+    line = public_score_line(row, prefix=False)
+    if line:
+        row["four_layer_summary_line"] = line
+        row["four_layer_notify_line"] = line
+        row["four_dim_score_text"] = line
+        if not row.get("score100_summary_line") or is_legacy_score_line(str(row.get("score100_summary_line"))):
+            row["score100_summary_line"] = line
+    for key in ("note", "notify_body", "notify_line", "text", "candidate_notify_body"):
+        if isinstance(row.get(key), str) and row.get(key):
+            row[key] = strip_legacy_score_text(row[key])
+    return row
 
 # ---- weights：t513 ABC 版（只加不减，无及格基线；盈亏比/高周期不进分）----
 W_PATTERN = 100
@@ -1529,7 +1621,7 @@ def score_100(row: dict, preferred: dict, *, df=None, side: str = "short",
     if passed is None:
         passed = not bool(row.get("pattern_cull"))
     if not passed:
-        line1 = "形态 0/100　量能 0/100　RSI 0/50　MACD 0/50"
+        line1 = format_separated_score_line(0, 0, 0, 0)
         line2 = "盈亏比 —　高周期 —"
         line3 = "未过门不计分"
         one = f"{line1}｜{line2}｜{line3}"
@@ -1645,10 +1737,7 @@ def score_100(row: dict, preferred: dict, *, df=None, side: str = "short",
     break_pts = float(vol_detail.get("break_pts") or 0.0)
 
     # 图面分数板：一眼总分 + ABC + 细分分行（右侧独立空白区）
-    line1 = (
-        f"形态 {pattern:.0f}/100　量能 {vol:.0f}/100　"
-        f"RSI {rsi_pts:.0f}/50　MACD {macd_pts:.0f}/50"
-    )
+    line1 = format_separated_score_line(pattern, vol, rsi_pts, macd_pts)
     line2 = f"盈亏比 {rr_lab}　高周期 {htf_lab}"
     brk_note = vol_detail.get('break', {}).get('note')
     board = [

@@ -576,8 +576,12 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
         fl_prefix = ""
         multi_fl = True
     else:
-        fl = row.get("score100_summary_line") or row.get("four_layer_summary_line") or "—"
-        fl_prefix = "" if row.get("score100_summary_line") else "四层 "
+        try:
+            import symmetry_select_and_score100 as S100
+            fl = S100.public_score_line(row, prefix=False) or row.get("score100_summary_line") or "—"
+        except Exception:  # noqa: BLE001
+            fl = row.get("score100_summary_line") or "—"
+        fl_prefix = ""
         multi_fl = False
     exch = row.get("exchange_cn") or row.get("exchange") or ""
     sym = row.get("symbol") or ""
