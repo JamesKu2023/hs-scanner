@@ -11,6 +11,7 @@ Iron rule (HS_GROK_WEBHOOK_MODE, default binance_actionable_only):
 from __future__ import annotations
 
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -452,6 +453,357 @@ def _maybe_render_charts(payload: dict, existing: list[Path]) -> list[Path]:
     return rendered or existing
 
 
+_EXCHANGE_CN = {"binance": "币安", "okx": "欧易", "bn": "币安", "okex": "欧易"}
+_TF_CN = {"15m": "15m", "1h": "1H", "4h": "4H", "1H": "1H", "4H": "4H"}
+_PX_RE = re.compile(
+    r"(官方入场|入场参考|入场|官方止损|止损|TP1|TP2|0\.50|0\.618)[^\d\-]*(-?\d+(?:\.\d+)?)"
+)
+_RR_RE = re.compile(r"盈亏比\s*([0-9]+(?:\.[0-9]+)?)")
+_CAPTION_SOFT = 1024
+
+
+def _canonical_display_texts(payload: dict) -> list[str]:
+    """One body per signal. Never concatenate text/notify_body/notify_line/note copies."""
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def _add(v) -> None:
+        if isinstance(v, str):
+            t = v.strip()
+            if t and t not in seen:
+                seen.add(t)
+                out.append(t)
+
+    rows = [s for s in (payload.get("signals") or []) if isinstance(s, dict)]
+    if rows:
+        for sig in rows:
+            picked = ""
+            for k in ("notify_body", "text", "notify_line", "note", "body"):
+                v = sig.get(k)
+                if isinstance(v, str) and v.strip():
+                    picked = v.strip()
+                    break
+            _add(picked)
+        return out
+    for k in ("notify_body", "text", "notify_line", "note", "body"):
+        v = payload.get(k)
+        if isinstance(v, str) and v.strip():
+            _add(v)
+            break
+    if not out:
+        lines = payload.get("notify_lines")
+        if isinstance(lines, list):
+            for item in lines:
+                _add(item)
+    return out
+
+
+def _merged_row(payload: dict, sig: dict | None = None) -> dict:
+    row = {}
+    if isinstance(payload, dict):
+        row.update({k: v for k, v in payload.items() if k != "signals"})
+    if isinstance(sig, dict) and sig is not payload:
+        row.update(sig)
+        nested = sig.get("row") if isinstance(sig.get("row"), dict) else None
+        if nested:
+            for k, v in nested.items():
+                row.setdefault(k, v)
+    nested_p = payload.get("row") if isinstance(payload.get("row"), dict) else None
+    if nested_p:
+        for k, v in nested_p.items():
+            row.setdefault(k, v)
+    return row
+
+
+def _fnum(v):
+    try:
+        if v is None or isinstance(v, bool):
+            return None
+        x = float(v)
+        return x if x == x else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _px(v) -> str:
+    x = _fnum(v)
+    if x is None:
+        return "—"
+    a = abs(x)
+    d = 2 if a >= 1000 else 5 if a >= 1 else 6 if a >= 0.01 else 8
+    s = f"{x:.{d}f}"
+    return s.rstrip("0").rstrip(".") if "." in s else s
+
+
+def _blob_of(row: dict) -> str:
+    parts = []
+    for k in ("text", "notify_body", "notify_line", "note", "body"):
+        v = row.get(k)
+        if isinstance(v, str) and v.strip():
+            parts.append(v)
+            break
+    return parts[0] if parts else ""
+
+
+def _parse_prices_from_text(blob: str) -> dict:
+    found: dict = {}
+    for m in _PX_RE.finditer(blob or ""):
+        key, val = m.group(1), m.group(2)
+        found.setdefault(key, val)
+    rr = _RR_RE.search(blob or "")
+    if rr:
+        found["rr"] = rr.group(1)
+    return found
+
+
+def _side_of(row: dict) -> str:
+    side = str(row.get("side") or "").lower()
+    sid = str(row.get("signal_id") or "")
+    if side == "long" or str(row.get("pattern") or "").lower() == "ihs" or sid.startswith("ihs-long") or "|ihs-long|" in sid:
+        return "long"
+    blob = _blob_of(row)
+    if "倒头肩" in blob or "做多" in blob:
+        return "long"
+    return "short"
+
+
+def _exchange_cn(row: dict) -> str:
+    ex = _norm_exchange(row.get("exchange") or row.get("venue") or "")
+    if not ex:
+        symbol = str(row.get("symbol") or "")
+        ex = "okx" if symbol.upper().endswith("-SWAP") else "binance"
+    return _EXCHANGE_CN.get(ex, ex or "币安")
+
+
+def _tf_cn(row: dict) -> str:
+    raw = str(row.get("timeframe") or row.get("tf") or row.get("timeframe_cn") or "").strip()
+    key = raw.lower()
+    if key in {"15m", "15", "15min"}:
+        return "15m"
+    if key in {"1h", "60", "60m", "h1"}:
+        return "1H"
+    if key in {"4h", "240", "240m", "h4"}:
+        return "4H"
+    return raw or "15m"
+
+
+def _kind_action(kind: str, status: str, side: str) -> str:
+    chase = "未回踩不追多" if side == "long" else "未回踩不追空"
+    table = {
+        "signals": "首次破颈观察，暂不入场，等本周期站稳",
+        "ihs_long": "首次破颈观察，暂不入场，等本周期站稳",
+        "first_break_prep": "首根破颈预备，暂不入场",
+        "valid_break_confirm": "有效突破确认，第一次入场",
+        "stage_first_entry_hint": "有效突破确认，第一次入场（轻仓）",
+        "stage_three_close_left": "有效突破确认，第一次入场（轻仓）",
+        "stage_first_retest_entry": "首次回踩入场（轻仓）",
+        "stage_ltf_preentry_window": "小周期前置回踩窗口，限价拆单参考",
+        "stage_second_entry_hint": "回踩/回攻失败，二次入场加仓",
+        "stage_retest_fail_nonideal": "回攻失败，二次入场加仓",
+        "stage_rebreak_third_entry": "二次破颈，加仓至正式仓",
+        "stage_third_entry_hint": "第一加仓",
+        "stage_rs_reject_third_entry": "反攻右肩失败，第一加仓",
+        "stage_fourth_entry_hint": "第二次重仓加仓",
+        "stage_ltf_preentry_cancel": "回踩窗口撤销，拆单作废",
+    }
+    action = table.get(kind) or (status or "阶段跟踪")
+    if kind in {
+        "signals", "ihs_long", "first_break_prep", "valid_break_confirm",
+        "stage_first_entry_hint", "stage_three_close_left", "stage_first_retest_entry",
+        "stage_ltf_preentry_window", "stage_second_entry_hint", "stage_retest_fail_nonideal",
+        "stage_rebreak_third_entry", "stage_third_entry_hint", "stage_rs_reject_third_entry",
+        "stage_fourth_entry_hint",
+    }:
+        return f"{action}｜{chase}"
+    return action
+
+
+def _score_line(row: dict, payload: dict) -> str:
+    try:
+        import symmetry_select_and_score100 as _S100
+        kind = _kind_of(payload, row)
+        if _S100.kind_needs_score_line(kind):
+            line = _S100.notification_score_line(row, prefix=False) or _S100.notification_score_line(payload, prefix=False)
+        else:
+            line = _S100.public_score_line(row, prefix=False) or _S100.public_score_line(payload, prefix=False)
+        if line:
+            if line.startswith("100分评分"):
+                line = line.split("：", 1)[-1].strip()
+            return line
+    except Exception:  # noqa: BLE001
+        pass
+    blob = _blob_of(row)
+    m = re.search(
+        r"形态\s*(?:\d+(?:\.\d+)?|—)/100\s*·\s*量能\s*(?:\d+(?:\.\d+)?|—)/100\s*·\s*"
+        r"RSI\s*(?:\d+(?:\.\d+)?|—)/50\s*·\s*MACD\s*(?:\d+(?:\.\d+)?|—)/50",
+        blob,
+    )
+    return m.group(0) if m else ""
+
+
+def _short_tags(payload: dict, row: dict) -> str:
+    bits: list[str] = []
+    regime = (
+        row.get("market_regime_state") or row.get("plan_b_regime") or row.get("market_regime")
+        or payload.get("market_regime_state") or payload.get("plan_b_regime")
+    )
+    if regime:
+        bits.append(f"大盘 {regime}")
+    elif row.get("btc_line") or payload.get("btc_line"):
+        bits.append(str(row.get("btc_line") or payload.get("btc_line")).strip())
+    bm = payload.get("big_money_line") or row.get("big_money_line")
+    if isinstance(bm, str) and bm.strip():
+        bits.append(bm.strip())
+    weak = row.get("weak_structure_line") or row.get("htf_strict_yellow_text") or payload.get("weak_structure_line")
+    blob = _blob_of(row)
+    if weak:
+        bits.append(str(weak).strip()[:40])
+    elif "弱结构" in blob:
+        bits.append("弱结构黄灯")
+    unit = row.get("cross_exchange_unit_diff_line") or payload.get("cross_exchange_unit_diff_line")
+    if unit:
+        bits.append(str(unit).strip()[:48])
+    elif row.get("cross_exchange_unit_diff") or "计价单位差异" in blob or "计价倍数" in blob:
+        bits.append("双所计价倍数有差异")
+    warn = payload.get("big_money_liq_warning")
+    if isinstance(warn, str) and warn.strip():
+        bits.append(warn.strip()[:40])
+    # de-dup while preserving order
+    out: list[str] = []
+    seen: set[str] = set()
+    for b in bits:
+        if b and b not in seen:
+            seen.add(b)
+            out.append(b)
+    return "｜".join(out)
+
+
+def _rr_value(row: dict, side: str, entry, stop, tp1):
+    if row.get("rr") is not None:
+        v = _fnum(row.get("rr"))
+        if v is not None:
+            return v
+    if row.get("official_rr") is not None:
+        v = _fnum(row.get("official_rr"))
+        if v is not None:
+            return v
+    e, s, t = _fnum(entry), _fnum(stop), _fnum(tp1)
+    if e is None or s is None or t is None:
+        parsed = _parse_prices_from_text(_blob_of(row)).get("rr")
+        return _fnum(parsed)
+    risk = (e - s) if side == "long" else (s - e)
+    rew = (t - e) if side == "long" else (e - t)
+    if risk <= 0:
+        return None
+    return rew / risk
+
+
+def _sizing_lines(row: dict, payload: dict, side: str, entry, stop) -> list[str]:
+    kind = _kind_of(payload, row)
+    try:
+        import break_sizing_notify as _BSN
+        needs = _BSN.kind_needs_entry_sizing(kind)
+    except Exception:  # noqa: BLE001
+        needs = False
+    if not needs:
+        return []
+    lev = row.get("telegram_locked_leverage")
+    if lev is None:
+        lev = row.get("locked_leverage")
+    size = row.get("telegram_size_display")
+    skip = row.get("telegram_size_skip")
+    err = row.get("telegram_sizing_error")
+    fib_note = ""
+    e618 = row.get("wave1_fib618_entry")
+    meta = row.get("wave1_fib618_meta") if isinstance(row.get("wave1_fib618_meta"), dict) else {}
+    if e618 is None:
+        e618 = meta.get("entry_618")
+    if e618 is not None:
+        fib_note = f"（官方入场核算；0.618回踩参考 {_px(e618)}）"
+    else:
+        fib_note = "（官方入场核算）"
+    lines = []
+    if lev is not None:
+        lines.append(f"最高安全整数杠杆 {int(lev)}×{fib_note}")
+    else:
+        lines.append(f"最高安全整数杠杆 —{('｜' + str(err)) if err else ''}")
+    tier = row.get("telegram_tier_label") or ""
+    cap = row.get("telegram_tier_cap_u")
+    tier_s = ""
+    if tier or cap:
+        tier_s = f"（{tier}{(' ' + str(cap) + 'U') if cap is not None else ''}）"
+    if size:
+        lines.append(f"开仓数量 {size}{tier_s}")
+    elif skip:
+        lines.append(f"开仓数量 {skip}")
+    else:
+        reason = err or "未取到合约规格"
+        lines.append(f"开仓数量 暂未取到（{reason}）")
+    add = row.get("telegram_add_size_display")
+    if add:
+        lines.append(f"若前序已成交还需加 {add}")
+    note = row.get("telegram_rounding_note")
+    if note:
+        lines.append(str(note)[:80])
+    return lines
+
+
+def _compact_card(payload: dict, sig: dict) -> str:
+    row = _merged_row(payload, sig)
+    blob = _blob_of(row)
+    parsed = _parse_prices_from_text(blob)
+    side = _side_of(row)
+    kind = _kind_of(payload, row)
+    status = str(row.get("status") or row.get("stage") or "").strip()
+    entry = row.get("official_entry")
+    if entry is None:
+        entry = row.get("entry")
+    if entry is None:
+        entry = row.get("neck")
+    if entry is None:
+        entry = parsed.get("官方入场") or parsed.get("入场参考") or parsed.get("入场")
+    stop = row.get("stop") if row.get("stop") is not None else row.get("official_stop")
+    if stop is None:
+        stop = parsed.get("官方止损") or parsed.get("止损")
+    tp1 = row.get("target_1h") if row.get("target_1h") is not None else row.get("tp1")
+    if tp1 is None:
+        tp1 = parsed.get("TP1")
+    tp2 = row.get("target_15h") if row.get("target_15h") is not None else row.get("tp2")
+    if tp2 is None:
+        tp2 = parsed.get("TP2")
+    f50 = row.get("wave1_fib50_entry")
+    f618 = row.get("wave1_fib618_entry")
+    meta = row.get("wave1_fib618_meta") if isinstance(row.get("wave1_fib618_meta"), dict) else {}
+    if f50 is None:
+        f50 = meta.get("entry_50") or parsed.get("0.50")
+    if f618 is None:
+        f618 = meta.get("entry_618") or parsed.get("0.618")
+    direction = "倒头肩做多" if side == "long" else "头肩顶做空"
+    ident = f"{_exchange_cn(row)} {row.get('symbol') or '—'} · {_tf_cn(row)} · {direction}"
+    stage = status or kind or "通知"
+    action = _kind_action(kind, status, side)
+    lines = [
+        ident,
+        f"阶段：{stage}｜动作：{action}",
+        (
+            f"入场 {_px(entry)}"
+            + (f"｜0.50 {_px(f50)}" if f50 is not None else "")
+            + (f"｜0.618 {_px(f618)}" if f618 is not None else "")
+        ),
+        f"止损 {_px(stop)}｜TP1 {_px(tp1)}｜TP2 {_px(tp2)}｜盈亏比 "
+        + (f"{_rr_value(row, side, entry, stop, tp1):.2f}" if _rr_value(row, side, entry, stop, tp1) is not None else "—"),
+    ]
+    lines.extend(_sizing_lines(row, payload, side, entry, stop))
+    score = _score_line(row, payload)
+    if score:
+        lines.append(f"评分 {score}")
+    tags = _short_tags(payload, row)
+    if tags:
+        lines.append(tags)
+    lines.append("只通知不下单")
+    return "\n".join(lines)
+
+
 def format_notification(payload: dict | None) -> dict:
     payload = payload if isinstance(payload, dict) else {}
     try:
@@ -482,29 +834,57 @@ def format_notification(payload: dict | None) -> dict:
             payload["score100_display_line"] = pub
     except Exception:  # noqa: BLE001
         pass
-    parts = _texts_of(payload)
+    try:
+        import break_sizing_notify as _BSN
+        _BSN.ensure_payload_sizing(payload)
+    except Exception:  # noqa: BLE001
+        pass
     stamp = datetime.now(CST).strftime("%Y-%m-%d %H:%M:%S")
     header = f"北京时间 {stamp}"
-    body = "\n\n".join(parts).strip()
-    extras: list[str] = []
-    score_line = payload.get("score100_display_line")
-    if (
-        isinstance(score_line, str)
-        and score_line.strip()
-        and score_line.strip() not in body
-        and not (
-            "形态" in body and "量能" in body and "RSI" in body and "MACD" in body
-            and "/100" in body and "/50" in body
-        )
-    ):
-        extras.append(score_line.strip())
-    for key in ("big_money_line", "big_money_liq_warning", "freshness_line"):
-        val = payload.get(key)
-        if isinstance(val, str) and val.strip() and val.strip() not in body:
-            extras.append(val.strip())
-    if extras:
-        body = (body + "\n" + "\n".join(extras)).strip() if body else "\n".join(extras)
+    rows = [s for s in (payload.get("signals") or []) if isinstance(s, dict)]
+    cards: list[str] = []
+    if rows and any(r.get("symbol") or payload.get("symbol") for r in rows):
+        for sig in rows:
+            cards.append(_compact_card(payload, sig))
+    else:
+        parts = _canonical_display_texts(payload)
+        body_fallback = "\n".join(parts).strip()
+        extras: list[str] = []
+        score_line = payload.get("score100_display_line")
+        if (
+            isinstance(score_line, str)
+            and score_line.strip()
+            and score_line.strip() not in body_fallback
+            and not (
+                "形态" in body_fallback and "量能" in body_fallback and "RSI" in body_fallback
+                and "MACD" in body_fallback and "/100" in body_fallback and "/50" in body_fallback
+            )
+        ):
+            extras.append(score_line.strip())
+        for key in ("big_money_line", "big_money_liq_warning", "freshness_line"):
+            val = payload.get(key)
+            if isinstance(val, str) and val.strip() and val.strip() not in body_fallback:
+                extras.append(val.strip())
+        if extras:
+            body_fallback = (body_fallback + "\n" + "\n".join(extras)).strip() if body_fallback else "\n".join(extras)
+        cards = [body_fallback] if body_fallback else []
+    body = "\n\n".join(c for c in cards if c).strip()
+    fresh = payload.get("freshness_line")
+    if isinstance(fresh, str) and fresh.strip() and fresh.strip() not in body:
+        body = (body + "\n" + fresh.strip()).strip() if body else fresh.strip()
     text = f"{header}\n{body}".strip() if body else header
+    if len(text) > _CAPTION_SOFT and rows:
+        # Keep the required skeleton; drop optional rounding/addenda first.
+        trimmed = []
+        for card in cards:
+            keep = []
+            for ln in card.splitlines():
+                if ln.startswith("若前序已成交") or ln.startswith("风险偏差") or "取整" in ln:
+                    continue
+                keep.append(ln)
+            trimmed.append("\n".join(keep))
+        body = "\n\n".join(trimmed).strip()
+        text = f"{header}\n{body}".strip() if body else header
     images = _maybe_render_charts(payload, _collect_existing_charts(payload))
     return {"text": text, "images": images}
 

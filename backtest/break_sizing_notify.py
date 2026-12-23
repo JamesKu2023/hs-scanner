@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -32,7 +33,54 @@ TIMEOUT_S = float(os.environ.get("T57_BREAK_SIZING_TIMEOUT_S", "6"))
 MARK = "四档综合加仓核算"
 MARKS = ("四档综合加仓核算", "三档综合加仓核算")
 _CACHE: dict = {}
+_PLAN_CACHE: dict = {}
 _CACHE_TTL_S = 600
+
+ENTRY_SIZING_KINDS = frozenset({
+    "signals",
+    "ihs_long",
+    "first_break_prep",
+    "valid_break_confirm",
+    "stage_first_entry_hint",
+    "stage_three_close_left",
+    "stage_first_retest_entry",
+    "stage_ltf_preentry_window",
+    "stage_second_entry_hint",
+    "stage_third_entry_hint",
+    "stage_fourth_entry_hint",
+    "stage_rebreak_third_entry",
+    "stage_rs_reject_second_entry",
+    "stage_rs_reject_third_entry",
+    "stage_retest_fail_nonideal",
+    "stage_retest_fail_after_fib",
+    "stage_retest_fail_after_second",
+})
+TIER_INDEX_BY_KIND = {
+    "signals": 1,
+    "ihs_long": 1,
+    "first_break_prep": 1,
+    "valid_break_confirm": 1,
+    "stage_first_entry_hint": 1,
+    "stage_three_close_left": 1,
+    "stage_first_retest_entry": 1,
+    "stage_ltf_preentry_window": 1,
+    "stage_second_entry_hint": 2,
+    "stage_retest_fail_nonideal": 2,
+    "stage_rebreak_third_entry": 2,
+    "stage_retest_fail_after_fib": 2,
+    "stage_third_entry_hint": 3,
+    "stage_rs_reject_third_entry": 3,
+    "stage_retest_fail_after_second": 3,
+    "stage_fourth_entry_hint": 4,
+    "stage_rs_reject_second_entry": 2,
+}
+_LEV_RE = re.compile(
+    r"(?:最高安全整数杠杆(?:（锁定）)?|锁定安全杠杆|最高安全杠杆)[：:\s]*([0-9]+)\s*[×xX]"
+)
+_SIZE_RE = re.compile(
+    r"(?:单开|建议数量|开仓数量)[：:\s]+([^\s，,；;]+(?:\s+[^\s，,；;]+)?)"
+)
+_SKIP_MARKS = ("不足最小下单张数", "建议跳过")
 
 
 def _noop(msg: str) -> None:
@@ -273,6 +321,282 @@ def fetch_block(exchange: str, symbol: str, side: str, entry, stop, log=_noop, t
     """Return text block or None. Never raises."""
     text, _err = fetch_block_with_reason(exchange, symbol, side, entry, stop, log=log, timeout=timeout)
     return text
+
+
+def fetch_plan_with_reason(
+    exchange: str, symbol: str, side: str, entry, stop, log=_noop, timeout: float | None = None,
+    *, tf: str | None = None, score100: float | None = None, rr: float | None = None,
+) -> tuple[dict | None, str | None]:
+    """Return (three_stage JSON plan, error_reason). Never raises."""
+    timeout = TIMEOUT_S if timeout is None else timeout
+    tf_s = (tf or "15m").lower()
+    sc_s = f"{score100:.2f}" if score100 is not None else ""
+    rr_s = f"{rr:.4f}" if rr is not None else ""
+    key = (exchange, symbol, side, str(entry), str(stop), tf_s, sc_s, rr_s)
+    hit = _PLAN_CACHE.get(key)
+    if hit and time.time() - hit[0] < _CACHE_TTL_S:
+        return hit[1], None
+    py = str(VENV_PY if VENV_PY.exists() else sys.executable)
+    last_err = None
+    attempts = 2 if timeout >= 2.0 else 1
+    cmd = [py, str(THREE_STAGE_PY), "--exchange", exchange, "--symbol", symbol, "--side", side,
+           "--entry", str(entry), "--stop", str(stop), "--tf", tf_s, "--json"]
+    if score100 is not None:
+        cmd += ["--score100", str(score100)]
+    if rr is not None:
+        cmd += ["--rr", str(rr)]
+    for attempt in range(attempts):
+        per_try = timeout
+        try:
+            env = dict(os.environ)
+            env.setdefault("CALC_HTTP_TIMEOUT_S", str(max(2.5, min(per_try - 1.0, 4.5))))
+            p = subprocess.run(
+                cmd,
+                capture_output=True, text=True, timeout=per_try, env=env,
+            )
+            out = (p.stdout or "").strip()
+            data = json.loads(out) if out.startswith("{") else None
+            if not data or not data.get("cumulative_plan"):
+                last_err = _short_err(p.stderr or "", p.returncode)
+                log(f"t57 break sizing plan skip {exchange} {symbol} (try {attempt + 1}/{attempts}): 核算未通过 rc={p.returncode}")
+                continue
+            _PLAN_CACHE[key] = (time.time(), data)
+            return data, None
+        except subprocess.TimeoutExpired:
+            last_err = f"取合约规格超时 {per_try:.1f}s"
+            log(f"t57 break sizing plan skip {exchange} {symbol} (try {attempt + 1}/{attempts}): {last_err}")
+        except Exception as e:  # noqa: BLE001
+            last_err = f"{type(e).__name__}: {e}"
+            log(f"t57 break sizing plan skip {exchange} {symbol} (try {attempt + 1}/{attempts}): {last_err}")
+    return None, (last_err or "unknown sizing error")
+
+
+def kind_needs_entry_sizing(kind: str | None) -> bool:
+    k = str(kind or "").strip()
+    if k in ENTRY_SIZING_KINDS:
+        return True
+    return k.startswith("stage_") and any(tok in k for tok in ("entry", "retest", "rebreak", "preentry"))
+
+
+def tier_index_for_kind(kind: str | None) -> int:
+    return int(TIER_INDEX_BY_KIND.get(str(kind or "").strip(), 1))
+
+
+def parse_sizing_from_text(blob: str) -> dict:
+    """Extract locked leverage and first standalone size from an existing sizing block."""
+    text = str(blob or "")
+    out: dict = {}
+    m = _LEV_RE.search(text)
+    if m:
+        out["locked_leverage"] = int(m.group(1))
+    m2 = _SIZE_RE.search(text)
+    if m2:
+        out["size_display"] = m2.group(1).strip()
+    if any(mark in text for mark in _SKIP_MARKS) and not out.get("size_display"):
+        out["skip_recommended"] = True
+        out["skip_reason"] = "不足最小下单张数，建议跳过"
+    if "风险偏差" in text or "取整" in text:
+        for ln in text.splitlines():
+            if "风险偏差" in ln or ("取整" in ln and "单开" in ln):
+                out["rounding_note"] = ln.strip()[:80]
+                break
+    return out
+
+
+def compact_sizing_from_plan(data: dict | None, *, tier_index: int = 1) -> dict:
+    """Pick locked leverage + this-tier open size from a three_stage JSON plan."""
+    out: dict = {"tier_index": int(tier_index or 1)}
+    if not isinstance(data, dict):
+        return out
+    locked = data.get("locked_leverage")
+    try:
+        if locked is not None:
+            out["locked_leverage"] = int(locked)
+    except (TypeError, ValueError):
+        pass
+    plan = data.get("cumulative_plan") or []
+    chosen = None
+    for idx, item in enumerate(plan):
+        t_idx = int(item.get("tier_index") or (idx + 1))
+        if t_idx == int(tier_index or 1):
+            chosen = item
+            break
+    if chosen is None and plan:
+        chosen = plan[0]
+    if not isinstance(chosen, dict):
+        return out
+    out["tier_label"] = chosen.get("stage") or ""
+    out["target_total_loss"] = chosen.get("target_total_loss")
+    st = chosen.get("standalone") if isinstance(chosen.get("standalone"), dict) else {}
+    if st.get("ok") and st.get("size_display"):
+        out["size_display"] = st.get("size_display")
+    elif st.get("below_min_size") or st.get("skip_recommended"):
+        out["skip_recommended"] = True
+        out["skip_reason"] = "不足最小下单张数，建议跳过"
+    elif st.get("error"):
+        out["error"] = str(st.get("error"))
+    if st.get("loss_deviation_warn") and st.get("rounding_note"):
+        out["rounding_note"] = str(st.get("rounding_note"))
+    prior = chosen.get("if_prior_filled") if isinstance(chosen.get("if_prior_filled"), dict) else {}
+    if prior.get("need_add") and prior.get("add_size_display"):
+        out["add_size_display"] = prior.get("add_size_display")
+    elif prior.get("below_min_size"):
+        out["add_skip"] = True
+    return out
+
+
+def _row_text_blob(sig: dict) -> str:
+    parts = []
+    for k in ("t57_sizing_text", "notify_body", "notify_line", "text", "note", "body"):
+        v = sig.get(k)
+        if isinstance(v, str) and v.strip():
+            parts.append(v)
+    return "\n".join(parts)
+
+
+def ensure_row_sizing(sig: dict, payload: dict | None = None, *, log=_noop, allow_fetch: bool | None = None) -> dict:
+    """Fill telegram_sizing_* on an entry-stage row. Never raises. Never writes 保证金."""
+    if not isinstance(sig, dict):
+        return {}
+    payload = payload if isinstance(payload, dict) else {}
+    kind = str(sig.get("kind") or payload.get("kind") or "")
+    if not kind_needs_entry_sizing(kind):
+        return {}
+    blob = _row_text_blob(sig)
+    parsed = parse_sizing_from_text(blob)
+    if sig.get("locked_leverage") is not None and parsed.get("locked_leverage") is None:
+        try:
+            parsed["locked_leverage"] = int(sig.get("locked_leverage"))
+        except (TypeError, ValueError):
+            pass
+    if sig.get("telegram_size_display") and not parsed.get("size_display"):
+        parsed["size_display"] = sig.get("telegram_size_display")
+    have_lev = parsed.get("locked_leverage") is not None
+    have_qty = bool(parsed.get("size_display") or parsed.get("skip_recommended"))
+    if have_lev and have_qty:
+        sig["telegram_locked_leverage"] = parsed["locked_leverage"]
+        if parsed.get("size_display"):
+            sig["telegram_size_display"] = parsed["size_display"]
+        if parsed.get("skip_recommended"):
+            sig["telegram_size_skip"] = parsed.get("skip_reason") or "不足最小下单张数，建议跳过"
+        if parsed.get("rounding_note"):
+            sig["telegram_rounding_note"] = parsed["rounding_note"]
+        sig["telegram_sizing_status"] = "ok"
+        return parsed
+
+    if allow_fetch is None:
+        allow_fetch = not bool(os.environ.get("PYTEST_CURRENT_TEST"))
+        if os.environ.get("HS_TELEGRAM_FILL_SIZING") == "1":
+            allow_fetch = True
+        if os.environ.get("HS_TELEGRAM_FILL_SIZING") == "0":
+            allow_fetch = False
+
+    entry, stop = _prices(sig)
+    if entry is None:
+        entry = payload.get("official_entry") or payload.get("entry") or payload.get("neck")
+    if stop is None:
+        stop = payload.get("stop") or payload.get("official_stop")
+    if entry is None or stop is None:
+        reason = "缺入场或止损"
+        sig["telegram_sizing_status"] = "failed"
+        sig["telegram_sizing_error"] = reason
+        return {"error": reason}
+
+    if not allow_fetch:
+        reason = parsed.get("error") or "未取到合约规格"
+        if not have_lev and not have_qty:
+            sig["telegram_sizing_status"] = "failed"
+            sig["telegram_sizing_error"] = reason
+            return {"error": reason, **parsed}
+        if have_lev:
+            sig["telegram_locked_leverage"] = parsed["locked_leverage"]
+        if have_qty:
+            if parsed.get("size_display"):
+                sig["telegram_size_display"] = parsed["size_display"]
+            if parsed.get("skip_recommended"):
+                sig["telegram_size_skip"] = parsed.get("skip_reason")
+        sig["telegram_sizing_status"] = "partial"
+        sig["telegram_sizing_error"] = reason
+        return parsed
+
+    side = _side(sig if sig.get("side") or sig.get("signal_id") else payload)
+    data, err = fetch_plan_with_reason(
+        _exchange(sig if sig.get("exchange") or sig.get("symbol") else payload),
+        str(sig.get("symbol") or payload.get("symbol") or ""),
+        side, entry, stop, log=log,
+        tf=_sig_tf(sig if sig.get("tf") or sig.get("timeframe") else payload),
+        score100=_sig_score100(sig) if _sig_score100(sig) is not None else _sig_score100(payload),
+        rr=_sig_rr(sig, side, entry, stop),
+    )
+    if not data:
+        # Last-resort 1.25× leverage estimate; quantity still needs contract specs.
+        lev = None
+        try:
+            import notify_rr_text as _RRT
+            lev = _RRT._safe_int_lev(entry, stop)
+        except Exception:  # noqa: BLE001
+            lev = None
+        reason = err or "核算未通过"
+        if lev is not None:
+            sig["telegram_locked_leverage"] = int(lev)
+            parsed["locked_leverage"] = int(lev)
+        sig["telegram_sizing_status"] = "failed"
+        sig["telegram_sizing_error"] = reason
+        parsed["error"] = reason
+        return parsed
+
+    compact = compact_sizing_from_plan(data, tier_index=tier_index_for_kind(kind))
+    if compact.get("locked_leverage") is not None:
+        sig["telegram_locked_leverage"] = compact["locked_leverage"]
+        sig["locked_leverage"] = compact["locked_leverage"]
+    if compact.get("size_display"):
+        sig["telegram_size_display"] = compact["size_display"]
+    if compact.get("skip_recommended"):
+        sig["telegram_size_skip"] = compact.get("skip_reason") or "不足最小下单张数，建议跳过"
+    if compact.get("rounding_note"):
+        sig["telegram_rounding_note"] = compact["rounding_note"]
+    if compact.get("add_size_display"):
+        sig["telegram_add_size_display"] = compact["add_size_display"]
+    if compact.get("tier_label"):
+        sig["telegram_tier_label"] = compact["tier_label"]
+    if compact.get("target_total_loss") is not None:
+        sig["telegram_tier_cap_u"] = compact["target_total_loss"]
+    ok = compact.get("locked_leverage") is not None and (
+        compact.get("size_display") or compact.get("skip_recommended")
+    )
+    sig["telegram_sizing_status"] = "ok" if ok else "failed"
+    if not ok:
+        sig["telegram_sizing_error"] = compact.get("error") or "核算未给出数量"
+    return compact
+
+
+def ensure_payload_sizing(payload: dict, *, log=_noop, allow_fetch: bool | None = None) -> int:
+    """Ensure every entry-stage row has leverage + size for Telegram. Never raises."""
+    n = 0
+    try:
+        if not isinstance(payload, dict):
+            return 0
+        rows = [s for s in (payload.get("signals") or []) if isinstance(s, dict)]
+        if not rows:
+            rows = [payload]
+        for sig in rows:
+            before = (sig.get("telegram_locked_leverage"), sig.get("telegram_size_display"), sig.get("telegram_size_skip"))
+            ensure_row_sizing(sig, payload, log=log, allow_fetch=allow_fetch)
+            after = (sig.get("telegram_locked_leverage"), sig.get("telegram_size_display"), sig.get("telegram_size_skip"))
+            if after != before and (after[0] is not None or after[1] or after[2]):
+                n += 1
+        if rows and rows[0] is not payload:
+            top = rows[0]
+            for k in (
+                "telegram_locked_leverage", "telegram_size_display", "telegram_size_skip",
+                "telegram_rounding_note", "telegram_add_size_display", "telegram_tier_label",
+                "telegram_tier_cap_u", "telegram_sizing_status", "telegram_sizing_error",
+            ):
+                if top.get(k) is not None and payload.get(k) is None:
+                    payload[k] = top.get(k)
+    except Exception as e:  # noqa: BLE001
+        log(f"telegram sizing ensure error: {type(e).__name__}: {e}")
+    return n
 
 
 def _is_stage_payload(payload: dict) -> bool:

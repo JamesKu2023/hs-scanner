@@ -1762,7 +1762,28 @@ def build_stage_candidate(
             if bar_open_ms is not None
             else max(0, int(confirm_close_ms) - int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000)))
         ),
+        side=_ticket_side(x),
+        official_entry=x.get("entry"),
+        entry=x.get("entry"),
+        stop=x.get("stop"),
+        official_stop=x.get("stop"),
+        target_1h=x.get("tp1"),
+        tp1=x.get("tp1"),
+        target_15h=x.get("tp2"),
+        tp2=x.get("tp2"),
+        neck=x.get("neck") if x.get("neck") is not None else x.get("entry"),
+        tf=x.get("tf"),
     )
+    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+    for _k in (
+        "score100", "score100_total", "score100_pattern", "score100_volume",
+        "score100_rsi", "score100_macd", "score100_summary_line",
+        "wave1_fib618_entry", "wave1_fib50_entry", "wave1_fib618_meta",
+        "rs_high", "rs_low", "pattern", "market_regime_state", "plan_b_regime",
+        "btc_line", "htf_strict_yellow_text",
+    ):
+        if sig.get(_k) is None:
+            sig[_k] = x.get(_k) if x.get(_k) is not None else row.get(_k)
     return dict(
         kind=kind, signals=[sig], text=text,
         bar_open_ms=sig["bar_open_ms"],
@@ -6599,7 +6620,7 @@ def _t111_ltf_preentry_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dic
                 situation="大周期定骨架，小周期紧盯回踩，40/60 拆单仅作参考",
                 body=body, confirm_close_ms=trigger_ms or int(now_ms or 0),
                 extra_key=str(snap.get("trigger") or "window"),
-                push=True,
+                push=True, stage_cash="15",
             )
             cand[LPS.AUDIT_KEY] = snap
             for s in cand.get("signals") or []:
@@ -7267,6 +7288,8 @@ if __name__ == "__main__":
 _STAGE_CASH_BY_KIND = {
     "stage_first_entry_hint": "15",
     "stage_three_close_left": "15",
+    "stage_first_retest_entry": "15",
+    "stage_ltf_preentry_window": "15",
     "stage_second_entry_hint": "30",
     "stage_retest_fail_nonideal": "30",
     "stage_third_entry_hint": "50",
@@ -7278,6 +7301,8 @@ _BLOCK_MARKS = ("\n四档综合加仓核算", "\n三档综合加仓核算", "\n�
 _TIER_INDEX_BY_KIND = {
     "stage_first_entry_hint": 1,
     "stage_three_close_left": 1,
+    "stage_first_retest_entry": 1,
+    "stage_ltf_preentry_window": 1,
     "stage_second_entry_hint": 2,
     "stage_retest_fail_nonideal": 2,
     "stage_rebreak_third_entry": 2,
