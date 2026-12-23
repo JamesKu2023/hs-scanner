@@ -30,6 +30,8 @@ DISPLAY_KEYS = (
     "score100_board_lines", "score100_summary_lines",
     "four_layer_summary_line", "four_layer_intra_leg_short_label",
     "ls_low", "head_low", "rs_low", "ls_high", "head_high", "rs_high",
+    "reclaim_line", "five_wave_note", "wave_status_line", "five_wave_label",
+    "volume_ratio_brief", "neck_price", "H_high",
 )
 MAX_SPEC_BYTES = 6000  # 单条精简 spec 上限（契约测试校验）
 TF_LABEL = {"15m": "15m", "1h": "1小时", "4h": "4小时"}
@@ -268,7 +270,179 @@ def resolve_indices(spec: dict, df: pd.DataFrame) -> dict:
     for k, v in (spec.get("display") or {}).items():
         if not k.startswith("_"):
             row.setdefault(k, v)
+    hydrate_chart_display(row, df, side=spec.get("side") or side_of(row))
     return row
+
+
+def _finite_num(v):
+    try:
+        if v is None or isinstance(v, bool):
+            return None
+        x = float(v)
+        return x if math.isfinite(x) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def chart_score_line(row: dict | None) -> str:
+    """Main-chart score line. Missing blocks use em-dash; never a legacy /40 total."""
+    try:
+        import symmetry_select_and_score100 as S100
+        return S100.notification_score_line(row or {}, prefix=False)
+    except Exception:  # noqa: BLE001
+        return "形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
+
+
+def volume_ratio_brief(row: dict | None) -> str:
+    row = row if isinstance(row, dict) else {}
+    stored = row.get("volume_ratio_brief")
+    if isinstance(stored, str) and stored.strip() and "—" not in stored and "未核到" not in stored:
+        text = stored.strip()
+        return text if text.startswith("量能几比几") else f"量能几比几 {text}"
+    adv = row.get("volume_advance") or row.get("volume_advance_sets")
+    if isinstance(adv, dict):
+        comps = adv.get("comparisons")
+        if not isinstance(comps, dict):
+            try:
+                import volume_score_annotate as VSA
+                comps = VSA.five_comparisons(adv)
+            except Exception:  # noqa: BLE001
+                comps = None
+        if isinstance(comps, dict):
+            bits = []
+            for key in ("row1", "row2"):
+                item = comps.get(key)
+                if isinstance(item, dict) and item.get("text"):
+                    bits.append(str(item["text"]))
+                elif isinstance(item, str) and item.strip():
+                    bits.append(item.strip())
+            if bits:
+                return "量能几比几 " + "；".join(bits)
+    legs = row.get("intra_leg_legs") or {}
+    if isinstance(legs, dict) and legs:
+        bits = [str(v.get("text")) for v in legs.values() if isinstance(v, dict) and v.get("text")]
+        if bits:
+            return "量能几比几 " + "；".join(bits[:2])
+    return "量能几比几 未核到"
+
+
+def wave_annotate_text(row: dict | None) -> str:
+    row = row if isinstance(row, dict) else {}
+    for k in ("wave_status_line", "five_wave_note", "five_wave_label", "wave_note"):
+        v = row.get(k)
+        if isinstance(v, str) and v.strip():
+            text = v.strip()
+            return text if text.startswith("五浪") else f"五浪 {text}"
+    wc = row.get("wave_case")
+    if not wc:
+        gate = row.get("notify_structure_gate") if isinstance(row.get("notify_structure_gate"), dict) else {}
+        wc = gate.get("wave_case")
+    if wc:
+        return f"五浪 {wc}"
+    return "五浪 未判定"
+
+
+def hydrate_chart_display(row: dict, df=None, *, side: str | None = None) -> dict:
+    """Fill display-only chart fields from ticket values or re-fetched klines.
+
+    Never changes recognition, gates, stops, or sizing.
+    """
+    if not isinstance(row, dict):
+        return row
+    side = side or side_of(row)
+    try:
+        hh = int(row["H"]) if row.get("H") is not None else None
+    except (TypeError, ValueError):
+        hh = None
+    if df is not None and hh is not None and 0 <= hh < len(df):
+        try:
+            if side == "long":
+                if row.get("head_low") is None:
+                    row["head_low"] = float(df["low"].iloc[hh])
+            elif row.get("head_high") is None and row.get("H_high") is None:
+                row["head_high"] = float(df["high"].iloc[hh])
+        except Exception:  # noqa: BLE001
+            pass
+    if row.get("neck_standard_angle_deg") is None:
+        try:
+            if side == "long":
+                import ihs_notify_gate as IG
+                head_low = row.get("head_low")
+                if head_low is None and df is not None and hh is not None:
+                    head_low = float(df["low"].iloc[hh])
+                ang = IG.rounded_standard_neck_angle_deg_ihs(
+                    row.get("lt"), row.get("y1"), row.get("rt"), row.get("y2"), head_low,
+                )
+            else:
+                import neck_slope_priority as NSP
+                ang = NSP.rounded_standard_angle_from_row(row, df=df)
+            if ang is not None:
+                row["neck_standard_angle_deg"] = ang
+        except Exception:  # noqa: BLE001
+            pass
+    if row.get("rr") is None and row.get("rr_est") is None:
+        entry = _finite_num(
+            row.get("official_entry") if row.get("official_entry") is not None
+            else (row.get("entry") if row.get("entry") is not None else row.get("suggest_entry"))
+        )
+        stop = _finite_num(row.get("stop") if row.get("stop") is not None else row.get("official_stop"))
+        tp1 = _finite_num(row.get("target_1h") if row.get("target_1h") is not None else row.get("tp1"))
+        if entry is not None and stop is not None and tp1 is not None:
+            if side == "long":
+                risk, rew = entry - stop, tp1 - entry
+            else:
+                risk, rew = stop - entry, entry - tp1
+            if risk > 0 and rew == rew:
+                row["chart_display_rr"] = rew / risk
+            elif abs(entry - stop) > 0:
+                row["chart_display_rr"] = abs(tp1 - entry) / abs(entry - stop)
+    try:
+        lt, rt = int(row["lt"]), int(row["rt"])
+        y1, y2 = float(row["y1"]), float(row["y2"])
+        x = (len(df) - 1) if df is not None else rt
+        if rt != lt:
+            neck_px = y1 + (y2 - y1) * (float(x) - lt) / float(rt - lt)
+            row.setdefault("neck_price", float(neck_px))
+    except Exception:  # noqa: BLE001
+        pass
+    if not row.get("wave_case"):
+        gate = row.get("notify_structure_gate") if isinstance(row.get("notify_structure_gate"), dict) else {}
+        if gate.get("wave_case"):
+            row["wave_case"] = gate.get("wave_case")
+    if df is not None and "volume" in getattr(df, "columns", ()) and not isinstance(row.get("volume_advance"), dict):
+        try:
+            import volume_score_annotate as VSA
+            adv = VSA.preferred_adv(VSA.volumes_for_row(df, row))
+            if adv:
+                row["volume_advance"] = adv
+        except Exception:  # noqa: BLE001
+            pass
+    brief = volume_ratio_brief(row)
+    if brief and "未核到" not in brief:
+        row["volume_ratio_brief"] = brief
+    return row
+
+
+def annotate_macd_pivot(ax, i, val, lab, *, gid=None):
+    """Place MACD H/RS/LS labels off the histogram bars and the zero axis."""
+    positive = float(val) >= 0
+    yoff = 11 if positive else -13
+    va = "bottom" if positive else "top"
+    an = ax.annotate(
+        f"{lab} {float(val):.3g}",
+        (i, val),
+        xytext=(0, yoff),
+        textcoords="offset points",
+        ha="center",
+        va=va,
+        fontsize=7,
+        color="k",
+        zorder=7,
+        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.88),
+    )
+    if gid:
+        an.set_gid(gid)
+    return an
 
 
 def spec_from_touch(ev: dict, entry: dict) -> dict | None:

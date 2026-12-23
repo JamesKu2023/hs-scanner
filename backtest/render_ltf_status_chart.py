@@ -105,6 +105,34 @@ def _neck_price_at(meta: dict, t_ms: int) -> float | None:
         return None
 
 
+def _separate_ltf_right_labels(ax) -> None:
+    """Keep 站回线 and 颈线 right-edge labels from sitting on top of each other."""
+    neck = reclaim = None
+    for t in list(ax.texts) + list(getattr(ax, "artists", []) or []):
+        gid = t.get_gid() or ""
+        if gid == "ltf_neck_label":
+            neck = t
+        elif gid == "ltf_reclaim_label":
+            reclaim = t
+    if neck is None or reclaim is None:
+        return
+    fig = ax.figure
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    nb = neck.get_window_extent(rend)
+    rb = reclaim.get_window_extent(rend)
+    if not nb.overlaps(rb):
+        return
+    # Keep neck fixed; nudge reclaim vertically away from the neck label.
+    shift = (nb.y1 - rb.y0) + 4.0 if rb.y0 <= nb.y0 else -((rb.y1 - nb.y0) + 4.0)
+    if hasattr(reclaim, "xyann"):
+        x, y = reclaim.xyann
+        reclaim.xyann = (x, y + shift)
+    else:
+        x, y = reclaim.get_position()
+        reclaim.set_position((x, y))
+
+
 def plot_ltf_status_chart(df_ltf: pd.DataFrame, meta: dict, out_path: Path) -> Path:
     """Draw the LTF real-time counter-attack status chart and save PNG to out_path."""
     out_path = Path(out_path)
@@ -388,6 +416,11 @@ def plot_ltf_status_chart(df_ltf: pd.DataFrame, meta: dict, out_path: Path) -> P
             )
             CCT.expand_xlim_right(ax_p, extra=1.2)
             CCT.expand_ylim_for_time_labels(ax_p, side=("long" if is_long else "short"), extra=0.06)
+    except Exception:
+        pass
+
+    try:
+        _separate_ltf_right_labels(ax_p)
     except Exception:
         pass
 
