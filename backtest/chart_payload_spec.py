@@ -288,7 +288,9 @@ def chart_score_line(row: dict | None) -> str:
     """Main-chart score line. Missing blocks use em-dash; never a legacy /40 total."""
     try:
         import symmetry_select_and_score100 as S100
-        return S100.notification_score_line(row or {}, prefix=False)
+        view = dict(row or {})
+        S100.apply_recovered_scores(view)
+        return S100.notification_score_line(view, prefix=False)
     except Exception:  # noqa: BLE001
         return "形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
 
@@ -420,6 +422,78 @@ def hydrate_chart_display(row: dict, df=None, *, side: str | None = None) -> dic
     brief = volume_ratio_brief(row)
     if brief and "未核到" not in brief:
         row["volume_ratio_brief"] = brief
+    ensure_chart_score100(row, df, side=side)
+    return row
+
+
+def _score_components_missing(row: dict) -> bool:
+    return any(row.get(k) is None for k in (
+        "score100_pattern", "score100_volume", "score100_rsi", "score100_macd",
+    ))
+
+
+def ensure_chart_score100(row: dict, df=None, *, side: str | None = None) -> dict:
+    """Fill missing score100 blocks for chart display only. Never culls or changes gates."""
+    if not isinstance(row, dict):
+        return row
+    try:
+        import symmetry_select_and_score100 as S100
+        S100.apply_recovered_scores(row)
+    except Exception:  # noqa: BLE001
+        S100 = None
+    if not _score_components_missing(row):
+        if not row.get("score100_summary_line") and S100 is not None:
+            row["score100_summary_line"] = S100.format_separated_score_line(row=row)
+        return row
+    if df is None or S100 is None:
+        return row
+    if any(row.get(k) is None for k in ("L", "H", "R", "lt", "rt", "y1", "y2")):
+        return row
+    side = side or side_of(row)
+    try:
+        L, H, R = int(row["L"]), int(row["H"]), int(row["R"])
+        lt, rt = int(row["lt"]), int(row["rt"])
+        y1, y2 = float(row["y1"]), float(row["y2"])
+        if min(L, H, R, lt, rt) < 0 or max(L, H, R, lt, rt) >= len(df):
+            return row
+        if side == "long":
+            ls_px = float(df["low"].iloc[L])
+            head_px = float(df["low"].iloc[H])
+            rs_px = float(df["low"].iloc[R])
+            hgt = max(y1, y2) - head_px
+            ls_prot, rs_prot = y1 - ls_px, y2 - rs_px
+        else:
+            ls_px = float(df["high"].iloc[L])
+            head_px = float(df["high"].iloc[H])
+            rs_px = float(df["high"].iloc[R])
+            hgt = head_px - min(y1, y2)
+            ls_prot, rs_prot = ls_px - y1, rs_px - y2
+        pref = {
+            "L": L, "H": H, "R": R, "y1": y1, "y2": y2,
+            "peak_ratio": S100.peak_ratio(L, H, R),
+            "peak_left_bars": H - L, "peak_right_bars": R - H,
+        }
+        pref.update(S100.vertical_metrics(
+            ls_px, rs_px, head_px, hgt, side=side,
+            ls_protrusion=ls_prot, rs_protrusion=rs_prot, y2=y2,
+        ))
+        adv = row.get("volume_advance") if isinstance(row.get("volume_advance"), dict) else {}
+        p0 = row.get("p0") if row.get("p0") is not None else adv.get("p0")
+        break_i = row.get("break_i") if row.get("break_i") is not None else adv.get("break_i")
+        pref.update(S100.chart_time_span(p0, lt, rt, break_i))
+        work = dict(row)
+        work.setdefault("side", side)
+        scored = S100.score_100(work, pref, df=df, side=side, passed=True)
+        for key in (
+            "score100_pattern", "score100_volume", "score100_rsi", "score100_macd",
+            "score100_summary_line", "score100_total",
+        ):
+            if row.get(key) is None and scored.get(key) is not None:
+                row[key] = scored[key]
+        if not row.get("score100_summary_line"):
+            row["score100_summary_line"] = S100.format_separated_score_line(row=row)
+    except Exception:  # noqa: BLE001
+        return row
     return row
 
 

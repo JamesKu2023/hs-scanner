@@ -408,6 +408,131 @@ def test_ltf_reclaim_and_neck_labels_do_not_overlap(tmp_path, monkeypatch):
             assert not bbs[i].overlaps(bbs[j])
 
 
+def test_missing_score100_is_recomputed_from_klines_on_redraw(tmp_path, monkeypatch):
+    df = _hs_frame()
+    row = _short_row(df)
+    for key in ("score100_pattern", "score100_volume", "score100_rsi", "score100_macd", "score100_summary_line"):
+        row.pop(key, None)
+    spec = CPS.build_compact_spec(df, row, "15m", side="short")
+    spec["display"] = {
+        "exchange": "binance", "symbol": "TESTUSDT", "side": "short", "pattern": "hs",
+        "official_entry": 99.5, "entry": 99.5, "stop": 104.0, "target_1h": 98.0,
+    }
+    monkeypatch.setattr(RFP, "fetch_frame", lambda sig, sp: df.copy())
+    captured = _capture_savefig(monkeypatch)
+    RFP.render_one({
+        "signal_id": "binance|TESTUSDT|15m|score-fill",
+        "exchange": "binance", "symbol": "TESTUSDT", "timeframe": "15m",
+        "side": "short", "chart_spec": spec,
+    }, tmp_path)
+    blob = _blob(captured["texts"])
+    assert "形态 —/100" not in blob, blob
+    assert SCORE_RE.search(blob), blob
+    assert re.search(r"形态\s+\d+(?:\.\d+)?/100", blob), blob
+    assert re.search(r"量能\s+\d+(?:\.\d+)?/100", blob), blob
+    assert re.search(r"RSI\s+\d+(?:\.\d+)?/50", blob), blob
+    assert re.search(r"MACD\s+\d+(?:\.\d+)?/50", blob), blob
+
+    df_l = _ihs_frame()
+    long_row = _long_row(df_l)
+    for key in ("score100_pattern", "score100_volume", "score100_rsi", "score100_macd", "score100_summary_line"):
+        long_row.pop(key, None)
+    IHS.plot_ihs_long(df_l, long_row, tmp_path / "long_score_fill.png", tf_label="15m")
+    blob_l = _blob(captured["texts"])
+    assert "形态 —/100" not in blob_l, blob_l
+    assert re.search(r"形态\s+\d+(?:\.\d+)?/100", blob_l), blob_l
+
+
+def test_ihs_last_bar_label_avoids_tp1(tmp_path, monkeypatch):
+    df = _ihs_frame()
+    row = _long_row(df)
+    # Force TP1 close to the last-bar high so the right-edge labels compete.
+    row["target_1h"] = float(df["high"].iloc[-1])
+    captured = _capture_savefig(monkeypatch)
+    IHS.plot_ihs_long(df, row, tmp_path / "ihs_tp1.png", tf_label="15m")
+    fig = captured["fig"]
+    ax = fig.axes[0]
+    last = next(t for t in ax.texts if t.get_gid() == "ihs_last_bar_cst")
+    tp1 = next(t for t in ax.texts if t.get_gid() == "ihs_tp1")
+    if not hasattr(fig.canvas, "get_renderer"):
+        FigureCanvasAgg(fig)
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    assert not last.get_window_extent(rend).overlaps(tp1.get_window_extent(rend))
+
+
+def test_ratio_rows_and_titles_do_not_collide(tmp_path, monkeypatch):
+    df_s = _hs_frame()
+    captured = _capture_savefig(monkeypatch)
+    SC.plot_setup(df_s, _short_row(df_s), tmp_path / "short_ratio.png", tf_label="4小时")
+    fig = captured["fig"]
+    ax_price, ax_vol, ax_ratio = fig.axes[0], fig.axes[1], fig.axes[2]
+    if not hasattr(fig.canvas, "get_renderer"):
+        FigureCanvasAgg(fig)
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    note = next(t for t in ax_price.texts if t.get_gid() == "hs_time_span")
+    assert note.get_window_extent(rend).y0 >= ax_price.get_window_extent(rend).y0 - 1.0
+    title = next(t for t in ax_ratio.texts if "量能几比几（只标注" in str(t.get_text() or ""))
+    assert title.get_window_extent(rend).y1 <= ax_vol.get_window_extent(rend).y0 + 2.0
+    rows = [t for t in ax_ratio.texts if str(t.get_gid() or "").startswith("hs_ratio_row:") and str(t.get_gid())[-1].isdigit()]
+    bbs = [t.get_window_extent(rend) for t in rows]
+    for i in range(len(bbs)):
+        for j in range(i + 1, len(bbs)):
+            assert not bbs[i].overlaps(bbs[j]), (rows[i].get_text(), rows[j].get_text())
+
+    df_l = _ihs_frame()
+    IHS.plot_ihs_long(df_l, _long_row(df_l), tmp_path / "long_ratio.png", tf_label="15m")
+    fig_l = captured["fig"]
+    ax_ratio_l = fig_l.axes[2]
+    if not hasattr(fig_l.canvas, "get_renderer"):
+        FigureCanvasAgg(fig_l)
+    fig_l.canvas.draw()
+    rend_l = fig_l.canvas.get_renderer()
+    rows_l = [t for t in ax_ratio_l.texts if str(t.get_gid() or "").startswith("hs_ratio_row:") and str(t.get_gid())[-1].isdigit()]
+    bbs_l = [t.get_window_extent(rend_l) for t in rows_l]
+    for i in range(len(bbs_l)):
+        for j in range(i + 1, len(bbs_l)):
+            assert not bbs_l[i].overlaps(bbs_l[j]), (rows_l[i].get_text(), rows_l[j].get_text())
+
+
+def test_ltf_last_two_xticks_do_not_overlap(tmp_path, monkeypatch):
+    start = int(pd.Timestamp("2026-12-23 15:35", tz="UTC").timestamp() * 1000)
+    rows = []
+    for i in range(48):
+        t = start + i * 300_000
+        px = 0.2880
+        rows.append({
+            "open_time": t, "open": px - 0.0002, "high": px + 0.0004,
+            "low": px - 0.0004, "close": px + 0.0001, "volume": 10000.0,
+        })
+    df = pd.DataFrame(rows)
+    last_ms = int(df["open_time"].iloc[-1])
+    meta = {
+        "exchange": "binance", "symbol": "TRUMPUSDT", "htf_tf": "15m", "ltf_tf": "5m", "side": "long",
+        "t1": start, "t2": start + 6 * 900_000,
+        "y1": 0.2880, "y2": 0.2880, "tb": start,
+        "entry": 0.2880, "stop": 0.2700, "rs": 0.2750, "reclaim_line": 0.2879,
+        "trigger_bar_ms": last_ms, "vol_ratio": 1.8,
+    }
+    captured = _capture_savefig(monkeypatch)
+    LTF.plot_ltf_status_chart(df, meta, tmp_path / "ltf_ticks.png")
+    fig = captured["fig"]
+    ax_m = fig.axes[-1]
+    if not hasattr(fig.canvas, "get_renderer"):
+        FigureCanvasAgg(fig)
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    labels = [lab for lab in ax_m.get_xticklabels() if lab.get_visible() and str(lab.get_text()).strip()]
+    assert labels
+    bbs = [lab.get_window_extent(rend) for lab in labels]
+    for i in range(len(bbs)):
+        for j in range(i + 1, len(bbs)):
+            assert not bbs[i].overlaps(bbs[j]), (labels[i].get_text(), labels[j].get_text())
+    last_txt = labels[-1].get_text()
+    assert last_txt  # latest bar time stays visible
+
+
 def test_frozen_gates_untouched():
     import same_hr_ls as SHLS
     import neck_slope_priority as NSP

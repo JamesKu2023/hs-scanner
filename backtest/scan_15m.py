@@ -1285,13 +1285,14 @@ def _draw_ratio_rows(ax_ratio, adv, conf):
             VSA.UNFINISHED_REBOUND: "#6c757d",
             VSA.MISSING: "#6c757d",
         }
-        ax_ratio.text(
-            0.0, 1.02, "量能几比几（只标注，不是通知门，未验证）",
+        title = ax_ratio.text(
+            0.0, 0.97, "量能几比几（只标注，不是通知门，未验证）",
             transform=ax_ratio.transAxes, fontproperties=FONT, fontsize=7.5,
-            color="#555", ha="left", va="bottom",
+            color="#555", ha="left", va="top",
         )
+        title.set_gid("hs_ratio_title")
         for i, r in enumerate(rows):
-            y = 0.88 - i * 0.155
+            y = 0.78 - i * 0.145
             col = colors.get(r.get("verdict"), "#222")
             txt = ax_ratio.text(
                 0.0, y, r["text"], transform=ax_ratio.transAxes,
@@ -1306,6 +1307,7 @@ def _draw_ratio_rows(ax_ratio, adv, conf):
             )
             ct.set_gid("hs_vol_contrast_3bar")
         ax_ratio.texts[0].set_gid("hs_ratio_rows")
+        title.set_gid("hs_ratio_title")
         # Dedicated gid for tests looking up the volume-panel evaluation text.
         ev = ax_ratio.text(
             0.0, -0.02, comps["text"], transform=ax_ratio.transAxes,
@@ -2229,7 +2231,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
 
     fig, (ax, ax_vol, ax_ratio, ax_rsi, ax_mh) = plt.subplots(
         5, 1, figsize=(13.2, 11.4), dpi=120, sharex=True,
-        gridspec_kw={"height_ratios": [3.55, 1.00, 0.62, 0.92, 0.98], "hspace": 0.05},
+        gridspec_kw={"height_ratios": [3.45, 0.98, 0.92, 0.92, 0.98], "hspace": 0.10},
     )
     # Bollinger and Fibonacci are off the main decision chart by default.
     wick_segs = []
@@ -2395,9 +2397,9 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     ymin = min(float(np.nanmin(l[idx])), float(row["target_1h"] or np.nanmin(l[idx])))
     ymax = float(np.nanmax(h[idx]))
     rng = max(ymax - ymin, 1e-9)
-    band = 0.13 * rng
+    band = 0.22 * rng
     tick = 0.018 * rng
-    y_brace = ymin - 0.62 * band
+    y_brace = ymin - 0.42 * band
     ax.set_ylim(ymin - band, ymax + 0.26 * rng)
     span_l, span_h, span_r = span.get("span_left"), span.get("span_head"), span.get("span_right")
     x0 = span.get("p0") if span.get("p0") is not None else (adv or {}).get("p0") or L
@@ -2409,9 +2411,9 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
         _time_brace(ax, int(x_lt), int(x_rt), y_brace, tick, f"头  {span_h if span_h is not None else '—'}根", "#c9a227")
         _time_brace(ax, int(x_rt), int(x_brk), y_brace, tick, f"右  {span_r if span_r is not None else '—'}根", "#e76f51")
         note = ax.text(
-            (int(x0) + int(x_brk)) / 2, y_brace - 2.15 * tick,
+            (int(x0) + int(x_brk)) / 2, y_brace - 1.35 * tick,
             f"时间跨度  {span.get('ratio', '—')}    {span.get('note', '越对称越好')}",
-            ha="center", va="top", color="#444", fontproperties=FONT, fontsize=8.0, zorder=9, clip_on=False,
+            ha="center", va="top", color="#444", fontproperties=FONT, fontsize=8.0, zorder=9, clip_on=True,
         )
         note.set_gid("hs_time_span")
 
@@ -2453,7 +2455,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     labels = [to_shanghai(times.iloc[i])[5:] for i in ticks]  # MM-DD HH:MM
     ax_mh.set_xticks(ticks)
     ax_mh.set_xticklabels(labels, rotation=20, ha="right")
-    fig.subplots_adjust(left=0.07, right=0.90, top=0.94, bottom=0.06, hspace=0.08)
+    fig.subplots_adjust(left=0.07, right=0.90, top=0.94, bottom=0.06, hspace=0.12)
     # 2026-12-08 四层打分上图 + 段内红绿（只标注；row 无 four_layer_* 字段时不画，图形与原先一致）
     try:
         import four_layer_chart_overlay as FLCH

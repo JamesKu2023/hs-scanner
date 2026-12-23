@@ -372,6 +372,9 @@ def plot_ltf_status_chart(df_ltf: pd.DataFrame, meta: dict, out_path: Path) -> P
     ticks = list(range(0, n, tick_step))
     if (n - 1) not in ticks:
         ticks.append(n - 1)
+    # Keep the latest bar time; drop the previous tick when the two labels would collide.
+    if len(ticks) >= 2 and (ticks[-1] - ticks[-2]) < max(2, tick_step):
+        ticks.pop(-2)
     labels = [datetime.fromtimestamp(int(ot_w[i]) / 1000, TZ8).strftime("%m-%d %H:%M") for i in ticks]
     ax_m.set_xticks(ticks)
     ax_m.set_xticklabels(labels, fontsize=8.0, fontproperties=FONT)

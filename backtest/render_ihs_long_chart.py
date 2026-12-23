@@ -334,9 +334,9 @@ def _draw_ratio_panel_ihs(ax_ratio, row: dict) -> None:
     for sp in ax_ratio.spines.values():
         sp.set_visible(False)
     title = ax_ratio.text(
-        0.0, 1.02, "量能几比几（只标注，不是通知门，未验证）",
+        0.0, 0.97, "量能几比几（只标注，不是通知门，未验证）",
         transform=ax_ratio.transAxes, fontproperties=FONT, fontsize=7.5,
-        color="#555", ha="left", va="bottom", clip_on=False,
+        color="#555", ha="left", va="top", clip_on=False,
     )
     title.set_gid("ihs_ratio_title")
     lines = _ratio_lines_ihs(row)
@@ -354,8 +354,8 @@ def _draw_ratio_panel_ihs(ax_ratio, row: dict) -> None:
                              fontproperties=FONT, fontsize=8, color="#555", va="center")
         miss.set_gid("hs_ratio_rows")
         return
-    # 预留底部给分数板叠加的第 6 行短标签
-    top, step = 0.88, 0.145
+    # Keep rows readable: title sits inside the pane, lines stay off the edges.
+    top, step = 0.78, 0.145
     for i, ln in enumerate(lines):
         txt = ax_ratio.text(
             0.0, top - i * step, ln, transform=ax_ratio.transAxes,
@@ -363,6 +363,42 @@ def _draw_ratio_panel_ihs(ax_ratio, row: dict) -> None:
             clip_on=False,
         )
         txt.set_gid(f"hs_ratio_row:{i+1}")
+
+
+def _separate_last_bar_price_labels(ax) -> None:
+    """Nudge the last-bar CST label when it collides with TP1 / entry / stop / reclaim."""
+    last = None
+    others = []
+    for t in list(ax.texts):
+        gid = t.get_gid() or ""
+        text = t.get_text() or ""
+        if gid == "ihs_last_bar_cst":
+            last = t
+        elif gid in {"ihs_tp1", "ihs_entry", "ihs_stop", "ihs_reclaim"} or text.startswith("颈线"):
+            others.append(t)
+    if last is None or not others:
+        return
+    fig = ax.figure
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    lb = last.get_window_extent(rend)
+    hits = [o for o in others if lb.overlaps(o.get_window_extent(rend))]
+    if not hits:
+        return
+    x, y = last.xyann if hasattr(last, "xyann") else (0, 14)
+    for dx, dy in (
+        (0, 16), (0, 24), (0, 32), (0, -16), (0, -24),
+        (-18, 14), (-28, 14), (-18, 24), (-28, 22), (-36, 18),
+        (-18, -16), (-28, -20),
+    ):
+        last.xyann = (x + dx, y + dy)
+        fig.canvas.draw()
+        rend = fig.canvas.get_renderer()
+        lb2 = last.get_window_extent(rend)
+        if not any(lb2.overlaps(o.get_window_extent(rend)) for o in others):
+            return
+    # Last resort: keep the left/up shift so the latest-bar stamp stays readable.
+    last.xyann = (x - 28, y + 22)
 
 
 def _separate_neck_entry_labels(ax) -> None:
@@ -542,7 +578,7 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
 
     fig, (ax, ax_vol, ax_ratio, ax_rsi, ax_mh) = plt.subplots(
         5, 1, figsize=(13.2, 11.4), dpi=120, sharex=True,
-        gridspec_kw={"height_ratios": [3.55, 1.00, 0.62, 0.92, 0.98], "hspace": 0.05},
+        gridspec_kw={"height_ratios": [3.45, 0.98, 0.92, 0.92, 0.98], "hspace": 0.10},
     )
     wick_segs = []
     bodies = []
@@ -739,6 +775,10 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
             _separate_neck_entry_labels(ax)
         except Exception as e:
             print(f"  neck/entry label split skipped: {type(e).__name__} {e}", flush=True)
+        try:
+            _separate_last_bar_price_labels(ax)
+        except Exception as e:
+            print(f"  last-bar/price label split skipped: {type(e).__name__} {e}", flush=True)
         return _prev_save(*a, **k)
     fig.savefig = _savefig_then_move
     try:
@@ -749,6 +789,10 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
         _separate_neck_entry_labels(ax)
     except Exception as e:
         print(f"  neck/entry label split skipped: {type(e).__name__} {e}", flush=True)
+    try:
+        _separate_last_bar_price_labels(ax)
+    except Exception as e:
+        print(f"  last-bar/price label split skipped: {type(e).__name__} {e}", flush=True)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, bbox_inches="tight", facecolor="white")
