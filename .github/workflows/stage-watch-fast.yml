@@ -109,3 +109,21 @@ jobs:
             --idle-interval-sec 300 \
             --git-sync \
             --branch "${GITHUB_REF_NAME}"
+
+      # workflow_run does not fire for GITHUB_TOKEN-triggered self-chain runs.
+      # workflow_dispatch with this job's GITHUB_TOKEN does create a new run.
+      # Best-effort only: a failed dispatch must never fail hs-stage-watch-fast.
+      - name: Dispatch review-hub-sync (best-effort)
+        if: ${{ !cancelled() && github.ref_name == 'main' && steps.chain.outputs.scan != '0' }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          curl -sS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2026-03-10" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/review-hub-sync.yml/dispatches" \
+            -d '{"ref":"main"}' \
+            || true
