@@ -335,11 +335,19 @@ def attach_cull_and_score100(row: dict, df=None, *, df_htf=None, htf_ts=None,
     pref_for_gate = row.get("sym_metrics")
     S100.apply_notify_gates_after_cull(row, pref_for_gate, side=side, df=df)
 
+    try:
+        S100.sanitize_score_fields(row)
+    except Exception:  # noqa: BLE001
+        pass
     if row.get("score100_summary_line"):
-        note = row.get("note") or ""
-        line = row["score100_summary_line"]
-        if line not in note:
+        note = S100.strip_legacy_score_text(row.get("note") or "")
+        line = S100.public_score_line(row, prefix=True) or row["score100_summary_line"]
+        if line not in note and "100分评分" not in note:
             row["note"] = (note + "\n" + line).strip() if note else line
+        else:
+            row["note"] = note
+        if row.get("notify_body"):
+            row["notify_body"] = S100.strip_legacy_score_text(row.get("notify_body") or "")
     if row.get("pattern_cull") and row.get("sym_preferred_L_time"):
         tag = f"对称优选左肩 {row.get('sym_preferred_L_time')} → {S100.STATUS_CULL}"
         note = row.get("note") or ""

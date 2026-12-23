@@ -767,6 +767,16 @@ def apply_notify_presentation(sig: dict, delivery_delay: str | None = None) -> d
         idx_m = min(prev_body.find(m) for m in _sizing_marks if m in prev_body)
         sizing_block = prev_body[idx_m:].strip()
     out["notify_body"] = out.get("note") or prev_body or ""
+    try:
+        import symmetry_select_and_score100 as _S100
+        for _f in ("notify_body", "notify_line", "text", "note"):
+            if isinstance(out.get(_f), str) and out.get(_f):
+                out[_f] = _S100.strip_legacy_score_text(out[_f])
+        _pub = _S100.public_score_line(out, prefix=True)
+        if _pub:
+            _score_keep = _pub
+    except Exception:  # noqa: BLE001
+        pass
     if _score_keep:
         _score_txt = _score_keep if str(_score_keep).startswith("100分评分") else ("100分评分：" + str(_score_keep))
         for _f in ("notify_body", "notify_line", "text"):

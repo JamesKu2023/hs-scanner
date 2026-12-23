@@ -180,7 +180,7 @@ def volume_layer(row: dict, intra: dict | None) -> dict:
 
 
 def _fmt(x) -> str:
-    """One decimal always (spec example 「形态 7.0 · 量能 6.5 …｜22/40」)."""
+    """One decimal helper retained for internal 0–10 layer math only."""
     if x is None:
         return "—"
     return f"{float(x):.1f}"
@@ -193,20 +193,21 @@ def _fmt_total(x) -> str:
     return str(int(v)) if v == int(v) else f"{v:.1f}"
 
 
-def summary_line(pattern, volume, rsi, macd) -> str:
-    """图上固定一行：形态 7.0 · 量能 6.5 · RSI 6.0 · MACD 4.0｜22/40"""
-    dims = [pattern, volume, rsi, macd]
-    finished = [d for d in dims if d is not None]
-    toks = []
-    for lab, d in zip(("形态", "量能", "RSI", "MACD"), dims):
-        toks.append(f"{lab} {_fmt(d)}" if d is not None else f"{lab} 未评完")
-    if finished:
-        total = sum(finished)
-        denom = 10 * len(finished)
-        tail = f"{_fmt_total(total)}/{denom}"
-    else:
-        tail = "—/—"
-    return " · ".join(toks) + "｜" + tail
+def summary_line(pattern, volume, rsi, macd, row=None) -> str:
+    """Display line is score100 only: 形态 X/100 · 量能 Y/100 · RSI Z/50 · MACD W/50.
+
+    The 0–10 /40 arguments are ignored for user-facing text. If score100 is not
+    on the row yet, return empty rather than a legacy /40 line.
+    """
+    try:
+        import symmetry_select_and_score100 as S100
+        if isinstance(row, dict):
+            line = S100.public_score_line(row, prefix=False)
+            if line:
+                return line
+        return ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def compute_four_layer(row: dict, df=None, df_htf=None, htf_ts=None, htf_bar_delta=None,
@@ -225,10 +226,12 @@ def compute_four_layer(row: dict, df=None, df_htf=None, htf_ts=None, htf_bar_del
     finished = [x for x in (p, v, r_, m) if x is not None]
     total = sum(finished) if finished else None
     denom = 10 * len(finished) if finished else None
-    line = summary_line(p, v, r_, m)
+    line = summary_line(p, v, r_, m, row=row)
     imps = list((intra or {}).get("intra_leg_impressions") or [])
     short = IL.intra_leg_short_label(intra) if intra is not None else "段内 未核到"
-    notify = line + ("｜" + "；".join(i.replace("段内红绿：", "段内红绿：") for i in imps) if imps else "")
+    notify = line
+    if line and imps:
+        notify = line + "｜" + "；".join(imps)
     out = {
         "four_layer_pattern": p,
         "four_layer_volume": v,
@@ -313,8 +316,14 @@ _FOUR_DIM_PREFIX = NSAS.SCORE_PREFIX
 
 
 def notify_line_text(row: dict) -> str:
-    line = row.get("four_layer_notify_line") or ""
-    return f"{NOTIFY_LINE_PREFIX}{line}（只标注，未验证）" if line else ""
+    try:
+        import symmetry_select_and_score100 as S100
+        line = S100.public_score_line(row, prefix=True)
+        if line:
+            return line
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
 
 
 def insert_notify_line(text: str, line: str) -> str:
@@ -338,14 +347,25 @@ def insert_notify_line(text: str, line: str) -> str:
 
 
 def attach_notify_line(row: dict) -> dict:
-    """Add the four-layer line into note / notify_body (only if those already exist)."""
+    """Strip legacy /40 lines. Insert score100 only; never write a /40 total."""
     if not isinstance(row, dict):
         return row
+    try:
+        import symmetry_select_and_score100 as S100
+        S100.sanitize_score_fields(row)
+    except Exception:  # noqa: BLE001
+        pass
     line = notify_line_text(row)
     for key in ("note", "notify_body"):
         if row.get(key) is None:
             continue
-        if not line and (NOTIFY_LINE_PREFIX + "形态") not in row.get(key):
-            continue  # nothing to add, nothing stale to remove
-        row[key] = insert_notify_line(row.get(key) or "", line)
+        text = row.get(key) or ""
+        try:
+            import symmetry_select_and_score100 as S100
+            text = S100.strip_legacy_score_text(text)
+        except Exception:  # noqa: BLE001
+            pass
+        if line and line not in text and "100分评分" not in text and "形态 " not in text:
+            text = insert_notify_line(text, line)
+        row[key] = text
     return row

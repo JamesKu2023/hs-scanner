@@ -232,7 +232,7 @@ def compute_four_layer_ihs(row: dict, df=None, last_closed=None, *args, **kwargs
     finished = [x for x in (p, v, r_, m) if x is not None]
     total = sum(finished) if finished else None
     denom = 10 * len(finished) if finished else None
-    line = FL.summary_line(p, v, r_, m)
+    line = FL.summary_line(p, v, r_, m, row=row)
     intra = vol.get("_intra")
     imps = list((intra or {}).get("intra_leg_impressions") or [])
     short = IL.intra_leg_short_label(intra) if intra is not None else "段内 未核到"

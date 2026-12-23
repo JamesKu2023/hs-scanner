@@ -24,12 +24,11 @@ def wave_line(row: dict) -> str:
 
 
 def four_layer_line(row: dict) -> str:
-    line = row.get("four_layer_notify_line") or row.get("four_layer_summary_line") or ""
-    if not line:
+    try:
+        import symmetry_select_and_score100 as S100
+        return S100.public_score_line(row, prefix=True)
+    except Exception:  # noqa: BLE001
         return ""
-    if line.startswith("四层 "):
-        return f"{line}（只标注，未验证）" if "只标注" not in line else line
-    return f"四层 {line}（只标注，未验证）"
 
 
 def format_ihs_notify_line(s: dict) -> str:
@@ -86,8 +85,13 @@ def ensure_short_note_has_wave_and_score(note: str, row: dict) -> str:
     else:
         lines = [w] + lines
     body = "\n".join(lines).strip()
+    try:
+        import symmetry_select_and_score100 as S100
+        body = S100.strip_legacy_score_text(body)
+    except Exception:  # noqa: BLE001
+        pass
     fl = four_layer_line(row)
-    if fl and "四层 形态" not in body and "四层 " not in body:
+    if fl and "100分评分" not in body and "形态 " not in body:
         # place after 四维 if present
         out = []
         inserted = False
@@ -104,7 +108,7 @@ def ensure_short_note_has_wave_and_score(note: str, row: dict) -> str:
 
 def user_facing_ihs_block(s: dict) -> str:
     """顾问转发用的多行正文样例（含五浪与评分）。"""
-    fl = four_layer_line(s) or "四层 未评完（只标注，未验证）"
+    fl = four_layer_line(s) or "100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
     ang = s.get("neck_standard_angle_deg")
     ang_s = f"{float(ang):+.1f}°" if isinstance(ang, (int, float)) else "—"
     return "\n".join([
