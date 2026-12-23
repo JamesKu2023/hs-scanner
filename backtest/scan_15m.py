@@ -29,7 +29,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
-from matplotlib.patches import FancyArrowPatch, Rectangle
+from matplotlib.collections import LineCollection, PolyCollection
+from matplotlib.patches import FancyArrowPatch
 import numpy as np
 import pandas as pd
 import requests
@@ -1051,6 +1052,11 @@ def _draw_momentum(ax, ax_rsi, ax_mh, df15, idx, row, h):
                        color="#e76f51", lw=1.0, label="DEA")
         ax_mh.set_ylabel("MACD", fontproperties=FONT, fontsize=8)
         ax_mh.grid(True, alpha=0.2)
+        finite_hist = [float(v) for v in mhi if np.isfinite(v)]
+        if finite_hist:
+            lo_h, hi_h = min(finite_hist), max(finite_hist)
+            pad_h = max((hi_h - lo_h) * 0.22, 1e-9)
+            ax_mh.set_ylim(lo_h - pad_h, hi_h + pad_h)
         if "macd" in df15.columns or "macd_sig" in df15.columns:
             ax_mh.legend(fontsize=7, loc="upper left")
         conf = pivot_confirmation(df15, int(row["L"]), int(row["H"]), int(row["R"]))
@@ -1065,8 +1071,18 @@ def _draw_momentum(ax, ax_rsi, ax_mh, df15, idx, row, h):
                                 ha="center", fontsize=7, color="k")
             if pv["hist"] is not None:
                 ax_mh.scatter([p], [pv["hist"]], s=22, color=cols[k], zorder=5, edgecolors="k", linewidths=0.3)
-                ax_mh.annotate(f"{k} {pv['hist']:.3g}", (p, pv["hist"]), xytext=(0, 5), textcoords="offset points",
-                               ha="center", fontsize=7, color="k")
+                try:
+                    import chart_payload_spec as CPS
+                    CPS.annotate_macd_pivot(ax_mh, p, pv["hist"], k, gid=f"hs_macd_pivot:{k}")
+                except Exception:
+                    yoff = 11 if float(pv["hist"]) >= 0 else -13
+                    ax_mh.annotate(
+                        f"{k} {pv['hist']:.3g}", (p, pv["hist"]), xytext=(0, yoff),
+                        textcoords="offset points", ha="center",
+                        va=("bottom" if float(pv["hist"]) >= 0 else "top"),
+                        fontsize=7, color="k",
+                        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.88),
+                    )
         # LS->H: existing confirmation (red if head indicator < LS, else grey). Not a new formula.
         # H->RS: shallow alignment only, not a new divergence rule.
         P = conf["pivots"]
@@ -1269,13 +1285,14 @@ def _draw_ratio_rows(ax_ratio, adv, conf):
             VSA.UNFINISHED_REBOUND: "#6c757d",
             VSA.MISSING: "#6c757d",
         }
-        ax_ratio.text(
-            0.0, 1.02, "量能几比几（只标注，不是通知门，未验证）",
+        title = ax_ratio.text(
+            0.0, 0.97, "量能几比几（只标注，不是通知门，未验证）",
             transform=ax_ratio.transAxes, fontproperties=FONT, fontsize=7.5,
-            color="#555", ha="left", va="bottom",
+            color="#555", ha="left", va="top",
         )
+        title.set_gid("hs_ratio_title")
         for i, r in enumerate(rows):
-            y = 0.90 - i * 0.18
+            y = 0.78 - i * 0.145
             col = colors.get(r.get("verdict"), "#222")
             txt = ax_ratio.text(
                 0.0, y, r["text"], transform=ax_ratio.transAxes,
@@ -1290,6 +1307,7 @@ def _draw_ratio_rows(ax_ratio, adv, conf):
             )
             ct.set_gid("hs_vol_contrast_3bar")
         ax_ratio.texts[0].set_gid("hs_ratio_rows")
+        title.set_gid("hs_ratio_title")
         # Dedicated gid for tests looking up the volume-panel evaluation text.
         ev = ax_ratio.text(
             0.0, -0.02, comps["text"], transform=ax_ratio.transAxes,
@@ -1668,7 +1686,7 @@ def official_entry_rr(row: dict) -> float | None:
 
 
 def _decision_bar_text(row: dict, tf_label: str = "15m") -> str:
-    """Top-left one-line decision bar. No scoreboard, no ratio-score essay.
+    """Top-left decision bar: angle, RR, five-wave annotate, volume ratio, score100.
 
     盈亏比 prefers the official-entry RR (entry/stop/TP1), not the fixture or
     current-price scan rr. The row['rr'] field itself is not rewritten.
@@ -1685,13 +1703,33 @@ def _decision_bar_text(row: dict, tf_label: str = "15m") -> str:
         ang = f"夹角 {float(std):+.1f}°"
     rr = official_entry_rr(row)
     if rr is None:
-        rr = row.get("rr")
+        rr = row.get("rr") if row.get("rr") is not None else row.get("chart_display_rr")
     try:
         rr_s = f"盈亏比 {float(rr):.2f}" if rr is not None and np.isfinite(float(rr)) else "盈亏比 —"
     except (TypeError, ValueError):
         rr_s = "盈亏比 —"
+    try:
+        import chart_payload_spec as CPS
+        wave_s = CPS.wave_annotate_text(row)
+        vol_s = CPS.volume_ratio_brief(row)
+        score_s = CPS.chart_score_line(row)
+    except Exception:
+        wave_s = f"五浪 {row.get('wave_case') or '未判定'}"
+        vol_s = "量能几比几 未核到"
+        score_s = "形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
     name = f"{exch + ' ' if exch else ''}{sym}  {tf_label}".strip()
-    return f"{name}    {ang}    {rr_s}    纸面 · 未验证"
+    try:
+        import chart_payload_spec as CPS
+        return CPS.wrap_decision_bar(
+            f"{name}    {ang}    {rr_s}    {wave_s}    {vol_s}    纸面 · 未验证\n"
+            f"{score_s}"
+        )
+    except Exception:
+        return (
+            f"{name}    {ang}    {rr_s}    {wave_s}    纸面 · 未验证\n"
+            f"{vol_s}\n"
+            f"{score_s}"
+        )
 
 
 def _neck_right_label(row: dict) -> str:
@@ -2159,8 +2197,15 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
 
     last_closed = n - 1
     try:
+        import chart_payload_spec as CPS
+        CPS.hydrate_chart_display(row, df15, side="short")
+    except Exception as e:
+        print(f"  chart display hydrate skipped: {type(e).__name__} {e}", flush=True)
+    try:
         sets_vol = VSA.volumes_for_row(df15, row, last_closed=last_closed) if "volume" in df15.columns else []
         adv = VSA.preferred_adv(sets_vol)
+        if adv and not isinstance(row.get("volume_advance"), dict):
+            row["volume_advance"] = adv
     except Exception as e:
         print(f"  volume segments skipped: {type(e).__name__} {e}", flush=True)
         sets_vol, adv = [], None
@@ -2193,20 +2238,28 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     times = df15["dt"]
 
     fig, (ax, ax_vol, ax_ratio, ax_rsi, ax_mh) = plt.subplots(
-        5, 1, figsize=(13.2, 12.2), dpi=130, sharex=True,
-        gridspec_kw={"height_ratios": [3.45, 1.05, 1.05, 0.95, 0.95], "hspace": 0.06},
+        5, 1, figsize=(13.2, 11.4), dpi=120, sharex=True,
+        gridspec_kw={"height_ratios": [3.45, 0.98, 0.92, 0.92, 0.98], "hspace": 0.10},
     )
     # Bollinger and Fibonacci are off the main decision chart by default.
+    wick_segs = []
+    bodies = []
+    body_colors = []
     for i in idx:
         up = c[i] >= o[i]
         col = "#2a9d8f" if up else "#c1121f"
-        ax.vlines(i, l[i], h[i], color=col, lw=0.9, zorder=2)
+        wick_segs.append(((i, l[i]), (i, h[i])))
         body_lo, body_hi = min(o[i], c[i]), max(o[i], c[i])
         height = max(body_hi - body_lo, (h[i] - l[i]) * 0.002 + 1e-12)
-        ax.add_patch(Rectangle(
-            (i - 0.32, body_lo), 0.64, height,
-            facecolor=col, edgecolor=col, lw=0.4, zorder=3,
-        ))
+        bodies.append([
+            (i - 0.32, body_lo), (i + 0.32, body_lo),
+            (i + 0.32, body_lo + height), (i - 0.32, body_lo + height),
+        ])
+        body_colors.append(col)
+    ax.add_collection(LineCollection(wick_segs, colors=body_colors, linewidths=0.9, zorder=2))
+    ax.add_collection(PolyCollection(
+        bodies, facecolors=body_colors, edgecolors=body_colors, linewidths=0.4, zorder=3,
+    ))
 
     lt, y1, rt, y2 = row["lt"], row["y1"], row["rt"], row["y2"]
     small = role == "inner"
@@ -2352,10 +2405,10 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     ymin = min(float(np.nanmin(l[idx])), float(row["target_1h"] or np.nanmin(l[idx])))
     ymax = float(np.nanmax(h[idx]))
     rng = max(ymax - ymin, 1e-9)
-    band = 0.13 * rng
+    band = 0.32 * rng
     tick = 0.018 * rng
-    y_brace = ymin - 0.62 * band
-    ax.set_ylim(ymin - band, ymax + 0.26 * rng)
+    y_brace = ymin - 0.30 * band
+    ax.set_ylim(ymin - band, ymax + 0.38 * rng)
     span_l, span_h, span_r = span.get("span_left"), span.get("span_head"), span.get("span_right")
     x0 = span.get("p0") if span.get("p0") is not None else (adv or {}).get("p0") or L
     x_lt = span.get("lt") if span.get("lt") is not None else lt
@@ -2366,19 +2419,19 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
         _time_brace(ax, int(x_lt), int(x_rt), y_brace, tick, f"头  {span_h if span_h is not None else '—'}根", "#c9a227")
         _time_brace(ax, int(x_rt), int(x_brk), y_brace, tick, f"右  {span_r if span_r is not None else '—'}根", "#e76f51")
         note = ax.text(
-            (int(x0) + int(x_brk)) / 2, y_brace - 2.15 * tick,
+            (int(x0) + int(x_brk)) / 2, y_brace - 3.15 * tick,
             f"时间跨度  {span.get('ratio', '—')}    {span.get('note', '越对称越好')}",
-            ha="center", va="top", color="#444", fontproperties=FONT, fontsize=8.0, zorder=9, clip_on=False,
+            ha="center", va="top", color="#444", fontproperties=FONT, fontsize=8.0, zorder=9, clip_on=True,
         )
         note.set_gid("hs_time_span")
 
-    # Top-left one-line decision bar. No scoreboard, no ratio-score essay.
+    # Top-left decision bar: angle / RR / five-wave / volume ratio + score100 blocks.
     chip = _decision_bar_text(row, tf_label)
     tb = ax.text(
         0.01, 0.985, chip, transform=ax.transAxes, fontproperties=FONT,
-        fontsize=9.0, color="#222", va="top", ha="left",
+        fontsize=8.6, color="#222", va="top", ha="left", linespacing=1.25,
         bbox=dict(boxstyle="round,pad=0.28", facecolor="white", edgecolor="#cfcfcf", alpha=0.92, lw=0.6),
-        zorder=9,
+        zorder=9, clip_on=True,
     )
     tb.set_gid("hs_decision_bar")
 
@@ -2388,7 +2441,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     _st_show = "" if _st in {"可入场", "可入场（纸面）"} else _st
     title = f"{EXCHANGE_CN.get(row.get('exchange') or '', '')} {row.get('symbol', '')}  {tf_label}  {_st_show}  {title_extra}".strip()
     title = "  ".join(title.split())
-    ax.set_title(title, fontproperties=FONT, fontsize=13, pad=8)
+    ax.set_title(title, fontproperties=FONT, fontsize=13, pad=14)
     ax.grid(True, alpha=0.25)
     ax.set_xlim(left - 1.2, right + 12)
     try:
@@ -2410,7 +2463,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     labels = [to_shanghai(times.iloc[i])[5:] for i in ticks]  # MM-DD HH:MM
     ax_mh.set_xticks(ticks)
     ax_mh.set_xticklabels(labels, rotation=20, ha="right")
-    fig.subplots_adjust(left=0.07, right=0.90, top=0.94, bottom=0.06, hspace=0.08)
+    fig.subplots_adjust(left=0.07, right=0.96, top=0.94, bottom=0.06, hspace=0.12)
     # 2026-12-08 四层打分上图 + 段内红绿（只标注；row 无 four_layer_* 字段时不画，图形与原先一致）
     try:
         import four_layer_chart_overlay as FLCH
@@ -2436,6 +2489,13 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
             relayout_price_labels(ax, df15, row, font=FONT)
         except Exception as e:
             print(f"  price label relayout skipped: {type(e).__name__} {e}", flush=True)
+    try:
+        import chart_payload_spec as CPS
+        CPS.separate_decision_bar_from_peaks(
+            ax, "hs_decision_bar", ("hs_peak_label:",), last_gid="hs_last_bar_cst",
+        )
+    except Exception as e:
+        print(f"  decision-bar/peak split skipped: {type(e).__name__} {e}", flush=True)
     fig.savefig(out_path)
     plt.close(fig)
 

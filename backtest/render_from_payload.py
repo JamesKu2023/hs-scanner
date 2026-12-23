@@ -281,6 +281,7 @@ def render_one(sig: dict, out_dir: Path, payload_spec=None) -> Path:
         row = CPS.resolve_indices(spec, dfi)
         row.setdefault("exchange", sig.get("exchange"))
         row.setdefault("symbol", sig.get("symbol"))
+        CPS.hydrate_chart_display(row, dfi, side=("long" if _is_long(sig, spec) else "short"))
         if _is_long(sig, spec):
             from render_ihs_long_chart import plot_ihs_long
             return Path(plot_ihs_long(dfi, row, out, title_extra=spec.get("title_extra") or "",
@@ -295,6 +296,7 @@ def render_one(sig: dict, out_dir: Path, payload_spec=None) -> Path:
             raise ValueError(f"bar {k} ({ms}) not in re-fetched window")
         row[k] = pos[int(ms)]
     row["y1"], row["y2"] = float(spec["y1"]), float(spec["y2"])
+    CPS.hydrate_chart_display(row, dfi, side=("long" if _is_long(sig, spec) else "short"))
     if spec.get("other_idx_ms"):
         other = {k: pos[int(ms)] for k, ms in spec["other_idx_ms"].items() if int(ms) in pos}
         if len(other) == len(spec["other_idx_ms"]):

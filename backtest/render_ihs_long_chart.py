@@ -12,7 +12,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
-from matplotlib.patches import Rectangle
+from matplotlib.collections import LineCollection, PolyCollection
 import numpy as np
 import pandas as pd
 
@@ -184,6 +184,11 @@ def _draw_momentum_ihs(ax_rsi, ax_mh, df: pd.DataFrame, idx, row: dict) -> None:
                        color="#e76f51", lw=1.0, label="DEA")
         ax_mh.set_ylabel("MACD", fontproperties=FONT, fontsize=8)
         ax_mh.grid(True, alpha=0.2)
+        finite_hist = [float(v) for v in mhi if np.isfinite(v)]
+        if finite_hist:
+            lo_h, hi_h = min(finite_hist), max(finite_hist)
+            pad_h = max((hi_h - lo_h) * 0.22, 1e-9)
+            ax_mh.set_ylim(lo_h - pad_h, hi_h + pad_h)
         if "macd" in df.columns or "macd_sig" in df.columns:
             ax_mh.legend(fontsize=7, loc="upper left")
 
@@ -207,8 +212,18 @@ def _draw_momentum_ihs(ax_rsi, ax_mh, df: pd.DataFrame, idx, row: dict) -> None:
             if np.isfinite(mh[i]):
                 ax_mh.scatter([i], [mh[i]], s=22, color=col, zorder=5,
                               edgecolors="k", linewidths=0.3)
-                ax_mh.annotate(f"{lab} {mh[i]:.3g}", (i, mh[i]), xytext=(0, 5),
-                               textcoords="offset points", ha="center", fontsize=7, color="k")
+                try:
+                    import chart_payload_spec as CPS
+                    CPS.annotate_macd_pivot(ax_mh, i, mh[i], lab, gid=f"ihs_macd_pivot:{lab}")
+                except Exception:
+                    yoff = 11 if float(mh[i]) >= 0 else -13
+                    ax_mh.annotate(
+                        f"{lab} {mh[i]:.3g}", (i, mh[i]), xytext=(0, yoff),
+                        textcoords="offset points", ha="center",
+                        va=("bottom" if float(mh[i]) >= 0 else "top"),
+                        fontsize=7, color="k",
+                        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.88),
+                    )
 
         ax_rsi.text(
             0.01, 0.06, READONLY_INDICATOR_NOTE,
@@ -222,6 +237,13 @@ def _draw_momentum_ihs(ax_rsi, ax_mh, df: pd.DataFrame, idx, row: dict) -> None:
 
 def ihs_volume_ratio_brief(row: dict) -> str:
     """Compact 量能几比几 text for the top decision bar."""
+    try:
+        import chart_payload_spec as CPS
+        brief = CPS.volume_ratio_brief(row)
+        if brief and "未核到" not in brief:
+            return brief
+    except Exception:
+        pass
     lines = _ratio_lines_ihs(row)
     if lines:
         brief = "；".join(str(x) for x in lines[:2])
@@ -229,10 +251,16 @@ def ihs_volume_ratio_brief(row: dict) -> str:
     adv = row.get("volume_advance") or row.get("volume_advance_sets")
     if isinstance(adv, dict) and adv.get("comparisons"):
         comps = adv.get("comparisons") or {}
-        bits = [str(comps.get(k) or "") for k in ("row1", "row2") if comps.get(k)]
+        bits = []
+        for k in ("row1", "row2"):
+            item = comps.get(k)
+            if isinstance(item, dict) and item.get("text"):
+                bits.append(str(item["text"]))
+            elif item:
+                bits.append(str(item))
         if bits:
             return "量能几比几 " + "；".join(bits)
-    return "量能几比几 —"
+    return "量能几比几 未核到"
 
 
 def ihs_decision_bar_text(row: dict, tf_label: str = "15m") -> str:
@@ -245,16 +273,43 @@ def ihs_decision_bar_text(row: dict, tf_label: str = "15m") -> str:
     except (TypeError, ValueError):
         ang_s = "—"
     rr = row.get("rr") if row.get("rr") is not None else row.get("rr_est")
+    if rr is None:
+        rr = row.get("chart_display_rr")
+    if rr is None:
+        try:
+            entry = float(row.get("official_entry") or row.get("entry") or row.get("neck"))
+            stop = float(row.get("stop"))
+            tp1 = float(row.get("target_1h") if row.get("target_1h") is not None else row.get("tp1"))
+            risk = entry - stop
+            if risk > 0:
+                rr = (tp1 - entry) / risk
+            elif abs(entry - stop) > 0:
+                rr = abs(tp1 - entry) / abs(entry - stop)
+        except (TypeError, ValueError):
+            rr = None
     try:
         rr_s = f"{float(rr):.2f}" if rr is not None and np.isfinite(float(rr)) else "—"
     except (TypeError, ValueError):
         rr_s = "—"
-    wc = row.get("wave_case") or (row.get("notify_structure_gate") or {}).get("wave_case") or "—"
+    try:
+        import chart_payload_spec as CPS
+        wave_s = CPS.wave_annotate_text(row)
+        score_s = CPS.chart_score_line(row)
+    except Exception:
+        wc = row.get("wave_case") or (row.get("notify_structure_gate") or {}).get("wave_case") or "未判定"
+        wave_s = f"五浪 {wc}"
+        score_s = "形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
     name = f"{exch} {sym}  {tf_label}".strip()
-    return (
-        f"{name}    夹角 {ang_s}    盈亏比 {rr_s}    五浪 {wc}    "
-        f"{ihs_volume_ratio_brief(row)}    纸面 · 未验证"
+    raw = (
+        f"{name}    夹角 {ang_s}    盈亏比 {rr_s}    {wave_s}    "
+        f"{ihs_volume_ratio_brief(row)}    纸面 · 未验证\n"
+        f"{score_s}"
     )
+    try:
+        import chart_payload_spec as CPS
+        return CPS.wrap_decision_bar(raw)
+    except Exception:
+        return raw
 
 
 def _ratio_lines_ihs(row: dict) -> list[str]:
@@ -284,19 +339,28 @@ def _draw_ratio_panel_ihs(ax_ratio, row: dict) -> None:
     for sp in ax_ratio.spines.values():
         sp.set_visible(False)
     title = ax_ratio.text(
-        0.0, 1.02, "量能几比几（只标注，不是通知门，未验证）",
+        0.0, 0.97, "量能几比几（只标注，不是通知门，未验证）",
         transform=ax_ratio.transAxes, fontproperties=FONT, fontsize=7.5,
-        color="#555", ha="left", va="bottom", clip_on=False,
+        color="#555", ha="left", va="top", clip_on=False,
     )
     title.set_gid("ihs_ratio_title")
     lines = _ratio_lines_ihs(row)
+    if not lines:
+        adv = row.get("volume_advance") if isinstance(row.get("volume_advance"), dict) else {}
+        comps = adv.get("comparisons") if isinstance(adv.get("comparisons"), dict) else {}
+        for key in ("row1", "row2", "row3", "row4", "row5"):
+            item = comps.get(key)
+            if isinstance(item, dict) and item.get("text"):
+                lines.append(str(item["text"]))
+            elif isinstance(item, str) and item.strip():
+                lines.append(item.strip())
     if not lines:
         miss = ax_ratio.text(0.01, 0.5, "量能几比几  未核到", transform=ax_ratio.transAxes,
                              fontproperties=FONT, fontsize=8, color="#555", va="center")
         miss.set_gid("hs_ratio_rows")
         return
-    # 预留底部给分数板叠加的第 6 行短标签
-    top, step = 0.90, 0.125
+    # Keep rows readable: title sits inside the pane, lines stay off the edges.
+    top, step = 0.78, 0.145
     for i, ln in enumerate(lines):
         txt = ax_ratio.text(
             0.0, top - i * step, ln, transform=ax_ratio.transAxes,
@@ -304,6 +368,42 @@ def _draw_ratio_panel_ihs(ax_ratio, row: dict) -> None:
             clip_on=False,
         )
         txt.set_gid(f"hs_ratio_row:{i+1}")
+
+
+def _separate_last_bar_price_labels(ax) -> None:
+    """Nudge the last-bar CST label when it collides with TP1 / entry / stop / reclaim."""
+    last = None
+    others = []
+    for t in list(ax.texts):
+        gid = t.get_gid() or ""
+        text = t.get_text() or ""
+        if gid == "ihs_last_bar_cst":
+            last = t
+        elif gid in {"ihs_tp1", "ihs_entry", "ihs_stop", "ihs_reclaim"} or text.startswith("颈线"):
+            others.append(t)
+    if last is None or not others:
+        return
+    fig = ax.figure
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    lb = last.get_window_extent(rend)
+    hits = [o for o in others if lb.overlaps(o.get_window_extent(rend))]
+    if not hits:
+        return
+    x, y = last.xyann if hasattr(last, "xyann") else (0, 14)
+    for dx, dy in (
+        (0, 16), (0, 24), (0, 32), (0, -16), (0, -24),
+        (-18, 14), (-28, 14), (-18, 24), (-28, 22), (-36, 18),
+        (-18, -16), (-28, -20),
+    ):
+        last.xyann = (x + dx, y + dy)
+        fig.canvas.draw()
+        rend = fig.canvas.get_renderer()
+        lb2 = last.get_window_extent(rend)
+        if not any(lb2.overlaps(o.get_window_extent(rend)) for o in others):
+            return
+    # Last resort: keep the left/up shift so the latest-bar stamp stays readable.
+    last.xyann = (x - 28, y + 22)
 
 
 def _separate_neck_entry_labels(ax) -> None:
@@ -443,6 +543,11 @@ def _fit_ratio_row6(fig) -> None:
 def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
                   title_extra: str = "", tf_label: str = "15m") -> Path:
     df = _ensure_indicators(df)
+    try:
+        import chart_payload_spec as CPS
+        CPS.hydrate_chart_display(row, df, side="long")
+    except Exception as e:
+        print(f"  ihs chart display hydrate skipped: {type(e).__name__} {e}", flush=True)
     n = len(df)
     L, H, R = int(row["L"]), int(row["H"]), int(row["R"])
     lt, rt = int(row["lt"]), int(row["rt"])
@@ -477,17 +582,27 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     c = df["close"].to_numpy(float)
 
     fig, (ax, ax_vol, ax_ratio, ax_rsi, ax_mh) = plt.subplots(
-        5, 1, figsize=(13.2, 12.2), dpi=130, sharex=True,
-        gridspec_kw={"height_ratios": [3.45, 1.05, 1.05, 0.95, 0.95], "hspace": 0.06},
+        5, 1, figsize=(13.2, 11.4), dpi=120, sharex=True,
+        gridspec_kw={"height_ratios": [3.45, 0.98, 0.92, 0.92, 0.98], "hspace": 0.10},
     )
+    wick_segs = []
+    bodies = []
+    body_colors = []
     for i in idx:
         up = c[i] >= o[i]
         col = "#2a9d8f" if up else "#c1121f"
-        ax.vlines(i, l[i], h[i], color=col, lw=0.9, zorder=2)
+        wick_segs.append(((i, l[i]), (i, h[i])))
         body_lo, body_hi = min(o[i], c[i]), max(o[i], c[i])
         height = max(body_hi - body_lo, (h[i] - l[i]) * 0.002 + 1e-12)
-        ax.add_patch(Rectangle((i - 0.32, body_lo), 0.64, height,
-                               facecolor=col, edgecolor=col, lw=0.4, zorder=3))
+        bodies.append([
+            (i - 0.32, body_lo), (i + 0.32, body_lo),
+            (i + 0.32, body_lo + height), (i - 0.32, body_lo + height),
+        ])
+        body_colors.append(col)
+    ax.add_collection(LineCollection(wick_segs, colors=body_colors, linewidths=0.9, zorder=2))
+    ax.add_collection(PolyCollection(
+        bodies, facecolors=body_colors, edgecolors=body_colors, linewidths=0.4, zorder=3,
+    ))
 
     # Structure polyline on lows: L -> lt(high) -> H -> rt(high) -> R
     xs = [L, lt, H, rt, R]
@@ -563,43 +678,15 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
         )
         _an_rl.set_gid("ihs_reclaim")
 
-    rr = row.get("rr") if row.get("rr") is not None else row.get("rr_est")
-    try:
-        rr_s = f"{float(rr):.2f}" if rr is not None and np.isfinite(float(rr)) else "—"
-    except (TypeError, ValueError):
-        rr_s = "—"
-    wc = row.get("wave_case") or (row.get("notify_structure_gate") or {}).get("wave_case") or "—"
     chip = ihs_decision_bar_text(row, tf_label)
-    board = row.get("score100_board_lines") or row.get("score100_summary_lines")
-    if isinstance(board, (list, tuple)) and board:
-        fl = "\n".join(str(x) for x in board)
-        fl_prefix = ""
-        multi_fl = True
-    else:
-        try:
-            import symmetry_select_and_score100 as S100
-            fl = S100.public_score_line(row, prefix=False) or row.get("score100_summary_line") or "—"
-        except Exception:  # noqa: BLE001
-            fl = row.get("score100_summary_line") or "—"
-        fl_prefix = ""
-        multi_fl = False
     exch = row.get("exchange_cn") or row.get("exchange") or ""
     sym = row.get("symbol") or ""
-    tb = ax.text(0.01, 0.985, chip, transform=ax.transAxes, fontproperties=FONT, fontsize=8.4,
-            color="#222", va="top", ha="left",
+    tb = ax.text(0.01, 0.985, chip, transform=ax.transAxes, fontproperties=FONT, fontsize=8.2,
+            color="#222", va="top", ha="left", linespacing=1.25,
             bbox=dict(boxstyle="round,pad=0.28", facecolor="white", edgecolor="#cfcfcf",
-                      alpha=0.92, lw=0.6), zorder=9)
+                      alpha=0.92, lw=0.6), zorder=9, clip_on=True)
     tb.set_gid("ihs_decision_bar")
-    # 旧右下角板保留作回退；有右侧分数板时 overlay 会移除
-    if fl and fl != "—":
-        body = f"{fl_prefix}{fl}"
-        if "未验证" not in body:
-            body = body + ("\n（只标注，未验证）" if multi_fl else "（只标注，未验证）")
-        ax.text(0.99, 0.02, body, transform=ax.transAxes,
-                fontproperties=FONT, fontsize=(7.2 if multi_fl else 8.0), color="#111",
-                va="bottom", ha="right", linespacing=1.25,
-                bbox=dict(boxstyle="round,pad=0.22", facecolor="white", edgecolor="#bdbdbd",
-                          alpha=0.96, lw=0.7), zorder=9)
+    # Score100 is already on the top decision bar; skip the duplicate corner board.
 
     # Volume
     if "volume" in df.columns:
@@ -614,7 +701,7 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     ax.set_ylabel("价格", fontproperties=FONT, fontsize=9)
     extra = str(title_extra or "").replace("候选统一出图", "").strip()
     title = f"{exch} {sym}  {tf_label}  倒头肩做多  {extra}".strip()
-    ax.set_title(title, fontproperties=FONT, fontsize=13, pad=8)
+    ax.set_title(title, fontproperties=FONT, fontsize=13, pad=14)
     ax.grid(True, alpha=0.25)
     ax_vol.grid(True, alpha=0.2)
 
@@ -629,7 +716,7 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     ymin = min(float(np.nanmin(l[idx])), float(stop or np.nanmin(l[idx])))
     ymax = max(float(np.nanmax(h[idx])), float(tp1 or np.nanmax(h[idx])))
     rng = max(ymax - ymin, 1e-9)
-    ax.set_ylim(ymin - 0.24 * rng, ymax + 0.18 * rng)
+    ax.set_ylim(ymin - 0.24 * rng, ymax + 0.32 * rng)
     ax.set_xlim(left - 1, right + 11)
     try:
         CCT.annotate_last_bar_cst(
@@ -665,6 +752,17 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
             _separate_neck_entry_labels(ax)
         except Exception as e:
             print(f"  neck/entry label split skipped: {type(e).__name__} {e}", flush=True)
+        try:
+            _separate_last_bar_price_labels(ax)
+        except Exception as e:
+            print(f"  last-bar/price label split skipped: {type(e).__name__} {e}", flush=True)
+        try:
+            import chart_payload_spec as CPS
+            CPS.separate_decision_bar_from_peaks(
+                ax, "ihs_decision_bar", ("ihs_peak_label:",), last_gid="ihs_last_bar_cst",
+            )
+        except Exception as e:
+            print(f"  decision-bar/peak split skipped: {type(e).__name__} {e}", flush=True)
         return _prev_save(*a, **k)
     fig.savefig = _savefig_then_move
     try:
@@ -675,6 +773,17 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
         _separate_neck_entry_labels(ax)
     except Exception as e:
         print(f"  neck/entry label split skipped: {type(e).__name__} {e}", flush=True)
+    try:
+        _separate_last_bar_price_labels(ax)
+    except Exception as e:
+        print(f"  last-bar/price label split skipped: {type(e).__name__} {e}", flush=True)
+    try:
+        import chart_payload_spec as CPS
+        CPS.separate_decision_bar_from_peaks(
+            ax, "ihs_decision_bar", ("ihs_peak_label:",), last_gid="ihs_last_bar_cst",
+        )
+    except Exception as e:
+        print(f"  decision-bar/peak split skipped: {type(e).__name__} {e}", flush=True)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, bbox_inches="tight", facecolor="white")

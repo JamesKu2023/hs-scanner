@@ -641,6 +641,124 @@ def _score_line(row: dict, payload: dict) -> str:
     return m.group(0) if m else ""
 
 
+def _lookup_text(row: dict, payload: dict, *keys) -> str:
+    sources = [row, payload]
+    nested = row.get("row") if isinstance(row.get("row"), dict) else None
+    if nested:
+        sources.append(nested)
+    nested_p = payload.get("row") if isinstance(payload.get("row"), dict) else None
+    if nested_p:
+        sources.append(nested_p)
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        for k in keys:
+            v = src.get(k)
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+    return ""
+
+
+def _lookup_lines(row: dict, payload: dict, *keys) -> list[str]:
+    sources = [row, payload]
+    nested = row.get("row") if isinstance(row.get("row"), dict) else None
+    if nested:
+        sources.append(nested)
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        for k in keys:
+            v = src.get(k)
+            if isinstance(v, str) and v.strip():
+                return [v.strip()]
+            if isinstance(v, (list, tuple)):
+                lines = [str(x).strip() for x in v if str(x).strip()]
+                if lines:
+                    return lines
+    return []
+
+
+def _blob_line_with(blob: str, *needles: str) -> str:
+    for ln in str(blob or "").splitlines():
+        s = ln.strip()
+        if s and any(n in s for n in needles):
+            return s
+    return ""
+
+
+def _cross_exchange_block(row: dict, payload: dict) -> list[str]:
+    """Keep full dual-venue unit-diff text and both venues' official prices."""
+    lines = _lookup_lines(row, payload, "cross_exchange_lines")
+    unit = _lookup_text(row, payload, "cross_exchange_unit_diff_line")
+    blob = _blob_of(row)
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def _add(text: str) -> None:
+        t = str(text or "").strip()
+        if t and t not in seen:
+            seen.add(t)
+            out.append(t)
+
+    if unit:
+        _add(unit)
+    for ln in lines:
+        _add(ln)
+    if not out:
+        recovered = _blob_line_with(blob, "计价单位差异", "计价倍数")
+        if recovered:
+            _add(recovered)
+        for ln in str(blob or "").splitlines():
+            s = ln.strip()
+            if s.startswith("币安 ") or s.startswith("欧易 ") or s.startswith("对照 "):
+                if "官方入场" in s or "入场" in s:
+                    _add(s)
+    return out
+
+
+def _wave_status_line(row: dict, payload: dict) -> str:
+    line = _lookup_text(
+        row, payload,
+        "wave_status_line", "five_wave_note", "five_wave_label",
+        "wave_note", "five_wave_annotate",
+    )
+    if line:
+        return line
+    try:
+        import notify_wave_score_text as _NWT
+        if row.get("wave_case") or (isinstance(row.get("notify_structure_gate"), dict)
+                                    and row["notify_structure_gate"].get("wave_case")):
+            return _NWT.wave_line(row)
+        if payload.get("wave_case"):
+            return _NWT.wave_line(payload)
+    except Exception:  # noqa: BLE001
+        pass
+    return _blob_line_with(_blob_of(row), "五浪")
+
+
+def _cluster_line(row: dict, payload: dict) -> str:
+    line = _lookup_text(row, payload, "batch_cluster_line", "cluster_line")
+    if line:
+        return line
+    return _blob_line_with(_blob_of(row), "同批相关簇")
+
+
+def _weak_structure_line(row: dict, payload: dict) -> str:
+    line = _lookup_text(
+        row, payload, "weak_structure_line", "htf_strict_yellow_text",
+    )
+    if line:
+        return line
+    return _blob_line_with(_blob_of(row), "弱形慎试", "弱结构")
+
+
+def _liq_warning_line(row: dict, payload: dict) -> str:
+    line = _lookup_text(row, payload, "big_money_liq_warning")
+    if line:
+        return line
+    return _blob_line_with(_blob_of(row), "插针")
+
+
 def _short_tags(payload: dict, row: dict) -> str:
     bits: list[str] = []
     regime = (
@@ -654,20 +772,6 @@ def _short_tags(payload: dict, row: dict) -> str:
     bm = payload.get("big_money_line") or row.get("big_money_line")
     if isinstance(bm, str) and bm.strip():
         bits.append(bm.strip())
-    weak = row.get("weak_structure_line") or row.get("htf_strict_yellow_text") or payload.get("weak_structure_line")
-    blob = _blob_of(row)
-    if weak:
-        bits.append(str(weak).strip()[:40])
-    elif "弱结构" in blob:
-        bits.append("弱结构黄灯")
-    unit = row.get("cross_exchange_unit_diff_line") or payload.get("cross_exchange_unit_diff_line")
-    if unit:
-        bits.append(str(unit).strip()[:48])
-    elif row.get("cross_exchange_unit_diff") or "计价单位差异" in blob or "计价倍数" in blob:
-        bits.append("双所计价倍数有差异")
-    warn = payload.get("big_money_liq_warning")
-    if isinstance(warn, str) and warn.strip():
-        bits.append(warn.strip()[:40])
     # de-dup while preserving order
     out: list[str] = []
     seen: set[str] = set()
@@ -800,6 +904,25 @@ def _compact_card(payload: dict, sig: dict) -> str:
     tags = _short_tags(payload, row)
     if tags:
         lines.append(tags)
+    extras: list[str] = []
+    extras.extend(_cross_exchange_block(row, payload))
+    for item in (
+        _wave_status_line(row, payload),
+        _cluster_line(row, payload),
+        _weak_structure_line(row, payload),
+        _liq_warning_line(row, payload),
+    ):
+        if item:
+            extras.append(item)
+    joined = "\n".join(lines)
+    seen_extra: set[str] = set()
+    for extra in extras:
+        text = str(extra).strip()
+        if not text or text in seen_extra or text in joined:
+            continue
+        seen_extra.add(text)
+        lines.append(text)
+        joined = joined + "\n" + text
     lines.append("只通知不下单")
     return "\n".join(lines)
 
@@ -874,7 +997,8 @@ def format_notification(payload: dict | None) -> dict:
         body = (body + "\n" + fresh.strip()).strip() if body else fresh.strip()
     text = f"{header}\n{body}".strip() if body else header
     if len(text) > _CAPTION_SOFT and rows:
-        # Keep the required skeleton; drop optional rounding/addenda first.
+        # Keep trading-critical fields intact. Optional rounding/addenda may drop;
+        # overflow itself is split by telegram_notifier (caption + follow-up text).
         trimmed = []
         for card in cards:
             keep = []
