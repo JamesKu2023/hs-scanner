@@ -82,8 +82,9 @@ def test_silent_retest_started_both_sides():
     assert ts_l.get("retest_start_bar_ms") == T0 + 3 * STEP
     # T-76: 连续三根收盘在颈线外侧、已离开颈线的阶段通知现在要推送（三栋 2026-12-18 要求）。
     # 单根盘中触颈仍保持静默，不应产生回攻类推送。
-    assert not [c for c in cs if c.get("_push") and c.get("kind") != "stage_three_close_left"]
-    assert not [c for c in cl if c.get("_push") and c.get("kind") != "stage_three_close_left"]
+    _allowed = {"stage_three_close_left", "stage_ltf_preentry_window", "stage_ltf_preentry_cancel"}
+    assert not [c for c in cs if c.get("_push") and c.get("kind") not in _allowed]
+    assert not [c for c in cl if c.get("_push") and c.get("kind") not in _allowed]
 
 
 # --------------------------------------------------------------------------- 2. Branch A: 15U -> 30U -> 50U (total 95U, both sides)

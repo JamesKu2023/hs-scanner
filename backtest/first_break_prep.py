@@ -83,6 +83,14 @@ def build_prep_text(row: dict) -> str:
         f"顺逆风：{wind_text(row, side)}｜{five_wave_text(row)}",
         "只通知不下单。未满 3 根收盘站稳前，不启动小周期回攻跟踪。",
     ]
+    try:
+        import ltf_preentry_split as LPS
+        LPS.attach_to_row(row)
+        for extra in row.get("ltf_preentry_lines") or []:
+            if extra and extra not in lines:
+                lines.append(str(extra))
+    except Exception:
+        pass
     score = row.get("score100_summary_line")
     total = row.get("score100") if row.get("score100") is not None else row.get("score100_total")
     if score or total is not None:
@@ -123,6 +131,19 @@ def build_prep_payload(row: dict) -> dict:
     sig["timeframe"] = sig.get("timeframe") or sig.get("tf") or "15m"
     sig["push"] = True
     sig["first_break_prep"] = True
+    try:
+        import ltf_preentry_split as LPS
+        for k in (
+            "ltf_preentry", "ltf_preentry_split", "ltf_preentry_dynamic_neck", "ltf_preentry_concession",
+            "ltf_preentry_rr_ceiling", "ltf_preentry_trigger", "ltf_preentry_window_open",
+            "ltf_preentry_cancel_reason", "ltf_preentry_forbid_chase", "ltf_preentry_lines",
+        ):
+            if row.get(k) is not None:
+                sig[k] = row.get(k)
+        if isinstance(row.get(LPS.AUDIT_KEY), dict):
+            sig[LPS.AUDIT_KEY] = row.get(LPS.AUDIT_KEY)
+    except Exception:
+        pass
     return {
         "kind": PREP_KIND,
         "signals": [sig],

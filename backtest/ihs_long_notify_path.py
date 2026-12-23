@@ -609,6 +609,12 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                                 allow_fetch=True,
                             )
                             r["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(r)
+                            if r.get("may_enter_notify_review") and not r.get("htf_strict_blocked"):
+                                try:
+                                    import ltf_preentry_split as LPS
+                                    LPS.attach_to_row(r)
+                                except Exception:
+                                    pass
                         except Exception as e:  # noqa: BLE001
                             log(f"ihs-long HTF strict gate skip {sym}: {type(e).__name__}: {e}")
                             try:

@@ -1433,6 +1433,8 @@ _STAGE_SUMMARY_BY_KIND = {
     "stage_ltf_neck_retest_start": "概要：小周期已开始回攻颈线，正在观察是回攻成功还是失败，暂不加仓。",
     "stage_ltf_neck_reclaim_success": "概要：小周期连续3根收盘站回颈线内侧，回攻颈线成功。持仓预警、不加仓，开始紧盯右肩。",
     "stage_rs_intrabar_pierce_alert": "概要：盘中影线/现价已打穿右肩防线（未收盘即时预警），紧盯官方止损与本根小周期收盘。",
+    "stage_ltf_preentry_window": "概要：主周期首根收盘破颈或小周期连续两根放量实体站稳颈外，启动小周期前置回踩窗口，按微让价限价与 40/60 拆单参考，未回踩不追。",
+    "stage_ltf_preentry_cancel": "概要：小周期前置回踩窗口撤销，剩余未成交拆单作废，继续只通知不下单。",
     "stage_fib_1.0": "概要：已到斐波那契 1.0，可作为止盈参考。",
     "stage_fib_1.272": "概要：已到斐波那契 1.272，可作为止盈参考。",
     "stage_fib_1.618": "概要：已到斐波那契 1.618，可作为止盈参考。",
@@ -3169,6 +3171,8 @@ _PRE_ENTRY_PUSH_KINDS = frozenset({
     "stage_time_floor_exit",
     "stage_span_stall_exit",
     "first_break_prep",
+    "stage_ltf_preentry_window",
+    "stage_ltf_preentry_cancel",
 })
 
 # hs-scan-chain registers tickets and may send first_break_prep only.
@@ -3201,6 +3205,14 @@ _FIRST_VALID_BREAK_STATE_KEYS = frozenset({
     "closed_at_ms",
     "no_more_entry",
     "invalidated",
+    "ltf_preentry_window_open",
+    "ltf_preentry_trigger",
+    "ltf_preentry_trigger_ms",
+    "ltf_preentry_cancelled",
+    "ltf_preentry_cancel_reason",
+    "ltf_preentry_snapshot",
+    "ltf_preentry_window_emitted",
+    "ltf_preentry_cancel_emitted",
 })
 
 
@@ -5587,6 +5599,13 @@ def _attach_ticket_display_context(tk: dict, row: dict | None) -> dict:
     nested = tk.get("row")
     if isinstance(nested, dict):
         nested.update(ctx)
+    try:
+        import ltf_preentry_split as _LPS
+        _LPS.attach_to_row(tk)
+        if isinstance(tk.get("row"), dict):
+            _LPS.attach_to_row(tk["row"])
+    except Exception:
+        pass
     return tk
 
 
@@ -6393,15 +6412,132 @@ def evaluate_tier34_add_gate(
     }
 
 
+def _t111_ltf_preentry_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
+    """Package 3: open LTF pullback window after first HTF close or 2 LTF body bars.
+
+    Does not replace T-87 first-entry confirmation. Notify-only. Plan B red card blocks.
+    """
+    out: list[dict] = []
+    try:
+        import ltf_preentry_split as LPS
+    except Exception:
+        return out
+    if not isinstance(x, dict) or not isinstance(ticket_state, dict):
+        return out
+    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+    if LPS.plan_b_blocked(x) or LPS.plan_b_blocked(row):
+        ticket_state["ltf_preentry_window_open"] = False
+        ticket_state["ltf_preentry_cancel_reason"] = "plan_b_red"
+        return out
+    ltf_bars = None
+    try:
+        _ltf_tf, _ltf_step, ltf_bars = _t85_resolve_ltf(x, bars)
+    except Exception:
+        ltf_bars = x.get("_ltf_bars") or x.get("_ltf_extreme_bars")
+    now_ms = x.get("_now_ms")
+    if now_ms is None and bars:
+        try:
+            now_ms = int(bars[-1][0]) + int(x.get("step") or 0)
+        except Exception:
+            now_ms = None
+    snap = LPS.evaluate_ticket_preentry(x, bars, ltf_bars, ticket_state, now_ms=now_ms)
+    LPS.persist_snapshot(ticket_state, snap)
+    try:
+        LPS.attach_to_row(x, htf_bars=bars, ltf_bars=ltf_bars, now_ms=now_ms)
+    except Exception:
+        pass
+    side = "long" if is_ihs_long(x) else "short"
+    direction = "倒头肩做多" if side == "long" else "头肩顶做空"
+    lines = LPS.format_notify_lines(snap, side=side)
+    body_core = "\n".join(lines)
+    trigger_ms = int(snap.get("trigger_ms") or 0)
+    # Window open: key-action node only, once.
+    if snap.get("allow_open") and trigger_ms > int(cut_ms or 0) and not ticket_state.get("ltf_preentry_window_emitted"):
+        if snap.get("window_open") or snap.get("cancel_reason") in (None,):
+            body = (
+                f"{x.get('exchange')} {x.get('symbol')} {x.get('tf')} {direction} · "
+                f"小周期前置回踩窗口。触发={snap.get('trigger')}。"
+                f"{body_core}"
+            )
+            cand = build_stage_candidate(
+                kind=LPS.KIND_WINDOW, x=x,
+                stage="小周期前置回踩窗口",
+                entry_hint="尚未提示第一次入场",
+                situation="大周期定骨架，小周期紧盯回踩，40/60 拆单仅作参考",
+                body=body, confirm_close_ms=trigger_ms or int(now_ms or 0),
+                extra_key=str(snap.get("trigger") or "window"),
+                push=True,
+            )
+            cand[LPS.AUDIT_KEY] = snap
+            for s in cand.get("signals") or []:
+                if isinstance(s, dict):
+                    s[LPS.AUDIT_KEY] = snap
+                    s["ltf_preentry_dynamic_neck"] = snap.get("dynamic_neck")
+                    s["ltf_preentry_concession"] = snap.get("micro_concession")
+                    s["ltf_preentry_rr_ceiling"] = snap.get("rr_ceiling")
+                    s["ltf_preentry_split"] = snap.get("split")
+                    s["ltf_preentry_trigger"] = snap.get("trigger")
+                    s["ltf_preentry_window_open"] = snap.get("window_open")
+            out.append(cand)
+            ticket_state["ltf_preentry_window_emitted"] = True
+    # Cancel / invalidation: once.
+    # T-93：未入场触及 fib 1.0 仍静默作废，不另推撤销通知；内部仍标记拆单作废。
+    silent_fib_void = (
+        snap.get("cancel_reason") == "fib10"
+        and not ticket_state.get("first_entry_hinted")
+    )
+    if silent_fib_void:
+        ticket_state["ltf_preentry_cancelled"] = True
+        ticket_state["ltf_preentry_cancel_reason"] = "fib10"
+        ticket_state["ltf_preentry_window_open"] = False
+    if (
+        snap.get("cancel_reason")
+        and not silent_fib_void
+        and ticket_state.get("ltf_preentry_window_emitted")
+        and not ticket_state.get("ltf_preentry_cancel_emitted")
+    ):
+        cms = int(now_ms or trigger_ms or 0)
+        if cms > int(cut_ms or 0):
+            body = (
+                f"{x.get('exchange')} {x.get('symbol')} {x.get('tf')} {direction} · "
+                f"小周期前置回踩窗口撤销（{snap.get('cancel_reason')}）。"
+                f"{body_core}"
+            )
+            cand = build_stage_candidate(
+                kind=LPS.KIND_CANCEL, x=x,
+                stage="小周期前置回踩窗口撤销",
+                entry_hint="尚未提示第一次入场",
+                situation=f"拆单作废：{snap.get('cancel_reason')}",
+                body=body, confirm_close_ms=cms,
+                extra_key=str(snap.get("cancel_reason") or "cancel"),
+                push=True,
+            )
+            cand[LPS.AUDIT_KEY] = snap
+            for s in cand.get("signals") or []:
+                if isinstance(s, dict):
+                    s[LPS.AUDIT_KEY] = snap
+                    s["ltf_preentry_cancel_reason"] = snap.get("cancel_reason")
+            out.append(cand)
+            ticket_state["ltf_preentry_cancel_emitted"] = True
+    return out
+
+
 def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     """Dispatch: 头肩顶做空 uses the original logic; 倒头肩做多 uses the T-53 price mirror."""
     if _is_ticket_closed(ticket_state):
         return []
+    pre_nodes = []
+    try:
+        pre_nodes = _t111_ltf_preentry_nodes(x, bars, cut_ms, ticket_state)
+    except Exception:
+        pre_nodes = []
     cands = (
         evaluate_ihs_long_ticket(x, bars, cut_ms, ticket_state)
         if is_ihs_long(x)
         else _evaluate_ticket_short(x, bars, cut_ms, ticket_state)
     )
+    if pre_nodes:
+        cands = list(pre_nodes) + list(cands or [])
     cands = t87_annotate_low_volume_break(x, bars, cands)
     cands = _append_post_entry_reclaim_candidates(x, bars, cut_ms, ticket_state, cands)
     # T-93 大小周期分工去重：已由小周期覆盖的回攻颈线/右肩观察，大周期不再重复发同类观察通知
@@ -6450,6 +6586,8 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
         if isinstance(c, dict) and c.get("kind") in (
             T86_INTRABAR_RS_KIND, "stage_reclaim_warn_no_add", "stage_reclaim_early_exit",
             "stage_ltf_rs_strong_vol_warn",
+            "stage_ltf_preentry_window",
+            "stage_ltf_preentry_cancel",
         )
     ]
     if _extra_annotate:

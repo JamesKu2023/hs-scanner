@@ -2786,6 +2786,11 @@ def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestam
                         continue
                     if not NSP.may_enter_neck_break_notify_review(r):
                         continue
+                    try:
+                        import ltf_preentry_split as LPS
+                        LPS.attach_to_row(r)
+                    except Exception:
+                        pass
                 except Exception as e:  # noqa: BLE001
                     print(f"  htf strict gate skipped: {type(e).__name__} {e}", flush=True)
                     try:

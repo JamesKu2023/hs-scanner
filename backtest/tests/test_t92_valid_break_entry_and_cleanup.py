@@ -97,8 +97,8 @@ def _ticket(tf: str, side: str) -> dict:
 @pytest.mark.parametrize("side", ["short", "long"])
 @pytest.mark.parametrize("n_closed_break_bars", [1, 2])
 def test_15m_1h_unconfirmed_break_blocks_all_pushes_and_ltf_tracking(tf, side, n_closed_break_bars):
-    """1 or 2 closed bars beyond neckline on 15m/1H MUST NOT push or start LTF tracking,
-    even if LTF bars retest/reclaim neckline or intrabar price pierces right shoulder."""
+    """1 or 2 closed bars beyond neckline on 15m/1H MUST NOT confirm valid break
+    or start T-85 LTF 回攻跟踪. Package 3 may open the LTF pre-entry pullback window."""
     step = TF_STEP[tf]
     lstep = LTF_STEP[tf]
     x = _ticket(tf, side)
@@ -125,7 +125,14 @@ def test_15m_1h_unconfirmed_break_blocks_all_pushes_and_ltf_tracking(tf, side, n
     ts = {}
     with mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
         cands = STF.evaluate_ticket(x, bars, T0 - step, ts)
-    assert cands == [], f"unconfirmed {tf} {side} ({n_closed_break_bars} bars) emitted: {[c['kind'] for c in cands]}"
+    kinds = [c["kind"] for c in cands]
+    # Package 3：首根收盘破颈可启动小周期前置回踩窗口；仍不得发首次入场或启动 T-85 回攻跟踪。
+    assert set(kinds) <= {"stage_ltf_preentry_window", "stage_ltf_preentry_cancel"}, (
+        f"unconfirmed {tf} {side} ({n_closed_break_bars} bars) emitted: {kinds}"
+    )
+    assert "stage_first_entry_hint" not in kinds
+    assert "stage_ltf_neck_retest_start" not in kinds
+    assert "stage_rs_intrabar_pierce_alert" not in kinds
     assert not ts.get("valid_break_confirmed")
 
 
@@ -189,7 +196,9 @@ def test_4h_compromise_paths_and_single_normal_bar_blocked(side):
     x0["_ltf_bars"] = []
     ts0 = {}
     with mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
-        assert STF.evaluate_ticket(x0, bars0, T0 - step, ts0) == []
+        kinds0 = [c["kind"] for c in STF.evaluate_ticket(x0, bars0, T0 - step, ts0)]
+        assert set(kinds0) <= {"stage_ltf_preentry_window", "stage_ltf_preentry_cancel"}, kinds0
+        assert "stage_first_entry_hint" not in kinds0
     assert not ts0.get("valid_break_confirmed")
 
     # 2) Path A: 2 consecutive 4H closes -> confirmed

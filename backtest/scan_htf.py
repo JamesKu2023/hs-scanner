@@ -427,6 +427,11 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
                     )
                     if HSG.htf_strict_notify_blocked(row) or not NSP.may_enter_neck_break_notify_review(row):
                         continue
+                    try:
+                        import ltf_preentry_split as LPS
+                        LPS.attach_to_row(row)
+                    except Exception:
+                        pass
                 except Exception as e:  # noqa: BLE001
                     print(f"  htf strict gate skipped: {type(e).__name__} {e}", flush=True)
                     try:
