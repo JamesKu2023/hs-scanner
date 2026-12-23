@@ -5183,36 +5183,19 @@ def format_ltf_ma_evidence(
 
 
 def score100_webhook_line(x: dict) -> str:
-    row = x.get("row") if isinstance(x.get("row"), dict) else {}
-    line = (
-        x.get("score100_summary_line")
-        or row.get("score100_summary_line")
-        or ""
-    )
-    total = x.get("score100")
-    if total is None:
-        total = x.get("score100_total")
-    if total is None:
-        total = row.get("score100") if row.get("score100") is not None else row.get("score100_total")
+    """Canonical stage score line. Missing components print as em-dash, never omit."""
     try:
         import symmetry_select_and_score100 as S100
-        pub = S100.public_score_line(x, prefix=True) or S100.public_score_line(row, prefix=True)
-        if pub:
-            return pub
-        if line:
-            line = S100.strip_legacy_score_text(str(line))
+        S100.apply_recovered_scores(x)
+        row = x.get("row") if isinstance(x.get("row"), dict) else {}
+        if row:
+            S100.apply_recovered_scores(row)
+        line = S100.notification_score_line(x, prefix=True) or S100.notification_score_line(row, prefix=True)
+        if line and "/40" not in str(line).replace("40/100", "").replace("40/60", ""):
+            return line
     except Exception:  # noqa: BLE001
         pass
-    if not line and total is None:
-        return ""
-    body = str(line).strip()
-    if body and not body.startswith("100分评分"):
-        body = "100分评分：" + body
-    elif not body and total is not None:
-        return ""
-    if "/40" in body:
-        return ""
-    return body
+    return "100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
 
 
 def insert_score100_line(text: str, score_line: str) -> str:
@@ -5221,7 +5204,14 @@ def insert_score100_line(text: str, score_line: str) -> str:
     score_line = (score_line or "").strip()
     if not score_line:
         return text
-    if score_line in text or "100分评分" in text:
+    try:
+        import symmetry_select_and_score100 as _S100
+        if _S100.text_has_canonical_score(text):
+            return text
+    except Exception:  # noqa: BLE001
+        if score_line in text or "100分评分" in text:
+            return text
+    if score_line in text:
         return text
     lines = text.split("\n")
     if lines:
@@ -5324,15 +5314,27 @@ def enrich_stage_candidates(
             for s in c.get("signals") or []:
                 if "四价位参考：" not in (s.get("text") or ""):
                     s["text"] = (s.get("text") or "").rstrip() + suffix
-        if score_line:
-            c["text"] = insert_score100_line(c.get("text") or "", score_line)
-            for s in c.get("signals") or []:
-                if isinstance(s, dict):
-                    s["text"] = insert_score100_line(s.get("text") or "", score_line)
-                    row = x.get("row") if isinstance(x.get("row"), dict) else {}
-                    for _sk in ("score100", "score100_total", "score100_summary_line"):
-                        if s.get(_sk) is None:
-                            s[_sk] = x.get(_sk) if x.get(_sk) is not None else row.get(_sk)
+        if not score_line:
+            score_line = "100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50"
+        c["text"] = insert_score100_line(c.get("text") or "", score_line)
+        row = x.get("row") if isinstance(x.get("row"), dict) else {}
+        _score_keys = (
+            "score100", "score100_total", "score100_summary_line",
+            "score100_pattern", "score100_volume", "score100_rsi", "score100_macd",
+            "score100_passed", "pattern_quality_tier",
+        )
+        for _sk in _score_keys:
+            if c.get(_sk) is None:
+                c[_sk] = x.get(_sk) if x.get(_sk) is not None else row.get(_sk)
+        for s in c.get("signals") or []:
+            if isinstance(s, dict):
+                s["text"] = insert_score100_line(s.get("text") or "", score_line)
+                for _sk in _score_keys:
+                    if s.get(_sk) is None:
+                        s[_sk] = (
+                            c.get(_sk) if c.get(_sk) is not None
+                            else (x.get(_sk) if x.get(_sk) is not None else row.get(_sk))
+                        )
     return cands
 
 
@@ -5625,12 +5627,26 @@ def ticket_from_signal_row(
 
 def _attach_ticket_display_context(tk: dict, row: dict | None) -> dict:
     ctx = ticket_display_context(row)
-    if not ctx:
-        return tk
-    tk.update(ctx)
-    nested = tk.get("row")
-    if isinstance(nested, dict):
-        nested.update(ctx)
+    if ctx:
+        tk.update(ctx)
+        nested = tk.get("row")
+        if isinstance(nested, dict):
+            nested.update(ctx)
+    try:
+        import symmetry_select_and_score100 as _S100
+        src = row if isinstance(row, dict) else {}
+        recovered = _S100.recover_score_fields(src)
+        recovered.update({k: v for k, v in _S100.recover_score_fields(tk).items() if k not in recovered})
+        for k, v in recovered.items():
+            if tk.get(k) is None:
+                tk[k] = v
+        nested = tk.get("row")
+        if isinstance(nested, dict):
+            for k, v in recovered.items():
+                if nested.get(k) is None:
+                    nested[k] = v
+    except Exception:
+        pass
     try:
         import ltf_preentry_split as _LPS
         _LPS.attach_to_row(tk)
@@ -6656,7 +6672,7 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
     if relay_nodes and _is_ticket_closed(ticket_state):
         # 关旧开新：本轮只发交接与底仓离场提醒，不再继续旧票阶段节点。
         cands = list(pre_nodes) + list(relay_nodes)
-        return cands
+        return enrich_stage_candidates(x, bars, cands)
     cands = (
         evaluate_ihs_long_ticket(x, bars, cut_ms, ticket_state)
         if is_ihs_long(x)
@@ -6701,7 +6717,11 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
         for _c in filtered:
             if not isinstance(_c, dict):
                 continue
-            for _k in ("pattern_quality_tier", "score100_pattern", "score100", "score100_total"):
+            for _k in (
+                "pattern_quality_tier", "score100_pattern", "score100_volume",
+                "score100_rsi", "score100_macd", "score100", "score100_total",
+                "score100_summary_line", "score100_passed",
+            ):
                 if _c.get(_k) is None:
                     _c[_k] = x.get(_k) if x.get(_k) is not None else _row.get(_k)
             _NDP.apply_weak_label(_c)
@@ -7141,7 +7161,9 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                 if not isinstance(_c, dict):
                     continue
                 for _k in (
-                    "pattern_quality_tier", "score100_pattern", "score100", "score100_total",
+                    "pattern_quality_tier", "score100_pattern", "score100_volume",
+                    "score100_rsi", "score100_macd", "score100", "score100_total",
+                    "score100_summary_line", "score100_passed",
                     "htf_supports_short", "htf_supports_long", "btc_wind", "btc_line",
                 ):
                     if _c.get(_k) is None:

@@ -81,12 +81,110 @@ def strip_legacy_score_text(text: str) -> str:
     return "\n".join(keep).strip()
 
 
+SCORE100_COMPONENT_KEYS = (
+    "score100_pattern",
+    "score100_volume",
+    "score100_rsi",
+    "score100_macd",
+)
+SCORE100_PERSIST_KEYS = SCORE100_COMPONENT_KEYS + (
+    "score100",
+    "score100_total",
+    "score100_summary_line",
+    "score100_passed",
+    "pattern_quality_tier",
+)
+SCORE_NOTIFY_KINDS_PREFIXES = ("stage_",)
+SCORE_NOTIFY_KINDS = frozenset({
+    "signals",
+    "ihs_long",
+    "first_break_prep",
+    "valid_break_confirm",
+    "neckline_retest_failure",
+})
+
+
+def _iter_score_sources(obj) -> list[dict]:
+    """Collect dicts that may carry score100 component fields."""
+    found: list[dict] = []
+    seen: set[int] = set()
+
+    def _add(src) -> None:
+        if not isinstance(src, dict):
+            return
+        ident = id(src)
+        if ident in seen:
+            return
+        seen.add(ident)
+        found.append(src)
+        nested_row = src.get("row")
+        if isinstance(nested_row, dict):
+            _add(nested_row)
+        spec = src.get("chart_spec")
+        if isinstance(spec, dict):
+            _add(spec)
+            disp = spec.get("display")
+            if isinstance(disp, dict):
+                _add(disp)
+            spec_row = spec.get("row")
+            if isinstance(spec_row, dict):
+                _add(spec_row)
+        for sig in src.get("signals") or []:
+            _add(sig)
+
+    _add(obj)
+    return found
+
+
+def recover_score_fields(obj: dict | None) -> dict:
+    """Copy score100 fields from row / chart_spec / signals when the ticket omitted them."""
+    recovered: dict = {}
+    for src in _iter_score_sources(obj):
+        for key in SCORE100_PERSIST_KEYS:
+            if key in recovered:
+                continue
+            if src.get(key) is not None:
+                recovered[key] = src.get(key)
+    return recovered
+
+
+def apply_recovered_scores(obj: dict | None) -> dict:
+    if not isinstance(obj, dict):
+        return {}
+    recovered = recover_score_fields(obj)
+    for key, val in recovered.items():
+        if obj.get(key) is None:
+            obj[key] = val
+    nested = obj.get("row")
+    if isinstance(nested, dict):
+        for key, val in recovered.items():
+            if nested.get(key) is None:
+                nested[key] = val
+    return obj
+
+
+def text_has_canonical_score(text: str) -> bool:
+    s = str(text or "")
+    cleaned = s.replace("40/100", "").replace("40/60", "")
+    return (
+        "形态" in s
+        and "量能" in s
+        and "RSI" in s
+        and "MACD" in s
+        and "/100" in s
+        and "/50" in s
+        and "/40" not in cleaned
+    )
+
+
 def public_score_line(row: dict | None, *, prefix: bool = True) -> str:
     """Notification / chart score line from score100 fields only."""
     row = row if isinstance(row, dict) else {}
-    raw = str(row.get("score100_summary_line") or "").strip()
-    if row.get("score100_pattern") is not None or row.get("score100_volume") is not None:
-        line = format_separated_score_line(row=row)
+    view = dict(row)
+    apply_recovered_scores(view)
+    raw = str(view.get("score100_summary_line") or "").strip()
+    if view.get("score100_pattern") is not None or view.get("score100_volume") is not None:
+        line = format_separated_score_line(row=view)
     elif raw and not is_legacy_score_line(raw) and "形态" in raw and "/100" in raw:
         # Keep an already-separated or pipe-joined score100 line; drop RR/span tail.
         head = raw.split("｜", 1)[0].strip()
@@ -103,6 +201,89 @@ def public_score_line(row: dict | None, *, prefix: bool = True) -> str:
     if prefix and line and not line.startswith("100分评分"):
         return "100分评分：" + line
     return line
+
+
+def notification_score_line(row: dict | None, *, prefix: bool = True) -> str:
+    """Always return the canonical 100-score line. Missing blocks use em-dash placeholders."""
+    view = dict(row) if isinstance(row, dict) else {}
+    apply_recovered_scores(view)
+    line = public_score_line(view, prefix=False)
+    if not line:
+        line = format_separated_score_line(row=view)
+    if prefix and line and not line.startswith("100分评分"):
+        return "100分评分：" + line
+    return line
+
+
+def kind_needs_score_line(kind: str | None) -> bool:
+    k = str(kind or "").strip()
+    if not k:
+        return False
+    if k in SCORE_NOTIFY_KINDS:
+        return True
+    return k.startswith(SCORE_NOTIFY_KINDS_PREFIXES)
+
+
+def insert_canonical_score_line(text: str, score_line: str) -> str:
+    """Keep exactly one canonical score line near the front of the body."""
+    text = text or ""
+    score_line = (score_line or "").strip()
+    if not score_line:
+        return text
+    if text_has_canonical_score(text):
+        return text
+    if score_line in text:
+        return text
+    lines = text.split("\n") if text else []
+    if lines:
+        lines.insert(1 if lines[0].startswith("概要：") else 0, score_line)
+        return "\n".join(lines)
+    return score_line
+
+
+def ensure_payload_score_line(payload: dict | None) -> dict:
+    """Attach the canonical score line to Telegram / Grok notification payloads."""
+    if not isinstance(payload, dict):
+        return {}
+    apply_recovered_scores(payload)
+    kind = str(payload.get("kind") or "")
+    rows = [s for s in (payload.get("signals") or []) if isinstance(s, dict)]
+    if not kind and rows:
+        kind = str(rows[0].get("kind") or "")
+    needs = kind_needs_score_line(kind) or any(kind_needs_score_line(s.get("kind")) for s in rows)
+    if not needs:
+        pub = public_score_line(payload, prefix=True)
+        if not pub and rows:
+            pub = public_score_line(rows[0], prefix=True)
+        if pub:
+            payload["score100_display_line"] = pub
+        return payload
+    line = notification_score_line(payload, prefix=True)
+    if (not text_has_canonical_score(line)) and rows:
+        line = notification_score_line(rows[0], prefix=True)
+    payload["score100_display_line"] = line
+    for key in SCORE100_PERSIST_KEYS:
+        if payload.get(key) is None:
+            for src in [payload, *rows]:
+                if isinstance(src, dict) and src.get(key) is not None:
+                    payload[key] = src.get(key)
+                    break
+    for field in ("text", "notify_body", "notify_line", "note", "body"):
+        val = payload.get(field)
+        if isinstance(val, str) and val:
+            payload[field] = insert_canonical_score_line(strip_legacy_score_text(val), line)
+    if not any(isinstance(payload.get(f), str) and payload.get(f) for f in ("text", "notify_body", "note", "body")):
+        payload["text"] = line
+    for sig in rows:
+        apply_recovered_scores(sig)
+        for key in SCORE100_PERSIST_KEYS:
+            if sig.get(key) is None and payload.get(key) is not None:
+                sig[key] = payload.get(key)
+        for field in ("text", "notify_body", "notify_line", "note", "body"):
+            val = sig.get(field)
+            if isinstance(val, str) and val:
+                sig[field] = insert_canonical_score_line(strip_legacy_score_text(val), line)
+    return payload
 
 
 def sanitize_score_fields(row: dict) -> dict:

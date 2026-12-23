@@ -291,6 +291,12 @@ def decorate_payload(payload: dict) -> dict:
             }
     except Exception:  # noqa: BLE001
         pass
+    # Grok webhook text is the payload body, not Telegram format_notification.
+    try:
+        import symmetry_select_and_score100 as _S100
+        _S100.ensure_payload_score_line(payload)
+    except Exception:  # noqa: BLE001
+        pass
     return payload
 
 
@@ -772,19 +778,24 @@ def apply_notify_presentation(sig: dict, delivery_delay: str | None = None) -> d
         for _f in ("notify_body", "notify_line", "text", "note"):
             if isinstance(out.get(_f), str) and out.get(_f):
                 out[_f] = _S100.strip_legacy_score_text(out[_f])
-        _pub = _S100.public_score_line(out, prefix=True)
+        _pub = _S100.notification_score_line(out, prefix=True)
         if _pub:
             _score_keep = _pub
+        if _score_keep:
+            _score_txt = _score_keep if str(_score_keep).startswith("100分评分") else ("100分评分：" + str(_score_keep))
+            for _f in ("notify_body", "notify_line", "text"):
+                _t = out.get(_f)
+                if isinstance(_t, str) and _t and not _S100.text_has_canonical_score(_t):
+                    out[_f] = _S100.insert_canonical_score_line(_t, _score_txt)
     except Exception:  # noqa: BLE001
-        pass
-    if _score_keep:
-        _score_txt = _score_keep if str(_score_keep).startswith("100分评分") else ("100分评分：" + str(_score_keep))
-        for _f in ("notify_body", "notify_line", "text"):
-            _t = out.get(_f)
-            if isinstance(_t, str) and _t and "100分评分" not in _t and str(_score_keep) not in _t:
-                _lines = _t.split("\n")
-                _lines.insert(1 if _lines and _lines[0].startswith("概要：") else 0, _score_txt)
-                out[_f] = "\n".join(_lines)
+        if _score_keep:
+            _score_txt = _score_keep if str(_score_keep).startswith("100分评分") else ("100分评分：" + str(_score_keep))
+            for _f in ("notify_body", "notify_line", "text"):
+                _t = out.get(_f)
+                if isinstance(_t, str) and _t and "100分评分" not in _t and str(_score_keep) not in _t:
+                    _lines = _t.split("\n")
+                    _lines.insert(1 if _lines and _lines[0].startswith("概要：") else 0, _score_txt)
+                    out[_f] = "\n".join(_lines)
     # T-45/T-46：通知文案附各点位 K 线形态（只作参考；无命中不加行；异常不影响通知）
     try:
         import candle_pattern_labels as _CPL

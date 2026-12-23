@@ -25,6 +25,8 @@ DISPLAY_KEYS = (
     "entry", "official_entry", "break_level", "neck", "stop",
     "target_1h", "target_15h", "t1", "t2", "rr", "rr_est",
     "neck_standard_angle_deg", "wave_case", "score100_summary_line",
+    "score100_pattern", "score100_volume", "score100_rsi", "score100_macd",
+    "score100", "score100_total",
     "score100_board_lines", "score100_summary_lines",
     "four_layer_summary_line", "four_layer_intra_leg_short_label",
     "ls_low", "head_low", "rs_low", "ls_high", "head_high", "rs_high",
@@ -180,7 +182,11 @@ def spec_from_ticket(tk: dict) -> dict | None:
         except (TypeError, ValueError):
             pass
     row = tk.get("row") if isinstance(tk.get("row"), dict) else {}
-    disp = {k: _json_safe(v) for k, v in row.items() if k in DISPLAY_KEYS and not isinstance(v, (dict, list))}
+    disp_src = dict(row)
+    for k in DISPLAY_KEYS:
+        if disp_src.get(k) is None and tk.get(k) is not None:
+            disp_src[k] = tk.get(k)
+    disp = {k: _json_safe(v) for k, v in disp_src.items() if k in DISPLAY_KEYS and not isinstance(v, (dict, list))}
     disp.setdefault("exchange", tk.get("exchange"))
     disp.setdefault("symbol", tk.get("symbol"))
     disp["side"] = side
