@@ -88,11 +88,38 @@ def lookup_pool_item(pool: dict, item: dict) -> tuple[str, dict]:
     return key, {}
 
 
-def load_pool(state: dict | None) -> dict:
+def prune_missing_rs_ms(pool: dict, *, log=None) -> int:
+    """Evict legacy watch-pool rows that cannot be evaluated without rs_ms.
+
+    PR #37 fail-closed skip remains in evaluate_pool if such a row is ever
+    evaluated before this prune runs. Does not change frozen gates.
+    """
+    if not isinstance(pool, dict):
+        return 0
+    dropped = 0
+    for key, item in list(pool.items()):
+        if not isinstance(item, dict):
+            pool.pop(key, None)
+            dropped += 1
+            continue
+        if resolve_rs_ms(item) is None:
+            pool.pop(key, None)
+            dropped += 1
+            _log(
+                log,
+                f"prebreak prune missing rs_ms {item.get('exchange') or '-'} "
+                f"{item.get('symbol') or '-'} {item.get('tf') or item.get('timeframe') or '-'}",
+            )
+    return dropped
+
+
+def load_pool(state: dict | None, *, log=None) -> dict:
     st = state if isinstance(state, dict) else {}
     pool = st.get(POOL_KEY)
     raw = dict(pool) if isinstance(pool, dict) else {}
-    return migrate_pool_keys(raw)
+    migrated = migrate_pool_keys(raw)
+    prune_missing_rs_ms(migrated, log=log)
+    return migrated
 
 
 def save_pool(state: dict, pool: dict) -> None:
@@ -450,7 +477,8 @@ def refresh_from_scan(*, bars_cache: dict | None = None, log=None) -> int:
     import stage_tracking_followup as STF
 
     state = STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
-    pool = load_pool(state)
+    pool = load_pool(state, log=log)
+    prune_missing_rs_ms(pool, log=log)
     added = 0
     cache = bars_cache or {}
     seen = set()
@@ -555,7 +583,8 @@ def evaluate_pool(
     own_state = state is None
     if state is None:
         state = STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
-    pool = load_pool(state)
+    pool = load_pool(state, log=log)
+    prune_missing_rs_ms(pool, log=log)
     report = {"evaluated": 0, "early_bird": 0, "cancelled": 0, "voided": 0, "errors": []}
     injected = injected or {}
     for key, item in list(pool.items()):
@@ -644,13 +673,27 @@ def evaluate_pool(
                     pool[key] = item
                     report["cancelled"] += 1
                     if post_fn and not item.get("cancel_sent"):
+                        reason = "htf_close_reclaim"
+                        reason_cn = "大周期收盘收回颈内，未能站稳颈外"
+                        direction = "倒头肩做多" if side == "long" else "头肩顶做空"
                         text = (
-                            f"{exchange} {symbol} {tf} 早鸟观察窗口撤销：大周期收盘收回颈内，未能站稳颈外。\n"
-                            f"官方止损 {item.get('stop')}｜只通知不下单。"
+                            f"{exchange} {symbol} {tf} {direction}\n"
+                            f"回踩窗口撤销，拆单作废\n"
+                            f"原因：{reason_cn}\n"
+                            f"只通知不下单"
                         )
                         payload = FBP.json_safe({
                             "kind": CANCEL_KIND,
-                            "signals": [dict(item, kind=CANCEL_KIND, text=text, timeframe=tf, side=side)],
+                            "cancel_reason": reason,
+                            "signals": [dict(
+                                item,
+                                kind=CANCEL_KIND,
+                                text=text,
+                                timeframe=tf,
+                                side=side,
+                                cancel_reason=reason,
+                                ltf_preentry_cancel_reason=reason,
+                            )],
                             "text": text,
                             "push": True,
                         })
