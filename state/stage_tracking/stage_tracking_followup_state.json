@@ -5327,7 +5327,93 @@
    "fib_emitted": [
     "1.0"
    ],
-   "reached_fib10": true
+   "reached_fib10": true,
+   "ltf_preentry_snapshot": {
+    "tf": "1h",
+    "ltf_tf": "15m",
+    "side": "long",
+    "dynamic_neck": 0.15020000000000003,
+    "official_stop": 0.14455,
+    "rr_ceiling": 0.159175,
+    "micro_concession": {
+     "ok": true,
+     "side": "long",
+     "neck": 0.15020000000000003,
+     "stop_distance": 0.011050000000000004,
+     "lo_frac": 0.02,
+     "hi_frac": 0.05,
+     "default_frac": 0.035,
+     "zone_near": 0.15042100000000003,
+     "zone_far": 0.15075250000000004,
+     "limit_ref": 0.15058675000000002,
+     "param_mark": "未验证候选参数",
+     "zone_lo": 0.15042100000000003,
+     "zone_hi": 0.15075250000000004
+    },
+    "split": {
+     "label": "40/60 拆单参考",
+     "param_mark": "未验证候选参数",
+     "notify_only": true,
+     "places_orders": false,
+     "tranche1_frac": 0.4,
+     "tranche2_frac": 0.6,
+     "tranche1_u": 4.0,
+     "tranche2_u": 6.0,
+     "total_u": 10.0,
+     "budget": {
+      "total_u": 10.0,
+      "tier1_u": 30.0,
+      "yellow": false,
+      "tailwind": false,
+      "basis": "default_tailwind_cap",
+      "yellow_cap_u": 5.0,
+      "tailwind_cap_u": 10.0
+     },
+     "entry_ref": 0.15058675000000002,
+     "official_stop": 0.14455,
+     "official_stop_locked": true,
+     "stop_formula": "RS ± 0.5×ATR",
+     "never_ltf_narrow_stop": true,
+     "qty_ref": 1656.5204787344164,
+     "leverage": {
+      "ok": true,
+      "leverage": 17,
+      "buffer_mult": 1.25,
+      "liq_price": 0.14255693300735295,
+      "liq_multiple": 1.3302,
+      "param_mark": "未验证候选参数",
+      "stop_distance": 0.006036750000000007
+     },
+     "rr_at_entry": 3.8453224002981674,
+     "side": "long",
+     "tf": "1h"
+    },
+    "trigger": "htf_first_close",
+    "trigger_ms": 1797933600000,
+    "window_open": false,
+    "cancel_reason": "ltf_body_reclaim",
+    "forbid_chase": true,
+    "no_chase": {
+     "forbid_chase": true,
+     "reasons": [
+      "fib10",
+      "deviation_gt_15pct"
+     ],
+     "rr_ceiling": 0.159175,
+     "deviation_frac": 0.3529411764705844,
+     "price": 0.1541,
+     "side": "long"
+    },
+    "plan_b_yellow": false,
+    "plan_b_blocked": false,
+    "reached_fib10": true,
+    "param_mark": "未验证候选参数"
+   },
+   "ltf_preentry_window_open": false,
+   "ltf_preentry_trigger": "htf_first_close",
+   "ltf_preentry_trigger_ms": 1797933600000,
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "ltf_body_reclaim"
   },
   "evt-f2a99824b3cbff51f30624aeb6614cd769800efea3682c6567fea3ed2914464c": {
    "valid_break_confirmed": true,
