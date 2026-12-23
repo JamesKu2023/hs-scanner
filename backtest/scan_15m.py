@@ -2375,6 +2375,8 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     _ent_v = row.get("suggest_entry") or row.get("official_entry")
     _stop_v = row.get("stop")
     _tp1_v = row.get("target_1h")
+    if _tp1_v is None:
+        _tp1_v = row.get("tp1") if row.get("tp1") is not None else row.get("t1")
     _hline_right(ax, _ent_v, "#1d3557", f"入场  {_fmt_cpx(_ent_v)}", xmax, xmin, gid="hs_entry_label")
     _hline_right(ax, _stop_v, "#c1121f", f"止损  {_fmt_cpx(_stop_v)}", xmax, xmin, gid="hs_stop_label")
     _hline_right(ax, _tp1_v, "#2a9d8f", f"TP1  {_fmt_cpx(_tp1_v)}", xmax, xmin, gid="hs_tp1_label")
@@ -2397,7 +2399,14 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
         _an_rl.set_gid("hs_reclaim_label")
 
     # Time-span ticks on the formation, just above the volume pane (bottom of price pane).
-    ymin = min(float(np.nanmin(l[idx])), float(row["target_1h"] or np.nanmin(l[idx])))
+    try:
+        _t1_ylim = float(_tp1_v) if _tp1_v is not None else float("nan")
+    except (TypeError, ValueError):
+        _t1_ylim = float("nan")
+    ymin = min(
+        float(np.nanmin(l[idx])),
+        _t1_ylim if np.isfinite(_t1_ylim) else float(np.nanmin(l[idx])),
+    )
     ymax = float(np.nanmax(h[idx]))
     rng = max(ymax - ymin, 1e-9)
     band = 0.32 * rng
@@ -2908,6 +2917,8 @@ def scan_symbol(exchange: str, sym: str, df15: pd.DataFrame, df1: pd.DataFrame,
                 active_tickets=_tickets, ticket_states=_states, side="short",
             )
             if _obs:
+                for _o in _obs:
+                    _RR.fill_missing_trade_levels(_o, df15i)
                 rows = list(rows) + _obs
             for _r in rows:
                 _RR.attach_reverse_relay_to_row(_r, active_tickets=_tickets, ticket_states=_states)

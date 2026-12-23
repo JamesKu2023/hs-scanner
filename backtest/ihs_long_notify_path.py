@@ -596,6 +596,8 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                     active_tickets=_tickets, ticket_states=_states, side="long",
                 )
                 if _obs:
+                    for _o in _obs:
+                        _RR.fill_missing_trade_levels(_o, df)
                     rows = list(rows) + _obs
                     _RR.persist_reverse_incubating(_obs)
                 for _r in rows:

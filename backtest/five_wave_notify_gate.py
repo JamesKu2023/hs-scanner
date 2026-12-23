@@ -70,6 +70,39 @@ def _finite(x):
     return v if math.isfinite(v) else None
 
 
+def resolve_level(lv, *keys):
+    """Read a finite price from lv using canonical names then aliases. Never KeyError."""
+    if not isinstance(lv, dict):
+        return None
+    for key in keys:
+        if key in lv:
+            v = _finite(lv.get(key))
+            if v is not None:
+                return v
+    return None
+
+
+def normalize_trade_levels(lv) -> dict | None:
+    """Copy lv and fill target_1h/stop/current from aliases. None if lv is not a dict."""
+    if not isinstance(lv, dict):
+        return None
+    out = dict(lv)
+    t1 = resolve_level(out, "target_1h", "tp1", "t1", "target", "official_target")
+    t2 = resolve_level(out, "target_15h", "tp2", "t2", "target15")
+    stop = resolve_level(out, "stop")
+    cur = resolve_level(out, "current", "close")
+    if t1 is not None:
+        out["target_1h"] = t1
+        out.setdefault("tp1", t1)
+    if t2 is not None:
+        out["target_15h"] = t2
+    if stop is not None:
+        out["stop"] = stop
+    if cur is not None:
+        out["current"] = cur
+    return out
+
+
 def _idx(x):
     v = _finite(x)
     return None if v is None else int(v)
@@ -722,7 +755,8 @@ def jia_trade_levels(df, L, H, R, t, lt, y1, rt, y2, status) -> dict | None:
     stop = float(sig.stop)
     t1 = float(sig.target)
     cur = float(df["close"].iloc[-1])
-    out = dict(neck=nk, stop=stop, target_1h=t1, target_15h=float(sig.target15),
+    out = dict(neck=nk, stop=stop, target_1h=t1, tp1=t1, t1=t1,
+               target_15h=float(sig.target15), tp2=float(sig.target15),
                height=float(sig.height), current=cur,
                official_entry_next_open=float(sig.entry_px))
     if status == "已破位·等回踩":
@@ -746,11 +780,21 @@ def jia_live_checks(df, lv, t, status) -> list[str]:
     import scan_15m as SC
     high = df["high"].to_numpy(dtype=float)
     low = df["low"].to_numpy(dtype=float)
-    stop, t1, cur = lv["stop"], lv["target_1h"], lv["current"]
+    lv = normalize_trade_levels(lv) or {}
+    stop = resolve_level(lv, "stop")
+    t1 = resolve_level(lv, "target_1h", "tp1", "t1", "target")
+    cur = resolve_level(lv, "current", "close")
+    t15 = resolve_level(lv, "target_15h", "tp2", "t2", "target15")
     bad = []
+    if stop is None or t1 is None or cur is None:
+        bad.append("第三浪套交易数值缺失（止损/TP1/现价），改写跳过")
+        return bad
     if status == "已破位·等回踩":
-        brk = lv["break_level"]
-        if not (stop > brk > t1 and lv["target_15h"] > 0):
+        brk = resolve_level(lv, "break_level", "neck", "official_entry")
+        if brk is None:
+            bad.append("第三浪套回踩：止损/破位价/TP1 次序不成立")
+            return bad
+        if not (stop > brk > t1 and t15 is not None and t15 > 0):
             bad.append("第三浪套回踩：止损/破位价/TP1 次序不成立")
         if stop > brk > t1 and (brk - t1) / (stop - brk) < SC.RR_MIN:
             bad.append("第三浪套回踩：破位价 R:R 未达 RR_MIN=1.0")
@@ -789,6 +833,7 @@ def rewrite_row_to_jia(row, df, jia) -> dict:
     if lv is None:
         rec["live_blocks"].append("第三浪套交易数值无法计算（入场棒缺失或止损不高于入场）")
         return rec
+    lv = normalize_trade_levels(lv) or lv
     live_bad = jia_live_checks(df, lv, t, status)
     rec["live_blocks"] = live_bad
     rec["levels"] = lv
@@ -808,6 +853,7 @@ def rewrite_row_to_jia(row, df, jia) -> dict:
     cur = lv["current"]
     row["dist_stop_pct"] = 100.0 * (lv["stop"] - cur) / cur
     row["dist_t1_pct"] = 100.0 * (cur - lv["target_1h"]) / cur
+    row.setdefault("tp1", lv["target_1h"])
     ref = float(row.get("suggest_entry") or row.get("official_entry") or 0)
     if ref and lv["stop"] > ref:
         import math
