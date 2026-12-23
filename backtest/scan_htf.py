@@ -165,8 +165,9 @@ def price_geometry(high, low, atrv, L, H, R):
 def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[dict]:
     """Walk every head bar by bar (no look-ahead). Returns events:
     {"kind": "entry"|"forming"|"retest", "t", "L", "H", "R", "lt", "y1", "rt", "y2", "hgt", ...}.
-    One entry per head (first qualifying break); one retest per head (first low-RR break whose
-    R:R at the break level is still >= RR_MIN); 'forming' = first bar a head is ready (dedup by H).
+    One entry per (head, RS) first qualifying break; one retest per (head, RS). After a
+    neckline break, the same RS stays locked; a later reclaim plus a new independent RS
+    may emit again. 'forming' = first bar a head/RS suite is ready.
     trace (optional dict, 2026-11-12 nested H&S): filled with every price-valid outer pattern
     {(H, R): {L, H, R, lt, y1, rt, y2, hgt, t0}} where t0 = first bar it was identifiable
     (regardless of R:R). Does not change the returned events."""
@@ -189,9 +190,24 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
         L = P6["L"]
         W6 = S6.C6.RightWalker(high, low, H, u, k)
         forming_done = False; broken = False; retest_done = False
+        broken_R = None; broken_neck = None; awaiting_reclaim = False
+        broken_geom = None
         for t in range(H + 1, min(n - 1, H + V.MAX_SIDE + BREAK_LOOKAHEAD) + 1):
             if high[t] >= high[H] - 1e-15:
                 break
+            if awaiting_reclaim:
+                reclaim_nk = broken_neck
+                if broken_geom is not None:
+                    reclaim_nk = S6.neck_level_at(broken_geom[0], broken_geom[1], broken_geom[2], broken_geom[3], t)
+                if reclaim_nk is not None and float(close[t]) >= float(reclaim_nk) - 1e-15:
+                    W6.release_locked_rs(t)
+                    awaiting_reclaim = False
+                    broken = False
+                    forming_done = False
+                    retest_done = False
+                else:
+                    W6.update(t)
+                continue
             R = W6.rs(); W6.update(t)
             if R is None or R >= t or R - H > V.MAX_SIDE:
                 continue
@@ -238,13 +254,19 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
             primary_break = close[t] < opn[t] and close[t] < brk
             alt_hit = SHLS.companion_break_trigger(close[t], opn[t], same_raw, L)
             if primary_break or alt_hit is not None:
+                if broken_R is not None and int(R) == int(broken_R):
+                    continue
                 if primary_break:
                     broken = True
+                    broken_R = int(R)
+                    broken_neck = float(brk)
+                    broken_geom = (int(lt), float(y1), int(rt), float(y2))
+                    awaiting_reclaim = True
                     entry = float(close[t])
                     rr = (entry - t1) / (stop - entry) if stop > entry else 0.0
                     if stop > entry > t1 and t2 > 0 and rr >= RR_MIN:  # targets must be real prices
                         events.append(dict(base, kind="entry", entry=entry, rr=float(rr)))
-                        break
+                        continue
                     # Deep/low-RR close: do not drop silently. If a limit at the break level
                     # still has R:R >= RR_MIN, emit one retest event and keep looking for a later entry.
                     if (not retest_done) and stop > brk > t1 and t2 > 0:
@@ -255,13 +277,20 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
                     continue  # A-style: keep looking at later bars of the window
                 # Only a companion neck (independently R:R-ok) broke; primary fields stay pick_ls.
                 broken = True
+                broken_R = int(R)
+                broken_neck = float(alt_hit.get("break_level") or alt_hit.get("neck") or brk)
+                broken_geom = (
+                    int(alt_hit.get("lt", lt)), float(alt_hit.get("y1", y1)),
+                    int(alt_hit.get("rt", rt)), float(alt_hit.get("y2", y2)),
+                )
+                awaiting_reclaim = True
                 a_stop, a_brk, a_t1, a_t2 = alt_hit["stop"], alt_hit["break_level"], alt_hit["t1"], alt_hit["t2"]
                 entry = float(close[t])
                 rr = (entry - a_t1) / (a_stop - entry) if a_stop and a_stop > entry else 0.0
                 if a_stop and a_stop > entry > a_t1 and a_t2 > 0 and rr >= RR_MIN:
                     events.append(dict(base, kind="entry", entry=entry, rr=float(rr),
                                        same_hr_ls_trigger_L=int(alt_hit["L"])))
-                    break
+                    continue
                 if (not retest_done) and a_stop and a_stop > a_brk > a_t1 and a_t2 > 0:
                     rr_brk = (a_brk - a_t1) / (a_stop - a_brk)
                     if rr_brk >= RR_MIN:

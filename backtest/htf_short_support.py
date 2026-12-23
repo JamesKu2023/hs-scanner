@@ -468,7 +468,7 @@ def attach_htf_support(row: dict, df_htf=None, *, htf_ts=None, htf_bar_delta=Non
             row["htf_mode"] = audit.get("mode")
         if audit.get("reason") is not None:
             row["htf_reason"] = audit.get("reason")
-        if not row["htf_supports_short"]:
+        if not row["htf_supports_short"] and not is_4h_daily_not_support_yellow(row, side="short"):
             maybe_log_htf_gate_block(row, side="short", df_htf=df_htf, htf_ts=htf_ts)
     except Exception as exc:  # noqa: BLE001
         row[AUDIT_KEY] = dict(
@@ -478,6 +478,85 @@ def attach_htf_support(row: dict, df_htf=None, *, htf_ts=None, htf_bar_delta=Non
         row["htf_supports_short"] = False
         row["htf_support_reason"] = "高周期数据缺失"
         maybe_log_htf_gate_block(row, side="short", df_htf=df_htf, htf_ts=htf_ts)
+    return row
+
+
+DAILY_YELLOW_MARK = "日线逆风·黄牌"
+DAILY_YELLOW_CAP_U = 5.0
+_FIRST_TIER_U = {"15m": 10.0, "1h": 30.0, "4h": 50.0}
+
+
+def _row_tf(row) -> str:
+    return str((row or {}).get("timeframe") or (row or {}).get("tf") or "").strip().lower()
+
+
+def is_4h_daily_not_support_yellow(row, *, side: str = "short") -> bool:
+    """4H only: daily structure mode not_support is a yellow card, not a hard block.
+
+    Missing / unevaluated / still_up / still_down stay on the existing hard gate.
+    15m and 1H are unchanged.
+    """
+    if not isinstance(row, dict) or _row_tf(row) != "4h":
+        return False
+    side_s = "long" if str(side).lower() == "long" else "short"
+    if side_s == "long":
+        audit = row.get("htf_long_support") if isinstance(row.get("htf_long_support"), dict) else {}
+        supports = row.get("htf_supports_long")
+        if supports is None:
+            supports = audit.get("supports_long")
+    else:
+        audit = row.get("htf_short_support") if isinstance(row.get("htf_short_support"), dict) else {}
+        supports = row.get("htf_supports_short")
+        if supports is None:
+            supports = audit.get("supports_short")
+    if audit and audit.get("evaluated") is False:
+        return False
+    mode = str(
+        audit.get("mode")
+        or row.get("htf_mode")
+        or row.get("htf_support_mode")
+        or ""
+    ).strip()
+    if mode != "not_support":
+        return False
+    return supports is False
+
+
+def daily_yellow_risk_u(row) -> float:
+    """Halved first-tier risk, hard-capped at ≤5U. Same convention as 1H yellow."""
+    tf = _row_tf(row) or "4h"
+    base = float(_FIRST_TIER_U.get(tf, 10.0))
+    return float(min(base * 0.5, DAILY_YELLOW_CAP_U))
+
+
+def apply_4h_daily_not_support_yellow(row, *, side: str = "short") -> dict:
+    """Stamp 「日线逆风·黄牌」 and halved ≤5U sizing. Never raises."""
+    if not isinstance(row, dict):
+        return row
+    try:
+        if not is_4h_daily_not_support_yellow(row, side=side):
+            return row
+        risk_u = daily_yellow_risk_u(row)
+        text = DAILY_YELLOW_MARK
+        row["daily_headwind_yellow"] = True
+        row["daily_headwind_yellow_text"] = text
+        row["htf_strict_yellow"] = True
+        prev_y = str(row.get("htf_strict_yellow_text") or "")
+        if text not in prev_y:
+            row["htf_strict_yellow_text"] = (prev_y + "；" + text) if prev_y else text
+        row["suggested_risk_u"] = risk_u
+        row["yellow_risk_cap_u"] = DAILY_YELLOW_CAP_U
+        row["suggested_risk_u_text"] = f"建议风险 {risk_u:.0f}U（减半档，封顶 ≤{DAILY_YELLOW_CAP_U:.0f}U）"
+        prev_line = str(row.get("btc_line") or "")
+        if text not in prev_line:
+            row["btc_line"] = (prev_line + "；" + text) if prev_line else text
+        row["btc_wind"] = row.get("btc_wind") or "逆风"
+        for field in ("note", "notify_line", "notify_body", "text"):
+            cur = row.get(field)
+            if isinstance(cur, str) and text not in cur:
+                row[field] = cur + " " + text
+    except Exception:
+        return row
     return row
 
 

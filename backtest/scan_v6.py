@@ -91,6 +91,11 @@ def next_greater(high: np.ndarray) -> np.ndarray:
     return out
 
 
+def neck_level_at(lt, y1, rt, y2, t) -> float:
+    """Sloped neckline projection at bar t."""
+    return float(neck_at(lt, y1, rt, y2, t))
+
+
 def v6_break_level(lt, y1, rt, y2, t, atr_t) -> tuple[float, float]:
     """(sloped v6 neck at t, break level). 三栋 2026-11-14: a break is a CLOSE below the v6
     neckline itself (the line through the two pullback lows) -> break level = neck, no band;
@@ -273,11 +278,27 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
             continue
         L = P["L"]; W = C6.RightWalker(high, low, H, u, K); combo: dict = {}; lowrr = None
         head_invalidated = False; head_broken = False
+        broken_R = None; broken_neck = None; awaiting_reclaim = False
+        broken_geom = None
         t_max = min(n - 1, H + V.MAX_SIDE + C6.MAX_RS_TO_BREAK)
         for t in range(H + 1, t_max + 1):
             if high[t] >= high[H] - 1e-15:
                 head_invalidated = True
                 break
+            if awaiting_reclaim:
+                # Same RS stays locked until price reclaims inside the actual broken neck.
+                reclaim_nk = broken_neck
+                if broken_geom is not None:
+                    reclaim_nk = neck_level_at(broken_geom[0], broken_geom[1], broken_geom[2], broken_geom[3], t)
+                if reclaim_nk is not None and float(close[t]) >= float(reclaim_nk) - 1e-15:
+                    W.release_locked_rs(t)
+                    awaiting_reclaim = False
+                    head_broken = False
+                    lowrr = None
+                    combo = {}
+                else:
+                    W.update(t)
+                continue
             R = W.rs(); W.update(t)
             if R is None or R >= t or t - R > C6.MAX_RS_TO_BREAK or R - H > V.MAX_SIDE:
                 continue
@@ -319,7 +340,23 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
             alt_hit = SHLS.companion_break_trigger(close[t], opn[t], same_raw, work_L)
             if not (primary_break or alt_hit is not None):
                 continue
+            if broken_R is not None and int(R) == int(broken_R):
+                continue
             head_broken = True
+            broken_R = int(R)
+            if primary_break:
+                broken_neck = float(brk)
+                broken_geom = (int(lt), float(y1), int(rt), float(y2))
+            elif alt_hit is not None:
+                broken_neck = float(alt_hit.get("break_level") or alt_hit.get("neck") or brk)
+                broken_geom = (
+                    int(alt_hit.get("lt", lt)), float(alt_hit.get("y1", y1)),
+                    int(alt_hit.get("rt", rt)), float(alt_hit.get("y2", y2)),
+                )
+            else:
+                broken_neck = float(brk)
+                broken_geom = (int(lt), float(y1), int(rt), float(y2))
+            awaiting_reclaim = True
             if rsi_[t] >= 50 or not macd_break_ok(ml, ms, mh, t):
                 continue
             vr = float(vol[t] / vma[t]) if vma[t] > 0 else 0.0
@@ -339,13 +376,13 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
                       same_hr_ls_raw=same_raw, pick_ls_L=int(L), ls_promoted=bool(int(work_L) != int(L)), **vol_ann)
             if live_measured_ok(sig):
                 out.append(dict(ev, kind="entry"))
-                break
+                continue
             if lowrr is None:
                 lowrr = dict(ev, kind="lowrr")
                 out.append(lowrr)
-        # Intrabar watch snap: only export the CURRENT as-of-(n-1) RS when H is neither
-        # invalidated (>= high[H] anywhere in (H, n-1]) nor already close-broken.
-        if (not head_invalidated) and (not head_broken) and "open_time" in df.columns:
+        # Intrabar watch snap: export the CURRENT as-of-(n-1) RS when H is neither
+        # invalidated nor waiting on a same-RS lock after a live break.
+        if (not head_invalidated) and (not awaiting_reclaim) and "open_time" in df.columns:
             try:
                 R_cur = W.rs()
                 if (

@@ -746,11 +746,13 @@ def _cluster_line(row: dict, payload: dict) -> str:
 
 
 def _weak_structure_line(row: dict, payload: dict) -> str:
-    line = _lookup_text(
-        row, payload, "weak_structure_line", "htf_strict_yellow_text",
-    )
-    if line:
-        return line
+    bits: list[str] = []
+    for key in ("weak_structure_line", "daily_headwind_yellow_text", "htf_strict_yellow_text"):
+        line = _lookup_text(row, payload, key)
+        if line and line not in bits and not any(line in b for b in bits):
+            bits.append(line)
+    if bits:
+        return "；".join(bits)
     return _blob_line_with(_blob_of(row), "弱形慎试", "弱结构")
 
 

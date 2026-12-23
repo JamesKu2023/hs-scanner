@@ -595,17 +595,26 @@ def signal_id(sig: dict) -> str:
 def pattern_id(sig: dict) -> str:
     # Binance and OKX symbol names never collide (BTCUSDT vs BTC-USDT-SWAP), so the key
     # stays identical to the pre-OKX format and old pushed_state.json entries remain valid.
-    # 1H/4H: one key per head (tf|symbol|status|H_time); must match paper_journal.pattern_id.
+    # 1H/4H and 15m v6: key includes R_time so a new right shoulder on the same head
+    # is not suppressed as a duplicate of an earlier aborted break. Same (H, RS) stays
+    # idempotent. Nested inner signals keep the per-head namespace.
     tf = sig.get("timeframe")
+    r_time = str(sig.get("R_time") or sig.get("rs_t") or "")
     if sig.get("nested_signal"):
         return "|".join(["nested", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
                          str(sig.get("H_time") or "")])
     if sig.get("tier") == TIER_V6:  # must match paper_journal.pattern_id
-        return "|".join(["v6", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
-                         str(sig.get("H_time") or "")])
+        parts = ["v6", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                 str(sig.get("H_time") or "")]
+        if r_time:
+            parts.append(r_time)
+        return "|".join(parts)
     if tf in HTF_TFS:
-        return "|".join([str(tf), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
-                         str(sig.get("H_time") or "")])
+        parts = [str(tf), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                 str(sig.get("H_time") or "")]
+        if r_time:
+            parts.append(r_time)
+        return "|".join(parts)
     return "|".join(
         [
             str(sig.get("symbol") or ""),
@@ -615,6 +624,18 @@ def pattern_id(sig: dict) -> str:
             str(sig.get("R_time") or ""),
         ]
     )
+
+
+def legacy_pattern_id(sig: dict) -> str:
+    return paper_journal.legacy_pattern_id(sig)
+
+
+def resolve_pushed_key(sig: dict, pushed: dict | None) -> str:
+    return paper_journal.resolve_pushed_key(sig, pushed)
+
+
+def pushed_record(sig: dict, pushed: dict | None) -> dict:
+    return paper_journal.pushed_record(sig, pushed)
 
 
 def load_state() -> dict:
@@ -772,6 +793,20 @@ def apply_notify_presentation(sig: dict, delivery_delay: str | None = None) -> d
     extra = " ".join(n for n in notes if n not in existing)
     if extra:
         out["note"] = (existing + " " + extra).strip() if existing else extra
+    yt = out.get("daily_headwind_yellow_text") or (
+        "日线逆风·黄牌" if out.get("daily_headwind_yellow") else None
+    )
+    if yt:
+        for field in ("note", "notify_line", "notify_body", "text"):
+            cur = out.get(field)
+            if isinstance(cur, str) and yt not in cur:
+                out[field] = cur + " " + str(yt)
+        cap = out.get("suggested_risk_u_text")
+        if cap:
+            for field in ("note", "notify_line", "notify_body", "text"):
+                cur = out.get(field)
+                if isinstance(cur, str) and str(cap) not in cur:
+                    out[field] = cur + " " + str(cap)
         existing = out["note"]
     vat = out.get("volume_advance_text") or ""
     if vat and vat not in existing:
@@ -989,6 +1024,11 @@ def summarize(sig: dict) -> dict:
         "strict_gate": sig.get("strict_gate"),
         "strict_mode": sig.get("strict_mode"),
         "htf_strict_blocked": sig.get("htf_strict_blocked"),
+        "daily_headwind_yellow": sig.get("daily_headwind_yellow"),
+        "daily_headwind_yellow_text": sig.get("daily_headwind_yellow_text"),
+        "suggested_risk_u": sig.get("suggested_risk_u"),
+        "yellow_risk_cap_u": sig.get("yellow_risk_cap_u"),
+        "suggested_risk_u_text": sig.get("suggested_risk_u_text"),
     }
     # T-76：100 分评分带进 webhook signals（只展示，不作通知门）。行上没有评分时不加键，保持原样。
     for _k in ("score100", "score100_total", "score100_summary_line", "score100_pattern",
@@ -1403,9 +1443,9 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                     _note_core_error("register_tickets", _ex)
                 _prep_rows = []
                 for s in _rows:
-                    pid = pattern_id(s)
+                    pid = resolve_pushed_key(s, pushed)
                     prev = pushed.get(pid) if isinstance(pushed.get(pid), dict) else {}
-                    pushed[pid] = {
+                    pushed[pattern_id(s)] = {
                         "first_pushed": prev.get("first_pushed") or ts,
                         "delivery_status": "pending_valid_break",
                         "pending_valid_break": True,
@@ -1414,6 +1454,7 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                         "status": s.get("status"),
                         "tier": _tier,
                         "first_break_prep_sent": bool(prev.get("first_break_prep_sent")),
+                        "R_time": s.get("R_time"),
                     }
                     if not prev.get("first_break_prep_sent"):
                         _prep_rows.append(s)
@@ -1424,7 +1465,7 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                     posted_n = _post_15m_first_break_prep(_prep_rows, log=log)
                     if posted_n:
                         for s in _prep_rows:
-                            rec = pushed.get(pattern_id(s))
+                            rec = pushed.get(resolve_pushed_key(s, pushed))
                             if isinstance(rec, dict):
                                 rec["first_break_prep_sent"] = True
                         save_state(state)
@@ -1984,7 +2025,7 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
         fresh = [
             s for s in rows
             if notification_fresh(s, pushed)
-            and not (pushed.get(pattern_id(s)) or {}).get("first_break_prep_sent")
+            and not (pushed_record(s, pushed) or {}).get("first_break_prep_sent")
         ]
         log(f"htf {tf} scan ok entries={data.get('n_entry')} retests={data.get('n_retest')} watches={data.get('n_watch')} "
             f"(watches kept internal, not pushed) fresh_entry={len(fresh)} "
@@ -2028,13 +2069,14 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
                 "status": s.get("status"),
                 "tier": TIER_HTF,
                 "timeframe": tf,
+                "R_time": s.get("R_time"),
             }
         save_state(state)
         log(f"pending_valid_break {len(fresh)} new htf {tf} signal(s) registered (awaiting valid break)")
         try:
             posted_htf = _post_15m_first_break_prep(fresh, log=log)
             for s in fresh:
-                rec = pushed.get(pattern_id(s))
+                rec = pushed.get(resolve_pushed_key(s, pushed))
                 if isinstance(rec, dict):
                     rec["first_break_prep_sent"] = True
             save_state(state)
@@ -2178,7 +2220,7 @@ def run_nested(rows: list[dict], tf: str, data: dict, dry_run: bool = False,
     ts = now_sh().strftime("%Y-%m-%d %H:%M:%S")
     _prep_rows = []
     for s in fresh:
-        pid = pattern_id(s)
+        pid = resolve_pushed_key(s, pushed)
         prev = pushed.get(pid) if isinstance(pushed.get(pid), dict) else {}
         pushed[pid] = {
             "first_pushed": prev.get("first_pushed") or ts,
@@ -2199,7 +2241,7 @@ def run_nested(rows: list[dict], tf: str, data: dict, dry_run: bool = False,
         try:
             if _post_15m_first_break_prep(_prep_rows, log=log):
                 for s in _prep_rows:
-                    rec = pushed.get(pattern_id(s))
+                    rec = pushed.get(resolve_pushed_key(s, pushed))
                     if isinstance(rec, dict):
                         rec["first_break_prep_sent"] = True
                 save_state(state)
@@ -2790,7 +2832,7 @@ def run_adverse_in_position_alert_hook(data, *, dry_run=False, now=None,
 
 
 def notification_fresh(row, pushed):
-    return delivery_store().eligible(row, pattern_id(row), pushed, DELIVERY_CONTEXT, now_sh())
+    return delivery_store().eligible(row, resolve_pushed_key(row, pushed), pushed, DELIVERY_CONTEXT, now_sh())
 
 
 def update_route_journal(data, paths=None, book=None, **kwargs):

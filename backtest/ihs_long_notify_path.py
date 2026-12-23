@@ -325,7 +325,8 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
     h_time = _idx_time(df, row.get("H"))
     status = row.get("status")
     # P0-1：物理形态主键不含动态 status，同一倒头肩不随「可入场 / 已破位·等回踩」漂移。
-    sig_id = "|".join(["ihs-long", exchange, symbol, tf, str(h_time or "")])
+    r_time = _idx_time(df, row.get("R"))
+    sig_id = "|".join(["ihs-long", exchange, symbol, tf, str(h_time or ""), str(r_time or "")])
     gate = row.get("notify_structure_gate") or {}
     out = {
         "signal_id": sig_id,
@@ -412,6 +413,11 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         "strict_gate": row.get("strict_gate"),
         "strict_mode": row.get("strict_mode"),
         "htf_strict_blocked": row.get("htf_strict_blocked"),
+        "daily_headwind_yellow": row.get("daily_headwind_yellow"),
+        "daily_headwind_yellow_text": row.get("daily_headwind_yellow_text"),
+        "suggested_risk_u": row.get("suggested_risk_u"),
+        "yellow_risk_cap_u": row.get("yellow_risk_cap_u"),
+        "suggested_risk_u_text": row.get("suggested_risk_u_text"),
     }
     try:
         import first_break_prep as _FBP
@@ -420,6 +426,13 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         pass
     out["notify_title"] = f"【{SIDE_CN}·倒头肩】{EXCHANGE_CN.get(exchange, exchange)} {symbol} {cfg['label']} {status}"
     out["notify_line"] = format_notify_line(out)
+    yt = out.get("daily_headwind_yellow_text") or (
+        "日线逆风·黄牌" if out.get("daily_headwind_yellow") else None
+    )
+    if yt and yt not in str(out["notify_line"]):
+        out["notify_line"] = str(out["notify_line"]) + " " + str(yt)
+    if out.get("suggested_risk_u_text") and str(out["suggested_risk_u_text"]) not in str(out["notify_line"]):
+        out["notify_line"] = str(out["notify_line"]) + " " + str(out["suggested_risk_u_text"])
     out["notify_body"] = out["notify_line"]
     return attach_ihs_score100_text(out)
 
@@ -760,10 +773,54 @@ def _load_state(path: Path) -> dict:
     return {"pushed": {}}
 
 
+def _legacy_ihs_ids(sig: dict) -> list[str]:
+    sid = str(sig.get("signal_id") or "")
+    parts = sid.split("|")
+    out = []
+    # New key: ihs-long|ex|sym|tf|H|R  → legacy ihs-long|ex|sym|tf|H
+    if len(parts) >= 6 and parts[0] == "ihs-long":
+        out.append("|".join(parts[:5]))
+        status = str(sig.get("status") or "")
+        if status:
+            out.append("|".join(parts[:5] + [status]))
+    h_time = str(sig.get("H_time") or "")
+    exchange = str(sig.get("exchange") or "binance")
+    symbol = str(sig.get("symbol") or "")
+    tf = str(sig.get("timeframe") or sig.get("tf") or "")
+    if h_time and symbol:
+        base = "|".join(["ihs-long", exchange, symbol, tf, h_time])
+        if base not in out:
+            out.append(base)
+        status = str(sig.get("status") or "")
+        if status:
+            with_status = base + "|" + status
+            if with_status not in out:
+                out.append(with_status)
+    return out
+
+
+def _ihs_legacy_blocks(sig: dict, rec) -> bool:
+    try:
+        import paper_journal as PJ
+        return PJ.legacy_record_matches_signal(sig, rec)
+    except Exception:
+        return True
+
+
+def _ihs_already_pushed(sig: dict, pushed: dict) -> bool:
+    sid = str(sig.get("signal_id") or "")
+    if sid and sid in pushed:
+        return True
+    for legacy in _legacy_ihs_ids(sig):
+        if legacy in pushed and _ihs_legacy_blocks(sig, pushed.get(legacy)):
+            return True
+    return False
+
+
 def _fresh(signals: list[dict], state: dict, now: datetime) -> list[dict]:
     out = []
     for s in signals:
-        if s["signal_id"] in state["pushed"]:
+        if _ihs_already_pushed(s, state.get("pushed") or {}):
             continue
         vu = s.get("valid_until_shanghai")
         if vu:
@@ -781,6 +838,7 @@ def _mark(signals: list[dict], state: dict, now: datetime) -> None:
     for s in signals:
         state["pushed"][s["signal_id"]] = {"first_pushed": ts, "symbol": s.get("symbol"),
                                            "exchange": s.get("exchange"), "status": s.get("status"),
+                                           "R_time": s.get("R_time"),
                                            "delivery_status": "accepted_not_delivered"}
     cutoff = pd.Timestamp(now) - pd.Timedelta(days=STATE_KEEP_DAYS)
     for k in list(state["pushed"]):

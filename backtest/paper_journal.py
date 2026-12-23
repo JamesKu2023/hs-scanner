@@ -197,20 +197,27 @@ def parse_shanghai(ts: str | None) -> pd.Timestamp | None:
 def pattern_id(sig: dict) -> str:
     """Must stay identical to scan_runner.pattern_id.
 
-    1H/4H rows (timeframe set) are keyed per head: tf|symbol|status|H_time, so a right shoulder
-    that shifts later never re-alerts the same head, and 15m ids are unchanged.
+    1H/4H and 15m v6 rows include R_time so a genuinely new right shoulder on the same
+    head is a new key, while the exact same (H, RS) stays idempotent.
     Nested inner signals (nested_signal=True, 2026-11-12) get their own namespace
     nested|tf|symbol|status|H_time so they never collide with a regular row."""
     tf = sig.get("timeframe")
+    r_time = str(sig.get("R_time") or sig.get("rs_t") or "")
     if sig.get("nested_signal"):
         return "|".join(["nested", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
                          str(sig.get("H_time") or "")])
-    if sig.get("tier") == TIER_V6:  # 2026-11-14: 15m v6 rows, one key per head (own namespace)
-        return "|".join(["v6", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
-                         str(sig.get("H_time") or "")])
+    if sig.get("tier") == TIER_V6:  # 2026-11-14: 15m v6 rows, own namespace; R_time distinguishes new RS
+        parts = ["v6", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                 str(sig.get("H_time") or "")]
+        if r_time:
+            parts.append(r_time)
+        return "|".join(parts)
     if tf in ("1h", "4h"):
-        return "|".join([str(tf), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
-                         str(sig.get("H_time") or "")])
+        parts = [str(tf), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                 str(sig.get("H_time") or "")]
+        if r_time:
+            parts.append(r_time)
+        return "|".join(parts)
     return "|".join(
         [
             str(sig.get("symbol") or ""),
@@ -220,6 +227,95 @@ def pattern_id(sig: dict) -> str:
             str(sig.get("R_time") or ""),
         ]
     )
+
+
+def legacy_pattern_id(sig: dict) -> str:
+    """Pre-R_time per-head key used by live pushed_state.json."""
+    tf = sig.get("timeframe")
+    if sig.get("nested_signal"):
+        return "|".join(["nested", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                         str(sig.get("H_time") or "")])
+    if sig.get("tier") == TIER_V6:
+        return "|".join(["v6", str(tf or "15m"), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                         str(sig.get("H_time") or "")])
+    if tf in ("1h", "4h"):
+        return "|".join([str(tf), str(sig.get("symbol") or ""), str(sig.get("status") or ""),
+                         str(sig.get("H_time") or "")])
+    return pattern_id(sig)
+
+
+def _rs_token(obj) -> str:
+    if not isinstance(obj, dict):
+        return ""
+    for key in ("R_time", "rs_t", "R_ms", "rs_ms"):
+        val = obj.get(key)
+        if val not in (None, ""):
+            return str(val)
+    return ""
+
+
+def _parse_sh_time(val):
+    if val in (None, ""):
+        return None
+    try:
+        t = pd.Timestamp(val)
+        if t.tzinfo is None:
+            t = t.tz_localize(TZ)
+        return t.tz_convert(TZ)
+    except (ValueError, TypeError):
+        try:
+            ms = int(val)
+            if ms > 10_000_000_000:
+                return pd.Timestamp(ms, unit="ms", tz="UTC").tz_convert(TZ)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def legacy_record_matches_signal(sig: dict, rec) -> bool:
+    """True when a legacy per-head record is the same structure as sig.
+
+    If the record stores R_time/rs_ms, compare it. If it only has the legacy key,
+    treat R_time at or before first_pushed as the already-pushed structure, and
+    allow a later independent RS whose R_time is after first_pushed.
+    """
+    if not isinstance(rec, dict):
+        return rec is not None
+    rec_r = _rs_token(rec)
+    sig_r = _rs_token(sig)
+    if rec_r and sig_r:
+        if rec_r == sig_r:
+            return True
+        rec_t, sig_t = _parse_sh_time(rec_r), _parse_sh_time(sig_r)
+        return bool(rec_t is not None and sig_t is not None and rec_t == sig_t)
+    if rec_r and not sig_r:
+        return True
+    sig_t = _parse_sh_time(sig.get("R_time") or sig.get("rs_t") or sig.get("R_ms") or sig.get("rs_ms"))
+    pushed_t = _parse_sh_time(rec.get("first_pushed"))
+    if sig_t is not None and pushed_t is not None:
+        return bool(sig_t <= pushed_t)
+    return True
+
+
+def resolve_pushed_key(sig: dict, pushed: dict | None) -> str:
+    """Prefer the new (H, RS) key; fall back to a matching legacy per-head key."""
+    pushed = pushed if isinstance(pushed, dict) else {}
+    new_key = pattern_id(sig)
+    if new_key in pushed:
+        return new_key
+    legacy = legacy_pattern_id(sig)
+    if legacy and legacy != new_key and legacy in pushed:
+        rec = pushed.get(legacy)
+        if legacy_record_matches_signal(sig, rec):
+            return legacy
+    return new_key
+
+
+def pushed_record(sig: dict, pushed: dict | None):
+    pushed = pushed if isinstance(pushed, dict) else {}
+    key = resolve_pushed_key(sig, pushed)
+    rec = pushed.get(key)
+    return rec if isinstance(rec, dict) else {}
 
 
 def _atomic_write(path: Path, text: str) -> None:

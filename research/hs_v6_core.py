@@ -119,6 +119,17 @@ class RightWalker:
             self.m = float(l[t])
             self.mp = t
 
+    def release_locked_rs(self, t):
+        """Drop a locked RS after a neckline break + reclaim so a new independent RS can form.
+
+        Same-RS re-crosses stay locked until this release. Does not change the
+        clean-lock rule that deeper lows alone never clear RS.
+        """
+        self.rt0 = None
+        self.RS = None
+        self.m = float(self.l[t])
+        self.mp = int(t)
+
 
 def props(high, low, P, H, RS, t):
     L, p0, lt = P["L"], P["p0"], P["lt"]

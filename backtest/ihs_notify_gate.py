@@ -366,7 +366,17 @@ def evaluate_ihs_row(row, df) -> dict:
         if not htf_audit.get("evaluated"):
             wave_blocks.append("高周期缺失或不支持做多：不通知")
         elif not htf_audit.get("supports_long"):
-            wave_blocks.append(htf_audit.get("reason") or "高周期不支持做多：不通知")
+            # 4H daily not_support is a yellow card (pass + halved ≤5U), not a hard block.
+            try:
+                import htf_short_support as _HSS
+                if _HSS.is_4h_daily_not_support_yellow(row, side="long"):
+                    _HSS.apply_4h_daily_not_support_yellow(row, side="long")
+                    audit["htf_support_ok"] = True
+                    audit["htf_daily_yellow"] = True
+                else:
+                    wave_blocks.append(htf_audit.get("reason") or "高周期不支持做多：不通知")
+            except Exception:
+                wave_blocks.append(htf_audit.get("reason") or "高周期不支持做多：不通知")
         else:
             audit["htf_support_ok"] = True
 

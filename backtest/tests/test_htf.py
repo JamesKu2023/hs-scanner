@@ -169,7 +169,7 @@ def htf_sig(tf="1h", status="可入场", symbol="BTCUSDT", exchange="binance", H
 
 def test_pattern_id_htf_separate_from_15m_and_shared_with_journal():
     s = htf_sig()
-    assert scan_runner.pattern_id(s) == pj.pattern_id(s) == "1h|BTCUSDT|可入场|2026-11-12 01:00"
+    assert scan_runner.pattern_id(s) == pj.pattern_id(s) == "1h|BTCUSDT|可入场|2026-11-12 01:00|2026-11-12 08:00"
     s4 = htf_sig(tf="4h")
     assert scan_runner.pattern_id(s4) != scan_runner.pattern_id(s)
     s15 = dict(s); s15.pop("timeframe")
@@ -528,7 +528,7 @@ def test_actionable_and_pattern_id_include_retest():
     assert "已破位·等回踩" in scan_runner.HTF_ACTIONABLE
     assert "已破位·等回踩" in scan_runner.NESTED_ACTIONABLE
     s = htf_sig(status="已破位·等回踩")
-    assert scan_runner.pattern_id(s) == pj.pattern_id(s) == "1h|BTCUSDT|已破位·等回踩|2026-11-12 01:00"
+    assert scan_runner.pattern_id(s) == pj.pattern_id(s) == "1h|BTCUSDT|已破位·等回踩|2026-11-12 01:00|2026-11-12 08:00"
     assert scan_runner.pattern_id(s) != scan_runner.pattern_id(htf_sig())
 
 

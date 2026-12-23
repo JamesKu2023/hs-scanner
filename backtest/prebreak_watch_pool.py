@@ -33,13 +33,66 @@ def pool_key(item: dict) -> str:
         str(item.get("tf") or item.get("timeframe") or ""),
         str(item.get("side") or "short"),
         str(item.get("H_time") or item.get("H_ms") or ""),
+        str(item.get("R_time") or item.get("R_ms") or item.get("rs_t") or ""),
     ])
+
+
+def legacy_pool_key(item: dict) -> str:
+    return "|".join([
+        str(item.get("exchange") or "binance"),
+        str(item.get("symbol") or ""),
+        str(item.get("tf") or item.get("timeframe") or ""),
+        str(item.get("side") or "short"),
+        str(item.get("H_time") or item.get("H_ms") or ""),
+    ])
+
+
+def _item_rs(item: dict) -> str:
+    return str(item.get("R_time") or item.get("R_ms") or item.get("rs_t") or item.get("rs_ms") or "")
+
+
+def _same_rs(a: dict, b: dict) -> bool:
+    ra, rb = _item_rs(a), _item_rs(b)
+    if ra and rb:
+        return ra == rb
+    return True
+
+
+def migrate_pool_keys(pool: dict) -> dict:
+    """Rewrite legacy per-head keys onto (H, RS) keys when the value stores RS."""
+    if not isinstance(pool, dict):
+        return {}
+    out = {}
+    for key, item in pool.items():
+        if not isinstance(item, dict):
+            continue
+        new_key = pool_key(item) if _item_rs(item) else str(key)
+        prev = out.get(new_key) if isinstance(out.get(new_key), dict) else {}
+        merged = dict(prev)
+        merged.update(item)
+        merged["pool_key"] = new_key
+        out[new_key] = merged
+    return out
+
+
+def lookup_pool_item(pool: dict, item: dict) -> tuple[str, dict]:
+    """Return (key, prev) matching new key or a same-RS legacy key."""
+    key = pool_key(item)
+    prev = pool.get(key) if isinstance(pool.get(key), dict) else {}
+    if prev:
+        return key, prev
+    legacy = legacy_pool_key(item)
+    old = pool.get(legacy) if isinstance(pool.get(legacy), dict) else {}
+    if old and _same_rs(old, item):
+        return legacy, old
+    return key, {}
 
 
 def load_pool(state: dict | None) -> dict:
     st = state if isinstance(state, dict) else {}
     pool = st.get(POOL_KEY)
-    return dict(pool) if isinstance(pool, dict) else {}
+    raw = dict(pool) if isinstance(pool, dict) else {}
+    return migrate_pool_keys(raw)
 
 
 def save_pool(state: dict, pool: dict) -> None:
@@ -376,8 +429,10 @@ def ingest_frame(pool: dict, *, exchange: str, symbol: str, tf: str, df, df_up=N
             continue
         if not _passes_frozen_gates(row, log=log):
             continue
+        key, prev = lookup_pool_item(pool, row)
+        if key != pool_key(row) and key in pool:
+            pool.pop(key, None)
         key = pool_key(row)
-        prev = pool.get(key) if isinstance(pool.get(key), dict) else {}
         item = dict(prev)
         item.update(row)
         item["pool_key"] = key

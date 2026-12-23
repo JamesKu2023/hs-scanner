@@ -97,6 +97,10 @@ class RightWalker:
     def update(self, t):
         self._w.update(t)
 
+    def release_locked_rs(self, t):
+        """Mirror of short RightWalker.release_locked_rs after neck reclaim."""
+        self._w.release_locked_rs(t)
+
 
 def props(high, low, P, H, RS, t):
     fh, fl = flip_hl(high, low)
