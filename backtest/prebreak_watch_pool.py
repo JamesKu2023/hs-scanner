@@ -129,6 +129,12 @@ def _watch_row_from_htf(exchange: str, symbol: str, tf: str, df, df_up=None) -> 
         neck = item.get("break_level") or item.get("neck")
         item["official_entry"] = item.get("official_entry") or neck
         item["entry"] = item.get("entry") or neck
+        try:
+            import first_break_prep as _FBP
+            _FBP.stamp_prep_bar_times(item, dfi)
+        except Exception:
+            pass
+        _stamp_watch_anchors(item, dfi)
         if item.get("rr") is None and neck and item.get("stop") and item.get("target_1h"):
             try:
                 brk, stop, t1 = float(neck), float(item["stop"]), float(item["target_1h"])
@@ -201,8 +207,16 @@ def _watch_row_from_ihs(exchange: str, symbol: str, tf: str, df) -> list[dict]:
             try:
                 import scan_15m as SC
                 item["H_time"] = SC.to_shanghai(dfi["dt"].iloc[int(w["H"])])
+                item["L_time"] = SC.to_shanghai(dfi["dt"].iloc[int(w["L"])])
+                item["R_time"] = SC.to_shanghai(dfi["dt"].iloc[int(w["R"])])
             except Exception:
                 item["H_time"] = str(w.get("H_ms") or w.get("H"))
+            try:
+                import first_break_prep as _FBP
+                _FBP.stamp_prep_bar_times(item, dfi)
+            except Exception:
+                pass
+            _stamp_watch_anchors(item, dfi)
             out.append(item)
         except Exception:
             continue
@@ -211,6 +225,129 @@ def _watch_row_from_ihs(exchange: str, symbol: str, tf: str, df) -> list[dict]:
     except Exception:
         pass
     return out
+
+
+def _stamp_watch_anchors(item: dict, df) -> dict:
+    """Record RS/H/registered bar timestamps used to reject pre-RS false breaks."""
+    if not isinstance(item, dict) or df is None or not len(df):
+        return item
+    n = len(df)
+    last = n - 1
+    try:
+        if "open_time" in df.columns:
+            item["registered_bar_ms"] = int(df["open_time"].iloc[last])
+    except Exception:
+        pass
+    try:
+        r_i = int(item["R"]) if item.get("R") is not None else None
+    except (TypeError, ValueError):
+        r_i = None
+    try:
+        h_i = int(item["H"]) if item.get("H") is not None else None
+    except (TypeError, ValueError):
+        h_i = None
+    if r_i is not None and 0 <= r_i < n and "open_time" in df.columns:
+        rs_ms = int(df["open_time"].iloc[r_i])
+        item["R_ms"] = rs_ms
+        item["rs_ms"] = rs_ms
+    if h_i is not None and 0 <= h_i < n and "open_time" in df.columns:
+        h_ms = int(df["open_time"].iloc[h_i])
+        item["H_ms"] = h_ms
+        item["h_ms"] = h_ms
+    for idx_key, ms_key in (("lt", "lt_ms"), ("rt", "rt_ms")):
+        try:
+            i = int(item[idx_key])
+        except (TypeError, ValueError, KeyError):
+            continue
+        if 0 <= i < n and "open_time" in df.columns:
+            item[ms_key] = int(df["open_time"].iloc[i])
+    return item
+
+
+def resolve_rs_ms(item: dict) -> int | None:
+    if not isinstance(item, dict):
+        return None
+    for key in ("rs_ms", "R_ms"):
+        try:
+            if item.get(key) is not None:
+                return int(item.get(key))
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _neck_fn_from_item(item: dict):
+    import ltf_preentry_split as LPS
+
+    t1 = item.get("lt_ms")
+    t2 = item.get("rt_ms")
+    y1 = item.get("y1")
+    y2 = item.get("y2")
+    flat = item.get("neck") or item.get("break_level") or item.get("official_entry") or item.get("entry")
+
+    def neck_fn(t, _t1=t1, _t2=t2, _y1=y1, _y2=y2, _flat=flat):
+        nk = LPS.neck_at_time(_t1, _y1, _t2, _y2, t)
+        if nk is not None:
+            return float(nk)
+        return float(_flat)
+
+    return neck_fn
+
+
+def _last_close_outside(bars: list, *, side: str, neck_fn) -> bool:
+    import ltf_preentry_split as LPS
+
+    if not bars:
+        return False
+    ordered = sorted(bars, key=lambda r: int(r[0]))
+    last = ordered[-1]
+    try:
+        t = int(last[0])
+        close = float(last[4])
+        neck = float(neck_fn(t))
+    except (TypeError, ValueError, IndexError):
+        return False
+    return bool(LPS.htf_first_close_outside(side=side, close=close, neck=neck))
+
+
+def _htf_trigger_is_fresh(htf_first: dict | None, htf_bars: list, rs_ms: int) -> bool:
+    """htf_first_close must be one of the most recent 1-2 closed HTF bars after RS."""
+    if not htf_first or not htf_bars:
+        return False
+    try:
+        trigger_t = int(htf_first.get("t"))
+    except (TypeError, ValueError):
+        return False
+    if trigger_t <= int(rs_ms):
+        return False
+    after = []
+    for b in htf_bars:
+        try:
+            t = int(b[0])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if t > int(rs_ms):
+            after.append(t)
+    after = sorted(set(after))
+    recent = set(after[-2:])
+    return trigger_t in recent
+
+
+def _watch_still_unbroken(row: dict, df) -> bool:
+    """Ingest only right-shoulder-formed structures whose last close is still inside the neck."""
+    if df is None or not len(df):
+        return False
+    if row.get("R") is None or row.get("H") is None or row.get("L") is None:
+        return False
+    try:
+        close = float(df["close"].iloc[-1])
+        neck = float(row.get("neck") or row.get("break_level") or row.get("official_entry"))
+    except (TypeError, ValueError):
+        return False
+    side = _side_of(row)
+    if side == "long":
+        return close <= neck
+    return close >= neck
 
 
 def ingest_frame(pool: dict, *, exchange: str, symbol: str, tf: str, df, df_up=None, log=None) -> int:
@@ -228,6 +365,15 @@ def ingest_frame(pool: dict, *, exchange: str, symbol: str, tf: str, df, df_up=N
     except Exception as ex:
         _log(log, f"[ERROR] prebreak long watch detect {exchange} {symbol} {tf} err={type(ex).__name__}: {ex}\n{traceback.format_exc()}")
     for row in rows:
+        if str(row.get("status") or "") not in ("观望", "watch", ""):
+            continue
+        if not _watch_still_unbroken(row, df):
+            continue
+        if resolve_rs_ms(row) is None:
+            _stamp_watch_anchors(row, df)
+        if resolve_rs_ms(row) is None:
+            _log(log, f"prebreak ingest skip missing rs_ms {exchange} {symbol} {tf}")
+            continue
         if not _passes_frozen_gates(row, log=log):
             continue
         key = pool_key(row)
@@ -393,6 +539,8 @@ def evaluate_pool(
             ltf_bars = list(ltf_bars or [])
             htf_bars = list(htf_bars or [])
             neck = float(item.get("neck") or item.get("break_level") or item.get("official_entry"))
+            neck_fn = _neck_fn_from_item(item)
+            rs_ms = resolve_rs_ms(item)
             fib_row = dict(item)
             if ltf_bars:
                 last = ltf_bars[-1]
@@ -418,9 +566,18 @@ def evaluate_pool(
                     except Exception as _me:
                         _log(log, f"[ERROR] prebreak missed_fib10_notice {exchange} {symbol} {tf} err={type(_me).__name__}: {_me}")
                 continue
-            neck_fn = lambda t, _n=neck: _n
-            ltf_hit = LPS.find_ltf_two_bar_trigger(ltf_bars, side=side, neck_fn=neck_fn, start_ms=None)
-            htf_first = LPS.find_htf_first_close(htf_bars, side=side, neck_fn=neck_fn, tb_ms=None)
+            if rs_ms is None:
+                _log(log, f"prebreak skip missing rs_ms {exchange} {symbol} {tf}")
+                continue
+            start_ms = int(rs_ms) + 1
+            ltf_hit = LPS.find_ltf_two_bar_trigger(ltf_bars, side=side, neck_fn=neck_fn, start_ms=start_ms)
+            htf_first = LPS.find_htf_first_close(htf_bars, side=side, neck_fn=neck_fn, tb_ms=start_ms)
+            if htf_first and not _htf_trigger_is_fresh(htf_first, htf_bars, rs_ms):
+                htf_first = None
+            if htf_first and not _last_close_outside(htf_bars, side=side, neck_fn=neck_fn):
+                htf_first = None
+            if ltf_hit and not _last_close_outside(ltf_bars, side=side, neck_fn=neck_fn):
+                ltf_hit = None
             # HTF close back inside neck after an early-bird window → cancel.
             if item.get("early_bird_sent") and htf_bars:
                 last_h = htf_bars[-1]
@@ -460,6 +617,11 @@ def evaluate_pool(
             send_row["side"] = side
             send_row["early_bird"] = trigger == "ltf_two_bar_body"
             send_row["ltf_preentry_trigger"] = trigger
+            try:
+                prep_df = inj.get("htf_df")
+                send_row = FBP.enrich_prep_row(send_row, df=prep_df)
+            except Exception as _en_ex:
+                _log(log, f"[WARN] prebreak prep enrich {exchange} {symbol} {tf} err={type(_en_ex).__name__}: {_en_ex}")
             fake = _fake_break_note(ltf_bars, side, neck) if ltf_bars else ""
             if fake:
                 send_row["fake_break_caution"] = fake
@@ -488,13 +650,21 @@ def evaluate_pool(
             if extra:
                 text = text + "\n" + "\n".join(extra)
             kind = EARLY_KIND if trigger == "ltf_two_bar_body" else FBP.PREP_KIND
-            payload = FBP.json_safe({
+            sig = dict(send_row, kind=kind, text=text, push=True)
+            payload = {
                 "kind": kind,
-                "signals": [dict(send_row, kind=kind, text=text, push=True)],
+                "signals": [sig],
                 "text": text,
                 "notify_lines": [text],
                 "push": True,
-            })
+            }
+            chart = sig.get("chart_path") or sig.get("chart")
+            if chart:
+                payload["chart"] = chart
+                payload["chart_path"] = chart
+            if isinstance(sig.get("chart_spec"), dict):
+                payload["chart_spec"] = sig.get("chart_spec")
+            payload = FBP.json_safe(payload)
             sent = False
             if post_fn:
                 try:

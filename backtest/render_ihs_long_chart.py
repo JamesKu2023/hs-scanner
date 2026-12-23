@@ -16,16 +16,9 @@ from matplotlib.collections import LineCollection, PolyCollection
 import numpy as np
 import pandas as pd
 
-FONT = None
-for fp in (
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-):
-    if Path(fp).exists():
-        FONT = font_manager.FontProperties(fname=fp)
-        break
+import cjk_font as CJK
+
+FONT = CJK.ensure_cjk_font()
 
 READONLY_INDICATOR_NOTE = "只读指标，不定肩"
 
@@ -542,6 +535,8 @@ def _fit_ratio_row6(fig) -> None:
 
 def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
                   title_extra: str = "", tf_label: str = "15m") -> Path:
+    global FONT
+    FONT = CJK.ensure_cjk_font()
     df = _ensure_indicators(df)
     try:
         import chart_payload_spec as CPS

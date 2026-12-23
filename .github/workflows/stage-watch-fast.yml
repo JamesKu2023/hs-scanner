@@ -93,7 +93,10 @@ jobs:
 
       - name: Install
         if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
-        run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+        run: |
+          python -m pip install --disable-pip-version-check -q -r requirements.txt
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-wqy-zenhei
+          sudo fc-cache -fv
 
       # Independent of active tickets: inspect scan_chain liveness + 15m freshness
       # and auto-heal a dropped production chain. Never fails this workflow.

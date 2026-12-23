@@ -70,14 +70,9 @@ VARIANTS = [
     ("C+B2", "C+B 高质量+追踪2.5", "retest", "trail_2.5", True),
 ]
 
-FONT = None
-for p in (
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-):
-    if Path(p).exists():
-        FONT = font_manager.FontProperties(fname=p)
-        break
+import cjk_font as CJK  # noqa: E402
+
+FONT = CJK.ensure_cjk_font()
 
 
 def quality_ok(high, atrv, L, Hh, R, y1, y2) -> tuple[bool, dict]:

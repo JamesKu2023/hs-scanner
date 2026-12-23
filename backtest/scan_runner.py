@@ -2842,6 +2842,16 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None, now_ms=None) -> bo
         row.setdefault("timeframe", row.get("tf") or "15m")
         if not FBP.is_prep_tf(row):
             continue
+        # Un-broken 观望 / watch structures must never emit first_break_prep.
+        if str(row.get("status") or "") in ("观望", "watch"):
+            skipped_blocked += 1
+            if log:
+                log(
+                    f"first-break prep skip unbroken_watch "
+                    f"{row.get('exchange')} {row.get('symbol')} "
+                    f"tf={row.get('timeframe') or row.get('tf') or '15m'}"
+                )
+            continue
         # PR19：破位棒超过新鲜窗口的 first_break_prep 一律拒发，state 被清空也不能倒流旧票。
         if NDP is not None and NDP.is_first_break_prep_stale(row, now_ms=now_ms):
             skipped_blocked += 1

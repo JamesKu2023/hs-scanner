@@ -31,15 +31,9 @@ BREAK_LOOKAHEAD = 24
 RETEST_BARS = 12  # upper bound of 8–12 pattern bars
 RISK_PCTS = (0.01, 0.02)
 
-FONT = None
-for p in (
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-):
-    if Path(p).exists():
-        FONT = font_manager.FontProperties(fname=p)
-        break
+import cjk_font as CJK  # noqa: E402
+
+FONT = CJK.ensure_cjk_font()
 
 
 def _ts(x) -> pd.Timestamp:

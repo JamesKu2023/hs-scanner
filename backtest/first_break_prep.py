@@ -5,8 +5,10 @@ not start low-timeframe tracking spam. Copy is mirrored for short and long.
 """
 from __future__ import annotations
 
+import os
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 
 PREP_KIND = "first_break_prep"
 MISSED_KIND = "missed_fib10_notice"
@@ -363,7 +365,339 @@ def build_prep_text(row: dict) -> str:
     return "\n".join(lines)
 
 
+_PREP_TF_LIMIT = {"15m": 800, "1h": 600, "4h": 500, "1d": 200}
+_PREP_UP_TF = {"15m": "1h", "1h": "4h", "4h": "1d"}
+_PREP_TF_LABEL = {"15m": "15m", "1h": "1小时", "4h": "4小时"}
+_GATE_PRESERVE_KEYS = (
+    "status",
+    "may_enter_notify_review",
+    "notify_blocked_by_cull",
+    "stop",
+    "official_entry",
+    "entry",
+    "target_1h",
+    "rr",
+    "neck",
+    "break_level",
+)
+
+
+def _norm_tf(row: dict) -> str:
+    tf = str(row.get("timeframe") or row.get("tf") or "15m").strip().lower()
+    if tf.startswith("nested-"):
+        tf = tf[len("nested-"):]
+    if tf.startswith("v6-"):
+        tf = tf[len("v6-"):]
+    if tf in ("15", "15min"):
+        return "15m"
+    if tf in ("1h", "60m", "60", "1H"):
+        return "1h"
+    if tf in ("4h", "4H", "240m"):
+        return "4h"
+    return tf or "15m"
+
+
+def _allow_live_kline_fetch() -> bool:
+    if os.environ.get("HS_PREP_FETCH_KLINES", "").strip() in {"1", "true", "yes"}:
+        return True
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    return True
+
+
+def _bar_index_for_stamp(df, stamp) -> int | None:
+    if df is None or stamp in (None, ""):
+        return None
+    try:
+        import pandas as pd
+        if "open_time" in df.columns and str(stamp).isdigit():
+            ms = int(stamp)
+            ot = df["open_time"].astype("int64")
+            hits = ot[ot == ms]
+            if len(hits):
+                return int(hits.index[0])
+        target = pd.Timestamp(stamp)
+        if target.tzinfo is None:
+            # Scan rows store Beijing wall time without an offset.
+            target = target.tz_localize("Asia/Shanghai")
+        target_utc = target.tz_convert("UTC")
+        if "dt" in df.columns:
+            dts = pd.to_datetime(df["dt"], utc=True)
+        elif "open_time" in df.columns:
+            dts = pd.to_datetime(df["open_time"], unit="ms", utc=True)
+        else:
+            return None
+        exact = dts[dts == target_utc]
+        if len(exact):
+            return int(exact.index[0])
+        # Shanghai stamps are minute-resolution; match the same minute.
+        minute = target_utc.floor("min")
+        floored = dts.dt.floor("min")
+        hits = floored[floored == minute]
+        if len(hits):
+            return int(hits.index[0])
+    except Exception:
+        return None
+    return None
+
+
+def align_prep_row_to_df(row: dict, df) -> dict:
+    """Remap L/H/R/lt/rt onto the live frame using chart_spec or stored bar times."""
+    if not isinstance(row, dict) or df is None:
+        return row
+    spec = row.get("chart_spec") if isinstance(row.get("chart_spec"), dict) else None
+    if spec and spec.get("idx_ms"):
+        try:
+            import chart_payload_spec as CPS
+            resolved = CPS.resolve_indices(spec, df)
+            for k in ("L", "H", "R", "lt", "rt", "break_i", "p0", "y1", "y2"):
+                if resolved.get(k) is not None:
+                    row[k] = resolved.get(k)
+            return row
+        except Exception:
+            pass
+    n = len(df)
+    mapping = (
+        ("L", "L_ms", "L_time"),
+        ("H", "H_ms", "H_time"),
+        ("R", "R_ms", "R_time"),
+        ("lt", "lt_ms", "lt_time"),
+        ("rt", "rt_ms", "rt_time"),
+        ("break_i", "break_ms", "break_bar_shanghai"),
+    )
+    for idx_key, ms_key, time_key in mapping:
+        mapped = None
+        if row.get(ms_key) is not None:
+            mapped = _bar_index_for_stamp(df, row.get(ms_key))
+        if mapped is None and row.get(time_key):
+            mapped = _bar_index_for_stamp(df, row.get(time_key))
+        if mapped is not None:
+            row[idx_key] = mapped
+            continue
+        try:
+            cur = int(row[idx_key]) if row.get(idx_key) is not None else None
+        except (TypeError, ValueError):
+            cur = None
+        if cur is not None and not (0 <= cur < n):
+            row[idx_key] = None
+    return row
+
+
+def stamp_prep_bar_times(row: dict, df) -> dict:
+    if not isinstance(row, dict) or df is None or "open_time" not in getattr(df, "columns", []):
+        return row
+    n = len(df)
+    for idx_key, ms_key in (("L", "L_ms"), ("H", "H_ms"), ("R", "R_ms"), ("lt", "lt_ms"), ("rt", "rt_ms")):
+        try:
+            i = int(row[idx_key])
+        except (TypeError, ValueError, KeyError):
+            continue
+        if 0 <= i < n and row.get(ms_key) is None:
+            try:
+                row[ms_key] = int(df["open_time"].iloc[i])
+            except Exception:
+                pass
+    return row
+
+
+def _ensure_indicator_frame(df):
+    if df is None:
+        return None
+    try:
+        if len(df) == 0:
+            return None
+    except Exception:
+        return None
+    try:
+        from hs_backtest import add_indicators
+        need = [c for c in ("atr", "rsi", "macd") if c not in getattr(df, "columns", [])]
+        if need:
+            return add_indicators(df)
+    except Exception:
+        return df
+    return df
+
+
+def fetch_prep_klines(row: dict, *, tf: str | None = None):
+    """Load the live K-line window used to score and redraw a prep chart."""
+    if not isinstance(row, dict):
+        return None
+    symbol = row.get("symbol")
+    if not symbol:
+        return None
+    tf = tf or _norm_tf(row)
+    exchange = str(row.get("exchange") or "binance").strip().lower()
+    limit = int(_PREP_TF_LIMIT.get(tf, 500))
+    try:
+        import kline_cache as KC
+        cached = KC.load_cached(exchange if exchange in ("binance", "okx") else "binance", str(symbol), tf)
+        if cached is not None and len(cached):
+            return _ensure_indicator_frame(cached)
+    except Exception:
+        pass
+    if not _allow_live_kline_fetch():
+        return None
+    try:
+        import scan_15m as SC
+        if exchange in ("okx", "okex", "欧易") or str(symbol).upper().endswith("-SWAP"):
+            df = SC.fetch_okx(str(symbol), tf, limit)
+        else:
+            df = SC.fetch_klines(str(symbol), tf, limit)
+        return _ensure_indicator_frame(df)
+    except Exception:
+        return None
+
+
+def _restore_gate_fields(row: dict, snapshot: dict) -> None:
+    for key, val in snapshot.items():
+        row[key] = val
+
+
+def attach_prep_scores(row: dict, df=None, df_htf=None) -> dict:
+    """Fill the same 100-point 4-dimension scores used by entry notifications."""
+    if not isinstance(row, dict):
+        return row
+    snapshot = {k: row.get(k) for k in _GATE_PRESERVE_KEYS}
+    try:
+        import notify_score_and_alt_stop as NSAS
+        NSAS.attach_score_and_alt_stop(row, df, df_htf=df_htf)
+    except Exception:
+        pass
+    try:
+        import pattern_cull_and_score100 as PCS
+        PCS.attach_cull_and_score100(row, df, df_htf=df_htf, htf_fetch=False)
+    except Exception:
+        pass
+    try:
+        import symmetry_select_and_score100 as S100
+        S100.sanitize_score_fields(row)
+        line = S100.notification_score_line(row, prefix=True)
+        if line:
+            row["score100_summary_line"] = row.get("score100_summary_line") or line
+    except Exception:
+        pass
+    _restore_gate_fields(row, snapshot)
+    return row
+
+
+def attach_prep_wind(row: dict, df_htf=None) -> dict:
+    """Populate 顺逆风 from existing HTF / BTC regime fields when context exists."""
+    if not isinstance(row, dict):
+        return row
+    side = _side(row)
+    flag_key = "htf_supports_long" if side == "long" else "htf_supports_short"
+    if row.get(flag_key) is None and df_htf is not None:
+        try:
+            if side == "long":
+                import htf_long_support as HLS
+                HLS.attach_htf_long_support(row, df_htf)
+            else:
+                import htf_short_support as HSS
+                HSS.attach_htf_support(row, df_htf)
+        except Exception:
+            pass
+    try:
+        if not row.get("btc_wind") and not row.get("btc_line") and row.get("t97_btc_context"):
+            ctx = row.get("t97_btc_context")
+            if isinstance(ctx, dict):
+                rel = str(ctx.get("relation") or "")
+                if rel == "with":
+                    row["btc_wind"] = "顺风"
+                elif rel == "counter":
+                    row["btc_wind"] = "逆风"
+    except Exception:
+        pass
+    try:
+        row["prep_wind_label"] = wind_text(row, side)
+    except Exception:
+        pass
+    return row
+
+
+def _prep_chart_dir(chart_dir=None) -> Path:
+    if chart_dir:
+        out = Path(chart_dir)
+    else:
+        out = Path(__file__).resolve().parent / "scan_out" / "first_break_prep"
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def render_prep_chart(row: dict, df, *, chart_dir=None) -> str | None:
+    """Render the live main H&S / IHS chart from the latest K-line frame."""
+    if not isinstance(row, dict) or df is None:
+        return None
+    if any(row.get(k) is None for k in ("L", "H", "R")):
+        return None
+    tf = _norm_tf(row)
+    tf_label = _PREP_TF_LABEL.get(tf, tf)
+    side = _side(row)
+    exchange = str(row.get("exchange") or "binance")
+    symbol = str(row.get("symbol") or "UNKNOWN")
+    safe = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in f"{exchange}_{symbol}_{tf}_{side}")
+    out_path = _prep_chart_dir(chart_dir) / f"{safe}_first_break_prep.png"
+    plot_row = dict(row)
+    try:
+        if side == "long":
+            from render_ihs_long_chart import plot_ihs_long
+            plot_ihs_long(df, plot_row, out_path, tf_label=tf_label)
+        else:
+            import scan_15m as SC
+            SC.plot_setup(df, plot_row, out_path, tf_label=tf_label)
+    except Exception:
+        return None
+    if not out_path.is_file():
+        return None
+    row["chart"] = str(out_path)
+    row["chart_path"] = str(out_path)
+    if plot_row.get("candle_pattern_labels") and not row.get("candle_pattern_labels"):
+        row["candle_pattern_labels"] = plot_row.get("candle_pattern_labels")
+    try:
+        import chart_payload_spec as CPS
+        spec = CPS.build_compact_spec(df, plot_row, tf, side=side, tf_label=tf_label)
+        CPS.attach_front(row, spec)
+    except Exception:
+        try:
+            import scan_15m as SC
+            row["chart_spec"] = SC.chart_spec(df, plot_row, tf, tf_label=tf_label)
+        except Exception:
+            pass
+    return str(out_path)
+
+
+def enrich_prep_row(row: dict, df=None, df_htf=None, *, chart_dir=None, render_chart: bool = True) -> dict:
+    """Score, wind-label, and chart a first_break_prep row before notify."""
+    if not isinstance(row, dict):
+        return row
+    if df is None:
+        df = fetch_prep_klines(row)
+    df = _ensure_indicator_frame(df)
+    if df_htf is None and df is not None:
+        up = _PREP_UP_TF.get(_norm_tf(row))
+        if up:
+            df_htf = fetch_prep_klines(row, tf=up)
+            df_htf = _ensure_indicator_frame(df_htf)
+    if df is not None:
+        align_prep_row_to_df(row, df)
+        stamp_prep_bar_times(row, df)
+        attach_prep_scores(row, df, df_htf=df_htf)
+        attach_prep_wind(row, df_htf=df_htf)
+        if render_chart:
+            render_prep_chart(row, df, chart_dir=chart_dir)
+    else:
+        attach_prep_wind(row, df_htf=df_htf)
+        # Keep already-rendered charts if the PNG is still on disk.
+        for key in ("chart_path", "chart"):
+            p = row.get(key)
+            if p and Path(str(p)).is_file():
+                row["chart"] = str(p)
+                row["chart_path"] = str(p)
+                break
+    return row
+
+
 def build_prep_payload(row: dict) -> dict:
+    row = enrich_prep_row(dict(row) if isinstance(row, dict) else {})
     text = build_prep_text(row)
     side = _side(row)
     sig = dict(row)
@@ -394,6 +728,14 @@ def build_prep_payload(row: dict) -> dict:
         "push": True,
         "first_break_prep": True,
     }
+    chart = sig.get("chart_path") or sig.get("chart")
+    if chart:
+        payload["chart"] = chart
+        payload["chart_path"] = chart
+        sig["chart"] = chart
+        sig["chart_path"] = chart
+    if isinstance(sig.get("chart_spec"), dict):
+        payload["chart_spec"] = sig.get("chart_spec")
     return json_safe(payload)
 
 
