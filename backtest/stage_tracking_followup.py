@@ -1826,7 +1826,7 @@ def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
         if log:
             log(f"stage-track wake key={key} skipped; idempotency ledger already has this event")
         return {"key": key, "status": "idempotent_skip", "http": status, "style": style}
-    if style in ("disabled", "no-key", "no-url"):
+    if style in ("disabled", "no-key", "no-url", "no-telegram"):
         # Push is disabled in this process (standby hs-scan, HS_PUSH_DISABLED=1) or webhook
         # config is missing: nothing was sent. Do NOT consume the single wake attempt, so the
         # live chain can still wake this required stage notice.

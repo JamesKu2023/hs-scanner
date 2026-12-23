@@ -1,7 +1,8 @@
 """T-83 第二道防线：推送出口运行时硬拦截（Runtime Guard）。
 
-接入点：scan_runner._post_webhook_http（所有 webhook 外发的统一最后出口：主扫描收盘破颈、
-倒头肩做多、盘中触线、阶段跟踪候选唤醒、stage watch）。
+接入点：scan_runner._post_webhook_http（所有外发的统一最后出口：主扫描收盘破颈、
+倒头肩做多、盘中触线、阶段跟踪候选唤醒、stage watch）。其后由 notify_router 做
+Telegram / Grok 双通道分流；本 guard 拦截的票据两条通道都不发。
 
 分级设计（既拦住离谱错发，又绝不因次要文案瑕疵吞掉合法的过门破颈信号）：
 1. 硬拦截（block，只拦这一条信号；同一批里其余合法信号照常外发）：

@@ -16,6 +16,7 @@ import argparse
 import copy
 import datetime as dt
 import json
+import os
 import sys
 import urllib.request
 from pathlib import Path
@@ -313,10 +314,17 @@ def main() -> int:
     ap.add_argument("--offline", action="store_true", help="只用内置样本，不访问网络")
     args = ap.parse_args()
 
-    # 防误发：任何路径都不得真正 POST webhook
+    # 防误发：任何路径都不得真正 POST webhook / Telegram
+    os.environ["HS_TELEGRAM_ENABLED"] = "0"
     try:
         import scan_runner as SR
         SR.requests.post = mock.Mock(side_effect=AssertionError("preflight must never POST webhook"))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import telegram_notifier as TN
+        TN._default_http_post = mock.Mock(side_effect=AssertionError("preflight must never POST telegram"))
+        TN.send_telegram_notification = mock.Mock(side_effect=AssertionError("preflight must never send telegram"))
     except Exception:  # noqa: BLE001
         pass
 
