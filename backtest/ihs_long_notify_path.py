@@ -413,6 +413,11 @@ def ihs_row_to_signal(row: dict, df: pd.DataFrame, *, exchange: str, symbol: str
         "strict_mode": row.get("strict_mode"),
         "htf_strict_blocked": row.get("htf_strict_blocked"),
     }
+    try:
+        import first_break_prep as _FBP
+        _FBP.stamp_bar_ohlc(out, df, break_i=row.get("break_i", t))
+    except Exception:
+        pass
     out["notify_title"] = f"【{SIDE_CN}·倒头肩】{EXCHANGE_CN.get(exchange, exchange)} {symbol} {cfg['label']} {status}"
     out["notify_line"] = format_notify_line(out)
     out["notify_body"] = out["notify_line"]
@@ -930,7 +935,15 @@ def run_ihs_long_notify(*, dry_run: bool = False, log=None, post_fn=None,
                 summary["posted"] = bool(posted)
                 summary["first_break_prep"] = bool(posted)
             except Exception as _prep_ex:  # noqa: BLE001
-                log(f"ihs-long 15m first-break prep skip: {type(_prep_ex).__name__}: {_prep_ex}")
+                _syms = ",".join(
+                    f"{s.get('exchange') or '-'} {s.get('symbol') or '-'} {s.get('timeframe') or s.get('tf') or tf}"
+                    for s in (fresh or []) if isinstance(s, dict)
+                ) or "-"
+                log(
+                    f"[ERROR] ihs-long 15m first-break prep send failed "
+                    f"symbols={_syms} err={type(_prep_ex).__name__}: {_prep_ex}\n"
+                    + traceback.format_exc()
+                )
         log(
             f"pending_valid_break {len(fresh)} new ihs-long({tf}) signal(s) registered "
             f"(awaiting valid break; prep_posted={bool(summary.get('posted'))})"

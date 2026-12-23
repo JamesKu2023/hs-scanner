@@ -157,7 +157,11 @@ def _ok_response(status: int, body: str) -> bool:
 
 
 def _post_json(method: str, payload: dict, *, token: str, http_post: HttpPost, env: dict | None) -> tuple[bool, str]:
-    raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    try:
+        import first_break_prep as _FBP
+        raw = json.dumps(payload, ensure_ascii=False, default=_FBP.json_safe_default).encode("utf-8")
+    except Exception:
+        raw = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
     status, body = http_post(
         _api_url(method, token),
         data=raw,

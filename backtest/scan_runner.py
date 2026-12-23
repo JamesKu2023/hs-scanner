@@ -306,6 +306,17 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
     Status 0 = not sent (error, push disabled, or webhook secret missing): callers keep the
     signals unmarked so a later run can still send them.
     """
+    try:
+        import first_break_prep as _FBP
+        safe = _FBP.json_safe(payload)
+        if isinstance(safe, dict) and isinstance(payload, dict):
+            payload.clear()
+            payload.update(safe)
+    except Exception as _js_ex:  # noqa: BLE001
+        log(
+            f"[WARN] webhook payload json-safe skip kind={payload.get('kind') if isinstance(payload, dict) else '-'} "
+            f"err={type(_js_ex).__name__}: {_js_ex}"
+        )
     decorate_payload(payload)
     # T-83 第二道防线：外发前统一硬拦截（未申报实盘的时间托底/跨度滞留离场、淘汰形态、快照明确下架合约）。
     # 文案红线只记日志不拦截；guard 自身异常一律放行，绝不吞掉合法过门信号。
@@ -431,7 +442,7 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
             try:
                 r = requests.post(
                     url,
-                    json=payload,
+                    json=payload if not isinstance(payload, dict) else __import__("first_break_prep").json_safe(payload),
                     headers={
                         "Content-Type": "application/json",
                         "Accept": "application/json",
@@ -1424,7 +1435,15 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                     else:
                         posted_watch = posted_watch or posted_n
                 except Exception as _prep_ex:
-                    log(f"15m first-break prep skip ({_tier}): {type(_prep_ex).__name__}: {_prep_ex}")
+                    _syms = ",".join(
+                        f"{s.get('exchange') or '-'} {s.get('symbol') or '-'} {s.get('timeframe') or s.get('tf') or '15m'}"
+                        for s in (_prep_rows or []) if isinstance(s, dict)
+                    ) or "-"
+                    log(
+                        f"[ERROR] 15m first-break prep send failed ({_tier}) "
+                        f"symbols={_syms} err={type(_prep_ex).__name__}: {_prep_ex}\n"
+                        + traceback.format_exc()
+                    )
 
         # --- bookkeeping AFTER POST (must not undo / block fresh delivery) ---
         journal, wjournal, v6journal = _cycle_15m_update_journals(
@@ -2158,7 +2177,15 @@ def run_nested(rows: list[dict], tf: str, data: dict, dry_run: bool = False,
                         rec["first_break_prep_sent"] = True
                 save_state(state)
         except Exception as _prep_ex:
-            log(f"nested 15m first-break prep skip: {type(_prep_ex).__name__}: {_prep_ex}")
+            _syms = ",".join(
+                f"{s.get('exchange') or '-'} {s.get('symbol') or '-'} {s.get('timeframe') or s.get('tf') or tf}"
+                for s in (_prep_rows or []) if isinstance(s, dict)
+            ) or "-"
+            log(
+                f"[ERROR] nested 15m first-break prep send failed "
+                f"symbols={_syms} err={type(_prep_ex).__name__}: {_prep_ex}\n"
+                + traceback.format_exc()
+            )
     return 0
 
 
@@ -2816,6 +2843,27 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None, now_ms=None) -> bo
                     f"{row.get('exchange')} {row.get('symbol')} reasons={_why}"
                 )
             continue
+        # 破颈当根 / 最新已收盘 / 现价已触及或越过 fib 1.0：预备预警已滞后，按已兑现放弃静默跳过。
+        try:
+            _fib_hit, _fib_why = FBP.prep_reached_fib10(row)
+        except Exception as _fib_ex:
+            _fib_hit, _fib_why = False, ""
+            if log:
+                log(
+                    f"[WARN] 15m first-break prep fib10 check failed "
+                    f"{row.get('exchange')} {row.get('symbol')} "
+                    f"tf={row.get('timeframe') or row.get('tf') or '15m'} "
+                    f"err={type(_fib_ex).__name__}: {_fib_ex}"
+                )
+        if _fib_hit:
+            skipped_blocked += 1
+            if log:
+                log(
+                    f"15m first-break prep skip {_fib_why} "
+                    f"{row.get('exchange')} {row.get('symbol')} "
+                    f"tf={row.get('timeframe') or row.get('tf') or '15m'}"
+                )
+            continue
         ready.append(row)
     if not ready:
         return bool(skipped_blocked)
@@ -2832,8 +2880,20 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None, now_ms=None) -> bo
                 log(f"15m first-break prep display-policy skip: {type(_disp_ex).__name__}: {_disp_ex}")
     all_sent = True
     for row in merged:
-        payload = FBP.build_prep_payload(row)
-        status, style, _excerpt = post_webhook(payload)
+        tf = row.get("timeframe") or row.get("tf") or "15m"
+        try:
+            payload = FBP.json_safe(FBP.build_prep_payload(row))
+            status, style, _excerpt = post_webhook(payload)
+        except Exception as _send_ex:
+            all_sent = False
+            if log:
+                log(
+                    f"[ERROR] 15m first-break prep send failed "
+                    f"{row.get('exchange')} {row.get('symbol')} tf={tf} "
+                    f"err={type(_send_ex).__name__}: {_send_ex}\n"
+                    + traceback.format_exc()
+                )
+            continue
         sent = (200 <= int(status or 0) < 300) or style in ("idempotent_skip", "ledger")
         if not sent:
             all_sent = False
@@ -2847,10 +2907,15 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None, now_ms=None) -> bo
             try:
                 import notify_idempotency as NI
                 for peer in row.get("cross_exchange_peers") or []:
-                    peer_payload = FBP.build_prep_payload(peer)
+                    peer_payload = FBP.json_safe(FBP.build_prep_payload(peer))
                     NI.mark_payload_sent(peer_payload)
-            except Exception:
-                pass
+            except Exception as _peer_ex:
+                if log:
+                    log(
+                        f"[WARN] 15m first-break prep peer ledger skip "
+                        f"{row.get('exchange')} {row.get('symbol')} tf={tf} "
+                        f"err={type(_peer_ex).__name__}: {_peer_ex}"
+                    )
     return all_sent
 
 

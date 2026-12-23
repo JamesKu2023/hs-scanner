@@ -2744,6 +2744,11 @@ def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestam
             S6.attach_pattern_quality(r, df15, ev)
             # t516 round3：attach 前写齐破位棒下标（break_i 已在上方写入；_ev_t 不得拖到 attach 后）
             r["_ev_t"] = int(ev["t"])
+            try:
+                import first_break_prep as _FBP
+                _FBP.stamp_bar_ohlc(r, df15, break_i=int(ev["t"]))
+            except Exception:
+                pass
             if exchange:
                 r["exchange"] = exchange
             r.setdefault("timeframe", "15m")

@@ -376,6 +376,11 @@ def live_nested(symbol: str, tf: str, df, df_up, rows: list[dict], events: list[
         row["_ev_t"] = int(e["t"])
         if e.get("kind") in ("entry", "retest"):
             row["break_i"] = int(e["t"])
+            try:
+                import first_break_prep as _FBP
+                _FBP.stamp_bar_ohlc(row, df, break_i=int(e["t"]))
+            except Exception:
+                pass
         NSP.attach_scoreboard(row, df, df_htf=df_up, htf_ts=_ts_htf, htf_bar_delta=_up_delta, require_htf=True)
         VAO.attach_to_row(row, df)
         NSAS.attach_score_and_alt_stop(row, df, df_htf=df_up, htf_ts=_ts_htf, htf_bar_delta=_up_delta)

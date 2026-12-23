@@ -5,8 +5,19 @@ not start low-timeframe tracking spam. Copy is mirrored for short and long.
 """
 from __future__ import annotations
 
+from datetime import date, datetime
+from decimal import Decimal
+
 PREP_KIND = "first_break_prep"
 PREP_MARK = "未满 3 根确认，仅备挂颈线/0.50/0.618 观察，不追市价"
+FIB10_FIELD_KEYS = (
+    "fib_1.0", "fib_1_0", "fib_100", "fib10", "fib1.0", "fib_1",
+    "target_1h", "tp1", "official_target", "t1",
+)
+HIGH_FIELD_KEYS = ("break_high", "high", "bar_high", "h", "last_high")
+LOW_FIELD_KEYS = ("break_low", "low", "bar_low", "l", "last_low")
+CLOSE_FIELD_KEYS = ("break_close", "close", "last_close", "c")
+PRICE_FIELD_KEYS = ("current", "price", "last", "last_price", "mark_price")
 
 
 def _num(v):
@@ -16,6 +27,195 @@ def _num(v):
         return float(v)
     except (TypeError, ValueError):
         return None
+
+
+def json_safe_default(v):
+    """JSON default hook: Timestamp/datetime → ISO, numpy/Decimal → native."""
+    converted = json_safe(v)
+    if converted is v:
+        return str(v)
+    return converted
+
+
+def json_safe(v):
+    """Recursively convert non-native JSON values without rewriting existing strings."""
+    if v is None or isinstance(v, (str, bool, int)):
+        return v
+    if isinstance(v, float):
+        return v
+    if isinstance(v, dict):
+        return {str(k) if not isinstance(k, str) else k: json_safe(val) for k, val in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [json_safe(x) for x in v]
+    if isinstance(v, set):
+        return [json_safe(x) for x in v]
+    try:
+        import pandas as pd
+        if isinstance(v, pd.Timestamp):
+            if pd.isna(v):
+                return None
+            return v.isoformat()
+        if isinstance(v, pd.Timedelta):
+            return str(v)
+    except Exception:
+        pass
+    if isinstance(v, datetime):
+        return v.isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    if isinstance(v, Decimal):
+        return float(v)
+    try:
+        import numpy as np
+        if isinstance(v, np.generic):
+            return json_safe(v.item())
+        if isinstance(v, np.ndarray):
+            return json_safe(v.tolist())
+    except Exception:
+        pass
+    if hasattr(v, "isoformat") and callable(v.isoformat):
+        try:
+            return v.isoformat()
+        except Exception:
+            pass
+    if hasattr(v, "item") and callable(v.item):
+        try:
+            return json_safe(v.item())
+        except Exception:
+            pass
+    return v
+
+
+def stamp_bar_ohlc(row: dict, df, break_i=None) -> dict:
+    """Copy latest closed and break-bar OHLC onto a scan row for later fib-1.0 checks."""
+    if not isinstance(row, dict) or df is None:
+        return row
+    try:
+        n = len(df)
+    except Exception:
+        return row
+    if n <= 0:
+        return row
+    try:
+        last = df.iloc[-1]
+        row["high"] = float(last["high"])
+        row["low"] = float(last["low"])
+        row["close"] = float(last["close"])
+        if "open" in getattr(df, "columns", []):
+            row["open"] = float(last["open"])
+    except Exception:
+        pass
+    bi = break_i if break_i is not None else row.get("break_i", row.get("t"))
+    try:
+        bi = int(bi)
+    except (TypeError, ValueError):
+        return row
+    if bi < 0 or bi >= n:
+        return row
+    try:
+        bar = df.iloc[bi]
+        row["break_high"] = float(bar["high"])
+        row["break_low"] = float(bar["low"])
+        row["break_close"] = float(bar["close"])
+        if "open" in getattr(df, "columns", []):
+            row["break_open"] = float(bar["open"])
+    except Exception:
+        pass
+    return row
+
+
+def _iter_row_dicts(row: dict):
+    if not isinstance(row, dict):
+        return
+    yield row
+    nested = row.get("row")
+    if isinstance(nested, dict):
+        yield nested
+    spec = row.get("chart_spec")
+    if isinstance(spec, dict):
+        yield spec
+        disp = spec.get("display")
+        if isinstance(disp, dict):
+            yield disp
+        spec_row = spec.get("row")
+        if isinstance(spec_row, dict):
+            yield spec_row
+    fib = row.get("fib_ext")
+    if isinstance(fib, dict):
+        yield fib
+    if isinstance(nested, dict) and isinstance(nested.get("fib_ext"), dict):
+        yield nested.get("fib_ext")
+
+
+def fib10_of(row: dict | None):
+    """Resolve fib 1.0 from target_1h / tp1 / fib_100 / fib_ext aliases."""
+    row = row or {}
+    for src in _iter_row_dicts(row):
+        if not isinstance(src, dict):
+            continue
+        for k in FIB10_FIELD_KEYS:
+            n = _num(src.get(k))
+            if n is not None:
+                return n
+        n = _num(src.get("1.0"))
+        if n is not None:
+            return n
+    return None
+
+
+def _all_nums(row: dict, keys) -> list[tuple[str, float]]:
+    found = []
+    seen = set()
+    for src in _iter_row_dicts(row):
+        if not isinstance(src, dict):
+            continue
+        for k in keys:
+            n = _num(src.get(k))
+            if n is None:
+                continue
+            token = (k, n)
+            if token in seen:
+                continue
+            seen.add(token)
+            found.append((k, n))
+    return found
+
+
+def prep_reached_fib10(row: dict | None) -> tuple[bool, str]:
+    """True when the break bar / latest close / live price already tagged fib 1.0.
+
+    Long: high/close/price >= fib 1.0. Short mirror: low/close/price <= fib 1.0.
+    Missing fib or OHLC does not invent a hit.
+    """
+    row = row or {}
+    fib = fib10_of(row)
+    if fib is None:
+        return False, ""
+    side = _side(row)
+    hits = []
+    if side == "long":
+        for key, high in _all_nums(row, HIGH_FIELD_KEYS):
+            if high + 1e-15 >= fib:
+                hits.append(f"{key} {high:.8g} >= fib_1.0 {fib:.8g}")
+        for key, close in _all_nums(row, CLOSE_FIELD_KEYS):
+            if close + 1e-15 >= fib:
+                hits.append(f"{key} {close:.8g} >= fib_1.0 {fib:.8g}")
+        for key, price in _all_nums(row, PRICE_FIELD_KEYS):
+            if price + 1e-15 >= fib:
+                hits.append(f"{key} {price:.8g} >= fib_1.0 {fib:.8g}")
+    else:
+        for key, low in _all_nums(row, LOW_FIELD_KEYS):
+            if low - 1e-15 <= fib:
+                hits.append(f"{key} {low:.8g} <= fib_1.0 {fib:.8g}")
+        for key, close in _all_nums(row, CLOSE_FIELD_KEYS):
+            if close - 1e-15 <= fib:
+                hits.append(f"{key} {close:.8g} <= fib_1.0 {fib:.8g}")
+        for key, price in _all_nums(row, PRICE_FIELD_KEYS):
+            if price - 1e-15 <= fib:
+                hits.append(f"{key} {price:.8g} <= fib_1.0 {fib:.8g}")
+    if not hits:
+        return False, ""
+    return True, "已兑现放弃 already_realized_fib10 " + "；".join(hits)
 
 
 def _fmt(v) -> str:
@@ -146,7 +346,7 @@ def build_prep_payload(row: dict) -> dict:
             sig[LPS.AUDIT_KEY] = row.get(LPS.AUDIT_KEY)
     except Exception:
         pass
-    return {
+    payload = {
         "kind": PREP_KIND,
         "signals": [sig],
         "text": text,
@@ -154,6 +354,7 @@ def build_prep_payload(row: dict) -> dict:
         "push": True,
         "first_break_prep": True,
     }
+    return json_safe(payload)
 
 
 def is_15m(row: dict) -> bool:
