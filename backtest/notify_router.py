@@ -409,6 +409,13 @@ def format_notification(payload: dict | None) -> dict:
     stamp = datetime.now(CST).strftime("%Y-%m-%d %H:%M:%S")
     header = f"北京时间 {stamp}"
     body = "\n\n".join(parts).strip()
+    extras: list[str] = []
+    for key in ("big_money_line", "big_money_liq_warning", "freshness_line"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip() and val.strip() not in body:
+            extras.append(val.strip())
+    if extras:
+        body = (body + "\n" + "\n".join(extras)).strip() if body else "\n".join(extras)
     text = f"{header}\n{body}".strip() if body else header
     images = _maybe_render_charts(payload, _collect_existing_charts(payload))
     return {"text": text, "images": images}

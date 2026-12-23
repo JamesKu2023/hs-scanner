@@ -33,6 +33,7 @@ PUBLISH_LAG_SEC = 15
 MAX_SLEEP_SEC = 16 * 60
 API_VERSION = "2026-03-10"
 ACTIVE_STATUSES = ("queued", "pending", "waiting", "requested", "in_progress")
+STOP_AFTER_MARK = "[stop_after=1]"
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -147,13 +148,47 @@ def _runs_url(repo: str, workflow: str, status: str) -> str:
             f"?status={status}&per_page=20")
 
 
+def _truthy_one(value) -> bool:
+    return str(value or "").strip() == "1"
+
+
+def is_stop_after_run(run: dict | None) -> bool:
+    """True when a workflow run is a one-off stop_after=1 verification/test.
+
+    GitHub's /actions/workflows/{wf}/runs list does not return workflow_dispatch
+    inputs. scan_chain.yml and stage-watch-fast.yml therefore stamp
+    ``[stop_after=1]`` into run-name so display_title / name identify those
+    runs with zero extra API calls. If a future payload includes stop_after
+    (top-level or under inputs), that is honoured too.
+    """
+    if not isinstance(run, dict):
+        return False
+    if _truthy_one(run.get("stop_after")):
+        return True
+    inputs = run.get("inputs")
+    if isinstance(inputs, dict) and _truthy_one(inputs.get("stop_after")):
+        return True
+    for key in ("display_title", "name", "displayTitle", "run_name"):
+        if STOP_AFTER_MARK in str(run.get(key) or ""):
+            return True
+    return False
+
+
 def blocks_another_dispatch(run: dict) -> bool:
     """Schedule ticks share the concurrency group but are not the successor.
 
     Counting a pending cron as the queued run made the chain skip dispatch,
     then the cron itself skipped and nothing was left to scan.
+
+    One-off stop_after=1 runs also must not occupy the successor slot: a
+    verification dispatch would otherwise make the production chain skip
+    linking the next normal run and drop the 15m cadence.
     """
-    return str(run.get("event") or "") != "schedule"
+    if str(run.get("event") or "") == "schedule":
+        return False
+    if is_stop_after_run(run):
+        return False
+    return True
 
 
 def other_active_run_ids(request, *, repo: str, token: str, workflow: str,
@@ -213,9 +248,29 @@ def dispatch_succeeded(code: int, body: str) -> bool:
     return bool(data.get("workflow_run_id"))
 
 
+def global_chain_stop(env: dict | None = None) -> bool:
+    """HS_CHAIN_STOP=1 is the true kill switch: never dispatch a successor."""
+    env = os.environ if env is None else env
+    return str(env.get("HS_CHAIN_STOP", "")).strip() == "1"
+
+
+def stop_after_requested(env: dict | None = None) -> bool:
+    env = os.environ if env is None else env
+    return str(env.get("STOP_AFTER", "")).strip() == "1"
+
+
+def allow_break_chain(env: dict | None = None) -> bool:
+    """Explicit opt-in to leave the production chain severed after stop_after=1."""
+    env = os.environ if env is None else env
+    for key in ("ALLOW_BREAK_CHAIN", "allow_break_chain"):
+        if str(env.get(key, "")).strip() == "1":
+            return True
+    return False
+
+
 def stop_requested(env: dict | None = None) -> bool:
     env = os.environ if env is None else env
-    return str(env.get("STOP_AFTER", "")).strip() == "1" or str(env.get("HS_CHAIN_STOP", "")).strip() == "1"
+    return stop_after_requested(env) or global_chain_stop(env)
 
 
 def heal_requested(env: dict) -> bool:
@@ -237,42 +292,8 @@ def _finish(env: dict, *, scan: bool, code: int) -> int:
     return code
 
 
-def cmd_dispatch(request=http_request, env: dict | None = None, sleep=time.sleep) -> int:
-    env = os.environ if env is None else env
-    heal = heal_requested(env)
-    if stop_requested(env):
-        print("[chain] stop requested; not dispatching", flush=True)
-        # stop_after still scans this run. A schedule tick must not start one.
-        return _finish(env, scan=not heal, code=0)
-    token = str(env.get("GITHUB_TOKEN", "")).strip()
-    repo = str(env.get("GITHUB_REPOSITORY", "")).strip()
-    ref = str(env.get("GITHUB_REF_NAME", "")).strip()
-    workflow = str(env.get("WF_FILE", "")).strip() or "scan_chain.yml"
-    run_id = str(env.get("GITHUB_RUN_ID", "")).strip()
-    if not token or not repo or not ref:
-        print("[chain] missing GITHUB_TOKEN, GITHUB_REPOSITORY, or GITHUB_REF_NAME", flush=True)
-        return _finish(env, scan=not heal, code=1)
-    if repo.count("/") != 1:
-        print(f"[chain] refusing repository {repo!r}", flush=True)
-        return _finish(env, scan=not heal, code=1)
-    try:
-        active = other_active_run_ids(request, repo=repo, token=token, workflow=workflow, run_id=run_id)
-    except RuntimeError as exc:
-        # 404 here means the workflow file is not on the default branch yet.
-        text = str(exc)
-        if "HTTP 404" in text:
-            print("[chain] workflow is not dispatchable (HTTP 404). "
-                  "scan_chain.yml must be on the default branch before GITHUB_TOKEN "
-                  "can start the next run. Not merged yet — chain cannot continue.", flush=True)
-        else:
-            print(f"[chain] could not list runs: {text}", flush=True)
-        # A schedule tick that cannot see the queue must not scan over a live chain.
-        return _finish(env, scan=not heal, code=1)
-    if active:
-        print(f"[chain] run(s) already queued or active {active}; not dispatching another", flush=True)
-        if heal:
-            print("[chain] schedule left the queued successor in place", flush=True)
-        return _finish(env, scan=not heal, code=0)
+def _dispatch_with_retries(request, *, repo: str, token: str, workflow: str, ref: str,
+                           sleep, env: dict, heal: bool) -> int:
     delay = 1
     last = ""
     for attempt in range(1, 5):
@@ -302,6 +323,66 @@ def cmd_dispatch(request=http_request, env: dict | None = None, sleep=time.sleep
             delay *= 2
     print(f"[chain] dispatch failed after retries ({last})", flush=True)
     return _finish(env, scan=True, code=1)
+
+
+def cmd_dispatch(request=http_request, env: dict | None = None, sleep=time.sleep) -> int:
+    env = os.environ if env is None else env
+    heal = heal_requested(env)
+    if global_chain_stop(env):
+        print("[chain] HS_CHAIN_STOP=1; not dispatching", flush=True)
+        # Global kill switch. stop_after still scans this run. A schedule tick must not start one.
+        return _finish(env, scan=not heal, code=0)
+    token = str(env.get("GITHUB_TOKEN", "")).strip()
+    repo = str(env.get("GITHUB_REPOSITORY", "")).strip()
+    ref = str(env.get("GITHUB_REF_NAME", "")).strip()
+    workflow = str(env.get("WF_FILE", "")).strip() or "scan_chain.yml"
+    run_id = str(env.get("GITHUB_RUN_ID", "")).strip()
+    if stop_after_requested(env) and allow_break_chain(env):
+        print("[chain] stop_after=1 with allow_break_chain=1; not dispatching", flush=True)
+        return _finish(env, scan=not heal, code=0)
+    if not token or not repo or not ref:
+        print("[chain] missing GITHUB_TOKEN, GITHUB_REPOSITORY, or GITHUB_REF_NAME", flush=True)
+        return _finish(env, scan=not heal, code=1)
+    if repo.count("/") != 1:
+        print(f"[chain] refusing repository {repo!r}", flush=True)
+        return _finish(env, scan=not heal, code=1)
+    try:
+        active = other_active_run_ids(request, repo=repo, token=token, workflow=workflow, run_id=run_id)
+    except RuntimeError as exc:
+        # 404 here means the workflow file is not on the default branch yet.
+        text = str(exc)
+        if "HTTP 404" in text:
+            print("[chain] workflow is not dispatchable (HTTP 404). "
+                  "scan_chain.yml must be on the default branch before GITHUB_TOKEN "
+                  "can start the next run. Not merged yet — chain cannot continue.", flush=True)
+        else:
+            print(f"[chain] could not list runs: {text}", flush=True)
+        # A schedule tick that cannot see the queue must not scan over a live chain.
+        # A stop_after=1 run that cannot list the queue also must not guess-dispatch.
+        return _finish(env, scan=not heal, code=1)
+    if stop_after_requested(env):
+        # One-off verification: skip dispatch only when a normal production
+        # successor already exists. Otherwise re-link chain=1, stop_after=0 so
+        # the 15m cadence is not severed. HS_CHAIN_STOP=1 already returned above.
+        if active:
+            print(f"[chain] stop_after=1; normal run(s) already queued or active {active}; "
+                  "not dispatching", flush=True)
+            return _finish(env, scan=not heal, code=0)
+        print("[chain] stop_after=1 and no normal successor; dispatching replacement "
+              "chain=1 stop_after=0", flush=True)
+        return _dispatch_with_retries(
+            request, repo=repo, token=token, workflow=workflow, ref=ref,
+            sleep=sleep, env=env, heal=heal,
+        )
+    if active:
+        print(f"[chain] run(s) already queued or active {active}; not dispatching another", flush=True)
+        if heal:
+            print("[chain] schedule left the queued successor in place", flush=True)
+        return _finish(env, scan=not heal, code=0)
+    return _dispatch_with_retries(
+        request, repo=repo, token=token, workflow=workflow, ref=ref,
+        sleep=sleep, env=env, heal=heal,
+    )
 
 
 def cmd_wait(env: dict | None = None, sleep=time.sleep, now: datetime | None = None) -> int:

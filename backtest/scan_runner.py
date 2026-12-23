@@ -270,6 +270,27 @@ def decorate_payload(payload: dict) -> dict:
     if any(x in ("okx_perp_proxy", "okx_swap_proxy") for x in srcs):
         notes.append("部分币安币种用欧易同名永续K线代替（币安合约主备源均不可用）")
     payload["data_source_note"] = "；".join(notes)
+    # Reference-only Hyperliquid big-money lean. Never blocks or alters gates.
+    try:
+        import big_money_bias as _BMB
+        _BMB.attach_to_payload(payload)
+    except Exception:  # noqa: BLE001
+        payload.setdefault("big_money_line", "大资金风向：暂不可用")
+        payload.setdefault("big_money_liq_warning", "")
+    try:
+        import chain_watchdog as _CW
+        fresh = _CW.freshness_summary()
+        line = fresh.get("freshness_line") or ""
+        if line:
+            payload["freshness_line"] = line
+            payload["freshness"] = {
+                "last_refresh_cst": fresh.get("last_refresh_cst"),
+                "runs_24h": fresh.get("runs_24h"),
+                "max_gap_min": fresh.get("max_gap_min"),
+                "watchdog_status": fresh.get("watchdog_status"),
+            }
+    except Exception:  # noqa: BLE001
+        pass
     return payload
 
 

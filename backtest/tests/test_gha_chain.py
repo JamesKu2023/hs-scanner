@@ -176,15 +176,31 @@ def test_dispatch_retries_then_succeeds():
 
 
 def test_stop_after_does_not_call_the_api(tmp_path):
+    """HS_CHAIN_STOP=1 remains the global kill switch and does not call the API.
+
+    stop_after=1 is no longer a silent chain break: it lists runs and re-links a
+    normal successor when none is queued. See test_t115.
+    """
     fake = _Fake([])
-    stopped = _env(STOP_AFTER="1", GITHUB_OUTPUT=str(tmp_path / "a"))
-    assert CH.cmd_dispatch(fake, env=stopped, sleep=lambda _s: None) == 0
-    assert fake.calls == []
-    assert (tmp_path / "a").read_text(encoding="utf-8").strip() == "scan=1"
     halted = _env(HS_CHAIN_STOP="1", GITHUB_OUTPUT=str(tmp_path / "b"))
     assert CH.cmd_dispatch(fake, env=halted, sleep=lambda _s: None) == 0
     assert fake.calls == []
     assert (tmp_path / "b").read_text(encoding="utf-8").strip() == "scan=1"
+    halted_after = _env(STOP_AFTER="1", HS_CHAIN_STOP="1", GITHUB_OUTPUT=str(tmp_path / "c"))
+    fake2 = _Fake([])
+    assert CH.cmd_dispatch(fake2, env=halted_after, sleep=lambda _s: None) == 0
+    assert fake2.calls == []
+    assert (tmp_path / "c").read_text(encoding="utf-8").strip() == "scan=1"
+
+
+def test_stop_after_relists_and_relinks_when_no_normal_successor(tmp_path):
+    fake = _Fake(_list_ok() + [(204, "")])
+    env = _env(STOP_AFTER="1", GITHUB_OUTPUT=str(tmp_path / "a"))
+    assert CH.cmd_dispatch(fake, env=env, sleep=lambda _s: None) == 0
+    posts = [c for c in fake.calls if c[0] == "POST"]
+    assert len(posts) == 1
+    assert posts[0][3]["inputs"] == {"force_15m": "0", "chain": "1", "stop_after": "0"}
+    assert (tmp_path / "a").read_text(encoding="utf-8").strip() == "scan=1"
 
 
 def test_pending_schedule_does_not_block_the_successor(tmp_path):

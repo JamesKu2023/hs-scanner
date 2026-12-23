@@ -252,6 +252,24 @@ def evaluate(*, scan_seconds: float, htf_tfs: list[str] | None = None,
     }
     if extra:
         report["extra"] = extra
+    try:
+        import chain_watchdog as _CW
+        fresh = _CW.freshness_summary()
+        report["freshness"] = {
+            "last_refresh_cst": fresh.get("last_refresh_cst"),
+            "runs_24h": fresh.get("runs_24h"),
+            "max_gap_min": fresh.get("max_gap_min"),
+            "watchdog_status": fresh.get("watchdog_status"),
+            "freshness_line": fresh.get("freshness_line"),
+        }
+    except Exception:  # noqa: BLE001 — freshness is self-proof only; never fail health
+        report["freshness"] = {
+            "last_refresh_cst": "",
+            "runs_24h": None,
+            "max_gap_min": None,
+            "watchdog_status": "unavailable",
+            "freshness_line": "",
+        }
     report["ok"] = not reasons
     return report
 

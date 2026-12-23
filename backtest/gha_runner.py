@@ -239,6 +239,11 @@ def main() -> int:
             log(f"backed up {n} chart(s) into charts/")
     except Exception:
         log("chart backup error:\n" + traceback.format_exc())
+    try:
+        import big_money_bias as BMB
+        BMB.annotate_scan_outputs()
+    except Exception:
+        log("big-money annotate skip:\n" + traceback.format_exc())
     bars = save_state()
     log(f"state saved: last_bars={bars} run_once_rc={rc}")
     try:

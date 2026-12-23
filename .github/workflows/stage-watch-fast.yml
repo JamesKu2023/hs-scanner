@@ -19,7 +19,11 @@ on:
         required: false
         default: "0"
       stop_after:
-        description: "1=run this cycle but do not start another run"
+        description: "1=run this cycle; does not count as the production successor"
+        required: false
+        default: "0"
+      allow_break_chain:
+        description: "1=with stop_after=1, leave the chain severed (HS_CHAIN_STOP still wins)"
         required: false
         default: "0"
       dry_run:
@@ -37,6 +41,10 @@ on:
   schedule:
     # UTC. Self-heal reconnect ONLY when no chain run is queued or in progress.
     - cron: "*/15 * * * *"
+
+# List-runs API does not return workflow_dispatch inputs. Stamp one-off runs
+# so successor detection can ignore them with zero extra API calls.
+run-name: "hs-stage-watch-fast${{ github.event.inputs.stop_after == '1' && ' [stop_after=1]' || '' }}"
 
 permissions:
   contents: write
@@ -65,6 +73,7 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           WF_FILE: stage-watch-fast.yml
           STOP_AFTER: ${{ github.event.inputs.stop_after || '0' }}
+          ALLOW_BREAK_CHAIN: ${{ github.event.inputs.allow_break_chain || '0' }}
           HS_CHAIN_STOP: ${{ vars.HS_CHAIN_STOP }}
           CHAIN_HEAL: ${{ github.event_name == 'schedule' && '1' || '0' }}
         run: bash backtest/gha_self_chain_dispatch.sh dispatch
@@ -86,6 +95,51 @@ jobs:
         if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         run: python -m pip install --disable-pip-version-check -q -r requirements.txt
 
+      # Independent of active tickets: inspect scan_chain liveness + 15m freshness
+      # and auto-heal a dropped production chain. Never fails this workflow.
+      - name: Primary-chain liveness watchdog and auto-heal
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          HS_TELEGRAM_ENABLED: ${{ vars.HS_TELEGRAM_ENABLED }}
+          HS_CHAIN_STOP: ${{ vars.HS_CHAIN_STOP }}
+          HS_WATCHDOG_DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          TZ: Asia/Shanghai
+        run: python backtest/chain_watchdog.py
+
+      - name: Commit watchdog state (best-effort, watchdog file only)
+        if: ${{ !cancelled() && steps.chain.outputs.scan != '0' && github.event.inputs.dry_run != '1' && github.ref_name == 'main' }}
+        continue-on-error: true
+        run: |
+          git config user.name "hs-scanner-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ ! -f state/chain_watchdog_state.json ]; then
+            echo "watchdog state absent; skip commit"
+            exit 0
+          fi
+          git add -- state/chain_watchdog_state.json
+          staged="$(git diff --cached --name-only)"
+          if [ "$staged" != "state/chain_watchdog_state.json" ]; then
+            echo "refusing to commit unexpected paths: $staged"
+            git reset -q
+            exit 0
+          fi
+          if git diff --cached --quiet; then echo "watchdog state unchanged"; exit 0; fi
+          git commit -q -m "chain-watchdog $(TZ=Asia/Shanghai date '+%m-%d %H:%M') Asia/Shanghai"
+          for i in 1 2 3; do
+            if git pull -q --rebase origin "${GITHUB_REF_NAME}"; then
+              git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            fi
+            git rebase --abort >/dev/null 2>&1 || true
+            sleep 3
+          done
+          echo "::warning::watchdog state push failed after 3 tries"
+
       - name: Run high-frequency stage watch loop (active tickets only, never scans full market)
         if: ${{ !cancelled() && steps.chain.outputs.scan != '0' }}
         env:
@@ -97,6 +151,8 @@ jobs:
           HS_TELEGRAM_ENABLED: ${{ vars.HS_TELEGRAM_ENABLED }}
           HS_GROK_WEBHOOK_MODE: ${{ vars.HS_GROK_WEBHOOK_MODE }}
           HS_STAGE_WATCH_DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          HS_BIG_MONEY_ENABLED: ${{ vars.HS_BIG_MONEY_ENABLED || '1' }}
+          HS_HL_WHALE_ADDRESSES: ${{ vars.HS_HL_WHALE_ADDRESSES }}
           DURATION_SEC: ${{ github.event.inputs.duration_sec || '600' }}
           INTERVAL_SEC: ${{ github.event.inputs.interval_sec || '60' }}
           TZ: Asia/Shanghai

@@ -316,6 +316,8 @@ def main() -> int:
 
     # 防误发：任何路径都不得真正 POST webhook / Telegram
     os.environ["HS_TELEGRAM_ENABLED"] = "0"
+    if args.offline:
+        os.environ["HS_BIG_MONEY_OFFLINE"] = "1"
     try:
         import scan_runner as SR
         SR.requests.post = mock.Mock(side_effect=AssertionError("preflight must never POST webhook"))
