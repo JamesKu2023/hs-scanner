@@ -1435,6 +1435,9 @@ _STAGE_SUMMARY_BY_KIND = {
     "stage_rs_intrabar_pierce_alert": "概要：盘中影线/现价已打穿右肩防线（未收盘即时预警），紧盯官方止损与本根小周期收盘。",
     "stage_ltf_preentry_window": "概要：主周期首根收盘破颈或小周期连续两根放量实体站稳颈外，启动小周期前置回踩窗口，按微让价限价与 40/60 拆单参考，未回踩不追。",
     "stage_ltf_preentry_cancel": "概要：小周期前置回踩窗口撤销，剩余未成交拆单作废，继续只通知不下单。",
+    "stage_reverse_incubating": "概要：旧票已触 fib 1.0，反向头肩正在孕育、尚未破颈，仅反向孕育观察，不是入场信号。",
+    "stage_reverse_handover": "概要：反向形态已确认破颈，关旧开新，单向主权交接。",
+    "stage_old_runner_force_exit": "概要：旧票 20% 底仓强制离场提醒，反向接力已确认。",
     "stage_fib_1.0": "概要：已到斐波那契 1.0，可作为止盈参考。",
     "stage_fib_1.272": "概要：已到斐波那契 1.272，可作为止盈参考。",
     "stage_fib_1.618": "概要：已到斐波那契 1.618，可作为止盈参考。",
@@ -3173,6 +3176,9 @@ _PRE_ENTRY_PUSH_KINDS = frozenset({
     "first_break_prep",
     "stage_ltf_preentry_window",
     "stage_ltf_preentry_cancel",
+    "stage_reverse_incubating",
+    "stage_reverse_handover",
+    "stage_old_runner_force_exit",
 })
 
 # hs-scan-chain registers tickets and may send first_break_prep only.
@@ -3213,6 +3219,12 @@ _FIRST_VALID_BREAK_STATE_KEYS = frozenset({
     "ltf_preentry_snapshot",
     "ltf_preentry_window_emitted",
     "ltf_preentry_cancel_emitted",
+    "reverse_relay_unlocked",
+    "reverse_incubating_emitted",
+    "reverse_handover_emitted",
+    "old_runner_force_exit_emitted",
+    "reverse_relay_closed",
+    "reverse_peer_event_id",
 })
 
 
@@ -3686,8 +3698,10 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
         ))
         fib_done.add(hit["name"])
         ticket_state["fib_emitted"] = sorted(fib_done)
+        ticket_state[f"fib_hit_{str(hit['name']).replace('.', '_')}"] = True
         if hit["name"] == "1.0":
             ticket_state["reached_fib10"] = True
+            ticket_state["reverse_relay_unlocked"] = True
 
     # --- retest episodes ---
     r = NRT.classify(bars, dict(
@@ -5316,6 +5330,8 @@ HTF_TICKET_DISPLAY_KEYS = (
     "htf_trend_bullish", "htf_trend_note",
     "htf_strict_yellow", "htf_strict_yellow_text",
     "strict_gate", "strict_mode",
+    "plan_b_regime", "market_regime_state", "plan_b_yellow_cap_u",
+    "reverse_relay_label", "reverse_relay_unlocked",
 )
 COUNTERTREND_MARK = "逆势警示"
 
@@ -6412,6 +6428,83 @@ def evaluate_tier34_add_gate(
     }
 
 
+def _t112_reverse_relay_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
+    """Package 4: fib 1.0 unlocks reverse observation; neckline break hands over 关旧开新."""
+    out: list[dict] = []
+    try:
+        import reverse_relay as RR
+    except Exception:
+        return out
+    if not RR.reached_fib10(x, ticket_state):
+        return out
+    ticket_state["reverse_relay_unlocked"] = True
+    peer = x.get("reverse_peer") if isinstance(x.get("reverse_peer"), dict) else None
+    if peer is None:
+        return out
+    decision = RR.classify_reverse_relay(x, peer, ticket_state=ticket_state)
+    confirm_ms = int(cut_ms or 0)
+    if bars:
+        try:
+            confirm_ms = int(bars[-1][0]) + int(x.get("step") or 0)
+        except Exception:
+            pass
+    if decision.get("incubating") and not ticket_state.get("reverse_incubating_emitted"):
+        body = RR.format_incubating_text(x, peer)
+        cand = build_stage_candidate(
+            kind=RR.KIND_INCUBATING, x=x,
+            stage=RR.LABEL_INCUBATING,
+            entry_hint="观察-only，不是入场信号",
+            situation="反向形态尚未破颈",
+            body=body, confirm_close_ms=confirm_ms,
+            extra_key=str(peer.get("H_ms") or peer.get("event_id") or "incubating"),
+            push=True,
+        )
+        cand[RR.AUDIT_KEY] = decision
+        cand["plan_b_regime"] = x.get("plan_b_regime") or (x.get("row") or {}).get("plan_b_regime")
+        for s in cand.get("signals") or []:
+            if isinstance(s, dict):
+                s[RR.AUDIT_KEY] = decision
+                s["observation_only"] = True
+                s["entry_signal"] = False
+                if cand.get("plan_b_regime"):
+                    s["plan_b_regime"] = cand.get("plan_b_regime")
+                    s["market_regime_state"] = cand.get("plan_b_regime")
+        out.append(cand)
+        ticket_state["reverse_incubating_emitted"] = True
+        return out
+    if decision.get("handover"):
+        plan = RR.handover_plan(x, peer, ticket_state=ticket_state)
+        if plan.get("emit_runner_exit"):
+            body = RR.format_runner_exit_text(x)
+            cand = build_stage_candidate(
+                kind=RR.KIND_RUNNER_EXIT, x=x,
+                stage=RR.LABEL_RUNNER_EXIT,
+                entry_hint="旧票底仓强制离场，不再加仓",
+                situation="反向破颈已确认",
+                body=body, confirm_close_ms=confirm_ms,
+                extra_key="runner20",
+                push=True,
+            )
+            cand[RR.AUDIT_KEY] = plan
+            out.append(cand)
+        if plan.get("emit_handover"):
+            body = RR.format_handover_text(x, peer)
+            cand = build_stage_candidate(
+                kind=RR.KIND_HANDOVER, x=x,
+                stage=RR.LABEL_HANDOVER,
+                entry_hint="关闭旧票，开启反向新票",
+                situation="单向主权交接",
+                body=body, confirm_close_ms=confirm_ms,
+                extra_key=str(peer.get("event_id") or "handover"),
+                push=True,
+            )
+            cand[RR.AUDIT_KEY] = plan
+            out.append(cand)
+        if plan.get("close_old") or plan.get("handover"):
+            RR.apply_handover_to_old_state(ticket_state, plan, closed_at_ms=confirm_ms)
+    return out
+
+
 def _t111_ltf_preentry_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     """Package 3: open LTF pullback window after first HTF close or 2 LTF body bars.
 
@@ -6539,6 +6632,15 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
         pre_nodes = _t111_ltf_preentry_nodes(x, bars, cut_ms, ticket_state)
     except Exception:
         pre_nodes = []
+    relay_nodes = []
+    try:
+        relay_nodes = _t112_reverse_relay_nodes(x, bars, cut_ms, ticket_state)
+    except Exception:
+        relay_nodes = []
+    if relay_nodes and _is_ticket_closed(ticket_state):
+        # 关旧开新：本轮只发交接与底仓离场提醒，不再继续旧票阶段节点。
+        cands = list(pre_nodes) + list(relay_nodes)
+        return cands
     cands = (
         evaluate_ihs_long_ticket(x, bars, cut_ms, ticket_state)
         if is_ihs_long(x)
@@ -6546,6 +6648,8 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
     )
     if pre_nodes:
         cands = list(pre_nodes) + list(cands or [])
+    if relay_nodes:
+        cands = list(relay_nodes) + list(cands or [])
     cands = t87_annotate_low_volume_break(x, bars, cands)
     cands = _append_post_entry_reclaim_candidates(x, bars, cut_ms, ticket_state, cands)
     # T-93 大小周期分工去重：已由小周期覆盖的回攻颈线/右肩观察，大周期不再重复发同类观察通知
@@ -6596,6 +6700,9 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
             "stage_ltf_rs_strong_vol_warn",
             "stage_ltf_preentry_window",
             "stage_ltf_preentry_cancel",
+            "stage_reverse_incubating",
+            "stage_reverse_handover",
+            "stage_old_runner_force_exit",
         )
     ]
     if _extra_annotate:
@@ -6980,6 +7087,11 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             state["tickets"][tid] = ticket_state
             skipped_terminal += 1
             continue
+        try:
+            import reverse_relay as _RR
+            _RR.attach_peer_onto_ticket(x, state)
+        except Exception:
+            pass
         try:
             bars = fetch_bars(x, now_ms)
         except Exception as ex:

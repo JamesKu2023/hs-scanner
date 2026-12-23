@@ -2827,12 +2827,28 @@ def scan_symbol(exchange: str, sym: str, df15: pd.DataFrame, df1: pd.DataFrame,
                 rows = rows + nest
             except Exception as e:  # noqa: BLE001
                 print(f"  FAIL {exchange}:{sym} nested: {type(e).__name__} {e}", flush=True)
-        # T-89: 盘中首次触颈推送已取消，清空观察缓冲不导出 intrabar_watchlist
+        # Package 4: 旧票 fib 1.0 后保留反向孕育观察，不得被旧票池/跟踪态压制。
         try:
             import scan_v6 as _S6w
+            import reverse_relay as _RR
+            _tickets, _states = _RR.load_stage_tracking_readonly()
+            _obs = _RR.collect_reverse_observe_rows(
+                exchange=exchange, symbol=sym, tf="15m",
+                watch_structs=list(getattr(_S6w, "WATCH_STRUCTURES_BUF", []) or []),
+                active_tickets=_tickets, ticket_states=_states, side="short",
+            )
+            if _obs:
+                rows = list(rows) + _obs
+            for _r in rows:
+                _RR.attach_reverse_relay_to_row(_r, active_tickets=_tickets, ticket_states=_states)
+            _RR.persist_reverse_incubating([r for r in rows if r.get("reverse_incubating")])
             getattr(_S6w, "WATCH_STRUCTURES_BUF", []).clear()
         except Exception:
-            pass
+            try:
+                import scan_v6 as _S6w
+                getattr(_S6w, "WATCH_STRUCTURES_BUF", []).clear()
+            except Exception:
+                pass
         for r in rows:
             r["exchange"] = exchange
             r["exchange_cn"] = EXCHANGE_CN[exchange]

@@ -567,9 +567,27 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                 newest = last if newest is None or last > newest else newest
             try:
                 import scan_ihs_long as _SILw
+                import reverse_relay as _RR
+                _tickets, _states = _RR.load_stage_tracking_readonly()
+                _obs = _RR.collect_reverse_observe_rows(
+                    exchange=exchange, symbol=sym, tf=tf,
+                    watch_structs=list(getattr(_SILw, "IHS_WATCH_BUF", []) or []),
+                    active_tickets=_tickets, ticket_states=_states, side="long",
+                )
+                if _obs:
+                    rows = list(rows) + _obs
+                    _RR.persist_reverse_incubating(_obs)
+                for _r in rows:
+                    _r.setdefault("side", "long")
+                    _r.setdefault("pattern", "ihs")
+                    _RR.attach_reverse_relay_to_row(_r, active_tickets=_tickets, ticket_states=_states)
                 getattr(_SILw, "IHS_WATCH_BUF", []).clear()
             except Exception:
-                pass
+                try:
+                    import scan_ihs_long as _SILw
+                    getattr(_SILw, "IHS_WATCH_BUF", []).clear()
+                except Exception:
+                    pass
             # t543：通知前接高周期支持做多门（15m→1H / 1H→4H / 4H→1D 已收盘）；缺失不放行
             df_htf = None
             htf_ts = None

@@ -482,6 +482,22 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
         except Exception as e:  # noqa: BLE001
             print(f"  htf pattern cull/score100 skipped {tf} {symbol}: {type(e).__name__} {e}", flush=True)
         filtered.append(r)
+    try:
+        import reverse_relay as _RR
+        _tickets, _states = _RR.load_stage_tracking_readonly()
+        for r in filtered:
+            r.setdefault("side", "short")
+            r.setdefault("tf", r.get("timeframe") or tf)
+            _RR.attach_reverse_relay_to_row(r, active_tickets=_tickets, ticket_states=_states)
+        # 观望反向形态：旧票 fib 1.0 后标注反向孕育观察，不得被旧票压制。
+        for r in filtered:
+            if r.get("reverse_relay_label") == _RR.LABEL_INCUBATING:
+                continue
+            if str(r.get("status") or "") == STATUS_WATCH:
+                _RR.attach_reverse_relay_to_row(r, active_tickets=_tickets, ticket_states=_states)
+        _RR.persist_reverse_incubating([r for r in filtered if r.get("reverse_incubating")])
+    except Exception:
+        pass
     return filtered
 
 
