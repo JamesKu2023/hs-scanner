@@ -1920,7 +1920,6 @@ def relayout_price_labels(ax, df, row, font=None):
     右侧「颈线 +x°」若与入场价签重叠，只挪颈线文字。
     不挪止损、入场、TP1 线及其价签。
     """
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.transforms import Bbox
 
     fig = ax.figure
@@ -1961,21 +1960,20 @@ def relayout_price_labels(ax, df, row, font=None):
             leg = t
         elif t.get_gid() == "hs_decision_bar":
             dec = t
+    # One layout draw is enough for extents. savefig() draws the finished figure.
+    cv = fig.canvas
+    cv.draw()
+    rend = cv.get_renderer()
     if leg is not None and dec is not None:
-        cv0 = FigureCanvasAgg(fig)
-        cv0.draw()
-        rend0 = cv0.get_renderer()
-        lb = leg.get_window_extent(rend0)
-        db = dec.get_window_extent(rend0)
+        lb = leg.get_window_extent(rend)
+        db = dec.get_window_extent(rend)
         if lb.overlaps(db):
             inv = ax.transAxes.inverted()
             _, y_top = inv.transform((lb.x0, db.y0 - 5))
             leg.set_position((0.012, float(y_top)))
             leg.set_va("top")
-
-    cv = FigureCanvasAgg(fig)
-    cv.draw()
-    rend = cv.get_renderer()
+            cv.draw()
+            rend = cv.get_renderer()
 
     high = df["high"].to_numpy(dtype=float)
     low = df["low"].to_numpy(dtype=float)
@@ -2142,9 +2140,6 @@ def relayout_price_labels(ax, df, row, font=None):
                     break
             if not placed:
                 neck.set_position((x, y))
-
-    cv.draw()
-
 
 
 def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str = "", tf_label: str = "15m"):
@@ -2426,7 +2421,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     except Exception as e:  # cosmetic only
         print(f"  four-layer overlay skipped: {type(e).__name__} {e}", flush=True)
     try:
-        fig.canvas.draw()
+        # transData is valid after subplots_adjust; savefig() draws the finished figure.
         ang = neck_visual_angle_deg(ax, lt, y1, rt, y2)
     except Exception:
         ang = None

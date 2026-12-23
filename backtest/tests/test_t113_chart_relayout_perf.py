@@ -82,9 +82,8 @@ def _capture_layout(monkeypatch):
     orig = plt.Figure.savefig
 
     def spy(self, *a, **k):
-        cv = FigureCanvasAgg(self)
-        cv.draw()
-        rend = cv.get_renderer()
+        result = orig(self, *a, **k)
+        rend = self.canvas.get_renderer()
         ax = self.axes[0]
         captured["fig"] = self
         captured["ax"] = ax
@@ -94,7 +93,7 @@ def _capture_layout(monkeypatch):
         ]
         captured["neck"] = next((t for t in ax.texts if t.get_gid() == "hs_neck_right_label"), None)
         captured["entry"] = next((t for t in ax.texts if t.get_gid() == "hs_entry_label"), None)
-        return orig(self, *a, **k)
+        return result
 
     monkeypatch.setattr(plt.Figure, "savefig", spy)
     return captured
@@ -103,9 +102,8 @@ def _capture_layout(monkeypatch):
 def test_plot_setup_300bar_cst_labels_under_two_seconds_and_no_overlap(tmp_path, monkeypatch):
     df = _hs_frame()
     row = _hs_row(df)
-    captured = _capture_layout(monkeypatch)
     out = tmp_path / "relayout_perf.png"
-    # Warm font / renderer caches so the timed call measures layout, not first-import cost.
+    # Warm font / renderer caches so the timed call measures a real plot_setup, not first-import cost.
     SC.plot_setup(df, dict(row), tmp_path / "warmup.png", tf_label="4小时")
     t0 = time.perf_counter()
     SC.plot_setup(df, dict(row), out, tf_label="4小时")
@@ -113,6 +111,8 @@ def test_plot_setup_300bar_cst_labels_under_two_seconds_and_no_overlap(tmp_path,
     assert out.exists() and out.read_bytes()[:8] == PNG_MAGIC
     assert elapsed < 2.0, f"300-bar plot_setup took {elapsed:.3f}s"
 
+    captured = _capture_layout(monkeypatch)
+    SC.plot_setup(df, dict(row), tmp_path / "overlap.png", tf_label="4小时")
     peaks = captured["peaks"]
     rend = captured["rend"]
     ax = captured["ax"]
@@ -160,8 +160,8 @@ def test_relayout_price_labels_does_not_draw_inside_trial_loops(tmp_path, monkey
     monkeypatch.setattr(FigureCanvasAgg, "draw", spy_draw)
     monkeypatch.setattr(SC, "relayout_price_labels", spy_relayout)
     SC.plot_setup(df, dict(row), tmp_path / "draw_spy.png", tf_label="4小时")
-    # Initial layout draw + optional legend draw + one final draw after placement.
-    assert draws["n"] <= 4, f"relayout_price_labels drew {draws['n']} times"
+    # One measurement draw, plus at most one extra draw if the five-wave legend moved.
+    assert draws["n"] <= 2, f"relayout_price_labels drew {draws['n']} times"
 
 
 def test_scan_htf_skips_plot_setup_for_internal_watch_and_keeps_scores(monkeypatch, tmp_path):
