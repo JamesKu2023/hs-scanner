@@ -429,6 +429,17 @@ def attach_ihs_structure_gate(row, df, df_htf=None, htf_ts=None, htf_bar_delta=N
         row[AUDIT_KEY] = audit
         if audit.get("row_ls_wave") is not None:
             row["row_ls_wave"] = audit["row_ls_wave"]
+        # Mirror short-side target aliases so missing target_1h / t1 never KeyErrors later.
+        if row.get("target_1h") is None and row.get("t1") is not None:
+            row["target_1h"] = row.get("t1")
+        elif row.get("t1") is None and row.get("target_1h") is not None:
+            row["t1"] = row.get("target_1h")
+        if row.get("target_1h") is None and row.get("tp1") is not None:
+            row["target_1h"] = row.get("tp1")
+        if row.get("target_15h") is None and row.get("t2") is not None:
+            row["target_15h"] = row.get("t2")
+        elif row.get("t2") is None and row.get("target_15h") is not None:
+            row["t2"] = row.get("target_15h")
     except Exception as exc:
         # t543：异常/未评估一律不放行做多通知（镜像短边）
         row[AUDIT_KEY] = dict(

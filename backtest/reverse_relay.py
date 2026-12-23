@@ -432,6 +432,126 @@ def attach_reverse_relay_to_row(
         return row
 
 
+def resolve_target_1h(row) -> float | None:
+    """Canonical TP1 from target_1h / tp1 / t1 / target aliases. None if uncomputed."""
+    if not isinstance(row, dict):
+        return None
+    for key in ("target_1h", "tp1", "t1", "target", "official_target"):
+        v = _f(row.get(key))
+        if v is not None:
+            return v
+    return None
+
+
+def _compute_watch_trade_levels(row: dict, df, side: str) -> dict | None:
+    """Forming-watch TP/SL from existing neck/height and RS ± 0.5×ATR. None if geometry missing."""
+    try:
+        H = int(row["H"])
+        R = int(row["R"])
+        lt = int(row["lt"])
+        rt = int(row["rt"])
+        y1 = float(row["y1"])
+        y2 = float(row["y2"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if df is None or not len(df):
+        return None
+    n = len(df)
+    if min(H, R, lt, rt) < 0 or max(H, R, lt, rt) >= n:
+        return None
+    try:
+        from hs_backtest import neck_at
+        high = df["high"].to_numpy(dtype=float)
+        low = df["low"].to_numpy(dtype=float)
+        atrv = df["atr"].to_numpy(dtype=float) if "atr" in df.columns else None
+        t_ref = n - 1
+        nk_h = float(neck_at(lt, y1, rt, y2, H))
+        nk = float(neck_at(lt, y1, rt, y2, t_ref))
+        atr_r = float(atrv[R]) if atrv is not None and np_isfinite(atrv[R]) else None
+        if atr_r is None and atrv is not None and np_isfinite(atrv[t_ref]):
+            atr_r = float(atrv[t_ref])
+        if side == "long":
+            hgt = float(nk_h - low[H])
+            if hgt <= 0:
+                return None
+            t1 = float(nk + hgt)
+            t2 = float(nk + 1.5 * hgt)
+            stop = float(low[R] - 0.5 * atr_r) if atr_r is not None and atr_r > 0 else None
+        else:
+            hgt = float(high[H] - nk_h)
+            if hgt <= 0:
+                return None
+            t1 = float(nk - hgt)
+            t2 = float(nk - 1.5 * hgt)
+            stop = float(high[R] + 0.5 * atr_r) if atr_r is not None and atr_r > 0 else None
+        return dict(neck=nk, target_1h=t1, target_15h=t2, stop=stop, height=hgt)
+    except Exception:
+        return None
+
+
+def np_isfinite(x) -> bool:
+    try:
+        import math
+        return math.isfinite(float(x))
+    except (TypeError, ValueError):
+        return False
+
+
+def fill_missing_trade_levels(row, df=None) -> dict:
+    """Fill missing target_1h (and aliases / stop / current) on a scan or watch row.
+
+    Reverse-incubating watch structs are geometry-only; plotting them used to
+    raise KeyError 'target_1h'. This copies aliases first, then computes the
+    existing 1.0H / 1.5H / RS±0.5×ATR levels when df is present. Never raises
+    and never changes RR_MIN or notify gates.
+    """
+    if not isinstance(row, dict):
+        return row
+    try:
+        t1 = resolve_target_1h(row)
+        t2 = _f(
+            row.get("target_15h")
+            if row.get("target_15h") is not None
+            else (row.get("tp2") if row.get("tp2") is not None else row.get("t2"))
+        )
+        stop = _f(row.get("stop"))
+        cur = _f(row.get("current"))
+        side = norm_side(row.get("side"), row.get("pattern"), row.get("signal_id"))
+        if df is not None and len(df):
+            if cur is None and "close" in getattr(df, "columns", []):
+                cur = _f(df["close"].iloc[-1])
+            if t1 is None or t2 is None or stop is None:
+                computed = _compute_watch_trade_levels(row, df, side)
+                if computed:
+                    if t1 is None:
+                        t1 = _f(computed.get("target_1h"))
+                    if t2 is None:
+                        t2 = _f(computed.get("target_15h"))
+                    if stop is None:
+                        stop = _f(computed.get("stop"))
+                    if row.get("neck") is None and computed.get("neck") is not None:
+                        row["neck"] = computed["neck"]
+        if t1 is not None:
+            row["target_1h"] = t1
+            if row.get("tp1") is None:
+                row["tp1"] = t1
+            if row.get("t1") is None:
+                row["t1"] = t1
+        if t2 is not None:
+            row["target_15h"] = t2
+            if row.get("tp2") is None:
+                row["tp2"] = t2
+            if row.get("t2") is None:
+                row["t2"] = t2
+        if stop is not None and row.get("stop") is None:
+            row["stop"] = stop
+        if cur is not None and row.get("current") is None:
+            row["current"] = cur
+    except Exception:
+        return row
+    return row
+
+
 def watch_to_incubating_row(watch: dict, *, exchange: str, symbol: str, tf: str) -> dict:
     row = dict(watch or {})
     row.setdefault("exchange", exchange)
@@ -440,7 +560,7 @@ def watch_to_incubating_row(watch: dict, *, exchange: str, symbol: str, tf: str)
     row.setdefault("timeframe", tf)
     row["status"] = "观望"
     row["kind"] = row.get("kind") or "forming"
-    return row
+    return fill_missing_trade_levels(row)
 
 
 def collect_reverse_observe_rows(
