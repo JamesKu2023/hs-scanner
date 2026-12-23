@@ -39,6 +39,9 @@ ONCE_KINDS = frozenset({
     "stage_rs_reject_third_entry",
     "stage_ltf_preentry_window",
     "stage_ltf_preentry_cancel",
+    "stage_reverse_incubating",
+    "stage_reverse_handover",
+    "stage_old_runner_force_exit",
 })
 
 

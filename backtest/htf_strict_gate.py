@@ -596,10 +596,12 @@ def evaluate_htf_strict(
     direct_bar_delta=None,
     choch_atr_mult: float = CHOCH_ATR_MULT_DEFAULT,
     mode: str | None = None,
+    btc_relay_facts: dict | None = None,
 ) -> dict:
     """Stateless scheme-B evaluator. Inject historical frames for对照回测.
 
     Only closed HTF bars (t0 + bar_delta <= asof_ts) are consumed.
+    Package 4 overlays 变盘过渡 after the existing 单边空/单边多 hard gate.
     """
     mode_s = resolve_strict_mode(mode)
     side_s = _norm_side(side)
@@ -693,6 +695,30 @@ def evaluate_htf_strict(
         strict_gate=reason_code,
         strict_mode=mode_s,
     )
+    try:
+        import market_regime as MR
+        daily_stack = ((cross.get("btc_1d") or {}) if isinstance(cross, dict) else {}).get("stack")
+        h4_stack = ((cross.get("btc_4h") or {}) if isinstance(cross, dict) else {}).get("stack")
+        facts = dict(btc_relay_facts) if isinstance(btc_relay_facts, dict) else {}
+        if not facts:
+            facts = MR.infer_btc_4h_relay_facts(df_btc_4h, asof_ts=asof_ts)
+        facts.setdefault("daily_stack", daily_stack)
+        facts.setdefault("btc_4h_stack", h4_stack)
+        regime_eval = MR.evaluate_market_regime(
+            daily_stack=daily_stack,
+            btc_4h_stack=h4_stack,
+            btc_relay_facts=facts,
+        )
+        out = MR.apply_regime_to_gate(out, side=side_s, regime_eval=regime_eval)
+        out["plan_b_regime_eval"] = regime_eval
+        # Shadow never hard-blocks; keep that contract after the overlay.
+        if mode_s == "shadow":
+            out["blocked"] = False
+            out["allow"] = True
+        elif mode_s == "enforce":
+            out["allow"] = not bool(out.get("blocked"))
+    except Exception:
+        pass
     return out
 
 
@@ -912,6 +938,7 @@ def attach_htf_strict_gate(
     allow_fetch: bool = False,
     choch_atr_mult: float = CHOCH_ATR_MULT_DEFAULT,
     mode: str | None = None,
+    btc_relay_facts: dict | None = None,
 ) -> dict:
     """Attach scheme-B audit onto a scan row. Never raises. Does not change frozen gates."""
     if not isinstance(row, dict):
@@ -936,12 +963,24 @@ def attach_htf_strict_gate(
             df_own_4h=bg.get("df_own_4h"), df_own_1d=bg.get("df_own_1d"),
             df_btc_4h=bg.get("df_btc_4h"), df_btc_1d=bg.get("df_btc_1d"),
             direct_bar_delta=direct_bar_delta, choch_atr_mult=choch_atr_mult, mode=mode_s,
+            btc_relay_facts=btc_relay_facts,
         )
         row[AUDIT_KEY] = audit
         row["strict_gate"] = audit.get("strict_gate")
         row["strict_mode"] = audit.get("strict_mode")
         row["htf_strict_blocked"] = bool(audit.get("blocked"))
         row["htf_strict_would_block"] = bool(audit.get("would_block"))
+        try:
+            import market_regime as MR
+            MR.stamp_regime_fields(row, audit.get("plan_b_regime_eval") or {
+                "regime": audit.get("plan_b_regime"),
+                "transition": audit.get("plan_b_regime") == MR.REGIME_TRANSITION,
+                "yellow_risk_cap_u": audit.get("plan_b_yellow_cap_u"),
+            })
+        except Exception:
+            if audit.get("plan_b_regime"):
+                row["plan_b_regime"] = audit.get("plan_b_regime")
+                row["market_regime_state"] = audit.get("plan_b_regime")
         if audit.get("yellow") and audit.get("yellow_text"):
             row["htf_strict_yellow"] = True
             row["htf_strict_yellow_text"] = audit.get("yellow_text")

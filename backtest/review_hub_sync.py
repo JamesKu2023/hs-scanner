@@ -645,6 +645,8 @@ def build_case(
         "images": [],
         "source_event_id": event_id,
         "script_vs_actual": build_script_vs_actual(ticket_state, delivered, category, reason),
+        "fib_hits": fib_hits_of(ticket_state, delivered),
+        "plan_b_regime": plan_b_regime_of(ticket_state, delivered),
     }
     return sanitize_obj(case)
 
@@ -760,6 +762,93 @@ def recalculate_rules(cases: list, rules_obj: dict, now_label: str) -> dict:
     return rules_obj
 
 
+def fib_hits_of(ticket_state: dict | None, delivered: dict | None) -> dict:
+    st = ticket_state if isinstance(ticket_state, dict) else {}
+    d = delivered if isinstance(delivered, dict) else {}
+    emitted = []
+    for src in (st, d):
+        raw = src.get("fib_emitted") or []
+        if isinstance(raw, (list, tuple, set)):
+            emitted.extend(str(x) for x in raw)
+        hits = src.get("fib_hits")
+        if isinstance(hits, dict):
+            for k, v in hits.items():
+                if v:
+                    emitted.append(str(k))
+    emitted_set = set(emitted)
+
+    def hit(level: str, *flags: str) -> bool:
+        if level in emitted_set:
+            return True
+        key = "fib_hit_" + level.replace(".", "_")
+        for src in (st, d):
+            if src.get(key) or src.get(f"reached_fib{level.replace('.', '')}"):
+                return True
+            for flag in flags:
+                if src.get(flag):
+                    return True
+        return False
+
+    return {
+        "1.0": hit("1.0", "reached_fib10", "tp1_hit_recorded", "tp1_hit"),
+        "1.272": hit("1.272", "tp2_hit_recorded", "tp2_hit"),
+        "1.618": hit("1.618", "tp3_hit_recorded", "tp3_hit"),
+    }
+
+
+def plan_b_regime_of(ticket_state: dict | None, delivered: dict | None) -> str | None:
+    raw = _ticket_field(
+        delivered or {}, ticket_state or {},
+        "plan_b_regime", "market_regime_state",
+    )
+    text = str(raw or "").strip()
+    if text in {"单边空", "变盘过渡", "单边多"}:
+        return text
+    if text in {"过渡态", "transition"}:
+        return "变盘过渡"
+    return None
+
+
+def compute_fib_tier_hit_rates(cases: list[dict]) -> dict:
+    oos = [c for c in cases if isinstance(c, dict) and c.get("ledger_type") == LEDGER_TYPE]
+    n = len(oos)
+    out = {"n": n, "fib_1_0": {}, "fib_1_272": {}, "fib_1_618": {}}
+    mapping = (("1.0", "fib_1_0"), ("1.272", "fib_1_272"), ("1.618", "fib_1_618"))
+    for level, key in mapping:
+        hits = 0
+        for c in oos:
+            fh = c.get("fib_hits") if isinstance(c.get("fib_hits"), dict) else {}
+            if fh.get(level):
+                hits += 1
+        out[key] = {"hits": hits, "n": n, "rate": (round(hits / n, 4) if n else 0.0)}
+    return out
+
+
+def compute_regime_buckets(cases: list[dict]) -> dict:
+    buckets = {
+        "单边空": {"count": 0, "case_ids": []},
+        "变盘过渡": {"count": 0, "case_ids": [], "label": "过渡态"},
+        "单边多": {"count": 0, "case_ids": []},
+        "过渡态": {"count": 0, "case_ids": [], "alias_of": "变盘过渡"},
+        "unknown": {"count": 0, "case_ids": []},
+    }
+    for c in cases:
+        if not isinstance(c, dict) or c.get("ledger_type") != LEDGER_TYPE:
+            continue
+        regime = str(c.get("plan_b_regime") or "")
+        cid = str(c.get("case_id") or "")
+        if regime in {"单边空", "变盘过渡", "单边多"}:
+            buckets[regime]["count"] += 1
+            buckets[regime]["case_ids"].append(cid)
+            if regime == "变盘过渡":
+                buckets["过渡态"]["count"] += 1
+                buckets["过渡态"]["case_ids"].append(cid)
+        else:
+            buckets["unknown"]["count"] += 1
+            buckets["unknown"]["case_ids"].append(cid)
+    return buckets
+
+
 def _period_stats(cases: list[dict], key: str, value: str, oos_target: int) -> dict:
     items = [c for c in cases if c.get(key) == value]
     oos = [c for c in cases if c.get("ledger_type") == LEDGER_TYPE]
@@ -811,6 +900,8 @@ def update_periodic_summaries(periodic: dict, cases: list[dict], now_label: str,
         }
     periodic["updated_at_bj"] = now_label
     periodic["schema_version"] = periodic.get("schema_version") or SCHEMA_VERSION
+    periodic["fib_tier_hit_rates"] = compute_fib_tier_hit_rates(cases)
+    periodic["regime_buckets"] = compute_regime_buckets(cases)
     return periodic
 
 
@@ -821,6 +912,10 @@ def empty_ledger() -> dict:
         "privacy_sanitized": True,
         "oos_target": OOS_TARGET_DEFAULT,
         "cases": [],
+        "fib_tier_hit_rates": {"n": 0, "fib_1_0": {"hits": 0, "n": 0, "rate": 0.0},
+                               "fib_1_272": {"hits": 0, "n": 0, "rate": 0.0},
+                               "fib_1_618": {"hits": 0, "n": 0, "rate": 0.0}},
+        "regime_buckets": {},
     }
 
 
@@ -829,7 +924,14 @@ def empty_rules() -> dict:
 
 
 def empty_periodic() -> dict:
-    return {"schema_version": SCHEMA_VERSION, "updated_at_bj": format_updated_at_bj(), "weekly": {}, "monthly": {}}
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "updated_at_bj": format_updated_at_bj(),
+        "weekly": {},
+        "monthly": {},
+        "fib_tier_hit_rates": {"n": 0},
+        "regime_buckets": {},
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1834,6 +1936,8 @@ def sync_review_hub(
             ledger["updated_at_bj"] = stamp
             ledger["schema_version"] = ledger.get("schema_version") or SCHEMA_VERSION
             ledger["privacy_sanitized"] = True
+            ledger["fib_tier_hit_rates"] = compute_fib_tier_hit_rates(cases)
+            ledger["regime_buckets"] = compute_regime_buckets(cases)
             dump_json(ledger_path, ledger)
             if added:
                 rules = recalculate_rules(cases, rules, stamp)
