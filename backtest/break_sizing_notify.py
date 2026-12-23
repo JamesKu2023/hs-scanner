@@ -373,6 +373,11 @@ def fetch_plan_with_reason(
 
 def kind_needs_entry_sizing(kind: str | None) -> bool:
     k = str(kind or "").strip()
+    if not k:
+        return False
+    # Cancel alerts are not entry orders: never attach leverage / quantity / 轻仓 sizing.
+    if k.endswith("_cancel"):
+        return False
     if k in ENTRY_SIZING_KINDS:
         return True
     return k.startswith("stage_") and any(tok in k for tok in ("entry", "retest", "rebreak", "preentry"))

@@ -620,6 +620,60 @@ def _kind_action(kind: str, status: str, side: str) -> str:
     return action
 
 
+CANCEL_HEADLINE = "回踩窗口撤销，拆单作废"
+CANCEL_REASON_CN = {
+    "ltf_body_reclaim": "小周期放量实体收回颈线内侧",
+    "fib10": "已触 fib 1.0，剩余未成交拆单作废",
+    "window_timeout": "回踩窗口超时",
+    "htf_close_reclaim": "大周期收盘收回颈内，未能站稳颈外",
+    "plan_b_red": "方案 B 红牌，窗口撤销",
+}
+
+
+def is_cancel_kind(kind: str | None) -> bool:
+    k = str(kind or "").strip()
+    return bool(k) and k.endswith("_cancel")
+
+
+def _cancel_reason_text(row: dict, payload: dict) -> str:
+    raw = ""
+    for src in (row, payload):
+        if not isinstance(src, dict):
+            continue
+        for key in ("ltf_preentry_cancel_reason", "cancel_reason", "void_reason"):
+            val = src.get(key)
+            if isinstance(val, str) and val.strip():
+                raw = val.strip()
+                break
+        if raw:
+            break
+    if not raw:
+        blob = _blob_of(row) or str((payload or {}).get("text") or "")
+        m = re.search(r"原因[:：]\s*(.+)", blob)
+        if m:
+            raw = m.group(1).strip().splitlines()[0].strip()
+        else:
+            m = re.search(r"撤销[（(]([^）)]+)[）)]", blob)
+            if m:
+                raw = m.group(1).strip()
+    if not raw:
+        return ""
+    return CANCEL_REASON_CN.get(raw, raw)
+
+
+def _cancel_card(payload: dict, sig: dict) -> str:
+    row = _merged_row(payload, sig)
+    side = _side_of(row)
+    direction = "倒头肩做多" if side == "long" else "头肩顶做空"
+    ident = f"{_exchange_cn(row)} {row.get('symbol') or '—'} · {_tf_cn(row)} · {direction}"
+    lines = [ident, CANCEL_HEADLINE]
+    reason = _cancel_reason_text(row, payload)
+    if reason:
+        lines.append(f"原因：{reason}")
+    lines.append("只通知不下单")
+    return "\n".join(lines)
+
+
 def _score_line(row: dict, payload: dict) -> str:
     try:
         import symmetry_select_and_score100 as _S100
@@ -862,6 +916,8 @@ def _compact_card(payload: dict, sig: dict) -> str:
     parsed = _parse_prices_from_text(blob)
     side = _side_of(row)
     kind = _kind_of(payload, row)
+    if is_cancel_kind(kind):
+        return _cancel_card(payload, sig)
     status = str(row.get("status") or row.get("stage") or "").strip()
     entry = row.get("official_entry")
     if entry is None:
@@ -946,39 +1002,42 @@ def format_notification(payload: dict | None) -> dict:
             text = str((rows[0].get("text") if rows else "") or "")
         stamp = datetime.now(CST).strftime("%Y-%m-%d %H:%M:%S")
         return {"text": f"北京时间 {stamp}\n{text}".strip(), "images": []}
-    try:
-        import symmetry_select_and_score100 as _S100
-        for key in ("text", "notify_body", "notify_line", "note", "body"):
-            if isinstance(payload.get(key), str) and payload.get(key):
-                payload[key] = _S100.strip_legacy_score_text(payload[key])
-        for sig in _rows(payload):
-            if isinstance(sig, dict):
-                _S100.sanitize_score_fields(sig)
-        _S100.ensure_payload_score_line(payload)
-        kind = _kind_of(payload, (_rows(payload) or [{}])[0])
-        pub = payload.get("score100_display_line")
-        if not pub:
-            if _S100.kind_needs_score_line(kind):
-                pub = _S100.notification_score_line(payload, prefix=True)
-                if not pub:
-                    rows = _rows(payload)
-                    if rows:
-                        pub = _S100.notification_score_line(rows[0], prefix=True)
-            else:
-                pub = _S100.public_score_line(payload, prefix=True)
-                if not pub:
-                    rows = _rows(payload)
-                    if rows:
-                        pub = _S100.public_score_line(rows[0], prefix=True)
-        if pub:
-            payload["score100_display_line"] = pub
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        import break_sizing_notify as _BSN
-        _BSN.ensure_payload_sizing(payload)
-    except Exception:  # noqa: BLE001
-        pass
+    kind_early = _kind_of(payload, (_rows(payload) or [{}])[0])
+    cancel_notice = is_cancel_kind(kind_early)
+    if not cancel_notice:
+        try:
+            import symmetry_select_and_score100 as _S100
+            for key in ("text", "notify_body", "notify_line", "note", "body"):
+                if isinstance(payload.get(key), str) and payload.get(key):
+                    payload[key] = _S100.strip_legacy_score_text(payload[key])
+            for sig in _rows(payload):
+                if isinstance(sig, dict):
+                    _S100.sanitize_score_fields(sig)
+            _S100.ensure_payload_score_line(payload)
+            kind = _kind_of(payload, (_rows(payload) or [{}])[0])
+            pub = payload.get("score100_display_line")
+            if not pub:
+                if _S100.kind_needs_score_line(kind):
+                    pub = _S100.notification_score_line(payload, prefix=True)
+                    if not pub:
+                        rows = _rows(payload)
+                        if rows:
+                            pub = _S100.notification_score_line(rows[0], prefix=True)
+                else:
+                    pub = _S100.public_score_line(payload, prefix=True)
+                    if not pub:
+                        rows = _rows(payload)
+                        if rows:
+                            pub = _S100.public_score_line(rows[0], prefix=True)
+            if pub:
+                payload["score100_display_line"] = pub
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            import break_sizing_notify as _BSN
+            _BSN.ensure_payload_sizing(payload)
+        except Exception:  # noqa: BLE001
+            pass
     stamp = datetime.now(CST).strftime("%Y-%m-%d %H:%M:%S")
     header = f"北京时间 {stamp}"
     rows = [s for s in (payload.get("signals") or []) if isinstance(s, dict)]
