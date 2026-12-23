@@ -164,6 +164,7 @@ def test_first_break_prep_exception_logs_error_with_symbol_tf_traceback(monkeypa
 # 2. FOGO-style fib 1.0 stale first_break_prep skip (long + short)
 # ---------------------------------------------------------------------------
 def test_fogo_long_break_bar_high_above_fib10_blocks_prep(monkeypatch):
+    FBP._MISSED_SENT_KEYS.clear()
     SR, posts, logs = _isolate_prep(monkeypatch)
     row = _prep_row(
         side="long",
@@ -177,11 +178,19 @@ def test_fogo_long_break_bar_high_above_fib10_blocks_prep(monkeypatch):
     assert hit is True
     assert "已兑现放弃" in why
     assert SR._post_15m_first_break_prep([row], log=logs.append, now_ms=row["tb"] + 60_000) is True
+    assert len(posts) == 1
+    assert posts[0].get("kind") == "missed_fib10_notice"
+    text = posts[0].get("text") or ""
+    assert "FOGO-USDT-SWAP" in text and "已错失不追单" in text
+    assert "杠杆" not in text and "开仓数量" not in text
+    assert all(p.get("kind") != "first_break_prep" for p in posts)
+    posts.clear()
+    assert SR._post_15m_first_break_prep([row], log=logs.append, now_ms=row["tb"] + 120_000) is True
     assert posts == []
-    assert any("already_realized_fib10" in str(m) or "已兑现放弃" in str(m) for m in logs)
 
 
 def test_short_break_bar_low_below_fib10_blocks_prep(monkeypatch):
+    FBP._MISSED_SENT_KEYS.clear()
     SR, posts, logs = _isolate_prep(monkeypatch)
     row = _prep_row(
         side="short",
@@ -195,8 +204,11 @@ def test_short_break_bar_low_below_fib10_blocks_prep(monkeypatch):
     hit, why = FBP.prep_reached_fib10(row)
     assert hit is True
     assert SR._post_15m_first_break_prep([row], log=logs.append, now_ms=row["tb"] + 60_000) is True
+    assert len(posts) == 1 and posts[0].get("kind") == "missed_fib10_notice"
+    assert "已错失不追单" in (posts[0].get("text") or "")
+    posts.clear()
+    assert SR._post_15m_first_break_prep([row], log=logs.append, now_ms=row["tb"] + 90_000) is True
     assert posts == []
-    assert any("already_realized_fib10" in str(m) for m in logs)
 
 
 @pytest.mark.parametrize("alias", ["tp1", "fib_100", "fib_1.0"])

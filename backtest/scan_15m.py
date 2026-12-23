@@ -3036,6 +3036,27 @@ def run_exchange(exchange: str, symbols: list[str], fetch, now: pd.Timestamp, ro
                 continue
             try:
                 found, df15i = scan_symbol(exchange, sym, df15, df1, now)
+                try:
+                    import prebreak_watch_pool as PWP
+                    import stage_tracking_followup as STF
+                    _st = STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+                    _pool = PWP.load_pool(_st)
+                    PWP.ingest_frame(_pool, exchange=exchange, symbol=sym, tf="1h", df=df1)
+                    try:
+                        import kline_cache as KC
+                        _df4 = KC.load_cached(exchange, sym, "4h")
+                    except Exception:
+                        _df4 = None
+                    if _df4 is not None and len(_df4):
+                        PWP.ingest_frame(_pool, exchange=exchange, symbol=sym, tf="4h", df=_df4)
+                    PWP.save_pool(_st, _pool)
+                    STF._atomic_write(STF.STATE_PATH, _st)
+                except Exception as _pwp_ex:  # noqa: BLE001
+                    print(
+                        f"  [ERROR] prebreak watch ingest {exchange}:{sym}: "
+                        f"{type(_pwp_ex).__name__} {_pwp_ex}",
+                        flush=True,
+                    )
                 last = _ts(df15i["dt"].iloc[-1])
                 newest = last if newest is None else max(newest, last)
                 n_ok += 1

@@ -1478,6 +1478,11 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                 )
             except Exception:
                 log("watch defer_delivery_flag error (POST already accepted):\n" + traceback.format_exc())
+        try:
+            import prebreak_watch_pool as PWP
+            PWP.refresh_from_scan(bars_cache=None, log=log)
+        except Exception as _pwp_ex:
+            log(f"[ERROR] prebreak watch pool refresh failed err={type(_pwp_ex).__name__}: {_pwp_ex}\n" + traceback.format_exc())
         _flush_stage_confirms("after-15m")
         return rc
     except subprocess.TimeoutExpired:
@@ -1976,7 +1981,11 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
             log(f"htf {tf} journal update error:\n" + traceback.format_exc())
         state = load_state()
         pushed = state["pushed"]
-        fresh = [s for s in rows if notification_fresh(s, pushed)]
+        fresh = [
+            s for s in rows
+            if notification_fresh(s, pushed)
+            and not (pushed.get(pattern_id(s)) or {}).get("first_break_prep_sent")
+        ]
         log(f"htf {tf} scan ok entries={data.get('n_entry')} retests={data.get('n_retest')} watches={data.get('n_watch')} "
             f"(watches kept internal, not pushed) fresh_entry={len(fresh)} "
             f"last_bar={data.get('last_bar_shanghai', '')} okx_ok={data.get('okx_ok')} "
@@ -2021,7 +2030,25 @@ def run_htf(tfs: list[str], dry_run: bool = False, journal_paths: dict | None = 
                 "timeframe": tf,
             }
         save_state(state)
-        log(f"pending_valid_break {len(fresh)} new htf {tf} signal(s) registered silently (awaiting valid break; no webhook sent)")
+        log(f"pending_valid_break {len(fresh)} new htf {tf} signal(s) registered (awaiting valid break)")
+        try:
+            posted_htf = _post_15m_first_break_prep(fresh, log=log)
+            for s in fresh:
+                rec = pushed.get(pattern_id(s))
+                if isinstance(rec, dict):
+                    rec["first_break_prep_sent"] = True
+            save_state(state)
+            log(f"htf {tf} first-break prep posted={bool(posted_htf)} n={len(fresh)}")
+        except Exception as _prep_ex:
+            _syms = ",".join(
+                f"{s.get('exchange') or '-'} {s.get('symbol') or '-'} {s.get('timeframe') or s.get('tf') or tf}"
+                for s in fresh if isinstance(s, dict)
+            ) or "-"
+            log(
+                f"[ERROR] htf {tf} first-break prep send failed "
+                f"symbols={_syms} err={type(_prep_ex).__name__}: {_prep_ex}\n"
+                + traceback.format_exc()
+            )
     for nested_rows, tf, data in pending_nested:  # after the regular (outer) alerts of this slot
         try:
             rc_n = run_nested(nested_rows, tf, data, dry_run=dry_run, journal_paths=journal_paths)
@@ -2813,7 +2840,7 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None, now_ms=None) -> bo
             continue
         row = dict(s)
         row.setdefault("timeframe", row.get("tf") or "15m")
-        if not FBP.is_15m(row):
+        if not FBP.is_prep_tf(row):
             continue
         # PR19：破位棒超过新鲜窗口的 first_break_prep 一律拒发，state 被清空也不能倒流旧票。
         if NDP is not None and NDP.is_first_break_prep_stale(row, now_ms=now_ms):
@@ -2857,12 +2884,70 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None, now_ms=None) -> bo
                 )
         if _fib_hit:
             skipped_blocked += 1
+            tf = row.get("timeframe") or row.get("tf") or "15m"
             if log:
                 log(
-                    f"15m first-break prep skip {_fib_why} "
-                    f"{row.get('exchange')} {row.get('symbol')} "
-                    f"tf={row.get('timeframe') or row.get('tf') or '15m'}"
+                    f"first-break prep skip {_fib_why} "
+                    f"{row.get('exchange')} {row.get('symbol')} tf={tf}"
                 )
+            try:
+                if FBP.missed_notice_already_sent(row):
+                    if log:
+                        log(
+                            f"missed_fib10_notice skip already-sent "
+                            f"{row.get('exchange')} {row.get('symbol')} tf={tf}"
+                        )
+                else:
+                    missed = FBP.build_missed_fib10_payload(row)
+                    status, style, _excerpt = post_webhook(missed)
+                    sent = (200 <= int(status or 0) < 300) or style in ("idempotent_skip", "ledger")
+                    if sent:
+                        FBP.mark_missed_notice_sent(row)
+                    if log:
+                        log(
+                            f"missed_fib10_notice {row.get('exchange')} {row.get('symbol')} tf={tf} "
+                            f"HTTP {status} style={style} sent={sent}"
+                        )
+            except Exception as _miss_ex:
+                if log:
+                    log(
+                        f"[ERROR] missed_fib10_notice send failed "
+                        f"{row.get('exchange')} {row.get('symbol')} tf={tf} "
+                        f"err={type(_miss_ex).__name__}: {_miss_ex}\n"
+                        + traceback.format_exc()
+                    )
+            try:
+                import stage_tracking_followup as _STF
+                _st = _STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+                tickets = _st.get("tickets") if isinstance(_st.get("tickets"), dict) else {}
+                delivered = _st.get("delivered_tickets") if isinstance(_st.get("delivered_tickets"), dict) else {}
+                for eid, snap in list(delivered.items()):
+                    if not isinstance(snap, dict):
+                        continue
+                    if str(snap.get("symbol") or "") != str(row.get("symbol") or ""):
+                        continue
+                    if str(snap.get("tf") or "") != str(tf).lower().replace("v6-", "").replace("nested-", ""):
+                        continue
+                    ts = tickets.get(eid) if isinstance(tickets.get(eid), dict) else {}
+                    ts = dict(ts)
+                    ts["reached_fib10"] = True
+                    ts["closed"] = True
+                    ts["closed_reason"] = "missed_reached_fib10"
+                    ts["terminal_reason"] = "missed_reached_fib10"
+                    ts["no_more_entry"] = True
+                    ts["missed_fib10_notice_emitted"] = True
+                    tickets[eid] = ts
+                    delivered.pop(eid, None)
+                _st["tickets"] = tickets
+                _st["delivered_tickets"] = delivered
+                _STF._atomic_write(_STF.STATE_PATH, _st)
+            except Exception as _cl_ex:
+                if log:
+                    log(
+                        f"[WARN] missed_fib10 close-ticket skip "
+                        f"{row.get('exchange')} {row.get('symbol')} "
+                        f"err={type(_cl_ex).__name__}: {_cl_ex}"
+                    )
             continue
         ready.append(row)
     if not ready:
@@ -2896,7 +2981,26 @@ def _post_15m_first_break_prep(rows: list[dict], *, log=None, now_ms=None) -> bo
             continue
         sent = (200 <= int(status or 0) < 300) or style in ("idempotent_skip", "ledger")
         if not sent:
-            all_sent = False
+            try:
+                import prebreak_watch_pool as PWP
+                _ok, _why = PWP.freshness_ok(row)
+            except Exception:
+                _ok, _why = True, ""
+            if not _ok:
+                skipped_blocked += 1
+                if log:
+                    log(
+                        f"first-break prep abandon after send fail {_why} "
+                        f"{row.get('exchange')} {row.get('symbol')} "
+                        f"tf={tf}"
+                    )
+            else:
+                all_sent = False
+                if log:
+                    log(
+                        f"first-break prep send failed; will retry inside freshness window "
+                        f"{row.get('exchange')} {row.get('symbol')} tf={tf} HTTP {status}"
+                    )
         if log:
             log(
                 f"15m first-break prep {row.get('exchange')} {row.get('symbol')} "

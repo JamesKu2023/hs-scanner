@@ -269,8 +269,9 @@ def test_ihs_long_main_scan_registers_silently_without_webhook(tmp_path, monkeyp
         timeframe="1h",
         log=lambda _m: None,
     )
-    assert posted == [], "single-bar IHS long scan must NOT post webhook"
-    assert summary["posted"] is False
+    assert posted == [], "IHS long scan still does not use the legacy post_fn webhook"
+    assert summary["posted"] is True
+    assert summary.get("first_break_prep") is True
     assert summary.get("pending_valid_break") == 1
     assert len(registered) == 1 and registered[0][1]["source"] == "ihs_long_pending_valid_break"
 

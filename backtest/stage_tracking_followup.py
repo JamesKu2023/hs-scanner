@@ -1129,7 +1129,54 @@ def fib_hits(x: dict, bars: list) -> list[dict]:
     return out
 
 
-def path_reached_fib10(x: dict, bars: list, before_ms: int | None = None) -> bool:
+def _missed_fib10_candidates(x: dict, ticket_state: dict, bars: list | None = None) -> list[dict]:
+    """One compact missed notice; ticket stays closed and never enters LTF tracking."""
+    if ticket_state.get("missed_fib10_notice_emitted"):
+        return []
+    ticket_state["missed_fib10_notice_emitted"] = True
+    try:
+        import first_break_prep as FBP
+        row = dict(x.get("row") or {})
+        row.update({
+            "exchange": x.get("exchange"),
+            "symbol": x.get("symbol"),
+            "timeframe": x.get("tf"),
+            "tf": x.get("tf"),
+            "side": "long" if is_ihs_long(x) else (x.get("side") or "short"),
+            "pattern": x.get("pattern"),
+        })
+        text = FBP.build_missed_fib10_text(row)
+    except Exception:
+        text = (
+            f"{x.get('exchange') or ''} {x.get('symbol') or ''} {x.get('tf') or ''} "
+            f"未入场先触 fib 1.0 已错失不追单"
+        )
+    cms = int(x.get("tb") or 0) + int(x.get("step") or 0)
+    sig = {
+        "kind": "missed_fib10_notice",
+        "signal_id": f"missed_fib10_notice|{x.get('signal_id') or x.get('event_id')}",
+        "event_id": f"missed_fib10|{x.get('event_id')}",
+        "exchange": x.get("exchange"),
+        "symbol": x.get("symbol"),
+        "timeframe": x.get("tf"),
+        "side": "long" if is_ihs_long(x) else (x.get("side") or "short"),
+        "text": text,
+        "push": True,
+    }
+    cand = {
+        "kind": "missed_fib10_notice",
+        "event_id": sig["event_id"],
+        "text": text,
+        "push": True,
+        "_push": True,
+        "confirm_close_ms": cms,
+        "signals": [sig],
+        "notify_lines": [text],
+    }
+    return [cand]
+
+
+def path_reached_fib10(x: dict, bars: list, before_ms: int | None = None, *, include_break_bar: bool = False) -> bool:
     fib = (x.get("fib_ext") or {}).get("1.0")
     if fib is None or not bars:
         return False
@@ -1138,7 +1185,8 @@ def path_reached_fib10(x: dict, bars: list, before_ms: int | None = None) -> boo
         bi = [b[0] for b in bars].index(x["tb"])
     except ValueError:
         return False
-    for i in range(bi + 1, len(bars)):
+    start = bi if include_break_bar else bi + 1
+    for i in range(start, len(bars)):
         t, o, h, l, cl = _ohlc(bars[i])
         if before_ms is not None and t + x["step"] > before_ms:
             break
@@ -3198,6 +3246,7 @@ _PRE_ENTRY_PUSH_KINDS = frozenset({
     "stage_time_floor_exit",
     "stage_span_stall_exit",
     "first_break_prep",
+    "missed_fib10_notice",
     "stage_ltf_preentry_window",
     "stage_ltf_preentry_cancel",
     "stage_reverse_incubating",
@@ -3336,10 +3385,10 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
     if ticket_state.get("first_entry_hinted") and not ticket_state.get("valid_break_confirmed"):
         ticket_state["valid_break_confirmed"] = True
     if not ticket_state.get("valid_break_confirmed"):
-        if bars and path_reached_fib10(x, bars):
+        if bars and path_reached_fib10(x, bars, include_break_bar=True):
             ticket_state["reached_fib10"] = True
             _mark_ticket_closed(ticket_state, "missed_reached_fib10")
-            return []
+            return _missed_fib10_candidates(x, ticket_state, bars)
         hit_stop = False
         if bars:
             for _b in bars:
@@ -3383,7 +3432,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
 
     # --- three close ---
     if three and three["complete_close_ms"] > cut_ms:
-        reached_fib = path_reached_fib10(x, bars, three["complete_close_ms"])
+        reached_fib = path_reached_fib10(x, bars, three["complete_close_ms"], include_break_bar=True)
         in_band = False
         fib = x.get("fib_ext") or {}
         f1, f1272 = fib.get("1.0"), fib.get("1.272")
@@ -3404,18 +3453,17 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             three["near"] = _action == "neck_ok"
         except Exception:
             three.setdefault("neck_action", "neck_ok" if three.get("near") else "left")
-        # T-93（三栋 2026-12-20 09:46 拍板）：未入场前先触及斐波那契 1.0，直接视为错失机会静默作废终结，
-        # 不推送任何通知、不进入小周期跟踪池（无论收盘离颈线近或远）。
-        if not (first_hinted or second_hinted or third_hinted) and (reached_fib or (not three["near"] and path_reached_fib10(x, bars))):
+        # 三栋新拍板：未入场前先触及 fib 1.0 → 关票、不进小周期跟踪池，仅发 1 次极简「已错失」提示。
+        if not (first_hinted or second_hinted or third_hinted) and (reached_fib or (not three["near"] and path_reached_fib10(x, bars, include_break_bar=True))):
             ticket_state["reached_fib10"] = True
             ticket_state["too_late_recorded"] = True
             _mark_ticket_closed(ticket_state, "missed_reached_fib10", closed_at_ms=three["complete_close_ms"])
-            return []
+            return _missed_fib10_candidates(x, ticket_state, bars)
         if three["near"] and in_band and not first_hinted and not ticket_state.get("too_late_recorded"):
             ticket_state["reached_fib10"] = True
             ticket_state["too_late_recorded"] = True
             _mark_ticket_closed(ticket_state, "missed_reached_fib10", closed_at_ms=three["complete_close_ms"])
-            return []
+            return _missed_fib10_candidates(x, ticket_state, bars)
         elif three["near"] and not first_hinted and not ticket_state.get("left_recorded") and not no_more_entry and not reached_fib and not in_band:
             # T-62: first-entry quant gate (HTF 3-close quality + LTF no strong reverse)
             q1 = _first_entry_quant_gate(x, bars, three)
@@ -3679,11 +3727,11 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
         ticket_state["neck_reclaim_close_ms"] = above["complete_close_ms"]
         ticket_state["retest_success_open"] = True
 
-    # T-93：若仍未提示任何入场但实时 K 线已先触及 fib 1.0，直接静默作废终结，不发后续通知、不进小周期池
-    if not (first_hinted or second_hinted or third_hinted) and path_reached_fib10(x, bars):
+    # 未入场先触 fib 1.0：关票、不进小周期池，仅发 1 次极简「已错失」提示。
+    if not (first_hinted or second_hinted or third_hinted) and path_reached_fib10(x, bars, include_break_bar=True):
         ticket_state["reached_fib10"] = True
         _mark_ticket_closed(ticket_state, "missed_reached_fib10")
-        return []
+        return _missed_fib10_candidates(x, ticket_state, bars)
 
     # --- fib guides (仅已入场/已提示入场后推送) ---
     for hit in fib_hits(x, bars):
@@ -3695,6 +3743,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             if hit["name"] == "1.0":
                 ticket_state["reached_fib10"] = True
                 _mark_ticket_closed(ticket_state, "missed_reached_fib10", closed_at_ms=hit["confirm_close_ms"])
+                return _missed_fib10_candidates(x, ticket_state, bars)
             break
         partial = ""
         if hit["name"] == "1.0":
@@ -6589,7 +6638,13 @@ def _t111_ltf_preentry_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dic
     out: list[dict] = []
     try:
         import ltf_preentry_split as LPS
-    except Exception:
+    except Exception as _lps_ex:
+        print(
+            f"[ERROR] scheme-A import failed {x.get('symbol') if isinstance(x, dict) else '-'} "
+            f"err={type(_lps_ex).__name__}: {_lps_ex}\n"
+            + __import__("traceback").format_exc(),
+            flush=True,
+        )
         return out
     if not isinstance(x, dict) or not isinstance(ticket_state, dict):
         return out
@@ -6601,8 +6656,14 @@ def _t111_ltf_preentry_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dic
     ltf_bars = None
     try:
         _ltf_tf, _ltf_step, ltf_bars = _t85_resolve_ltf(x, bars)
-    except Exception:
+    except Exception as _ltf_ex:
         ltf_bars = x.get("_ltf_bars") or x.get("_ltf_extreme_bars")
+        print(
+            f"[ERROR] scheme-A LTF resolve failed {x.get('exchange')} {x.get('symbol')} "
+            f"tf={x.get('tf')} err={type(_ltf_ex).__name__}: {_ltf_ex}\n"
+            + __import__("traceback").format_exc(),
+            flush=True,
+        )
     now_ms = x.get("_now_ms")
     if now_ms is None and bars:
         try:
@@ -6658,7 +6719,7 @@ def _t111_ltf_preentry_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dic
             out.append(cand)
             ticket_state["ltf_preentry_window_emitted"] = True
     # Cancel / invalidation: once.
-    # T-93：未入场触及 fib 1.0 仍静默作废，不另推撤销通知；内部仍标记拆单作废。
+    # 未入场触及 fib 1.0：不另推窗口撤销；关票后由 missed_fib10_notice 发 1 次已错失提示。
     silent_fib_void = (
         snap.get("cancel_reason") == "fib10"
         and not ticket_state.get("first_entry_hinted")
@@ -6706,8 +6767,17 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
     pre_nodes = []
     try:
         pre_nodes = _t111_ltf_preentry_nodes(x, bars, cut_ms, ticket_state)
-    except Exception:
+    except Exception as _pre_ex:
         pre_nodes = []
+        try:
+            print(
+                f"[ERROR] scheme-A evaluate failed {x.get('exchange')} {x.get('symbol')} "
+                f"tf={x.get('tf')} err={type(_pre_ex).__name__}: {_pre_ex}\n"
+                + __import__("traceback").format_exc(),
+                flush=True,
+            )
+        except Exception:
+            pass
     relay_nodes = []
     try:
         relay_nodes = _t112_reverse_relay_nodes(x, bars, cut_ms, ticket_state)
@@ -7140,6 +7210,22 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             f"hs-stage-watch-fast is the unique stage_* sender"
         )
         return report
+    try:
+        import prebreak_watch_pool as PWP
+        _pool_rep = PWP.evaluate_pool(
+            state=state,
+            post_fn=(post_fn if (wake and post_fn and not dry_report_only) else None),
+            log=_log,
+        )
+        report["prebreak_watch"] = _pool_rep
+        if _pool_rep.get("errors"):
+            report.setdefault("errors", []).extend(_pool_rep.get("errors") or [])
+    except Exception as _pwp_ex:
+        report.setdefault("errors", []).append(f"prebreak:{type(_pwp_ex).__name__}:{_pwp_ex}")
+        _log(
+            f"[ERROR] prebreak watch pool evaluate failed err={type(_pwp_ex).__name__}: {_pwp_ex}\n"
+            + __import__("traceback").format_exc()
+        )
     for x in tracked:
         tid = x["event_id"]
         ticket_state = dict(state["tickets"].get(tid) or {})

@@ -44,6 +44,7 @@ ACTIONABLE_KINDS = frozenset({
     "signals",
     "ihs_long",
     "first_break_prep",
+    "missed_fib10_notice",
     "valid_break_confirm",
     "stage_first_entry_hint",
     "stage_three_close_left",
@@ -593,6 +594,7 @@ def _kind_action(kind: str, status: str, side: str) -> str:
         "signals": "首次破颈观察，暂不入场，等本周期站稳",
         "ihs_long": "首次破颈观察，暂不入场，等本周期站稳",
         "first_break_prep": "首根破颈预备，暂不入场",
+        "missed_fib10_notice": "未入场先触 fib 1.0 已错失不追单",
         "valid_break_confirm": "有效突破确认，第一次入场",
         "stage_first_entry_hint": "有效突破确认，第一次入场（轻仓）",
         "stage_three_close_left": "有效突破确认，第一次入场（轻仓）",
@@ -929,6 +931,13 @@ def _compact_card(payload: dict, sig: dict) -> str:
 
 def format_notification(payload: dict | None) -> dict:
     payload = payload if isinstance(payload, dict) else {}
+    if str(payload.get("kind") or "") == "missed_fib10_notice":
+        text = str(payload.get("text") or "")
+        if not text:
+            rows = [s for s in (payload.get("signals") or []) if isinstance(s, dict)]
+            text = str((rows[0].get("text") if rows else "") or "")
+        stamp = datetime.now(CST).strftime("%Y-%m-%d %H:%M:%S")
+        return {"text": f"北京时间 {stamp}\n{text}".strip(), "images": []}
     try:
         import symmetry_select_and_score100 as _S100
         for key in ("text", "notify_body", "notify_line", "note", "body"):

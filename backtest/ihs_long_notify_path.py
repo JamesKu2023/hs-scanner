@@ -927,8 +927,8 @@ def run_ihs_long_notify(*, dry_run: bool = False, log=None, post_fn=None,
             log(f"stage-tracking register skip (ihs-long): {type(_e).__name__}: {_e}")
         summary["posted"] = False
         summary["pending_valid_break"] = len(fresh)
-        # P2：仅 15m 倒头肩首根收盘破颈发预备预警；1H/4H 仍静默登记。
-        if str(tf).lower() == "15m" and not dry_run:
+        # 15m/1H/4H 倒头肩首根收盘破颈发预备预警；有效突破确认仍走既有 T-87。
+        if str(tf).lower() in ("15m", "1h", "4h") and not dry_run:
             try:
                 import scan_runner as _SR
                 posted = _SR._post_15m_first_break_prep(fresh, log=log)
