@@ -6750,8 +6750,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.05672474206349207,
-     "deviation_frac": -0.055377196190786133,
-     "price": 0.0551,
+     "deviation_frac": 0.009482396608009426,
+     "price": 0.05529,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6848,13 +6848,15 @@
     "trigger_ms": 1798076700000,
     "window_open": false,
     "cancel_reason": "window_timeout",
-    "forbid_chase": false,
+    "forbid_chase": true,
     "no_chase": {
-     "forbid_chase": false,
-     "reasons": [],
+     "forbid_chase": true,
+     "reasons": [
+      "deviation_gt_15pct"
+     ],
      "rr_ceiling": 7.794893237082068,
-     "deviation_frac": 0.024585073348313263,
-     "price": 7.734,
+     "deviation_frac": 0.25004818503050635,
+     "price": 7.758,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6945,23 +6947,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 7.730382978723404,
+    "dynamic_neck": 7.730085106382979,
     "official_stop": 7.629892857142857,
     "rr_ceiling": 7.793393237082067,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 7.730382978723404,
+     "neck": 7.730085106382979,
      "stop_distance": 0.10644756838905778,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 7.732511930091185,
-     "zone_far": 7.735705357142857,
-     "limit_ref": 7.734108643617021,
+     "zone_near": 7.73221405775076,
+     "zone_far": 7.7354074848024315,
+     "limit_ref": 7.7338107712765956,
      "param_mark": "未验证候选参数",
-     "zone_lo": 7.732511930091185,
-     "zone_hi": 7.735705357142857
+     "zone_lo": 7.73221405775076,
+     "zone_hi": 7.7354074848024315
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -6982,22 +6984,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 7.734108643617021,
+     "entry_ref": 7.7338107712765956,
      "official_stop": 7.629892857142857,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 95.95475252186569,
+     "qty_ref": 96.22979910018564,
      "leverage": {
       "ok": true,
       "leverage": 44,
       "buffer_mult": 1.25,
-      "liq_price": 7.600871044711074,
-      "liq_multiple": 1.2785,
+      "liq_price": 7.600578303898694,
+      "liq_multiple": 1.2821,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.10421578647416396
+      "stop_distance": 0.10391791413373852
      },
-     "rr_at_entry": 2.1377276988595786,
+     "rr_at_entry": 2.146721742870837,
      "side": "long",
      "tf": "15m"
     },
@@ -7005,13 +7007,15 @@
     "trigger_ms": 1798076700000,
     "window_open": false,
     "cancel_reason": "ltf_body_reclaim",
-    "forbid_chase": false,
+    "forbid_chase": true,
     "no_chase": {
-     "forbid_chase": false,
-     "reasons": [],
+     "forbid_chase": true,
+     "reasons": [
+      "deviation_gt_15pct"
+     ],
      "rr_ceiling": 7.793393237082067,
-     "deviation_frac": 0.024585073348321607,
-     "price": 7.733,
+     "deviation_frac": 0.26224078238212495,
+     "price": 7.758,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -11143,22 +11147,6 @@
     "exchange": "okx",
     "side": "long",
     "tf": "15m",
-    "ts_ms": 1798093800000,
-    "kind": "stage_first_entry_hint"
-   },
-   {
-    "symbol": "RIVER-USDT-SWAP",
-    "exchange": "okx",
-    "side": "long",
-    "tf": "15m",
-    "ts_ms": 1798093800000,
-    "kind": "stage_high_vol_up_warn"
-   },
-   {
-    "symbol": "RIVER-USDT-SWAP",
-    "exchange": "okx",
-    "side": "long",
-    "tf": "15m",
     "ts_ms": 1798094823416,
     "kind": "stage_rs_reclaim_exit"
    }
@@ -11265,22 +11253,6 @@
   }
  ],
  "display_review_recent_signals": [
-  {
-   "symbol": "RIVER-USDT-SWAP",
-   "exchange": "okx",
-   "side": "long",
-   "tf": "15m",
-   "ts_ms": 1798093800000,
-   "kind": "stage_first_entry_hint"
-  },
-  {
-   "symbol": "RIVER-USDT-SWAP",
-   "exchange": "okx",
-   "side": "long",
-   "tf": "15m",
-   "ts_ms": 1798093800000,
-   "kind": "stage_high_vol_up_warn"
-  },
   {
    "symbol": "RIVER-USDT-SWAP",
    "exchange": "okx",
