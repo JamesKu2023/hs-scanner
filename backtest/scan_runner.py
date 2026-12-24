@@ -371,7 +371,7 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
         except Exception:  # noqa: BLE001
             pass
         return 0, "disabled", "push disabled"
-    # Package 5: repo-side pre-gate + Telegram direct push + Binance live-custody Grok routing.
+    # Package 5: repo-side pre-gate + Telegram direct push + dual-exchange (Binance + OKX) actionable Grok routing.
     _tg_sent = False
     _grok_allowed = True
     _route = None

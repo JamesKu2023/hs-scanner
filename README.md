@@ -1,6 +1,6 @@
-# hs-scanner：头肩顶做空扫描（只通知，不下单）
+# hs-scanner：头肩顶做空 + 倒头肩做多镜像扫描（只通知，不下单）
 
-这个仓库在 GitHub Actions 上每 15 分钟扫描一次币安、欧易各 30 个合约的头肩顶形态，扫到「可入场」或「已破位·等回踩」就推送到 Grok Bot 的通知例程。**它不下单，也不需要任何交易所 API Key。**
+这个仓库在 GitHub Actions 上按 15m/1H/4H 全周期扫描币安与欧易永续合约的头肩顶（做空）与倒头肩（做多）镜像形态，全量合格信号直推 Telegram，双所（币安 + 欧易）可执行节点同步推送到 Grok Bot 主聊天。**扫描器本身只通知不下单，不需要任何交易所 API Key。**
 
 ## 一、你要做的设置（只做一次）
 
@@ -39,7 +39,7 @@ GitHub 的服务器在美国，币安合约接口（fapi）对美国 IP 返回 4
 ## 五、目录
 - `backtest/gha_runner.py`：GitHub 上每次运行的入口。
 - `backtest/scan_runner.py`：扫描、记账、熔断、推送（与本机守护进程同一份逻辑）。
-- `backtest/binance_data.py`：币安数据源（合约 → 现货 → 欧易永续代替）。
+- `backtest/binance_data.py`：币安纯合约数据源（`fapi.binance.com` → `www.binance.com/fapi` → 欧易同名永续兜底，不用现货冒充合约）。
 - `backtest/render_from_payload.py`：在 Grok Bot 电脑上按推送内容重画图表。
 - `core_pool.json` / `okx_pool.json`：币安 / 欧易各 30 个币；`perp_symbols.json`：币安 USDT 永续清单（池子过期又连不上合约接口时，用现货成交额重排）。
 - `state/`：运行状态，请不要手动改。
