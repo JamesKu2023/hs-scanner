@@ -4200,6 +4200,13 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|neckline_retest_failure|1bd9ab6727c58537710914f6": {
+   "at": "2026-12-24T12:46:04+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_neckline_retest_failure_1bd9ab6727c58537710914f6.json",
+   "kind": "neckline_retest_failure",
+   "push": false,
+   "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
   }
  },
  "tickets": {
@@ -6539,8 +6546,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.05672474206349207,
-     "deviation_frac": -0.45098278267701863,
-     "price": 0.05411,
+     "deviation_frac": -0.4680510965714394,
+     "price": 0.05406,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6577,23 +6584,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 7.734063829787234,
+    "dynamic_neck": 7.733765957446809,
     "official_stop": 7.630892857142857,
     "rr_ceiling": 7.794893237082068,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 7.734063829787234,
+     "neck": 7.733765957446809,
      "stop_distance": 0.10644756838905778,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 7.736192781155015,
-     "zone_far": 7.739386208206687,
-     "limit_ref": 7.737789494680851,
+     "zone_near": 7.73589490881459,
+     "zone_far": 7.739088335866262,
+     "limit_ref": 7.737491622340426,
      "param_mark": "未验证候选参数",
-     "zone_lo": 7.736192781155015,
-     "zone_hi": 7.739386208206687
+     "zone_lo": 7.73589490881459,
+     "zone_hi": 7.739088335866262
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -6614,22 +6621,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 7.737789494680851,
+     "entry_ref": 7.737491622340426,
      "official_stop": 7.630892857142857,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 93.54831199854851,
+     "qty_ref": 93.80971704002542,
      "leverage": {
       "ok": true,
-      "leverage": 43,
+      "leverage": 44,
       "buffer_mult": 1.25,
-      "liq_price": 7.6003987440020415,
-      "liq_multiple": 1.2853,
+      "liq_price": 7.604195743937379,
+      "liq_multiple": 1.2504,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.10689663753799383
+      "stop_distance": 0.10659876519756839
      },
-     "rr_at_entry": 2.0683917420867433,
+     "rr_at_entry": 2.0769658473107904,
      "side": "long",
      "tf": "15m"
     },
@@ -6642,8 +6649,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 7.794893237082068,
-     "deviation_frac": 0.11213191990577234,
-     "price": 7.746,
+     "deviation_frac": 0.06795873933682388,
+     "price": 7.741,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6684,7 +6691,7 @@
    "left_recorded": true,
    "post_neck_extreme": 7.802,
    "post_neck_extreme_bar": "12-24 10:00",
-   "retest_final": "回攻进行中/未决（窗口结束）",
+   "retest_final": "回攻失败",
    "hv_warn_bars": [
     "12-24 10:15"
    ],
@@ -6724,23 +6731,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 7.733063829787234,
+    "dynamic_neck": 7.732765957446809,
     "official_stop": 7.629892857142857,
     "rr_ceiling": 7.793393237082067,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 7.733063829787234,
+     "neck": 7.732765957446809,
      "stop_distance": 0.10644756838905778,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 7.735192781155015,
-     "zone_far": 7.738386208206687,
-     "limit_ref": 7.736789494680851,
+     "zone_near": 7.7348949088145895,
+     "zone_far": 7.738088335866261,
+     "limit_ref": 7.736491622340425,
      "param_mark": "未验证候选参数",
-     "zone_lo": 7.735192781155015,
-     "zone_hi": 7.738386208206687
+     "zone_lo": 7.7348949088145895,
+     "zone_hi": 7.738088335866261
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -6761,22 +6768,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 7.736789494680851,
+     "entry_ref": 7.736491622340425,
      "official_stop": 7.629892857142857,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 93.54831199854851,
+     "qty_ref": 93.80971704002542,
      "leverage": {
       "ok": true,
-      "leverage": 43,
+      "leverage": 44,
       "buffer_mult": 1.25,
-      "liq_price": 7.5994164998159945,
-      "liq_multiple": 1.2851,
+      "liq_price": 7.603212971210106,
+      "liq_multiple": 1.2503,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.10689663753799383
+      "stop_distance": 0.10659876519756839
      },
-     "rr_at_entry": 2.0590369108868853,
+     "rr_at_entry": 2.067584875606785,
      "side": "long",
      "tf": "15m"
     },
@@ -6789,8 +6796,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 7.793393237082067,
-     "deviation_frac": 0.12152621622586685,
-     "price": 7.746,
+     "deviation_frac": 0.0867473319770129,
+     "price": 7.742,
      "side": "long"
     },
     "plan_b_yellow": false,
