@@ -4202,11 +4202,19 @@
    "wake_status": "accepted_not_delivered"
   },
   "stage|neckline_retest_failure|1bd9ab6727c58537710914f6": {
-   "at": "2026-12-24T12:46:04+08:00",
+   "at": "2026-12-24T15:18:38+08:00",
    "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_neckline_retest_failure_1bd9ab6727c58537710914f6.json",
    "kind": "neckline_retest_failure",
-   "push": false,
-   "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
+   "push": true,
+   "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524",
+   "promoted_from_record_only": true,
+   "record_only_at": "2026-12-24T12:46:04+08:00",
+   "notification_id": "notification-f756eef192fd8ecdc3a47d02931ce0f8",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T15:19:28+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   },
   "stage|stage_ltf_neck_retest_start|683c37f6d25b656b35968a17": {
    "at": "2026-12-24T12:50:37+08:00",
@@ -11139,6 +11147,12 @@
    "at": "2026-12-24T15:16:36+08:00",
    "key": "stage|stage_second_entry_hint|fe154f079a2cf2f1ff7d4318",
    "kind": "stage_second_entry_hint",
+   "push": true
+  },
+  "ihs-long|binance|LINKUSDT|15m|long|1798038900000|1798075800000|1798062300000|neckline_retest_failure|1798086600000": {
+   "at": "2026-12-24T15:18:38+08:00",
+   "key": "stage|neckline_retest_failure|1bd9ab6727c58537710914f6",
+   "kind": "neckline_retest_failure",
    "push": true
   }
  },
