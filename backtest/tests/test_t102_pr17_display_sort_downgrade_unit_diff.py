@@ -242,7 +242,7 @@ def test_space_exhausted_copy_is_already_realized_and_classify_order_unchanged()
 def test_already_realized_downgrades_webhook_but_keeps_ledger_short_and_long(tmp_path, monkeypatch):
     path = _ledger(tmp_path, monkeypatch)
     # remaining to fib 90 from 91 is 1 / 10 = 10% < 20%; still above fib so not silent-void
-    bars_s = _confirm_bars_short([91.8, 91.5, 91.2, 91.0])
+    bars_s = _confirm_bars_short([95.1, 95.0, 94.8, 94.7])
     ts_s, ts_l = {}, {}
     cs = STF.evaluate_ticket(_short_ticket(), bars_s, BASE - STEP, ts_s)
     cl = STF.evaluate_ticket(_long_ticket(), [_flip_bar(b) for b in bars_s], BASE - STEP, ts_l)
@@ -562,7 +562,7 @@ def test_first_break_prep_guard_ignores_terminal_old_ticket_and_blocks_active_bo
 
 def test_already_realized_summary_does_not_suggest_first_entry(tmp_path, monkeypatch):
     _ledger(tmp_path, monkeypatch)
-    bars_s = _confirm_bars_short([91.8, 91.5, 91.2, 91.0])
+    bars_s = _confirm_bars_short([95.1, 95.0, 94.8, 94.7])
     cs = STF.evaluate_ticket(_short_ticket(), bars_s, BASE - STEP, {})
     cl = STF.evaluate_ticket(_long_ticket(), [_flip_bar(b) for b in bars_s], BASE - STEP, {})
     for cands in (cs, cl):

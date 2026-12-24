@@ -142,7 +142,7 @@ def _gram_pre_bars() -> list[list]:
 def test_gram_unentered_hits_fib10_before_valid_break_silent_void(side):
     bars_short = _gram_pre_bars() + [
         [_cst(1, 15), 0.7605, 0.7608, 0.7570, 0.7580, 30000.0],  # break bar
-        [_cst(1, 30), 0.7580, 0.7582, 0.7530, 0.7540, 40000.0],  # hits fib 1.0 (0.7542)!
+        [_cst(1, 30), 0.7580, 0.7582, 0.7450, 0.7460, 40000.0],  # hits core fib 1.0 / TP1 (0.7455)!
         [_cst(1, 45), 0.7540, 0.7545, 0.7494, 0.7510, 60000.0],  # hits fib 1.272!
         [_cst(2, 0), 0.7510, 0.7560, 0.7495, 0.7550, 45000.0],
         [_cst(2, 15), 0.7550, 0.7565, 0.7545, 0.7555, 20000.0],  # 3-close away from neck
@@ -194,7 +194,7 @@ def test_unentered_after_three_close_left_hits_fib10_later_silent_void():
 
     # Round 2: price reaches fib 1.0 while still unentered -> close + one missed notice
     bars2 = bars1 + [
-        [_cst(2, 15), 0.7555, 0.7556, 0.7535, 0.7540, 35000.0],
+        [_cst(2, 15), 0.7555, 0.7556, 0.7450, 0.7460, 35000.0],
     ]
     with mock.patch.object(STF, "format_size_block", return_value="仓位核算"):
         c2 = STF.evaluate_ticket(x, bars2, _cst(0, 0), ts)

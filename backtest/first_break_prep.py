@@ -48,8 +48,8 @@ def mark_missed_notice_sent(row: dict) -> None:
 PREP_MARK = "未满 3 根确认，仅备挂颈线/0.50/0.618 观察，不追市价"
 MISSED_MARK = "未入场先触 fib 1.0 已错失不追单"
 FIB10_FIELD_KEYS = (
-    "fib_1.0", "fib_1_0", "fib_100", "fib10", "fib1.0", "fib_1",
     "target_1h", "tp1", "official_target", "t1",
+    "fib_1.0", "fib_1_0", "fib_100", "fib10", "fib1.0", "fib_1",
 )
 HIGH_FIELD_KEYS = ("break_high", "high", "bar_high", "h", "last_high")
 LOW_FIELD_KEYS = ("break_low", "low", "bar_low", "l", "last_low")
