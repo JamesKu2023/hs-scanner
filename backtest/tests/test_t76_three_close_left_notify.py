@@ -42,7 +42,7 @@ def test_long_three_close_left_is_pushed_with_sizing(monkeypatch):
         (1.440, 1.442, 1.435, 1.442),
         (1.443, 1.445, 1.441, 1.445),
         (1.445, 1.451, 1.444, 1.448),
-        (1.449, 1.454, 1.449, 1.453),
+        (1.449, 1.463, 1.449, 1.4625),
     ]
     state = {}
     cands = st.evaluate_ticket(_long_ticket(), _bars(rows), cut_ms=1797566400000, ticket_state=state)

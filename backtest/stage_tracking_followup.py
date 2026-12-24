@@ -28,6 +28,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import math
 import sqlite3
 import os
 import subprocess
@@ -1212,11 +1213,78 @@ def _missed_fib10_candidates(x: dict, ticket_state: dict, bars: list | None = No
     return [cand]
 
 
-def path_reached_fib10(x: dict, bars: list, before_ms: int | None = None, *, include_break_bar: bool = False) -> bool:
+def _core_fib10_level(x: dict) -> float | None:
+    """Canonical 1.0H / TP1 target for stage-tracking fib 1.0 gates.
+
+    Display-only fib_ext["1.0"] (anchored at right shoulder) can diverge from
+    core neckline-measured tp1 / target_1h. Prefer tp1 / target_1h on the
+    ticket (already mirrored inside _mirror_x for IHS long), falling back to
+    row only when unmirrored, and to fib_ext["1.0"] only for legacy tickets
+    missing tp1 / target_1h.
+    """
+    for k in ("tp1", "target_1h"):
+        v = x.get(k)
+        if v is not None:
+            try:
+                fv = float(v)
+                if math.isfinite(fv):
+                    return fv
+            except (TypeError, ValueError):
+                pass
+    if not x.get("_mirrored"):
+        row = x.get("row")
+        if isinstance(row, dict):
+            for k in ("target_1h", "tp1"):
+                v = row.get(k)
+                if v is not None:
+                    try:
+                        fv = float(v)
+                        if math.isfinite(fv):
+                            return fv
+                    except (TypeError, ValueError):
+                        pass
     fib = (x.get("fib_ext") or {}).get("1.0")
+    if fib is not None:
+        try:
+            fv = float(fib)
+            if math.isfinite(fv):
+                return fv
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
+def _core_fib1272_level(x: dict, f1: float | None = None) -> float | None:
+    """Canonical 1.272 band outer edge aligned with _core_fib10_level."""
+    if f1 is None:
+        f1 = _core_fib10_level(x)
+    if f1 is None:
+        return None
+    ent = x.get("entry")
+    if ent is not None:
+        try:
+            ent_f = float(ent)
+            hgt = abs(float(f1) - ent_f)
+            if math.isfinite(ent_f) and math.isfinite(hgt) and hgt > 0:
+                sgn = 1.0 if float(f1) > ent_f else -1.0
+                return ent_f + sgn * 1.272 * hgt
+        except (TypeError, ValueError):
+            pass
+    f1272 = (x.get("fib_ext") or {}).get("1.272")
+    if f1272 is not None:
+        try:
+            fv = float(f1272)
+            if math.isfinite(fv):
+                return fv
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
+def path_reached_fib10(x: dict, bars: list, before_ms: int | None = None, *, include_break_bar: bool = False) -> bool:
+    fib = _core_fib10_level(x)
     if fib is None or not bars:
         return False
-    fib = float(fib)
     try:
         bi = [b[0] for b in bars].index(x["tb"])
     except ValueError:
@@ -1232,12 +1300,11 @@ def path_reached_fib10(x: dict, bars: list, before_ms: int | None = None, *, inc
 
 
 def between_fib10_1272(x: dict, bars: list) -> bool:
-    """True if path reached fib1.0 and last close sits between 1.0 and 1.272 (inclusive band)."""
-    fib = x.get("fib_ext") or {}
-    f1, f1272 = fib.get("1.0"), fib.get("1.272")
+    """True if path reached core fib1.0 (TP1) and last close sits between 1.0 and 1.272."""
+    f1 = _core_fib10_level(x)
+    f1272 = _core_fib1272_level(x, f1)
     if f1 is None or f1272 is None or not bars:
         return False
-    f1, f1272 = float(f1), float(f1272)
     # for short: 1.272 < 1.0; between means f1272 <= close <= f1 after having touched f1
     if not path_reached_fib10(x, bars):
         return False
@@ -3501,17 +3568,17 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
     if three and three["complete_close_ms"] > cut_ms:
         reached_fib = path_reached_fib10(x, bars, three["complete_close_ms"], include_break_bar=True)
         in_band = False
-        fib = x.get("fib_ext") or {}
-        f1, f1272 = fib.get("1.0"), fib.get("1.272")
+        f1 = _core_fib10_level(x)
+        f1272 = _core_fib1272_level(x, f1)
         if f1 is not None and f1272 is not None:
             lo, hi = min(float(f1), float(f1272)), max(float(f1), float(f1272))
             in_band = lo <= float(three["close"]) <= hi
         too_late = reached_fib or (in_band and reached_fib) or (reached_fib and in_band)
         # P1-1（三栋 2026-12-22 10:00）：贴颈容差改为偏离官方入场 ≤0.3% 或 ≤止损距 15%。
-        # 未触 fib 1.0 的静默作废规则不变。
+        # 未触 fib 1.0 的静默作废规则不变；fib 1.0 判定统一采用核心测算 TP1/target_1h。
         try:
             import neck_proximity_action as _NPA
-            _fib1 = (x.get("fib_ext") or {}).get("1.0")
+            _fib1 = _core_fib10_level(x)
             _action = _NPA.classify_break_action(
                 price=three.get("close"), entry=three.get("entry"), stop=x.get("stop"),
                 fib10=_fib1, reached_fib10=bool(reached_fib),
@@ -3807,10 +3874,8 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
         if hit["confirm_close_ms"] <= cut_ms:
             continue
         if not (first_hinted or second_hinted or third_hinted):
-            if hit["name"] == "1.0":
-                ticket_state["reached_fib10"] = True
-                _mark_ticket_closed(ticket_state, "missed_reached_fib10", closed_at_ms=hit["confirm_close_ms"])
-                return _missed_fib10_candidates(x, ticket_state, bars)
+            # 未入场先触核心 fib 1.0 (TP1) 已由上方 path_reached_fib10 统一关票处理；
+            # 此处仅用于已入场/已提示入场后的展示层斐波那契止盈参考指引，绝不以展示层 fib_ext["1.0"] 提前关票。
             break
         partial = ""
         if hit["name"] == "1.0":
@@ -4717,6 +4782,7 @@ def _mirror_bars(bars: list, P: float) -> list:
 
 def _mirror_x(x: dict, P: float) -> dict:
     m = dict(x)
+    m["_mirrored"] = True
     for k in ("y1", "y2", "stop", "entry", "tp1", "tp2", "rs"):
         if m.get(k) is not None:
             m[k] = P - float(m[k])
@@ -5021,6 +5087,11 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
     x = _ensure_fib_ext(x)
     """Mirror-evaluate a 倒头肩做多 ticket with the short-side stage logic."""
     x = dict(x)
+    if x.get("tp1") is None:
+        _r = x.get("row") if isinstance(x.get("row"), dict) else {}
+        _tp1 = x.get("target_1h") if x.get("target_1h") is not None else (_r.get("target_1h") if _r.get("target_1h") is not None else _r.get("tp1"))
+        if _tp1 is not None:
+            x["tp1"] = _tp1
     if not x.get("fib_ext"):
         fib = ihs_fib_ext(x)
         if fib:
