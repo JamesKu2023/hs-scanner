@@ -4207,6 +4207,46 @@
    "kind": "neckline_retest_failure",
    "push": false,
    "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
+  },
+  "stage|stage_ltf_neck_retest_start|683c37f6d25b656b35968a17": {
+   "at": "2026-12-24T12:50:37+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_683c37f6d25b656b35968a17.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": false,
+   "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
+  },
+  "stage|stage_reclaim_warn_no_add|5808b9c9fdbc3748d1c7ea37": {
+   "at": "2026-12-24T12:50:37+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_5808b9c9fdbc3748d1c7ea37.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": false,
+   "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
+  },
+  "stage|stage_ltf_neck_retest_start|bf50de40e0a3ddc2336ccb31": {
+   "at": "2026-12-24T12:50:37+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_bf50de40e0a3ddc2336ccb31.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-d61107bdd0721cbe01368fe6c523bd82327bf23641dd8dcad77c43c951f55e30",
+   "notification_id": "notification-c37ab36791aa77b609fe1c90a38285de",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T12:51:13+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|6ec22450db5d3901758301a1": {
+   "at": "2026-12-24T12:50:37+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_6ec22450db5d3901758301a1.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-d61107bdd0721cbe01368fe6c523bd82327bf23641dd8dcad77c43c951f55e30",
+   "notification_id": "notification-f0a588da9ece2e8b029e2ccf712592f1",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T12:51:34+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -6649,8 +6689,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 7.794893237082068,
-     "deviation_frac": 0.06795873933682388,
-     "price": 7.741,
+     "deviation_frac": 0.002198665096187361,
+     "price": 7.734,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6697,7 +6737,8 @@
    ],
    "t85_start_episodes": [
     "1",
-    "2"
+    "2",
+    "3"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_wick_pierce_reclaim|1798083300000",
@@ -6706,12 +6747,13 @@
     "ltf_wick_pierce_reclaim|1798084200000",
     "ltf_single_close_beyond_reclaim|1798085100000",
     "ltf_wick_pierce_reclaim|1798085400000",
-    "ltf_wick_pierce_reclaim|1798085700000"
+    "ltf_wick_pierce_reclaim|1798085700000",
+    "ltf_wick_pierce_reclaim|1798087500000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798085100000,
-    "last_severity": 2,
-    "last_rule": "ltf_single_close_beyond_reclaim",
+    "last_bar_ms": 1798087500000,
+    "last_severity": 1,
+    "last_rule": "ltf_wick_pierce_reclaim",
     "last_vol_expand": false
    },
    "ltf_preentry_cancelled": true,
@@ -6796,8 +6838,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 7.793393237082067,
-     "deviation_frac": 0.0867473319770129,
-     "price": 7.742,
+     "deviation_frac": 0.011592961416281869,
+     "price": 7.734,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6860,19 +6902,21 @@
    "hv_warn_bars": [],
    "t85_start_episodes": [
     "1",
-    "2"
+    "2",
+    "3"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_wick_pierce_reclaim|1798083300000",
     "ltf_wick_pierce_reclaim|1798083600000",
     "ltf_wick_pierce_reclaim|1798083900000",
     "ltf_single_close_beyond_reclaim|1798085100000",
-    "ltf_wick_pierce_reclaim|1798085400000"
+    "ltf_wick_pierce_reclaim|1798085400000",
+    "ltf_wick_pierce_reclaim|1798087500000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798085100000,
-    "last_severity": 2,
-    "last_rule": "ltf_single_close_beyond_reclaim",
+    "last_bar_ms": 1798087500000,
+    "last_severity": 1,
+    "last_rule": "ltf_wick_pierce_reclaim",
     "last_vol_expand": false
    },
    "ltf_preentry_cancelled": true,
@@ -10535,6 +10579,18 @@
    "key": "stage|stage_second_entry_hint|2e9c1eabce0e8bfa8a47a0ea",
    "kind": "stage_second_entry_hint",
    "push": true
+  },
+  "ihs-long|okx|LINK-USDT-SWAP|15m|long|1798038900000|1798075800000|1798062300000|stage_ltf_neck_retest_start|1798087500000": {
+   "at": "2026-12-24T12:50:37+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|bf50de40e0a3ddc2336ccb31",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "ihs-long|okx|LINK-USDT-SWAP|15m|long|1798038900000|1798075800000|1798062300000|stage_reclaim_warn_no_add|1798087500000": {
+   "at": "2026-12-24T12:50:37+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|6ec22450db5d3901758301a1",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -10550,6 +10606,22 @@
     "tf": "15m",
     "ts_ms": 1798086600000,
     "kind": "stage_second_entry_hint"
+   },
+   {
+    "symbol": "LINK-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798087800000,
+    "kind": "stage_ltf_neck_retest_start"
+   },
+   {
+    "symbol": "LINK-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798087800000,
+    "kind": "stage_reclaim_warn_no_add"
    }
   ]
  },
@@ -10562,6 +10634,22 @@
    "tf": "15m",
    "ts_ms": 1798086600000,
    "kind": "stage_second_entry_hint"
+  },
+  {
+   "symbol": "LINK-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798087800000,
+   "kind": "stage_ltf_neck_retest_start"
+  },
+  {
+   "symbol": "LINK-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798087800000,
+   "kind": "stage_reclaim_warn_no_add"
   }
  ],
  "prebreak_watch_pool": {
