@@ -4274,6 +4274,45 @@
    "kind": "stage_reclaim_warn_no_add",
    "push": false,
    "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
+  },
+  "stage|stage_ltf_neck_retest_start|1aa5f5b0763c07cfa5b41cc3": {
+   "at": "2026-12-24T13:10:26+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_1aa5f5b0763c07cfa5b41cc3.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-d61107bdd0721cbe01368fe6c523bd82327bf23641dd8dcad77c43c951f55e30",
+   "notification_id": "notification-cd84bec83b5a5e30c67e19b521c7ccc4",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T13:11:18+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|c700336e6b5295b45904f0ee": {
+   "at": "2026-12-24T13:10:26+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_c700336e6b5295b45904f0ee.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-d61107bdd0721cbe01368fe6c523bd82327bf23641dd8dcad77c43c951f55e30",
+   "notification_id": "notification-5d36094fe66540298468d037ff31dd32",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T13:11:25+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_preentry_cancel|ad5111b771221605bcc90da8": {
+   "at": "2026-12-24T13:10:26+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_preentry_cancel_ad5111b771221605bcc90da8.json",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true,
+   "source_event_id": "evt-2189a4aa5b485355f7908dff3eac1d02c19703b2c3d0bca78049848ee5912ac0",
+   "notification_id": "notification-7e4b775c69df231ddc740e29310facdd",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T13:11:33+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -6716,8 +6755,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 7.794893237082068,
-     "deviation_frac": 0.03317985508797828,
-     "price": 7.737,
+     "deviation_frac": -0.06076310811293342,
+     "price": 7.727,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6777,7 +6816,8 @@
     "ltf_wick_pierce_reclaim|1798085400000",
     "ltf_wick_pierce_reclaim|1798085700000",
     "ltf_wick_pierce_reclaim|1798087500000",
-    "ltf_wick_pierce_reclaim|1798088400000"
+    "ltf_wick_pierce_reclaim|1798088400000",
+    "ltf_single_close_beyond_reclaim|1798088700000"
    ],
    "t90_reclaim_warn_state": {
     "last_bar_ms": 1798088400000,
@@ -6861,14 +6901,14 @@
     "trigger": "htf_first_close",
     "trigger_ms": 1798076700000,
     "window_open": false,
-    "cancel_reason": "window_timeout",
+    "cancel_reason": "ltf_body_reclaim",
     "forbid_chase": false,
     "no_chase": {
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 7.793393237082067,
-     "deviation_frac": 0.04257415140807279,
-     "price": 7.737,
+     "deviation_frac": -0.05136881179283892,
+     "price": 7.727,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6932,7 +6972,8 @@
    "t85_start_episodes": [
     "1",
     "2",
-    "3"
+    "3",
+    "4"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_wick_pierce_reclaim|1798083300000",
@@ -6940,16 +6981,17 @@
     "ltf_wick_pierce_reclaim|1798083900000",
     "ltf_single_close_beyond_reclaim|1798085100000",
     "ltf_wick_pierce_reclaim|1798085400000",
-    "ltf_wick_pierce_reclaim|1798087500000"
+    "ltf_wick_pierce_reclaim|1798087500000",
+    "ltf_single_close_beyond_reclaim|1798088700000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798087500000,
-    "last_severity": 1,
-    "last_rule": "ltf_wick_pierce_reclaim",
+    "last_bar_ms": 1798088700000,
+    "last_severity": 2,
+    "last_rule": "ltf_single_close_beyond_reclaim",
     "last_vol_expand": false
    },
    "ltf_preentry_cancelled": true,
-   "ltf_preentry_cancel_reason": "window_timeout",
+   "ltf_preentry_cancel_reason": "ltf_body_reclaim",
    "ltf_preentry_cancel_emitted": true,
    "first_retest_entry_hinted": true,
    "first_entry_hinted": true,
@@ -7023,17 +7065,15 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798088400000,
-    "window_open": true,
-    "cancel_reason": null,
-    "forbid_chase": true,
+    "window_open": false,
+    "cancel_reason": "ltf_body_reclaim",
+    "forbid_chase": false,
     "no_chase": {
-     "forbid_chase": true,
-     "reasons": [
-      "deviation_gt_15pct"
-     ],
+     "forbid_chase": false,
+     "reasons": [],
      "rr_ceiling": 1.2417787593984964,
-     "deviation_frac": 0.3556140824065034,
-     "price": 1.2124,
+     "deviation_frac": -0.3407320439797609,
+     "price": 1.1959,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -7041,7 +7081,7 @@
     "reached_fib10": false,
     "param_mark": "未验证候选参数"
    },
-   "ltf_preentry_window_open": true,
+   "ltf_preentry_window_open": false,
    "ltf_preentry_trigger": "htf_first_close",
    "ltf_preentry_trigger_ms": 1798088400000,
    "ltf_preentry_window_emitted": true,
@@ -7060,7 +7100,10 @@
      "locked": "20",
      "size": "3086"
     }
-   }
+   },
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "ltf_body_reclaim",
+   "ltf_preentry_cancel_emitted": true
   }
  },
  "delivered_tickets": {
@@ -10797,6 +10840,24 @@
    "key": "stage|stage_ltf_preentry_window|d5148cfc8294fe461b642e14",
    "kind": "stage_ltf_preentry_window",
    "push": true
+  },
+  "ihs-long|okx|LINK-USDT-SWAP|15m|long|1798038900000|1798075800000|1798062300000|stage_ltf_neck_retest_start|1798088700000": {
+   "at": "2026-12-24T13:10:26+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|1aa5f5b0763c07cfa5b41cc3",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "ihs-long|okx|LINK-USDT-SWAP|15m|long|1798038900000|1798075800000|1798062300000|stage_reclaim_warn_no_add|1798088700000": {
+   "at": "2026-12-24T13:10:26+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|c700336e6b5295b45904f0ee",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
+  },
+  "ihs-long|okx|RIVER-USDT-SWAP|15m|long|1798051500000|1798087500000|1798081200000|stage_ltf_preentry_cancel|1798087500000": {
+   "at": "2026-12-24T13:10:26+08:00",
+   "key": "stage|stage_ltf_preentry_cancel|ad5111b771221605bcc90da8",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -10817,6 +10878,48 @@
     "cluster_wind": "顺大盘",
     "text": "概要：主周期首根收盘破颈或小周期连续两根放量实体站稳颈外，启动小周期前置回踩窗口，按微让价限价与 40/60 拆单参考，未回踩不追。\n阶段：小周期前置回踩窗口\n入场提示：尚未提示第一次入场\n当前：大周期定骨架，小周期紧盯回踩，40/60 拆单仅作参考\nokx RIVER-USDT-SWAP 15m 倒头肩做多 · 小周期前置回踩窗口。触发=htf_first_close。大周期定骨架、官方止损锁定 1.1802786（RS ± 0.5×ATR），不改用小周期窄止损。\n小周期前置回踩窗口（15m→5m）：动态颈线 1.2039737。\n微让价限价区 1.2044476–1.2051584（止损距 2%–5%，未验证候选参数），挂单参考 1.204803。\nRR=1.0 上限价 1.2417788｜盈亏比 4.02。\n40/60 拆单参考（未验证候选参数，只通知不下单）：第一笔 40% 小周期贴颈回踩限价（可亏 4.0U）；第二笔 60% 本周期确认加仓（可亏 6.0U）；两笔合计 ≤10.0U。\n按实际入场参考重算最高安全整数杠杆 32×（强平缓冲 ≥1.25×）。\n顺风：两笔合计风险 ≤10U（既有档位上限更低时取更低）。\n禁止追价（deviation_gt_15pct）：现价已越过 RR=1.0 上限、偏离颈线超过止损距 15%、或已触 fib 1.0。不追多，不市价追。\n只通知不下单。\n四档综合加仓核算（15m 高质档(10/30/50/70)，累计总可亏上限 10/30/50/70 USDT，okx RIVER-USDT-SWAP 做多，入场 1.20397，止损 1.18028）\n档位方案：15m 高质档(10/30/50/70)（依据：盈亏比 4.19 ≥ 2.0）\n最高安全整数杠杆（锁定）：20×（防爆仓新公式：1.25× 安全缓冲，强平价严格在含滑点止损线外侧；持仓后不改杠杆，用数量控可亏）\n第一档 轻仓（累计上限10U）：单开 3911 张（391.1 币），预估强平价 1.15884（强平距离为止损距离 1.90 倍）\n风控纪律：只做确认/顺势加仓，浮亏扛单时不触发后两档（第一加仓、第二次重仓）。\n手动核算公式（简化）：按含费含滑点止损可亏反推数量，在 1.25× 防爆仓安全缓冲下取最高安全整数杠杆；合并均价 = 加权平均成本，预估强平价按实时阶梯 MMR 估算。\n估算，实时档位与资金费以下单预览为准。只通知不下单。未回踩不追。\n盈亏比参考：盈亏比 4.19（入场参考 1.204（官方入场）→ 官方 TP1 1.3033，官方止损 1.1803）\n同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
     "at_ms": 1798088671940
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "LINK-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+    "cluster_coins": [
+     "LINK",
+     "RIVER"
+    ],
+    "cluster_wind": "大盘方向未明",
+    "text": "概要：小周期已开始回攻颈线，正在观察是回攻成功还是失败，暂不加仓。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：回攻颈线\n入场提示：暂不加仓\n当前：正在观察是回攻成功还是失败，暂不加仓\nokx LINK-USDT-SWAP 15m 倒头肩做多 · 小周期（5m）已开始回攻颈线：5m 12-24 13:05 最低 7.724 触及/进入颈线区（外延颈 7.732070922）。正在观察是回攻成功还是失败，暂不加仓。 量能佐证：当前小周期量能为右肩均量 0.82 倍。只通知不下单。\n四价位参考：入场价 官方 7.73634 / 当前参考 7.739｜离场价 失效离场参考 右肩防线 7.643 / 官方止损 7.62989｜止损价 7.62989（官方止损，不拆止损）｜止盈价 TP1 7.95689 / TP2 8.06717\n小级别(5m)均线佐证：现价 7.727｜EMA5 7.73557 / EMA10 7.73905 / BB20中轨 7.7403（位于均线下方（回踩/反攻承压测试中），仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 2.07（入场参考 7.7363（官方入场）→ 官方 TP1 7.9569，官方止损 7.6299）\n同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+    "at_ms": 1798089069149
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "LINK-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+    "cluster_coins": [
+     "LINK",
+     "RIVER"
+    ],
+    "cluster_wind": "大盘方向未明",
+    "text": "概要：回攻颈线成功（持仓风险警告），仅1根小周期收盘（7.727）越过站回线（7.73207092199）。\n阶段：回攻颈线成功（持仓风险警告）\n入场提示：禁加仓、继续观察\n当前：仅1根小周期收盘（7.727）越过站回线（7.73207092199）\nokx LINK-USDT-SWAP 15m 倒头肩做多 · 【风险警示·只预警不离场、禁加仓】：仅1根小周期收盘（7.727）越过站回线（7.73207092199）。 量化辅证：反攻量比 1.27×；RSI14=39.9（破50轴）；MACD柱反向扩张。继续紧盯站回线（7.73207）与官方止损（7.62989），暂不加仓，只通知不下单。\n盈亏比参考：盈亏比 2.07（入场参考 7.7363（官方入场）→ 官方 TP1 7.9569，官方止损 7.6299）\n同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+    "at_ms": 1798089069166
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "RIVER-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+    "cluster_coins": [
+     "LINK",
+     "RIVER"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：小周期前置回踩窗口撤销，剩余未成交拆单作废，继续只通知不下单。\n阶段：小周期前置回踩窗口撤销\n入场提示：尚未提示第一次入场\n当前：拆单作废：ltf_body_reclaim\nokx RIVER-USDT-SWAP 15m 倒头肩做多 · 小周期前置回踩窗口撤销（ltf_body_reclaim）。大周期定骨架、官方止损锁定 1.1802786（RS ± 0.5×ATR），不改用小周期窄止损。\n小周期前置回踩窗口（15m→5m）：动态颈线 1.2039737。\n微让价限价区 1.2044476–1.2051584（止损距 2%–5%，未验证候选参数），挂单参考 1.204803。\nRR=1.0 上限价 1.2417788｜盈亏比 4.02。\n40/60 拆单参考（未验证候选参数，只通知不下单）：第一笔 40% 小周期贴颈回踩限价（可亏 4.0U）；第二笔 60% 本周期确认加仓（可亏 6.0U）；两笔合计 ≤10.0U。\n按实际入场参考重算最高安全整数杠杆 32×（强平缓冲 ≥1.25×）。\n顺风：两笔合计风险 ≤10U（既有档位上限更低时取更低）。\n未回踩不追；仅在微让价区挂限价参考。不追多。\n小周期放量实体收回颈线内侧，立即撤销未成交拆单并作废本窗口。\n只通知不下单。\n盈亏比参考：盈亏比 4.19（入场参考 1.204（官方入场）→ 官方 TP1 1.3033，官方止损 1.1803）\n同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+    "at_ms": 1798089069183
    }
   ],
   "recent_signals": [
@@ -10851,6 +10954,30 @@
     "tf": "15m",
     "ts_ms": 1798088400000,
     "kind": "stage_ltf_preentry_window"
+   },
+   {
+    "symbol": "LINK-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798089000000,
+    "kind": "stage_ltf_neck_retest_start"
+   },
+   {
+    "symbol": "LINK-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798089000000,
+    "kind": "stage_reclaim_warn_no_add"
+   },
+   {
+    "symbol": "RIVER-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798088400000,
+    "kind": "stage_ltf_preentry_cancel"
    }
   ]
  },
@@ -10868,6 +10995,48 @@
    "cluster_wind": "顺大盘",
    "text": "概要：主周期首根收盘破颈或小周期连续两根放量实体站稳颈外，启动小周期前置回踩窗口，按微让价限价与 40/60 拆单参考，未回踩不追。\n阶段：小周期前置回踩窗口\n入场提示：尚未提示第一次入场\n当前：大周期定骨架，小周期紧盯回踩，40/60 拆单仅作参考\nokx RIVER-USDT-SWAP 15m 倒头肩做多 · 小周期前置回踩窗口。触发=htf_first_close。大周期定骨架、官方止损锁定 1.1802786（RS ± 0.5×ATR），不改用小周期窄止损。\n小周期前置回踩窗口（15m→5m）：动态颈线 1.2039737。\n微让价限价区 1.2044476–1.2051584（止损距 2%–5%，未验证候选参数），挂单参考 1.204803。\nRR=1.0 上限价 1.2417788｜盈亏比 4.02。\n40/60 拆单参考（未验证候选参数，只通知不下单）：第一笔 40% 小周期贴颈回踩限价（可亏 4.0U）；第二笔 60% 本周期确认加仓（可亏 6.0U）；两笔合计 ≤10.0U。\n按实际入场参考重算最高安全整数杠杆 32×（强平缓冲 ≥1.25×）。\n顺风：两笔合计风险 ≤10U（既有档位上限更低时取更低）。\n禁止追价（deviation_gt_15pct）：现价已越过 RR=1.0 上限、偏离颈线超过止损距 15%、或已触 fib 1.0。不追多，不市价追。\n只通知不下单。\n四档综合加仓核算（15m 高质档(10/30/50/70)，累计总可亏上限 10/30/50/70 USDT，okx RIVER-USDT-SWAP 做多，入场 1.20397，止损 1.18028）\n档位方案：15m 高质档(10/30/50/70)（依据：盈亏比 4.19 ≥ 2.0）\n最高安全整数杠杆（锁定）：20×（防爆仓新公式：1.25× 安全缓冲，强平价严格在含滑点止损线外侧；持仓后不改杠杆，用数量控可亏）\n第一档 轻仓（累计上限10U）：单开 3911 张（391.1 币），预估强平价 1.15884（强平距离为止损距离 1.90 倍）\n风控纪律：只做确认/顺势加仓，浮亏扛单时不触发后两档（第一加仓、第二次重仓）。\n手动核算公式（简化）：按含费含滑点止损可亏反推数量，在 1.25× 防爆仓安全缓冲下取最高安全整数杠杆；合并均价 = 加权平均成本，预估强平价按实时阶梯 MMR 估算。\n估算，实时档位与资金费以下单预览为准。只通知不下单。未回踩不追。\n盈亏比参考：盈亏比 4.19（入场参考 1.204（官方入场）→ 官方 TP1 1.3033，官方止损 1.1803）\n同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
    "at_ms": 1798088671940
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "LINK-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+   "cluster_coins": [
+    "LINK",
+    "RIVER"
+   ],
+   "cluster_wind": "大盘方向未明",
+   "text": "概要：小周期已开始回攻颈线，正在观察是回攻成功还是失败，暂不加仓。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：回攻颈线\n入场提示：暂不加仓\n当前：正在观察是回攻成功还是失败，暂不加仓\nokx LINK-USDT-SWAP 15m 倒头肩做多 · 小周期（5m）已开始回攻颈线：5m 12-24 13:05 最低 7.724 触及/进入颈线区（外延颈 7.732070922）。正在观察是回攻成功还是失败，暂不加仓。 量能佐证：当前小周期量能为右肩均量 0.82 倍。只通知不下单。\n四价位参考：入场价 官方 7.73634 / 当前参考 7.739｜离场价 失效离场参考 右肩防线 7.643 / 官方止损 7.62989｜止损价 7.62989（官方止损，不拆止损）｜止盈价 TP1 7.95689 / TP2 8.06717\n小级别(5m)均线佐证：现价 7.727｜EMA5 7.73557 / EMA10 7.73905 / BB20中轨 7.7403（位于均线下方（回踩/反攻承压测试中），仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 2.07（入场参考 7.7363（官方入场）→ 官方 TP1 7.9569，官方止损 7.6299）\n同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+   "at_ms": 1798089069149
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "LINK-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+   "cluster_coins": [
+    "LINK",
+    "RIVER"
+   ],
+   "cluster_wind": "大盘方向未明",
+   "text": "概要：回攻颈线成功（持仓风险警告），仅1根小周期收盘（7.727）越过站回线（7.73207092199）。\n阶段：回攻颈线成功（持仓风险警告）\n入场提示：禁加仓、继续观察\n当前：仅1根小周期收盘（7.727）越过站回线（7.73207092199）\nokx LINK-USDT-SWAP 15m 倒头肩做多 · 【风险警示·只预警不离场、禁加仓】：仅1根小周期收盘（7.727）越过站回线（7.73207092199）。 量化辅证：反攻量比 1.27×；RSI14=39.9（破50轴）；MACD柱反向扩张。继续紧盯站回线（7.73207）与官方止损（7.62989），暂不加仓，只通知不下单。\n盈亏比参考：盈亏比 2.07（入场参考 7.7363（官方入场）→ 官方 TP1 7.9569，官方止损 7.6299）\n同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+   "at_ms": 1798089069166
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "RIVER-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+   "cluster_coins": [
+    "LINK",
+    "RIVER"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：小周期前置回踩窗口撤销，剩余未成交拆单作废，继续只通知不下单。\n阶段：小周期前置回踩窗口撤销\n入场提示：尚未提示第一次入场\n当前：拆单作废：ltf_body_reclaim\nokx RIVER-USDT-SWAP 15m 倒头肩做多 · 小周期前置回踩窗口撤销（ltf_body_reclaim）。大周期定骨架、官方止损锁定 1.1802786（RS ± 0.5×ATR），不改用小周期窄止损。\n小周期前置回踩窗口（15m→5m）：动态颈线 1.2039737。\n微让价限价区 1.2044476–1.2051584（止损距 2%–5%，未验证候选参数），挂单参考 1.204803。\nRR=1.0 上限价 1.2417788｜盈亏比 4.02。\n40/60 拆单参考（未验证候选参数，只通知不下单）：第一笔 40% 小周期贴颈回踩限价（可亏 4.0U）；第二笔 60% 本周期确认加仓（可亏 6.0U）；两笔合计 ≤10.0U。\n按实际入场参考重算最高安全整数杠杆 32×（强平缓冲 ≥1.25×）。\n顺风：两笔合计风险 ≤10U（既有档位上限更低时取更低）。\n未回踩不追；仅在微让价区挂限价参考。不追多。\n小周期放量实体收回颈线内侧，立即撤销未成交拆单并作废本窗口。\n只通知不下单。\n盈亏比参考：盈亏比 4.19（入场参考 1.204（官方入场）→ 官方 TP1 1.3033，官方止损 1.1803）\n同批相关簇（本批 2 个同向山寨：LINK、RIVER） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）。",
+   "at_ms": 1798089069183
   }
  ],
  "display_review_recent_signals": [
@@ -10902,6 +11071,30 @@
    "tf": "15m",
    "ts_ms": 1798088400000,
    "kind": "stage_ltf_preentry_window"
+  },
+  {
+   "symbol": "LINK-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798089000000,
+   "kind": "stage_ltf_neck_retest_start"
+  },
+  {
+   "symbol": "LINK-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798089000000,
+   "kind": "stage_reclaim_warn_no_add"
+  },
+  {
+   "symbol": "RIVER-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798088400000,
+   "kind": "stage_ltf_preentry_cancel"
   }
  ],
  "prebreak_watch_pool": {
