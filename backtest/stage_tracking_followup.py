@@ -1152,26 +1152,62 @@ def _missed_fib10_candidates(x: dict, ticket_state: dict, bars: list | None = No
             f"未入场先触 fib 1.0 已错失不追单"
         )
     cms = int(x.get("tb") or 0) + int(x.get("step") or 0)
+    step = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
+    bar_open_ms = int(x["tb"]) if x.get("tb") is not None else max(0, cms - step)
+    night = _night(cms) if cms else False
+    # Canonical emit key: one notice per ticket/event, independent of later bars.
+    key = stage_key("missed_fib10_notice", str(x.get("event_id") or ""), "")
+    side = "long" if is_ihs_long(x) else (x.get("side") or "short")
+    source_event_id = str(x.get("event_id") or "")
+    source_notification_id = (
+        x.get("notification_id") or x.get("source_notification_id")
+        or ("notification-" + hashlib.sha256(source_event_id.encode()).hexdigest()[:32])
+    )
     sig = {
         "kind": "missed_fib10_notice",
         "signal_id": f"missed_fib10_notice|{x.get('signal_id') or x.get('event_id')}",
-        "event_id": f"missed_fib10|{x.get('event_id')}",
+        "event_id": key,
+        "source_event_id": source_event_id,
+        "source_notification_id": source_notification_id,
         "exchange": x.get("exchange"),
         "symbol": x.get("symbol"),
         "timeframe": x.get("tf"),
-        "side": "long" if is_ihs_long(x) else (x.get("side") or "short"),
+        "tf": x.get("tf"),
+        "side": side,
         "text": text,
         "push": True,
+        "confirm_close_ms": cms,
+        "bar_open_ms": bar_open_ms,
+        "night_signal": night,
+        "missed_fib10_notice": True,
+        "new_entry": False,
+        "chase_allowed": False,
+        "not_a_break_neck_reissue": True,
     }
     cand = {
         "kind": "missed_fib10_notice",
-        "event_id": sig["event_id"],
+        "event_id": key,
+        "source_event_id": source_event_id,
+        "exchange": x.get("exchange"),
+        "symbol": x.get("symbol"),
+        "tf": x.get("tf"),
+        "side": side,
         "text": text,
         "push": True,
         "_push": True,
         "confirm_close_ms": cms,
+        "bar_open_ms": bar_open_ms,
+        "night_signal": night,
+        "delivery_ack_required": True,
+        "delivery_status": "candidate_review_not_delivery",
+        "send_performed": False,
+        "transport": "none",
+        "receipt_protocol": "local_operator_v2; review -> send-intent -> actual SendToUser -> ack",
+        "notification_id": "notification-" + hashlib.sha256(key.encode()).hexdigest()[:32],
         "signals": [sig],
         "notify_lines": [text],
+        "missed_fib10_notice": True,
+        "_key": key,
     }
     return [cand]
 
@@ -2000,8 +2036,39 @@ def _reopen_record_only_left(state: dict, ticket_state: dict, event_id: str) -> 
         ticket_state["left_record_only_reopened"] = True
 
 
+def _fallback_emit_key(cand: dict) -> str:
+    """Deterministic stage key when a candidate is missing `_key`.
+
+    A missing `_key` must never crash the followup loop. Rebuild from kind /
+    event_id / bar_open_ms / signal_id so emit stays idempotent.
+    """
+    if not isinstance(cand, dict):
+        return stage_key("unknown", "", "")
+    sigs = cand.get("signals") or []
+    sig = sigs[0] if sigs and isinstance(sigs[0], dict) else {}
+    kind = str(cand.get("kind") or sig.get("kind") or cand.get("stage") or "unknown")
+    event_id = str(
+        sig.get("source_event_id")
+        or cand.get("source_event_id")
+        or cand.get("event_id")
+        or sig.get("event_id")
+        or sig.get("signal_id")
+        or cand.get("signal_id")
+        or ""
+    )
+    extra = ""
+    bar = cand.get("bar_open_ms")
+    if bar is None:
+        bar = sig.get("bar_open_ms")
+    if bar is not None and str(bar) != "":
+        extra = str(bar)
+    elif cand.get("stage") or sig.get("status"):
+        extra = str(cand.get("stage") or sig.get("status") or "")
+    return stage_key(kind, event_id, extra)
+
+
 def _emit(store, state, report, wake_queue, cand: dict, meta_extra: dict | None = None):
-    key = cand.pop("_key")
+    key = cand.pop("_key", None) or _fallback_emit_key(cand)
     do_push = bool(cand.pop("_push", True))
     promote_record_only = False
     sent_dedup = state.setdefault("sent_dedup_keys", {})
