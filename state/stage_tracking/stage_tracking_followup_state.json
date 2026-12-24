@@ -4521,6 +4521,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_fib_1.618|b35b8882357a6cf812a9a049": {
+   "at": "2026-12-24T20:02:08+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_fib_1.618_b35b8882357a6cf812a9a049.json",
+   "kind": "stage_fib_1.618",
+   "push": true,
+   "source_event_id": "evt-24066d9ed6eb6d6fbcc1a9252facf5879a10651ea7327f3713ecdcbd0c378148",
+   "notification_id": "notification-06bae09df7a2369ae48fdee3b4e8bc7d",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T20:03:25+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -6795,23 +6808,23 @@
     "tf": "1h",
     "ltf_tf": "15m",
     "side": "long",
-    "dynamic_neck": 0.05484000000000001,
+    "dynamic_neck": 0.054755555555555564,
     "official_stop": 0.05292392857142857,
     "rr_ceiling": 0.05672474206349207,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 0.05484000000000001,
+     "neck": 0.054755555555555564,
      "stop_distance": 0.002929404761904765,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.0548985880952381,
-     "zone_far": 0.05498647023809525,
-     "limit_ref": 0.05494252916666667,
+     "zone_near": 0.05481414365079366,
+     "zone_far": 0.054902025793650805,
+     "limit_ref": 0.05485808472222223,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.0548985880952381,
-     "zone_hi": 0.05498647023809525
+     "zone_lo": 0.05481414365079366,
+     "zone_hi": 0.054902025793650805
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -6832,22 +6845,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.05494252916666667,
+     "entry_ref": 0.05485808472222223,
      "official_stop": 0.05292392857142857,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 4953.9270044753375,
+     "qty_ref": 5170.213374911139,
      "leverage": {
       "ok": true,
-      "leverage": 19,
+      "leverage": 20,
       "buffer_mult": 1.25,
-      "liq_price": 0.05235300101567983,
-      "liq_multiple": 1.2828,
+      "liq_price": 0.05241689995208334,
+      "liq_multiple": 1.2621,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.0020186005952380973
+      "stop_distance": 0.0019341561507936547
      },
-     "rr_at_entry": 2.76579051946151,
+     "rr_at_entry": 2.9302033504418783,
      "side": "long",
      "tf": "1h"
     },
@@ -6864,7 +6877,7 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.05672474206349207,
-     "deviation_frac": 1.7648636566830538,
+     "deviation_frac": 1.7936901423714073,
      "price": 0.06001,
      "side": "long"
     },
@@ -6909,18 +6922,22 @@
    "first_entry_hinted": true,
    "first_entry_bar": "12-24 15:00",
    "first_entry_close_ms": 1798099200000,
-   "post_neck_extreme": 0.0597700000000001,
-   "post_neck_extreme_bar": "12-24 17:00",
+   "post_neck_extreme": 0.06082999999999994,
+   "post_neck_extreme_bar": "12-24 19:00",
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [],
    "fib_emitted": [
     "1.0",
-    "1.272"
+    "1.272",
+    "1.618"
    ],
    "fib_hit_1_0": true,
    "reached_fib10": true,
    "reverse_relay_unlocked": true,
-   "fib_hit_1_272": true
+   "fib_hit_1_272": true,
+   "fib_hit_1_618": true,
+   "terminal_reason": "tp1_hit",
+   "terminal_at": "2026-12-24T20:03:18+08:00"
   },
   "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524": {
    "ltf_preentry_snapshot": {
@@ -11606,6 +11623,12 @@
    "key": "stage|stage_fib_1.272|09f43e1333882ee22c778bd4",
    "kind": "stage_fib_1.272",
    "push": true
+  },
+  "ihs-long|binance|STRKUSDT|1h|long|1798023600000|1798063200000|1798045200000|stage_fib_1.618|1798110000000": {
+   "at": "2026-12-24T20:02:08+08:00",
+   "key": "stage|stage_fib_1.618|b35b8882357a6cf812a9a049",
+   "kind": "stage_fib_1.618",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -11726,7 +11749,16 @@
     "at_ms": 1798096524311
    }
   ],
-  "recent_signals": []
+  "recent_signals": [
+   {
+    "symbol": "STRKUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "1h",
+    "ts_ms": 1798113600000,
+    "kind": "stage_fib_1.618"
+   }
+  ]
  },
  "display_review_events": [
   {
@@ -11842,7 +11874,16 @@
    "at_ms": 1798096524311
   }
  ],
- "display_review_recent_signals": [],
+ "display_review_recent_signals": [
+  {
+   "symbol": "STRKUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "1h",
+   "ts_ms": 1798113600000,
+   "kind": "stage_fib_1.618"
+  }
+ ],
  "prebreak_watch_pool": {
   "binance|NEARUSDT|1h|long|2026-12-23 01:00|2026-12-23 13:00": {
    "exchange": "binance",
