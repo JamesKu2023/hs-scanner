@@ -4147,6 +4147,46 @@
    "kind": "stage_reclaim_warn_no_add",
    "push": false,
    "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
+  },
+  "stage|stage_ltf_neck_retest_start|b9609a39ea3ae0d0f23bdeb7": {
+   "at": "2026-12-24T12:09:43+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_b9609a39ea3ae0d0f23bdeb7.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": false,
+   "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
+  },
+  "stage|stage_reclaim_warn_no_add|38db67bf2669a0b907b1a6df": {
+   "at": "2026-12-24T12:09:43+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_38db67bf2669a0b907b1a6df.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": false,
+   "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
+  },
+  "stage|stage_ltf_neck_retest_start|90948eba903b479685842c6d": {
+   "at": "2026-12-24T12:09:43+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_90948eba903b479685842c6d.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-d61107bdd0721cbe01368fe6c523bd82327bf23641dd8dcad77c43c951f55e30",
+   "notification_id": "notification-35224ad49e5ae4fb9f8e091c680bf22a",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T12:10:22+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|833163250ebf9bcbcdbfb954": {
+   "at": "2026-12-24T12:09:43+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_833163250ebf9bcbcdbfb954.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-d61107bdd0721cbe01368fe6c523bd82327bf23641dd8dcad77c43c951f55e30",
+   "notification_id": "notification-ce582dd85cd1f30e618890eae9e8b3e7",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T12:10:29+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -6589,8 +6629,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 7.794893237082068,
-     "deviation_frac": 0.012592354641812476,
-     "price": 7.736,
+     "deviation_frac": -0.034379126958643376,
+     "price": 7.731,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6636,16 +6676,18 @@
     "12-24 10:15"
    ],
    "t85_start_episodes": [
-    "1"
+    "1",
+    "2"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_wick_pierce_reclaim|1798083300000",
     "ltf_single_close_beyond_reclaim|1798083600000",
     "ltf_wick_pierce_reclaim|1798083900000",
-    "ltf_wick_pierce_reclaim|1798084200000"
+    "ltf_wick_pierce_reclaim|1798084200000",
+    "ltf_single_close_beyond_reclaim|1798085100000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798083600000,
+    "last_bar_ms": 1798085100000,
     "last_severity": 2,
     "last_rule": "ltf_single_close_beyond_reclaim",
     "last_vol_expand": false
@@ -6732,8 +6774,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 7.793393237082067,
-     "deviation_frac": 0.03138094728200984,
-     "price": 7.737,
+     "deviation_frac": -0.015590534318446016,
+     "price": 7.732,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6777,17 +6819,19 @@
    "retest_final": "回攻触及未决（窗口结束，未收盘站上也未整根回落）",
    "hv_warn_bars": [],
    "t85_start_episodes": [
-    "1"
+    "1",
+    "2"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_wick_pierce_reclaim|1798083300000",
     "ltf_wick_pierce_reclaim|1798083600000",
-    "ltf_wick_pierce_reclaim|1798083900000"
+    "ltf_wick_pierce_reclaim|1798083900000",
+    "ltf_single_close_beyond_reclaim|1798085100000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798083300000,
-    "last_severity": 1,
-    "last_rule": "ltf_wick_pierce_reclaim",
+    "last_bar_ms": 1798085100000,
+    "last_severity": 2,
+    "last_rule": "ltf_single_close_beyond_reclaim",
     "last_vol_expand": false
    },
    "ltf_preentry_cancelled": true,
@@ -10429,6 +10473,18 @@
    "key": "stage|stage_ltf_preentry_cancel|7ee6306dcc22eb4c51389852",
    "kind": "stage_ltf_preentry_cancel",
    "push": true
+  },
+  "ihs-long|okx|LINK-USDT-SWAP|15m|long|1798038900000|1798075800000|1798062300000|stage_ltf_neck_retest_start|1798085100000": {
+   "at": "2026-12-24T12:09:43+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|90948eba903b479685842c6d",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "ihs-long|okx|LINK-USDT-SWAP|15m|long|1798038900000|1798075800000|1798062300000|stage_reclaim_warn_no_add|1798085100000": {
+   "at": "2026-12-24T12:09:43+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|833163250ebf9bcbcdbfb954",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -10460,6 +10516,22 @@
     "tf": "15m",
     "ts_ms": 1798083900000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "LINK-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798085400000,
+    "kind": "stage_ltf_neck_retest_start"
+   },
+   {
+    "symbol": "LINK-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798085400000,
+    "kind": "stage_reclaim_warn_no_add"
    }
   ]
  },
@@ -10488,6 +10560,22 @@
    "tf": "15m",
    "ts_ms": 1798083900000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "LINK-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798085400000,
+   "kind": "stage_ltf_neck_retest_start"
+  },
+  {
+   "symbol": "LINK-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798085400000,
+   "kind": "stage_reclaim_warn_no_add"
   }
  ],
  "prebreak_watch_pool": {
