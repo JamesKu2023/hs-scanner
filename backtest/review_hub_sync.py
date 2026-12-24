@@ -1511,8 +1511,8 @@ def builtin_evaluate(sig: dict, rules_obj: dict, ledger_obj: dict, now: dt.datet
         reasons.append(f"盈亏比 {rr:.2f} < 1.0，低于硬门")
         skip = True
     if "near_fib10" in flags:
-        txt = f"距 fib 1.0 剩余空间 {remaining:g}%" if isinstance(remaining, (int, float)) else "距 fib 1.0 空间近尽"
-        reasons.append(txt + " < 20%，空间近尽，已兑现放弃")
+        txt = f"距 fib 1.0 剩余空间 {remaining:g}% < 20%，已兑现放弃" if isinstance(remaining, (int, float)) else "距 fib 1.0 剩余空间不足 20%，已兑现放弃"
+        reasons.append(txt)
         skip = True
 
     seen_core: set[str] = set()
