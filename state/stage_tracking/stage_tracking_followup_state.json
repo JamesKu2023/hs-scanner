@@ -4508,6 +4508,19 @@
    "cross_exchange_merged_into": "stage|missed_fib10_notice|5c36d8a197468cecf210b8e7",
    "wake_attempted": true,
    "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_fib_1.272|09f43e1333882ee22c778bd4": {
+   "at": "2026-12-24T18:00:09+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_fib_1.272_09f43e1333882ee22c778bd4.json",
+   "kind": "stage_fib_1.272",
+   "push": true,
+   "source_event_id": "evt-24066d9ed6eb6d6fbcc1a9252facf5879a10651ea7327f3713ecdcbd0c378148",
+   "notification_id": "notification-9b25a925fe593dce990173384fe75412",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T18:01:43+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -6782,23 +6795,23 @@
     "tf": "1h",
     "ltf_tf": "15m",
     "side": "long",
-    "dynamic_neck": 0.05500888888888889,
+    "dynamic_neck": 0.05492444444444445,
     "official_stop": 0.05292392857142857,
     "rr_ceiling": 0.05672474206349207,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 0.05500888888888889,
+     "neck": 0.05492444444444445,
      "stop_distance": 0.002929404761904765,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.055067476984126985,
-     "zone_far": 0.05515535912698413,
-     "limit_ref": 0.055111418055555556,
+     "zone_near": 0.05498303253968254,
+     "zone_far": 0.05507091468253969,
+     "limit_ref": 0.05502697361111111,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.055067476984126985,
-     "zone_hi": 0.05515535912698413
+     "zone_lo": 0.05498303253968254,
+     "zone_hi": 0.05507091468253969
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -6819,22 +6832,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.055111418055555556,
+     "entry_ref": 0.05502697361111111,
      "official_stop": 0.05292392857142857,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 4571.450547562727,
+     "qty_ref": 4755.009907685822,
      "leverage": {
       "ok": true,
       "leverage": 18,
       "buffer_mult": 1.25,
-      "liq_price": 0.052352785407330245,
-      "liq_multiple": 1.2611,
+      "liq_price": 0.05227256787646605,
+      "liq_multiple": 1.3097,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.0021874894841269824
+      "stop_distance": 0.00210304503968254
      },
-     "rr_at_entry": 2.475046183895492,
+     "rr_at_entry": 2.614581162405573,
      "side": "long",
      "tf": "1h"
     },
@@ -6851,8 +6864,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.05672474206349207,
-     "deviation_frac": 1.2156432451470416,
-     "price": 0.05857,
+     "deviation_frac": 1.1249915335744545,
+     "price": 0.05822,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6896,16 +6909,18 @@
    "first_entry_hinted": true,
    "first_entry_bar": "12-24 15:00",
    "first_entry_close_ms": 1798099200000,
-   "post_neck_extreme": 0.05881000000000003,
-   "post_neck_extreme_bar": "12-24 16:00",
+   "post_neck_extreme": 0.0597700000000001,
+   "post_neck_extreme_bar": "12-24 17:00",
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [],
    "fib_emitted": [
-    "1.0"
+    "1.0",
+    "1.272"
    ],
    "fib_hit_1_0": true,
    "reached_fib10": true,
-   "reverse_relay_unlocked": true
+   "reverse_relay_unlocked": true,
+   "fib_hit_1_272": true
   },
   "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524": {
    "ltf_preentry_snapshot": {
@@ -11585,6 +11600,12 @@
    "key": "stage|missed_fib10_notice|e09c63cc86ea686d3d2a2756",
    "kind": "missed_fib10_notice",
    "push": true
+  },
+  "ihs-long|binance|STRKUSDT|1h|long|1798023600000|1798063200000|1798045200000|stage_fib_1.272|1798102800000": {
+   "at": "2026-12-24T18:00:09+08:00",
+   "key": "stage|stage_fib_1.272|09f43e1333882ee22c778bd4",
+   "kind": "stage_fib_1.272",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -11705,7 +11726,16 @@
     "at_ms": 1798096524311
    }
   ],
-  "recent_signals": []
+  "recent_signals": [
+   {
+    "symbol": "STRKUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "1h",
+    "ts_ms": 1798106400000,
+    "kind": "stage_fib_1.272"
+   }
+  ]
  },
  "display_review_events": [
   {
@@ -11821,7 +11851,16 @@
    "at_ms": 1798096524311
   }
  ],
- "display_review_recent_signals": [],
+ "display_review_recent_signals": [
+  {
+   "symbol": "STRKUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "1h",
+   "ts_ms": 1798106400000,
+   "kind": "stage_fib_1.272"
+  }
+ ],
  "prebreak_watch_pool": {
   "binance|NEARUSDT|1h|long|2026-12-23 01:00|2026-12-23 13:00": {
    "exchange": "binance",
@@ -19785,7 +19824,7 @@
    "pool_key": "binance|PENGUUSDT|1h|long|2026-12-22 23:00|2026-12-23 13:00",
    "updated_ms": 1798094754656,
    "early_bird_sent": false,
-   "first_break_prep_sent": false,
+   "first_break_prep_sent": true,
    "cancelled": false,
    "L_time": "2026-12-21 06:00",
    "R_time": "2026-12-23 13:00",
@@ -34613,7 +34652,7 @@
    "h_ms": 1798038000000,
    "pool_key": "binance|ZECUSDT|1h|long|2026-12-23 23:00|2026-12-24 05:00",
    "updated_ms": 1798069520347,
-   "early_bird_sent": false,
+   "early_bird_sent": true,
    "first_break_prep_sent": false,
    "cancelled": false
   },
@@ -34828,7 +34867,7 @@
    "h_ms": 1798034400000,
    "pool_key": "okx|ZEC-USDT-SWAP|1h|long|2026-12-23 22:00|2026-12-24 05:00",
    "updated_ms": 1798069560766,
-   "early_bird_sent": false,
+   "early_bird_sent": true,
    "first_break_prep_sent": false,
    "cancelled": false
   },
@@ -35001,7 +35040,7 @@
    "pool_key": "binance|CLOUSDT|1h|long|2026-12-22 09:00|2026-12-23 16:00",
    "updated_ms": 1798067743019,
    "early_bird_sent": false,
-   "first_break_prep_sent": false,
+   "first_break_prep_sent": true,
    "cancelled": false
   },
   "binance|QNTUSDT|1h|long|2026-12-23 23:00|2026-12-24 06:00": {
@@ -35129,7 +35168,7 @@
    "h_ms": 1798038000000,
    "pool_key": "binance|ZECUSDT|1h|long|2026-12-23 23:00|2026-12-24 07:00",
    "updated_ms": 1798073123008,
-   "early_bird_sent": false,
+   "early_bird_sent": true,
    "first_break_prep_sent": false,
    "cancelled": false
   },
@@ -37092,7 +37131,7 @@
    "h_ms": 1798034400000,
    "pool_key": "okx|ZEC-USDT-SWAP|1h|long|2026-12-23 22:00|2026-12-24 07:00",
    "updated_ms": 1798073180410,
-   "early_bird_sent": false,
+   "early_bird_sent": true,
    "first_break_prep_sent": false,
    "cancelled": false
   },
@@ -37178,7 +37217,7 @@
    "h_ms": 1798038000000,
    "pool_key": "binance|ZECUSDT|1h|long|2026-12-23 23:00|2026-12-24 08:00",
    "updated_ms": 1798076721140,
-   "early_bird_sent": false,
+   "early_bird_sent": true,
    "first_break_prep_sent": false,
    "cancelled": false
   },
@@ -37221,7 +37260,7 @@
    "h_ms": 1798034400000,
    "pool_key": "okx|ZEC-USDT-SWAP|1h|long|2026-12-23 22:00|2026-12-24 08:00",
    "updated_ms": 1798076762870,
-   "early_bird_sent": false,
+   "early_bird_sent": true,
    "first_break_prep_sent": false,
    "cancelled": false
   },
@@ -37307,7 +37346,7 @@
    "h_ms": 1798038000000,
    "pool_key": "binance|ZECUSDT|1h|long|2026-12-23 23:00|2026-12-24 09:00",
    "updated_ms": 1798105522589,
-   "early_bird_sent": false,
+   "early_bird_sent": true,
    "first_break_prep_sent": false,
    "cancelled": false
   },
@@ -39177,7 +39216,7 @@
    "h_ms": 1798034400000,
    "pool_key": "okx|ZEC-USDT-SWAP|1h|long|2026-12-23 22:00|2026-12-24 09:00",
    "updated_ms": 1798105571504,
-   "early_bird_sent": false,
+   "early_bird_sent": true,
    "first_break_prep_sent": false,
    "cancelled": false
   },
