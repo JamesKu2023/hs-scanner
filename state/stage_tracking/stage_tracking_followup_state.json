@@ -4260,6 +4260,20 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|ed15b156508228ffce50cb1e": {
+   "at": "2026-12-24T13:05:44+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_ed15b156508228ffce50cb1e.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": false,
+   "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
+  },
+  "stage|stage_reclaim_warn_no_add|e7bbb13fa44da7f3f5bde804": {
+   "at": "2026-12-24T13:05:44+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_e7bbb13fa44da7f3f5bde804.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": false,
+   "source_event_id": "evt-e8c139ff1018ea075ee06b6e9e55190c44c834fe4f08971f77ab6c10bba43524"
   }
  },
  "tickets": {
@@ -6702,8 +6716,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 7.794893237082068,
-     "deviation_frac": 0.06136274404825346,
-     "price": 7.74,
+     "deviation_frac": 0.03317985508797828,
+     "price": 7.737,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -6751,7 +6765,8 @@
    "t85_start_episodes": [
     "1",
     "2",
-    "3"
+    "3",
+    "4"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_wick_pierce_reclaim|1798083300000",
@@ -6761,13 +6776,14 @@
     "ltf_single_close_beyond_reclaim|1798085100000",
     "ltf_wick_pierce_reclaim|1798085400000",
     "ltf_wick_pierce_reclaim|1798085700000",
-    "ltf_wick_pierce_reclaim|1798087500000"
+    "ltf_wick_pierce_reclaim|1798087500000",
+    "ltf_wick_pierce_reclaim|1798088400000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798087500000,
-    "last_severity": 1,
+    "last_bar_ms": 1798088400000,
+    "last_severity": 2,
     "last_rule": "ltf_wick_pierce_reclaim",
-    "last_vol_expand": false
+    "last_vol_expand": true
    },
    "ltf_preentry_cancelled": true,
    "ltf_preentry_cancel_reason": "window_timeout",
@@ -6851,8 +6867,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 7.793393237082067,
-     "deviation_frac": 0.06136274404825346,
-     "price": 7.739,
+     "deviation_frac": 0.04257415140807279,
+     "price": 7.737,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -7016,8 +7032,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 1.2417787593984964,
-     "deviation_frac": 0.2880896095448123,
-     "price": 1.2108,
+     "deviation_frac": 0.3556140824065034,
+     "price": 1.2124,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -9076,10 +9092,10 @@
    "htf_reason": "高周期下跌后的破坏：近端谷值之后已突破谷值前摆动高点",
    "htf_support_mode": "downtrend_broken",
    "htf_support_reason": "高周期下跌后的破坏：近端谷值之后已突破谷值前摆动高点",
+   "htf_ema_bias": "",
    "htf_align_state": "",
    "htf_align_text": "",
    "htf_align_tf": "",
-   "htf_ema_bias": "",
    "row": {
     "exchange": "okx",
     "symbol": "RIVER-USDT-SWAP",
@@ -9100,10 +9116,10 @@
     "htf_reason": "高周期下跌后的破坏：近端谷值之后已突破谷值前摆动高点",
     "htf_support_mode": "downtrend_broken",
     "htf_support_reason": "高周期下跌后的破坏：近端谷值之后已突破谷值前摆动高点",
+    "htf_ema_bias": "",
     "htf_align_state": "",
     "htf_align_text": "",
-    "htf_align_tf": "",
-    "htf_ema_bias": ""
+    "htf_align_tf": ""
    }
   }
  },
@@ -10805,14 +10821,6 @@
   ],
   "recent_signals": [
    {
-    "symbol": "RIVER-USDT-SWAP",
-    "exchange": "okx",
-    "side": "long",
-    "tf": "15m",
-    "ts_ms": 1798088533244,
-    "kind": "entry"
-   },
-   {
     "symbol": "LINK-USDT-SWAP",
     "exchange": "okx",
     "side": "long",
@@ -10827,6 +10835,14 @@
     "tf": "15m",
     "ts_ms": 1798087800000,
     "kind": "stage_reclaim_warn_no_add"
+   },
+   {
+    "symbol": "RIVER-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798088533244,
+    "kind": "entry"
    },
    {
     "symbol": "RIVER-USDT-SWAP",
@@ -10856,14 +10872,6 @@
  ],
  "display_review_recent_signals": [
   {
-   "symbol": "RIVER-USDT-SWAP",
-   "exchange": "okx",
-   "side": "long",
-   "tf": "15m",
-   "ts_ms": 1798088533244,
-   "kind": "entry"
-  },
-  {
    "symbol": "LINK-USDT-SWAP",
    "exchange": "okx",
    "side": "long",
@@ -10878,6 +10886,14 @@
    "tf": "15m",
    "ts_ms": 1798087800000,
    "kind": "stage_reclaim_warn_no_add"
+  },
+  {
+   "symbol": "RIVER-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798088533244,
+   "kind": "entry"
   },
   {
    "symbol": "RIVER-USDT-SWAP",
