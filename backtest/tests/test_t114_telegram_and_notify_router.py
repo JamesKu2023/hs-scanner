@@ -35,7 +35,7 @@ def _env(**extra):
         "TELEGRAM_BOT_TOKEN": TOKEN,
         "TELEGRAM_CHAT_ID": CHAT,
         "HS_TELEGRAM_ENABLED": "1",
-        "HS_GROK_WEBHOOK_MODE": "binance_actionable_only",
+        "HS_GROK_WEBHOOK_MODE": "dual_actionable_only",
     }
     env.update(extra)
     return env
@@ -173,7 +173,7 @@ def test_telegram_redacts_token_and_chat_id_in_logs():
 
 
 # ---------------------------------------------------------------------------
-# Dual-channel routing matrix (default binance_actionable_only)
+# Dual-channel routing matrix (default dual_actionable_only)
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("kind,text", [
     ("valid_break_confirm", "有效跌破颈线，提示第一次入场"),
@@ -220,8 +220,22 @@ def test_dual_exchange_merged_binance_okx_keeps_grok():
     "stage_fib_1.0",
     "stage_stop",
 ])
-def test_okx_only_even_actionable_is_telegram_only(kind):
+def test_okx_only_actionable_sends_both_channels_under_default(kind):
     d = NR.decide_channels(_okx_payload(kind), env=_env())
+    assert d["send_telegram"] is True
+    assert d["send_grok"] is True
+    assert d["reason"] == "okx_actionable"
+
+
+@pytest.mark.parametrize("kind", [
+    "signals",
+    "stage_first_entry_hint",
+    "stage_rs_intrabar_pierce_alert",
+    "stage_fib_1.0",
+    "stage_stop",
+])
+def test_okx_only_even_actionable_is_telegram_only_when_binance_mode(kind):
+    d = NR.decide_channels(_okx_payload(kind), env=_env(HS_GROK_WEBHOOK_MODE="binance_actionable_only"))
     assert d["send_telegram"] is True
     assert d["send_grok"] is False
     assert d["reason"] == "okx_only"

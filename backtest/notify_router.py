@@ -2,10 +2,12 @@
 
 Single source of truth for outbound Telegram + Grok Bot webhook decisions.
 
-Iron rule (HS_GROK_WEBHOOK_MODE, default binance_actionable_only):
+Iron rule (HS_GROK_WEBHOOK_MODE, default dual_actionable_only):
 - Telegram: every qualified signal (Binance + OKX) when Telegram is configured.
-- Grok webhook: Binance / dual-exchange-including-Binance substantive actionable
-  nodes continue in parallel. OKX-only and observation nodes are Telegram-only.
+- Grok webhook: Binance, OKX, and cross-exchange merged substantive actionable
+  nodes continue in parallel. Observation / watch / prep-only / non-actionable
+  nodes stay Telegram-only.
+- Explicit opt-in `binance_actionable_only` keeps OKX-only nodes Telegram-only.
 - Blocked / deduplicated / expired / delisted / disqualified tickets send neither.
 """
 from __future__ import annotations
@@ -20,8 +22,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CST = ZoneInfo("Asia/Shanghai")
 
-GROK_MODES = frozenset({"binance_actionable_only", "all", "off"})
-DEFAULT_GROK_MODE = "binance_actionable_only"
+GROK_MODES = frozenset({"dual_actionable_only", "binance_actionable_only", "all", "off"})
+DEFAULT_GROK_MODE = "dual_actionable_only"
 
 OBSERVATION_KINDS = frozenset({
     "stage_reverse_incubating",
@@ -1122,18 +1124,32 @@ def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, 
         decision["reason"] = "grok_mode_all"
         return decision
 
-    # Default iron rule: binance_actionable_only
-    if is_okx_only(payload):
+    if mode == "binance_actionable_only":
+        # Explicit opt-in: Binance / dual-including-Binance actionable only.
+        if is_okx_only(payload):
+            decision["send_grok"] = False
+            decision["reason"] = "okx_only"
+            return decision
+        if is_observation(payload):
+            decision["send_grok"] = False
+            decision["reason"] = "observation"
+            return decision
+        if involves_binance(payload) and is_actionable_node(payload):
+            decision["send_grok"] = True
+            decision["reason"] = "binance_actionable"
+            return decision
         decision["send_grok"] = False
-        decision["reason"] = "okx_only"
+        decision["reason"] = "non_actionable"
         return decision
+
+    # Default iron rule: dual_actionable_only (Binance + OKX actionable nodes)
     if is_observation(payload):
         decision["send_grok"] = False
         decision["reason"] = "observation"
         return decision
-    if involves_binance(payload) and is_actionable_node(payload):
+    if is_actionable_node(payload):
         decision["send_grok"] = True
-        decision["reason"] = "binance_actionable"
+        decision["reason"] = "okx_actionable" if is_okx_only(payload) else "binance_actionable"
         return decision
     decision["send_grok"] = False
     decision["reason"] = "non_actionable"
