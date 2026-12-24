@@ -5083,6 +5083,80 @@ def ihs_fib_ext(x_or_row: dict) -> dict | None:
     return {name: rs + k * span for name, k in (("1.0", 1.0), ("1.272", 1.272), ("1.618", 1.618), ("2.0", 2.0))}
 
 
+def _align_candidate_prices_to_ticket(cand: dict, x: dict, ticket_state: dict | None = None) -> dict:
+    """Force candidate and signal price fields to match the unmirrored ticket single source of truth.
+
+    Prevents mirrored IHS-long prices (P - v, e.g. 1.06987/1.0728/1.0652 for STRK)
+    from leaking out of _evaluate_ticket_short(mx, ...) into webhook/Telegram payloads.
+    """
+    if not isinstance(cand, dict) or not isinstance(x, dict):
+        return cand
+    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+    entry = x.get("entry")
+    if entry is None:
+        entry = row.get("official_entry") if row.get("official_entry") is not None else row.get("entry")
+    stop = x.get("stop")
+    if stop is None:
+        stop = row.get("stop") if row.get("stop") is not None else row.get("official_stop")
+    tp1 = x.get("tp1")
+    if tp1 is None:
+        tp1 = x.get("target_1h") if x.get("target_1h") is not None else (row.get("target_1h") if row.get("target_1h") is not None else row.get("tp1"))
+    tp2 = x.get("tp2")
+    if tp2 is None:
+        tp2 = x.get("target_15h") if x.get("target_15h") is not None else (row.get("target_15h") if row.get("target_15h") is not None else row.get("tp2"))
+    neck = x.get("neck") if x.get("neck") is not None else entry
+    w1 = ticket_state.get("wave1_fib618") if isinstance(ticket_state, dict) else None
+    w1_ok = isinstance(w1, dict) and (not is_ihs_long(x) or bool(w1.get("_unmirrored")))
+
+    def _patch_top(d: dict) -> None:
+        if entry is not None:
+            for k in ("official_entry", "entry"):
+                if k in d:
+                    d[k] = entry
+        if stop is not None:
+            for k in ("stop", "official_stop"):
+                if k in d:
+                    d[k] = stop
+        if tp1 is not None:
+            for k in ("target_1h", "tp1", "official_tp"):
+                if k in d:
+                    d[k] = tp1
+        if tp2 is not None:
+            for k in ("target_15h", "tp2"):
+                if k in d:
+                    d[k] = tp2
+        if neck is not None and "neck" in d:
+            d["neck"] = neck
+
+    _patch_top(cand)
+    for s in cand.get("signals") or []:
+        if not isinstance(s, dict):
+            continue
+        if entry is not None:
+            s["official_entry"] = entry
+            s["entry"] = entry
+        if stop is not None:
+            s["stop"] = stop
+            s["official_stop"] = stop
+        if tp1 is not None:
+            s["target_1h"] = tp1
+            s["tp1"] = tp1
+            if "official_tp" in s:
+                s["official_tp"] = tp1
+        if tp2 is not None:
+            s["target_15h"] = tp2
+            s["tp2"] = tp2
+        if neck is not None:
+            s["neck"] = neck
+        if w1_ok:
+            if w1.get("entry_618") is not None:
+                s["wave1_fib618_entry"] = w1.get("entry_618")
+            if w1.get("entry_50") is not None:
+                s["wave1_fib50_entry"] = w1.get("entry_50")
+            s["wave1_fib618_meta"] = {k: v for k, v in w1.items() if k != "_unmirrored"}
+    return cand
+
+
 def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     x = _ensure_fib_ext(x)
     """Mirror-evaluate a 倒头肩做多 ticket with the short-side stage logic."""
@@ -5215,6 +5289,7 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
                     _blob["text"] = _txt
                 if _blob.get("status") and "上升警示" in str(_blob.get("status")):
                     _blob["status"] = _hv_long["stage"]
+        _align_candidate_prices_to_ticket(c, x, ticket_state)
         cash = _STAGE_CASH_BY_KIND.get(c.get("kind"))
         if cash:
             # T-98 统一口径（多空镜像）：主仓位/安全杠杆一律按官方入场核算，0.618仅括号附注
@@ -5492,6 +5567,7 @@ def enrich_stage_candidates(
     step = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
     ma_cache: dict[int, str] = {}
     for c in cands:
+        _align_candidate_prices_to_ticket(c, x)
         kind = str(c.get("kind") or "")
         sig = (c.get("signals") or [{}])[0]
         cms = sig.get("confirm_close_ms")
