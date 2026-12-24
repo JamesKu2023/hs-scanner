@@ -4385,6 +4385,19 @@
    "kind": "stage_high_vol_up_warn",
    "push": false,
    "source_event_id": "evt-2189a4aa5b485355f7908dff3eac1d02c19703b2c3d0bca78049848ee5912ac0"
+  },
+  "stage|stage_high_vol_up_warn|f21cb2c872d763317107b31d": {
+   "at": "2026-12-24T14:31:20+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_f21cb2c872d763317107b31d.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": true,
+   "source_event_id": "evt-2189a4aa5b485355f7908dff3eac1d02c19703b2c3d0bca78049848ee5912ac0",
+   "notification_id": "notification-3a161aa6df2ecb5ce55609a1b340e7e7",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-24T14:32:16+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -6762,23 +6775,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 7.731978723404256,
+    "dynamic_neck": 7.731680851063831,
     "official_stop": 7.630892857142857,
     "rr_ceiling": 7.794893237082068,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 7.731978723404256,
+     "neck": 7.731680851063831,
      "stop_distance": 0.10644756838905778,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 7.734107674772037,
-     "zone_far": 7.737301101823709,
-     "limit_ref": 7.735704388297873,
+     "zone_near": 7.733809802431612,
+     "zone_far": 7.737003229483284,
+     "limit_ref": 7.735406515957448,
      "param_mark": "未验证候选参数",
-     "zone_lo": 7.734107674772037,
-     "zone_hi": 7.737301101823709
+     "zone_lo": 7.733809802431612,
+     "zone_hi": 7.737003229483284
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -6799,22 +6812,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 7.735704388297873,
+     "entry_ref": 7.735406515957448,
      "official_stop": 7.630892857142857,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 95.4093494274981,
+     "qty_ref": 95.68127375332097,
      "leverage": {
       "ok": true,
       "leverage": 44,
       "buffer_mult": 1.25,
-      "liq_price": 7.602439299063105,
-      "liq_multiple": 1.2715,
+      "liq_price": 7.602146558250726,
+      "liq_multiple": 1.275,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.10481153115501574
+      "stop_distance": 0.1045136588145903
      },
-     "rr_at_entry": 2.129433911172508,
+     "rr_at_entry": 2.1383530497224403,
      "side": "long",
      "tf": "15m"
     },
@@ -6829,7 +6842,7 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 7.794893237082068,
-     "deviation_frac": 0.2726344719277501,
+     "deviation_frac": 0.2754327729592658,
      "price": 7.761,
      "side": "long"
     },
@@ -7205,7 +7218,8 @@
    "post_neck_extreme_bar": "12-24 14:00",
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [
-    "12-24 13:00"
+    "12-24 13:00",
+    "12-24 14:15"
    ]
   }
  },
@@ -10991,6 +11005,12 @@
    "key": "stage|stage_first_entry_hint|044f37042515246f30e71eeb",
    "kind": "stage_first_entry_hint",
    "push": true
+  },
+  "ihs-long|okx|RIVER-USDT-SWAP|15m|long|1798051500000|1798087500000|1798081200000|stage_high_vol_up_warn|1798092900000": {
+   "at": "2026-12-24T14:31:20+08:00",
+   "key": "stage|stage_high_vol_up_warn|f21cb2c872d763317107b31d",
+   "kind": "stage_high_vol_up_warn",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -11105,6 +11125,14 @@
     "tf": "15m",
     "ts_ms": 1798093800000,
     "kind": "stage_first_entry_hint"
+   },
+   {
+    "symbol": "RIVER-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798093800000,
+    "kind": "stage_high_vol_up_warn"
    }
   ]
  },
@@ -11216,6 +11244,14 @@
    "tf": "15m",
    "ts_ms": 1798093800000,
    "kind": "stage_first_entry_hint"
+  },
+  {
+   "symbol": "RIVER-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798093800000,
+   "kind": "stage_high_vol_up_warn"
   }
  ],
  "prebreak_watch_pool": {
