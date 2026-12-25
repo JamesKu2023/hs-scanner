@@ -3249,7 +3249,21 @@ def _wave1_in_eval_space(x: dict, bars: list, ticket_state: dict) -> dict | None
     return w1 if isinstance(w1, dict) else None
 
 
-def _price_truly_back_in_retest_zone(close, entry, fib618) -> bool:
+def _real_entry_denom(x: dict, entry):
+    """REAL official entry for ratio denominators when x is in the IHS-long mirror.
+
+    Returns None on the short side (no mirror pivot), which keeps legacy ratios.
+    """
+    piv = x.get("_ltf_mirror_pivot") if isinstance(x, dict) else None
+    if piv is None or entry is None:
+        return None
+    try:
+        return abs(float(piv) - float(entry))
+    except (TypeError, ValueError):
+        return None
+
+
+def _price_truly_back_in_retest_zone(close, entry, fib618, *, entry_denom=None) -> bool:
     """Short-canon: close must have come back to entry and sit in [entry, 0.618]."""
     try:
         cl = float(close)
@@ -3260,10 +3274,11 @@ def _price_truly_back_in_retest_zone(close, entry, fib618) -> bool:
         return False
     try:
         import neck_proximity_action as _NPA
-        return bool(_NPA.in_retest_zone(cl, en, fib618))
+        return bool(_NPA.in_retest_zone(cl, en, fib618, entry_denom=entry_denom))
     except Exception:
         if fib618 is None:
-            return abs(cl - en) / max(abs(en), 1e-12) <= 0.01
+            _den = abs(float(entry_denom)) if entry_denom is not None else abs(en)
+            return abs(cl - en) / max(_den, 1e-12) <= 0.01
         lo, hi = (en, float(fib618)) if en <= float(fib618) else (float(fib618), en)
         return lo <= cl <= hi
 
@@ -3282,7 +3297,7 @@ def _left_retest_entry_ready(x: dict, bars: list, ticket_state: dict) -> bool:
     entry = x.get("entry")
     w1 = _wave1_in_eval_space(x, bars, ticket_state)
     f618 = (w1 or {}).get("entry_618")
-    if not _price_truly_back_in_retest_zone(close, entry, f618):
+    if not _price_truly_back_in_retest_zone(close, entry, f618, entry_denom=_real_entry_denom(x, entry)):
         return False
     if x.get("_retest_ltf_ok") is True:
         return True
@@ -3582,6 +3597,9 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             _action = _NPA.classify_break_action(
                 price=three.get("close"), entry=three.get("entry"), stop=x.get("stop"),
                 fib10=_fib1, reached_fib10=bool(reached_fib),
+                # IHS long runs in mirror space (P = 2*hi + 1.0): use the REAL entry
+                # as the denominator so the <=0.3% deviation is not diluted.
+                entry_denom=_real_entry_denom(x, three.get("entry")),
             )
             three["neck_action"] = _action
             three["near"] = _action == "neck_ok"
