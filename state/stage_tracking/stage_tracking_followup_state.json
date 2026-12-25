@@ -4677,6 +4677,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|f771224b9f509c32ec3ff5e4": {
+   "at": "2026-12-25T21:01:32+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_f771224b9f509c32ec3ff5e4.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true,
+   "source_event_id": "evt-a0a703b2bc60eecb06348bc616b490e6c40e41d602ab201a5f75d2d194a4624c",
+   "notification_id": "notification-918896afec34cc1aed7c8942bad8d163",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-25T21:02:30+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -8043,7 +8056,14 @@
    "ltf_neck_reclaim_bar": "12-25 20:55",
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1798202700000"
-   ]
+   ],
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "no_more_entry": true,
+   "closed_at_ms": 1798203742756,
+   "terminal_at": "2026-12-25T21:02:23+08:00"
   }
  },
  "delivered_tickets": {
@@ -12224,6 +12244,12 @@
    "key": "stage|stage_reclaim_early_exit|93c16bba323046b385fecc4a",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|okx|WLD-USDT-SWAP|15m|long|1798147800000|1798184700000|1798172100000|stage_rs_reclaim_exit|1798202842756": {
+   "at": "2026-12-25T21:01:32+08:00",
+   "key": "stage|stage_rs_reclaim_exit|f771224b9f509c32ec3ff5e4",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -12376,6 +12402,14 @@
     "tf": "15m",
     "ts_ms": 1798203600000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "WLD-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798203742756,
+    "kind": "stage_rs_reclaim_exit"
    }
   ]
  },
@@ -12525,6 +12559,14 @@
    "tf": "15m",
    "ts_ms": 1798203600000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "WLD-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798203742756,
+   "kind": "stage_rs_reclaim_exit"
   }
  ],
  "prebreak_watch_pool": {
@@ -98778,7 +98820,9 @@
    "updated_ms": 1798178465829,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": false,
+   "culled_pattern": true,
+   "culled_reason": "pattern_cull"
   },
   "okx|ALLO-USDT-SWAP|1h|long|2026-12-25 00:00|2026-12-25 13:00": {
    "exchange": "okx",
@@ -98821,7 +98865,9 @@
    "updated_ms": 1798178540300,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": false,
+   "culled_pattern": true,
+   "culled_reason": "pattern_cull"
   },
   "binance|BATUSDT|4h|long|2026-12-16 12:00|2026-12-22 20:00": {
    "exchange": "binance",
