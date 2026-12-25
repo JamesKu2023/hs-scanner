@@ -4599,6 +4599,32 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|b5d606a9cd06444085ee6cba": {
+   "at": "2026-12-25T19:24:18+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_b5d606a9cd06444085ee6cba.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-a0a703b2bc60eecb06348bc616b490e6c40e41d602ab201a5f75d2d194a4624c",
+   "notification_id": "notification-7ec88ccdc60917a74e7b48c9456bc16c",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-25T19:25:11+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|f7ea48e4df5140f8c3dce0a0": {
+   "at": "2026-12-25T19:24:18+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_f7ea48e4df5140f8c3dce0a0.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-a0a703b2bc60eecb06348bc616b490e6c40e41d602ab201a5f75d2d194a4624c",
+   "notification_id": "notification-dd4da1d0a83f280bebfecc829d89cbca",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-25T19:25:16+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -7890,8 +7916,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.2664077731092437,
-     "deviation_frac": 0.09361559139785196,
-     "price": 0.2632,
+     "deviation_frac": -0.08232526881720069,
+     "price": 0.2621,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -7939,7 +7965,19 @@
    "post_neck_extreme_bar": "12-25 15:45",
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [],
-   "retest_dip_observed": true
+   "retest_dip_observed": true,
+   "t85_start_episodes": [
+    "1"
+   ],
+   "t90_reclaim_warn_keys": [
+    "ltf_single_close_beyond_reclaim|1798197600000"
+   ],
+   "t90_reclaim_warn_state": {
+    "last_bar_ms": 1798197600000,
+    "last_severity": 2,
+    "last_rule": "ltf_single_close_beyond_reclaim",
+    "last_vol_expand": false
+   }
   }
  },
  "delivered_tickets": {
@@ -12084,6 +12122,18 @@
    "key": "stage|stage_first_retest_entry|d458c35683e8020cea7b438c",
    "kind": "stage_first_retest_entry",
    "push": true
+  },
+  "ihs-long|okx|WLD-USDT-SWAP|15m|long|1798147800000|1798184700000|1798172100000|stage_ltf_neck_retest_start|1798197600000": {
+   "at": "2026-12-25T19:24:18+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|b5d606a9cd06444085ee6cba",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "ihs-long|okx|WLD-USDT-SWAP|15m|long|1798147800000|1798184700000|1798172100000|stage_reclaim_warn_no_add|1798197600000": {
+   "at": "2026-12-25T19:24:18+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|f7ea48e4df5140f8c3dce0a0",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -12220,6 +12270,22 @@
     "tf": "15m",
     "ts_ms": 1798197300000,
     "kind": "stage_three_close_left"
+   },
+   {
+    "symbol": "WLD-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798197900000,
+    "kind": "stage_ltf_neck_retest_start"
+   },
+   {
+    "symbol": "WLD-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798197900000,
+    "kind": "stage_reclaim_warn_no_add"
    }
   ]
  },
@@ -12353,6 +12419,22 @@
    "tf": "15m",
    "ts_ms": 1798197300000,
    "kind": "stage_three_close_left"
+  },
+  {
+   "symbol": "WLD-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798197900000,
+   "kind": "stage_ltf_neck_retest_start"
+  },
+  {
+   "symbol": "WLD-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798197900000,
+   "kind": "stage_reclaim_warn_no_add"
   }
  ],
  "prebreak_watch_pool": {
