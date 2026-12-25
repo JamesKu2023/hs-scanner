@@ -181,7 +181,26 @@ def _passes_frozen_gates(row: dict, *, log=None) -> bool:
         return False
     if row.get("notify_blocked_by_cull") or str(row.get("pattern_cull_status") or "").startswith("淘汰"):
         return False
+    if row.get("pattern_cull") is True or "淘汰" in str(row.get("status") or ""):
+        return False
     return True
+
+
+def _cull_reason_on_frame(row: dict, df, df_up=None) -> str:
+    """T-132：入池前在本轮 K 线上跑既有形态淘汰判定（不改任何门槛）。
+
+    只在副本上计算，不改入池票据字段。计算异常时不据此拒入池，发送前仍有兜底。
+    """
+    try:
+        import first_break_prep as FBP
+        import pattern_cull_and_score100 as PCS
+        probe = dict(row)
+        if df is not None:
+            FBP.align_prep_row_to_df(probe, df)
+        PCS.attach_cull_and_score100(probe, df, df_htf=df_up, htf_fetch=False)
+        return FBP.prep_row_cull_reason(probe)
+    except Exception:
+        return ""
 
 
 def _watch_row_from_htf(exchange: str, symbol: str, tf: str, df, df_up=None) -> list[dict]:
@@ -521,6 +540,10 @@ def ingest_frame(pool: dict, *, exchange: str, symbol: str, tf: str, df, df_up=N
             continue
         if not _passes_frozen_gates(row, log=log):
             continue
+        _cull_why = _cull_reason_on_frame(row, df, df_up=df_up)
+        if _cull_why:
+            _log(log, f"[tg-cull-guard] prebreak ingest skip culled {exchange} {symbol} {tf} reason={_cull_why}")
+            continue
         key, prev = lookup_pool_item(pool, row)
         if key != pool_key(row) and key in pool:
             pool.pop(key, None)
@@ -718,6 +741,29 @@ def evaluate_pool(
                 fib_row["current"] = last[4]
             hit, why = FBP.prep_reached_fib10(fib_row)
             if hit:
+                # T-132：已在池内的淘汰票据不发 missed_fib10 提示。
+                _mc = ""
+                try:
+                    _probe = dict(item)
+                    _probe = FBP.enrich_prep_row(_probe, df=inj.get("htf_df"), render_chart=False)
+                    _mc = FBP.prep_row_cull_reason(_probe) or FBP.prep_row_cull_reason(item)
+                except Exception:
+                    _mc = FBP.prep_row_cull_reason(item)
+                if _mc:
+                    item["voided"] = True
+                    item["void_reason"] = why
+                    item["culled_pattern"] = True
+                    item["culled_reason"] = _mc
+                    pool[key] = item
+                    report["voided"] += 1
+                    _log(log, f"[tg-cull-guard] prebreak skip missed_fib10 for culled {exchange} {symbol} {tf} reason={_mc}")
+                    continue
+                if item.get("pattern_cull") is True or item.get("notify_blocked_by_cull") is True:
+                    item["voided"] = True
+                    item["void_reason"] = why
+                    pool[key] = item
+                    report["voided"] += 1
+                    continue
                 item["voided"] = True
                 item["void_reason"] = why
                 pool[key] = item
@@ -786,6 +832,9 @@ def evaluate_pool(
                         pool[key] = item
                     _log(log, f"prebreak cancel htf reclaim {exchange} {symbol} {tf}")
                     continue
+            # T-132：池内既有淘汰票据（入池时未判定）在触发前先剔除，不绘图、不发任何渠道。
+            if item.get("culled_pattern") is True:
+                continue
             trigger = None
             if ltf_hit:
                 trigger = "ltf_two_bar_body"
@@ -804,6 +853,14 @@ def evaluate_pool(
                 send_row = FBP.enrich_prep_row(send_row, df=prep_df)
             except Exception as _en_ex:
                 _log(log, f"[WARN] prebreak prep enrich {exchange} {symbol} {tf} err={type(_en_ex).__name__}: {_en_ex}")
+            _cull_why = FBP.prep_row_cull_reason(send_row)
+            if _cull_why:
+                item["culled_pattern"] = True
+                item["culled_reason"] = _cull_why
+                pool[key] = item
+                report["culled"] = int(report.get("culled") or 0) + 1
+                _log(log, f"[tg-cull-guard] prebreak skip culled {exchange} {symbol} {tf} trigger={trigger} reason={_cull_why} (no chart, no notify)")
+                continue
             fake = _fake_break_note(ltf_bars, side, neck) if ltf_bars else ""
             if fake:
                 send_row["fake_break_caution"] = fake

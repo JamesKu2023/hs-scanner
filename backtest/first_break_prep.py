@@ -577,7 +577,29 @@ def attach_prep_scores(row: dict, df=None, df_htf=None) -> dict:
     except Exception:
         pass
     _restore_gate_fields(row, snapshot)
+    # T-132：预备池票据 status 固定为「观望」，淘汰判定不会改写 status；而上面的还原会把
+    # 本次打分刚算出的 notify_blocked_by_cull / may_enter_notify_review 覆盖回入池时的旧值。
+    # 淘汰结论只允许收紧，不允许被还原抹掉。
+    if row.get("pattern_cull") is True or str(row.get("pattern_cull_status") or "").startswith("淘汰"):
+        row["notify_blocked_by_cull"] = True
+        row["may_enter_notify_review"] = False
     return row
+
+
+def prep_row_cull_reason(row: dict) -> str:
+    """T-132：预备/早鸟票据是否形态淘汰（单源判定，见 notify_guard.cull_block_reason）。"""
+    try:
+        import notify_guard as NG
+        return NG.cull_block_reason(row if isinstance(row, dict) else {})
+    except Exception:
+        if isinstance(row, dict) and (
+            row.get("pattern_cull") is True
+            or row.get("notify_blocked_by_cull") is True
+            or "淘汰" in str(row.get("status") or "")
+            or str(row.get("pattern_cull_status") or "").startswith("淘汰")
+        ):
+            return "pattern_cull"
+        return ""
 
 
 def attach_prep_wind(row: dict, df_htf=None) -> dict:
@@ -628,6 +650,12 @@ def render_prep_chart(row: dict, df, *, chart_dir=None) -> str | None:
     if not isinstance(row, dict) or df is None:
         return None
     if any(row.get(k) is None for k in ("L", "H", "R")):
+        return None
+    _cull_why = prep_row_cull_reason(row)
+    if _cull_why:
+        # T-132：淘汰票据不画入场/止损/TP1 执行图。
+        print(f"[tg-cull-guard] skip prep chart {row.get('exchange')} {row.get('symbol')} "
+              f"tf={row.get('timeframe') or row.get('tf')} reason={_cull_why}", flush=True)
         return None
     tf = _norm_tf(row)
     tf_label = _PREP_TF_LABEL.get(tf, tf)
@@ -682,7 +710,7 @@ def enrich_prep_row(row: dict, df=None, df_htf=None, *, chart_dir=None, render_c
         stamp_prep_bar_times(row, df)
         attach_prep_scores(row, df, df_htf=df_htf)
         attach_prep_wind(row, df_htf=df_htf)
-        if render_chart:
+        if render_chart and not prep_row_cull_reason(row):
             render_prep_chart(row, df, chart_dir=chart_dir)
     else:
         attach_prep_wind(row, df_htf=df_htf)

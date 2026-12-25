@@ -1144,6 +1144,20 @@ def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, 
     if gate.get("blocked"):
         decision.update(blocked=True, reason=gate.get("reason") or "blocked")
         return decision
+    # T-132：形态淘汰全渠道兜底——Telegram 与主聊同时拦截。
+    try:
+        import notify_guard as _NG
+        _cull_why = _NG.payload_cull_reason(payload)
+    except Exception:  # noqa: BLE001
+        _cull_why = ""
+    if _cull_why:
+        decision.update(blocked=True, send_telegram=False, send_grok=False, reason="pattern_cull")
+        try:
+            if log:
+                log(f"[tg-cull-guard] router blocked kind={decision.get('kind')} reason={_cull_why}")
+        except Exception:  # noqa: BLE001
+            pass
+        return decision
 
     import telegram_notifier as TN
     tg_ready = TN.telegram_enabled(env)
@@ -1213,6 +1227,19 @@ def log_route(decision: dict, *, tg: str, grok: str, log=None) -> None:
 
 
 def send_telegram_for_payload(payload: dict, *, log=None, env: dict | None = None, http_post=None) -> dict:
+    # T-132：Telegram 出口前防呆，淘汰票据不格式化、不绘图、不发送。
+    try:
+        import notify_guard as _NG
+        _cull_why = _NG.payload_cull_reason(payload) if isinstance(payload, dict) else ""
+    except Exception:  # noqa: BLE001
+        _cull_why = ""
+    if _cull_why:
+        if log:
+            try:
+                log(f"[tg-cull-guard] telegram payload blocked reason={_cull_why}")
+            except Exception:  # noqa: BLE001
+                pass
+        return {"ok": False, "skipped": True, "method": "", "error": f"tg_cull_guard:{_cull_why}", "images": 0, "chunks": 0}
     formatted = format_notification(payload)
     try:
         import telegram_notifier as TN
