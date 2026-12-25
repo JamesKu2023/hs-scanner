@@ -4560,6 +4560,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_preentry_cancel|d786575b22475321e323ec06": {
+   "at": "2026-12-25T17:54:50+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_preentry_cancel_d786575b22475321e323ec06.json",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true,
+   "source_event_id": "evt-a0a703b2bc60eecb06348bc616b490e6c40e41d602ab201a5f75d2d194a4624c",
+   "notification_id": "notification-6d022a667af0aa91ef0b6b76a64f5b52",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-25T17:55:42+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -7844,15 +7857,15 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798185600000,
-    "window_open": true,
-    "cancel_reason": null,
+    "window_open": false,
+    "cancel_reason": "ltf_body_reclaim",
     "forbid_chase": false,
     "no_chase": {
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.2664077731092437,
-     "deviation_frac": -0.11619623655913672,
-     "price": 0.2624,
+     "deviation_frac": -0.340120967741935,
+     "price": 0.261,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -7860,7 +7873,7 @@
     "reached_fib10": false,
     "param_mark": "未验证候选参数"
    },
-   "ltf_preentry_window_open": true,
+   "ltf_preentry_window_open": false,
    "ltf_preentry_trigger": "htf_first_close",
    "ltf_preentry_trigger_ms": 1798185600000,
    "ltf_preentry_window_emitted": true,
@@ -7879,7 +7892,10 @@
      "locked": "26",
      "size": "1479"
     }
-   }
+   },
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "ltf_body_reclaim",
+   "ltf_preentry_cancel_emitted": true
   }
  },
  "delivered_tickets": {
@@ -12006,6 +12022,12 @@
    "key": "stage|missed_fib10_notice|914607088aa62f2666c05a49",
    "kind": "missed_fib10_notice",
    "push": true
+  },
+  "ihs-long|okx|WLD-USDT-SWAP|15m|long|1798147800000|1798184700000|1798172100000|stage_ltf_preentry_cancel|1798191000000": {
+   "at": "2026-12-25T17:54:50+08:00",
+   "key": "stage|stage_ltf_preentry_cancel|d786575b22475321e323ec06",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -12126,7 +12148,16 @@
     "at_ms": 1798096524311
    }
   ],
-  "recent_signals": []
+  "recent_signals": [
+   {
+    "symbol": "WLD-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798191900000,
+    "kind": "stage_ltf_preentry_cancel"
+   }
+  ]
  },
  "display_review_events": [
   {
@@ -12242,7 +12273,16 @@
    "at_ms": 1798096524311
   }
  ],
- "display_review_recent_signals": [],
+ "display_review_recent_signals": [
+  {
+   "symbol": "WLD-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798191900000,
+   "kind": "stage_ltf_preentry_cancel"
+  }
+ ],
  "prebreak_watch_pool": {
   "binance|NEARUSDT|1h|long|2026-12-23 01:00|2026-12-23 13:00": {
    "exchange": "binance",
