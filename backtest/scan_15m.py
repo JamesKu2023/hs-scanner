@@ -2995,6 +2995,93 @@ def _save_cycle_bars_cache(bars_cache: dict) -> None:
         print(f"  cycle_bars_cache save skip: {type(e).__name__}: {e}", flush=True)
 
 
+def _stage_state_differs_from_disk(STF, state: dict) -> bool:
+    """True when writing ``state`` would change the on-disk stage state (or the file is absent/unreadable)."""
+    try:
+        path = Path(STF.STATE_PATH)
+        if not path.exists():
+            return True
+        disk = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return True
+    return disk != state
+
+
+def _prebreak_legacy_ingest(exchange: str, sym: str, df1) -> None:
+    """Original per-symbol load/ingest/save path (fallback only if the hoisted preload failed)."""
+    import prebreak_watch_pool as PWP
+    import stage_tracking_followup as STF
+    _st = STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+    _pool = PWP.load_pool(_st)
+    PWP.ingest_frame(_pool, exchange=exchange, symbol=sym, tf="1h", df=df1)
+    try:
+        import kline_cache as KC
+        _df4 = KC.load_cached(exchange, sym, "4h")
+    except Exception:
+        _df4 = None
+    if _df4 is not None and len(_df4):
+        PWP.ingest_frame(_pool, exchange=exchange, symbol=sym, tf="4h", df=_df4)
+    PWP.save_pool(_st, _pool)
+    STF._atomic_write(STF.STATE_PATH, _st)
+
+
+def _prebreak_hoisted_ingest(ctx: dict, exchange: str, sym: str, df1) -> None:
+    """Ingest one symbol into the in-memory pool loaded once per run_exchange.
+
+    Rolls the pool back to its pre-symbol snapshot if this symbol raises, matching the
+    old per-symbol path where a failed symbol never reached save_pool.
+    """
+    import copy
+    PWP = ctx["PWP"]
+    pool = ctx["pool"]
+    st = ctx["st"]
+    snap = dict(pool)
+    marks_snap = copy.deepcopy(st.get(PWP.INGEST_MARKS_KEY)) if isinstance(st, dict) else None
+    try:
+        # T-131b: 1H/4H detection only depends on closed HTF bars; if the last closed bar is the
+        # same one already ingested (same rules version), skip the repeated ingest_frame.
+        if not PWP.ingest_unchanged(st, exchange=exchange, symbol=sym, tf="1h", df=df1):
+            PWP.ingest_frame(pool, exchange=exchange, symbol=sym, tf="1h", df=df1)
+            PWP.record_ingest_mark(st, exchange=exchange, symbol=sym, tf="1h", df=df1)
+        try:
+            import kline_cache as KC
+            _df4 = KC.load_cached(exchange, sym, "4h")
+        except Exception:
+            _df4 = None
+        if _df4 is not None and len(_df4):
+            if not PWP.ingest_unchanged(st, exchange=exchange, symbol=sym, tf="4h", df=_df4):
+                PWP.ingest_frame(pool, exchange=exchange, symbol=sym, tf="4h", df=_df4)
+                PWP.record_ingest_mark(st, exchange=exchange, symbol=sym, tf="4h", df=_df4)
+    except Exception:
+        pool.clear()
+        pool.update(snap)
+        if isinstance(st, dict):
+            if marks_snap is None:
+                st.pop(PWP.INGEST_MARKS_KEY, None)
+            else:
+                st[PWP.INGEST_MARKS_KEY] = marks_snap
+        raise
+    ctx["ok"] += 1
+
+
+def _prebreak_flush(ctx: dict | None, exchange: str) -> None:
+    """Persist the hoisted pool at most once per run_exchange, and only if the file would change."""
+    if not ctx or ctx.get("ok", 0) <= 0:
+        return
+    try:
+        PWP = ctx["PWP"]
+        STF = ctx["STF"]
+        PWP.save_pool(ctx["st"], ctx["pool"])
+        if _stage_state_differs_from_disk(STF, ctx["st"]):
+            STF._atomic_write(STF.STATE_PATH, ctx["st"])
+    except Exception as _pwp_ex:  # noqa: BLE001
+        print(
+            f"  [ERROR] prebreak watch pool flush {exchange}: "
+            f"{type(_pwp_ex).__name__} {_pwp_ex}",
+            flush=True,
+        )
+
+
 def run_exchange(exchange: str, symbols: list[str], fetch, now: pd.Timestamp, rows: list[dict],
                  bars_cache: dict | None = None):
     """Scan one exchange's pool with bounded concurrent kline fetch.
@@ -3026,6 +3113,23 @@ def run_exchange(exchange: str, symbols: list[str], fetch, now: pd.Timestamp, ro
         pool_ctx = ThreadPoolExecutor(max_workers=workers)
         fetched_iter = pool_ctx.map(_fetch_one, symbols)
 
+    # T-131: load the stage state + prebreak pool once per exchange instead of once per symbol
+    # (the state file is multi-MB; per-symbol full read/serialize/write dominated scan time).
+    _pwp_ctx = None
+    _pwp_legacy = False
+    try:
+        import prebreak_watch_pool as _PWP0
+        import stage_tracking_followup as _STF0
+        _st0 = _STF0._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+        _pwp_ctx = {"PWP": _PWP0, "STF": _STF0, "st": _st0, "pool": _PWP0.load_pool(_st0), "ok": 0}
+    except Exception as _pwp_pre_ex:  # noqa: BLE001
+        _pwp_legacy = True
+        print(
+            f"  [ERROR] prebreak watch pool preload {exchange}: "
+            f"{type(_pwp_pre_ex).__name__} {_pwp_pre_ex}; falling back to per-symbol path",
+            flush=True,
+        )
+
     try:
         for sym, df15, df1, err in fetched_iter:
             if err is not None:
@@ -3043,20 +3147,10 @@ def run_exchange(exchange: str, symbols: list[str], fetch, now: pd.Timestamp, ro
             try:
                 found, df15i = scan_symbol(exchange, sym, df15, df1, now)
                 try:
-                    import prebreak_watch_pool as PWP
-                    import stage_tracking_followup as STF
-                    _st = STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
-                    _pool = PWP.load_pool(_st)
-                    PWP.ingest_frame(_pool, exchange=exchange, symbol=sym, tf="1h", df=df1)
-                    try:
-                        import kline_cache as KC
-                        _df4 = KC.load_cached(exchange, sym, "4h")
-                    except Exception:
-                        _df4 = None
-                    if _df4 is not None and len(_df4):
-                        PWP.ingest_frame(_pool, exchange=exchange, symbol=sym, tf="4h", df=_df4)
-                    PWP.save_pool(_st, _pool)
-                    STF._atomic_write(STF.STATE_PATH, _st)
+                    if _pwp_legacy or _pwp_ctx is None:
+                        _prebreak_legacy_ingest(exchange, sym, df1)
+                    else:
+                        _prebreak_hoisted_ingest(_pwp_ctx, exchange, sym, df1)
                 except Exception as _pwp_ex:  # noqa: BLE001
                     print(
                         f"  [ERROR] prebreak watch ingest {exchange}:{sym}: "
@@ -3084,6 +3178,7 @@ def run_exchange(exchange: str, symbols: list[str], fetch, now: pd.Timestamp, ro
     finally:
         if pool_ctx is not None:
             pool_ctx.shutdown(wait=True)
+        _prebreak_flush(_pwp_ctx, exchange)
     return newest, n_ok, n_fail
 
 
