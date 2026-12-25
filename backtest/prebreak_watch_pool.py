@@ -146,6 +146,38 @@ def _side_of(row: dict) -> str:
     return "short"
 
 
+def _ihs_pool_angle(row: dict):
+    """T-133: 倒头肩做多标准夹角（公式优先；公式算不出时才用票据已存 neck_standard_angle_deg）。"""
+    import math
+    import ihs_notify_gate as IG
+
+    theta = None
+    if all(row.get(k) is not None for k in ("lt", "y1", "rt", "y2", "head_low")):
+        theta = IG.rounded_standard_neck_angle_deg_ihs(
+            row.get("lt"), row.get("y1"), row.get("rt"), row.get("y2"), row.get("head_low")
+        )
+    if theta is None and row.get("neck_standard_angle_deg") is not None:
+        try:
+            v = float(row.get("neck_standard_angle_deg"))
+            theta = v if math.isfinite(v) else None
+        except (TypeError, ValueError):
+            theta = None
+    return None if theta is None else IG.NSP.round_to_tenth_deg(theta)
+
+
+def _ihs_angle_block_reason(row: dict) -> str:
+    """T-133: 倒头肩做多夹角门 [-9.0°, +6.0°]（含边界）。算不出角度时 Fail-Closed 拦截。"""
+    import ihs_notify_gate as IG
+
+    theta = _ihs_pool_angle(row)
+    if theta is None:
+        return "angle_missing"
+    if not IG.standard_angle_in_band(theta):
+        lo, hi = IG.NECK_STANDARD_ANGLE_BAND
+        return f"angle_out_of_band theta={float(theta):+.1f} band=[{lo:+.1f},{hi:+.1f}]"
+    return ""
+
+
 def _passes_frozen_gates(row: dict, *, log=None) -> bool:
     """Reuse existing frozen gates. Does not retune any threshold."""
     try:
@@ -167,16 +199,27 @@ def _passes_frozen_gates(row: dict, *, log=None) -> bool:
             return False
     except Exception:
         pass
-    theta = None
-    try:
-        theta = NSP.rounded_standard_angle_from_row(row)
-        if theta is not None:
-            lo, hi = NSP.standard_angle_band()
-            if not (lo <= float(theta) <= hi):
-                return False
-    except Exception as ex:
-        _log(log, f"[ERROR] prebreak angle gate failed {row.get('symbol')} err={type(ex).__name__}: {ex}")
-        return False
+    if _side_of(row) == "long":
+        # T-133：倒头肩做多按镜像夹角门 [-9.0°, +6.0°]；缺坐标算不出角度时 Fail-Closed。
+        try:
+            _why = _ihs_angle_block_reason(row)
+        except Exception as ex:
+            _log(log, f"[ERROR] prebreak ihs angle gate failed {row.get('symbol')} err={type(ex).__name__}: {ex}")
+            return False
+        if _why:
+            _log(log, f"[angle-gate] prebreak ingest skip ihs {row.get('exchange')} {row.get('symbol')} {row.get('tf') or row.get('timeframe')} reason={_why}")
+            return False
+    else:
+        theta = None
+        try:
+            theta = NSP.rounded_standard_angle_from_row(row)
+            if theta is not None:
+                lo, hi = NSP.standard_angle_band()
+                if not (lo <= float(theta) <= hi):
+                    return False
+        except Exception as ex:
+            _log(log, f"[ERROR] prebreak angle gate failed {row.get('symbol')} err={type(ex).__name__}: {ex}")
+            return False
     if row.get("htf_strict_blocked") is True:
         return False
     if row.get("notify_blocked_by_cull") or str(row.get("pattern_cull_status") or "").startswith("淘汰"):
@@ -555,6 +598,14 @@ def ingest_frame(pool: dict, *, exchange: str, symbol: str, tf: str, df, df_up=N
         item.setdefault("early_bird_sent", bool(prev.get("early_bird_sent")))
         item.setdefault("first_break_prep_sent", bool(prev.get("first_break_prep_sent")))
         item.setdefault("cancelled", False)
+        if _side_of(item) == "long":
+            # T-133：审计用，写入倒头肩标准夹角（不参与其它判定）。
+            try:
+                _ang = _ihs_pool_angle(item)
+                if _ang is not None:
+                    item["neck_standard_angle_deg"] = _ang
+            except Exception:
+                pass
         pool[key] = item
         added += 1
     return added
@@ -729,6 +780,21 @@ def evaluate_pool(
                         htf_bars = []
             ltf_bars = list(ltf_bars or [])
             htf_bars = list(htf_bars or [])
+            # T-133：池内既有倒头肩票发送/撤销/错失提示前复查镜像夹角门，出带或算不出角度一律不发、不画图。
+            # 缺 rs_ms 的旧票仍走下方既有 missing rs_ms Fail-Closed 跳过（不发任何渠道）。
+            if side == "long" and resolve_rs_ms(item) is not None:
+                try:
+                    _ang_why = _ihs_angle_block_reason(item)
+                except Exception as _ang_ex:
+                    _ang_why = f"angle_gate_error {type(_ang_ex).__name__}: {_ang_ex}"
+                if _ang_why:
+                    if not item.get("blocked_angle"):
+                        item["blocked_angle"] = True
+                        item["blocked_angle_reason"] = _ang_why
+                        pool[key] = item
+                    report["blocked_angle"] = int(report.get("blocked_angle") or 0) + 1
+                    _log(log, f"[angle-gate] prebreak skip ihs {exchange} {symbol} {tf} reason={_ang_why} (no chart, no notify)")
+                    continue
             neck = float(item.get("neck") or item.get("break_level") or item.get("official_entry"))
             neck_fn = _neck_fn_from_item(item)
             rs_ms = resolve_rs_ms(item)
@@ -740,6 +806,15 @@ def evaluate_pool(
                 fib_row["close"] = last[4]
                 fib_row["current"] = last[4]
             hit, why = FBP.prep_reached_fib10(fib_row)
+            if hit and side == "long" and resolve_rs_ms(item) is None:
+                # T-133：缺 rs_ms 的倒头肩旧票若夹角出带/算不出，也不发 missed_fib10 提示。
+                try:
+                    _ang_why0 = _ihs_angle_block_reason(item)
+                except Exception as _ang_ex0:
+                    _ang_why0 = f"angle_gate_error {type(_ang_ex0).__name__}: {_ang_ex0}"
+                if _ang_why0:
+                    hit = False
+                    _log(log, f"[angle-gate] prebreak skip missed_fib10 ihs {exchange} {symbol} {tf} reason={_ang_why0}")
             if hit:
                 # T-132：已在池内的淘汰票据不发 missed_fib10 提示。
                 _mc = ""
