@@ -106,20 +106,160 @@ def test_equity_reference_constant_and_no_fixed_5u_display():
     assert "≤5U" not in BMB.__dict__.get("x", "")
 
 
-def test_hypothetical_overlay_label_and_solid_real_path(tmp_path):
+def _is_dashed(artist) -> bool:
+    ls = artist.get_linestyle()
+    return ls not in ("-", "solid", "None", "none", " ", "")
+
+
+def _texts(ax):
+    out = [t.get_text() for t in ax.texts]
+    return out
+
+
+def test_main_wave_long_and_short_mirror_labels():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    n = 40
+    high = [10 + (i % 5) * 0.2 for i in range(n)]
+    low = [9 - (i % 3) * 0.2 for i in range(n)]
+    # 倒头肩：H=12 低点、rt=18 右峰、R=24 右肩低点
+    low[12], high[18], low[24] = 8.0, 11.5, 9.2
+    row_l = {"H": 12, "rt": 18, "R": 24, "y2": 11.5}
+    fig, ax = plt.subplots()
+    ax.set_xlim(0, n + 10)
+    ax.set_ylim(7, 13)
+    assert FWR.draw_main_waves(ax, high, low, row_l, side="long") is True
+    solid = [ln for ln in ax.lines if ln.get_gid() == FWR.MAIN_SOLID_GID]
+    assert len(solid) == 1 and solid[0].get_linestyle() == "-"
+    assert list(solid[0].get_xdata()) == [12, 18, 24]
+    assert list(solid[0].get_ydata()) == [8.0, 11.5, 9.2]
+    labels = _texts(ax)
+    for want in ("0", "W1", "W2", "W3", "参考标注·非硬门"):
+        assert want in labels, (want, labels)
+    assert not any(t in ("4", "5", "起") for t in labels)
+    assert not any("假想" in t for t in labels)
+    arrows = [a for a in ax.texts if a.get_gid() == FWR.MAIN_W3_GID]
+    assert len(arrows) == 1
+    # 做多 W3 向上延伸
+    assert arrows[0].xy[1] > 9.2
+    assert not any(ln.get_gid() == FWR.HYP_GID for ln in ax.lines)
+    plt.close(fig)
+
+    # 头肩顶做空镜像：H 高点、rt 右谷、R 右肩高点
+    high[12], low[18], high[24] = 12.5, 9.5, 11.8
+    row_s = {"H": 12, "rt": 18, "R": 24, "y2": 9.5}
+    fig, ax = plt.subplots()
+    ax.set_xlim(0, n + 10)
+    ax.set_ylim(7, 14)
+    assert FWR.draw_main_waves(ax, high, low, row_s, side="short") is True
+    solid = [ln for ln in ax.lines if ln.get_gid() == FWR.MAIN_SOLID_GID]
+    assert list(solid[0].get_ydata()) == [12.5, 9.5, 11.8]
+    labels = _texts(ax)
+    for want in ("0", "W1", "W2", "W3", "参考标注·非硬门"):
+        assert want in labels
+    arrows = [a for a in ax.texts if a.get_gid() == FWR.MAIN_W3_GID]
+    assert arrows[0].xy[1] < 11.8  # 做空 W3 向下延伸
+    plt.close(fig)
+
+
+def test_main_wave_not_drawn_before_right_shoulder():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots()
-    ax.plot([0, 1, 2, 3], [1, 2, 1.5, 2.2])
-    ax.plot([0, 1, 2], [1.2, 1.8, 1.4], linestyle="--", gid="hs_five_wave_path")
+    high = [10.0] * 20
+    low = [9.0] * 20
+    assert FWR.draw_main_waves(ax, high, low, {"H": 5, "rt": 8}, side="long") is False
+    assert not ax.lines and not ax.texts
+    plt.close(fig)
+
+
+def _ltf_meta(tb, rs_t):
+    return {"tb": tb, "R_ms": rs_t, "htf_tf": "1h", "side": "long", "rs": 100.0}
+
+
+STEP5 = 900_000
+
+
+def test_ltf_pending_has_zero_dashed_waves():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+    # 破颈后单边上行，最高点在最后一根：尚未回头确认
+    n = 16
+    ot = np.array([T0 + i * STEP5 for i in range(n)], dtype="int64")
+    h = np.array([100 + i * 0.5 for i in range(n)], dtype=float)
+    l = h - 0.4
+    meta = _ltf_meta(int(ot[4]), int(ot[1]))
+    fig, ax = plt.subplots()
+    ax.plot(range(n), h)
+    before = len(ax.lines)
+    res = FWR.draw_ltf_subwaves(ax, meta, ot, h, l, side="long")
+    assert res["confirmed"] is False and res["w1"] is None
+    new_lines = ax.lines[before:]
+    assert not any(ln.get_gid() in (FWR.LTF_SOLID_GID, FWR.HYP_GID) for ln in new_lines)
+    assert not any(_is_dashed(ln) for ln in new_lines)
+    labels = _texts(ax)
+    assert "子浪待形成实极值·参考标注·非硬门" in labels
+    assert not any(t in ("w1", "w2", "1", "2", "3", "4", "5") for t in labels)
+    assert not any(c.get_gid() == FWR.HYP_GID for c in ax.lines)
+    plt.close(fig)
+
+
+def test_ltf_confirmed_marks_w1_and_pullback_w2():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+    # 做多：破颈后冲高到第 8 根，随后回落（已收盘回头确认）
+    highs = [100, 100.2, 100.1, 100.4, 101, 102, 103, 104, 105, 104.2, 103.6, 103.9, 103.2]
+    lows = [x - 0.5 for x in highs]
+    lows[11] = 102.6  # 回撤低点
+    n = len(highs)
+    ot = np.array([T0 + i * STEP5 for i in range(n)], dtype="int64")
+    h = np.array(highs, dtype=float)
+    l = np.array(lows, dtype=float)
+    meta = _ltf_meta(int(ot[4]), int(ot[1]))
+    fig, ax = plt.subplots()
+    res = FWR.draw_ltf_subwaves(ax, meta, ot, h, l, side="long")
+    assert res["confirmed"] is True
+    assert res["w1"] == (8, 105.0)
+    assert res["w2"][0] == 11 and abs(res["w2"][1] - 102.6) < 1e-9
+    solid = [ln for ln in ax.lines if ln.get_gid() == FWR.LTF_SOLID_GID]
+    assert len(solid) == 1 and solid[0].get_linestyle() == "-"
+    assert not any(_is_dashed(ln) for ln in ax.lines)
+    labels = _texts(ax)
+    assert "w1" in labels and "w2" in labels and "0" in labels
+    assert any("参考标注·非硬门" in t for t in labels)
+    assert not any(t in ("3", "4", "5") for t in labels)
+    plt.close(fig)
+
+    # 做空镜像：破颈后下探到低点，随后反弹确认
+    lows_s = [100, 99.8, 99.9, 99.6, 99, 98, 97, 96, 95, 95.8, 96.4, 96.1, 96.8]
+    highs_s = [x + 0.5 for x in lows_s]
+    highs_s[11] = 97.4
+    h = np.array(highs_s, dtype=float)
+    l = np.array(lows_s, dtype=float)
+    meta = dict(_ltf_meta(int(ot[4]), int(ot[1])), side="short", rs=100.5)
+    fig, ax = plt.subplots()
+    res = FWR.draw_ltf_subwaves(ax, meta, ot, h, l, side="short")
+    assert res["confirmed"] is True
+    assert res["w1"] == (8, 95.0)
+    assert res["w2"][0] == 11
+    labels = _texts(ax)
+    assert "w1" in labels and "w2" in labels
+    assert not any(_is_dashed(ln) for ln in ax.lines)
+    plt.close(fig)
+
+
+def test_legacy_reference_entry_draws_nothing():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
     ax.set_xlim(-1, 12)
-    FWR.mark_real_waves_solid(ax, "hs_five_wave_path")
-    solid = [ln for ln in ax.lines if ln.get_gid() == FWR.SOLID_GID]
-    assert solid and solid[0].get_linestyle() == "-"
     FWR.draw_reference(ax, side="long", last_x=3)
-    gids = [ln.get_gid() for ln in ax.lines] + [t.get_gid() for t in ax.texts]
-    assert FWR.HYP_GID in gids
-    assert any(t.get_text() == "假想参考·非预测/非硬门" for t in ax.texts)
-    fig.savefig(tmp_path / "overlay.png")
+    assert not ax.lines and not ax.texts
     plt.close(fig)

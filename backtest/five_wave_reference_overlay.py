@@ -1,114 +1,314 @@
-"""封版可视化：已收盘真实波浪拐点用实线，右侧浅虚线画标准 1-2-3-4-5 推动五浪参考路径。
+"""封版可视化 v2（2026-12-25 21:18 三栋拍板）：主周期大浪 W 与小周期子浪 w。
 
-纯标注：不参与任何放行、拦截、入场、止损或评分。虚线路径画在坐标轴比例位置
-（不对应价格），固定标注「假想参考·非预测/非硬门」。任何异常只跳过，不影响出图。
+主周期（大浪 W）：
+  倒头肩做多：头部最低点 H 为 0 → 头后颈线右峰 rt 为 W1 → 右肩最低点 RS 为 W2 → 右肩破颈进入主升 W3。
+  头肩顶做空：完全镜像：头部最高点 H 为 0 → 头后颈线右谷 rt 为 W1 → 右肩最高点 RS 为 W2 → 破颈进入主跌 W3。
+  仅在 W2（右肩）已走出时，用实线连 0→W1→W2，从 W2 沿破颈延续方向画一条 W3 参考延伸虚线箭头。
+  不再画右侧假想 1-2-3-4-5 折线。
+
+小周期（子浪 w，主 W3 内部）：
+  以右肩极值 RS 为起点 0；仅当破颈后走出已收盘真实波段极值才用实线标 0→w1，
+  其后若已有已收盘真实回撤点再标 w2。未走出已收盘真实极值前零虚线、零假想五浪，
+  只放极简角标「子浪待形成实极值·参考标注·非硬门」。
+
+纯标注：不参与任何放行、拦截、入场、止损或评分；不改坐标范围。任何异常只跳过，不影响出图。
 """
 from __future__ import annotations
 
-HYP_LABEL = "假想参考·非预测/非硬门"
-SOLID_GID = "five_wave_real_solid"
+REF_LABEL = "参考标注·非硬门"
+LTF_PENDING_LABEL = "子浪待形成实极值·参考标注·非硬门"
+MAIN_SOLID_GID = "five_wave_main_solid"
+MAIN_W3_GID = "five_wave_main_w3_ref"
+MAIN_LABEL_GID = "five_wave_main_label"
+MAIN_REF_GID = "five_wave_main_ref_label"
+LTF_SOLID_GID = "five_wave_ltf_solid"
+LTF_LABEL_GID = "five_wave_ltf_label"
+LTF_PENDING_GID = "five_wave_ltf_pending_label"
+# 兼容旧名：旧假想路径 gid 保留常量但不再绘制。
+SOLID_GID = MAIN_SOLID_GID
 HYP_GID = "five_wave_hypothetical_path"
 HYP_LABEL_GID = "five_wave_hypothetical_label"
+HYP_LABEL = REF_LABEL
 
-# 参考路径在坐标轴内的纵向比例（0=底，1=顶），仅示意形态，不是价格。
-_SHORT_SHAPE = (0.80, 0.60, 0.70, 0.46, 0.55, 0.34)  # 起,1,2,3,4,5 向下推动
-_LONG_SHAPE = (0.34, 0.55, 0.46, 0.70, 0.60, 0.80)   # 起,1,2,3,4,5 向上推动
+# 沿用既有已确认 swing 的右侧根数（展示用，非硬门）。
+CONFIRM_RIGHT_BARS = 2
+_COLOR = "#1d3557"
+_REF_COLOR = "#6c757d"
+
+
+def _int(v):
+    try:
+        if v is None:
+            return None
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _float(v):
+    try:
+        if v is None:
+            return None
+        f = float(v)
+        return f if f == f else None
+    except (TypeError, ValueError):
+        return None
 
 
 def mark_real_waves_solid(ax, gid: str) -> None:
-    """把已有的真实五浪路径由虚线改为实线（只改线型）。"""
+    """兼容保留：把指定 gid 的线改为实线（只改线型）。"""
     try:
         for ln in ax.lines:
             if ln.get_gid() == gid:
                 ln.set_linestyle("-")
-                ln.set_linewidth(1.3)
-                ln.set_gid(SOLID_GID)
     except Exception:
         pass
 
 
-def _real_points_ltf(ax, meta: dict, ot_w, h_w, l_w, is_long: bool):
-    """把主周期 wave_plot 的浪点按时间映射到小周期窗口；映射不到的点跳过。"""
+def main_wave_points(high, low, row: dict, side: str):
+    """返回 [(x, y, label)] = [0(H), W1(rt), W2(R)]；右肩未走出或字段缺失返回 []。"""
     try:
-        import numpy as np
-        spec = meta.get("chart_spec") if isinstance(meta.get("chart_spec"), dict) else {}
-        row = spec.get("row") if isinstance(spec.get("row"), dict) else {}
-        gate = row.get("notify_structure_gate") or spec.get("notify_structure_gate") or meta.get("notify_structure_gate") or {}
-        wp = gate.get("wave_plot") or {}
-        waves = gate.get("waves") or row.get("waves") or {}
-        if not wp and waves:
-            wp = {"p0": waves.get("p0"), "w1": waves.get("w1"), "w2": waves.get("w1_pullback_low"),
-                  "w3": waves.get("w3"), "w4": waves.get("w3_pullback_low"), "w5": waves.get("w5")}
-        bars = spec.get("bars") or spec.get("ohlc") or row.get("bars")
-        if not wp or not isinstance(bars, list) or not bars:
+        is_long = str(side or "short").lower() == "long"
+        n = len(high)
+        H, rt, R = _int(row.get("H")), _int(row.get("rt")), _int(row.get("R"))
+        if H is None or rt is None or R is None:
             return []
-        htf = str(meta.get("htf_tf") or "15m").lower()
-        step = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000}.get(htf, 900_000)
-        case = str(wp.get("case") or gate.get("wave_case") or "")
-        # 与主图一致：做空推动浪在高点、回撤浪在低点；倒头肩镜像相反。情形甲不改变高低归属。
+        if not (0 <= H < n and 0 <= rt < n and 0 <= R < n):
+            return []
+        if not (H < rt < R):
+            return []
+        y2 = _float(row.get("y2"))
         if is_long:
-            trough = {"w1", "w3", "w5"}
+            p0 = float(low[H])
+            w1 = y2 if y2 is not None else float(high[rt])
+            w2 = float(low[R])
         else:
-            trough = {"p0", "w2", "w4"}
-        out = []
-        ot = np.asarray(ot_w, dtype="int64")
-        for key, lab in (("p0", "起"), ("w1", "1"), ("w2", "2"), ("w3", "3"), ("w4", "4"), ("w5", "5")):
-            i = wp.get(key)
-            if i is None:
-                continue
-            i = int(i)
-            if i < 0 or i >= len(bars):
-                continue
-            t = int(bars[i][0])
-            hit = np.where((ot >= t) & (ot < t + step))[0]
-            if len(hit) == 0:
-                continue
-            if key in trough:
-                j = int(hit[np.argmin(np.asarray(l_w)[hit])])
-                y = float(l_w[j])
-            else:
-                j = int(hit[np.argmax(np.asarray(h_w)[hit])])
-                y = float(h_w[j])
-            out.append((j, y, lab))
-        return out
+            p0 = float(high[H])
+            w1 = y2 if y2 is not None else float(low[rt])
+            w2 = float(high[R])
+        return [(H, p0, "0"), (rt, w1, "W1"), (R, w2, "W2")]
     except Exception:
         return []
 
 
-def draw_reference(ax, *, side: str, last_x: float, font=None, real_points=None) -> None:
-    """右侧浅虚线标准推动五浪参考路径 + 固定标注。纯标注，不改坐标范围。"""
+def _label(ax, x, y, text, dx, dy, ha, va, font, gid, color=_COLOR, size=9.0):
+    an = ax.annotate(
+        text, (x, y), xytext=(dx, dy), textcoords="offset points",
+        ha=ha, va=va, fontsize=size, fontweight="bold", color=color,
+        fontproperties=font, zorder=9,
+        bbox=dict(boxstyle="round,pad=0.10", facecolor="white", edgecolor=color,
+                  linewidth=0.5, alpha=0.88),
+    )
+    an.set_gid(gid)
+    return an
+
+
+def draw_main_waves(ax, high, low, row: dict, *, side: str, font=None) -> bool:
+    """主周期大浪：实线 0→W1→W2 + W2 起一条 W3 参考延伸虚线箭头 + 「参考标注·非硬门」。"""
     try:
-        from matplotlib.transforms import blended_transform_factory
+        pts = main_wave_points(high, low, row, side)
+        if len(pts) < 3:
+            return False
         is_long = str(side or "short").lower() == "long"
-        if real_points and len(real_points) >= 2:
-            ax.plot([p[0] for p in real_points], [p[1] for p in real_points],
-                    color="#495057", linewidth=1.3, linestyle="-", alpha=0.9, zorder=5, gid=SOLID_GID)
-            for j, y, lab in real_points:
-                ax.scatter([j], [y], s=18, color="#495057", zorder=6, edgecolors="white", linewidths=0.4)
-        x0, x1 = ax.get_xlim()
-        right_edge = float(last_x)
-        span = x1 - right_edge
-        if span < 4:
-            return
-        xa = right_edge + 0.9
-        xb = x1 - 0.6
-        shape = _LONG_SHAPE if is_long else _SHORT_SHAPE
-        xs = [xa + (xb - xa) * k / 5.0 for k in range(6)]
-        tr = blended_transform_factory(ax.transData, ax.transAxes)
-        ax.plot(xs, list(shape), transform=tr, color="#adb5bd", linewidth=1.1,
-                linestyle=(0, (3, 2)), alpha=0.9, zorder=4, gid=HYP_GID, clip_on=True)
-        for k, (xx, yy) in enumerate(zip(xs, shape)):
-            ax.text(xx, yy, "起" if k == 0 else str(k), transform=tr, fontsize=6.2,
-                    color="#868e96", ha="center", va="bottom" if (yy >= 0.5 or is_long) else "top",
-                    fontproperties=font, zorder=4, alpha=0.95, gid=f"five_wave_hypothetical_node:{k}")
-        top = max(shape)
-        bot = min(shape)
+        ax.plot([p[0] for p in pts], [p[1] for p in pts], color=_COLOR, linewidth=1.6,
+                linestyle="-", alpha=0.9, zorder=5, gid=MAIN_SOLID_GID)
+        for x, y, lab in pts:
+            ax.scatter([x], [y], s=20, color=_COLOR, zorder=6, edgecolors="white", linewidths=0.4,
+                       gid=f"five_wave_main_dot:{lab}")
+        (x0, y0, _), (x1, y1, _), (x2, y2, _) = pts
         if is_long:
-            ly, va = bot - 0.05, "top"
+            # 做多：头/右肩时间标签在点下方，右颈标签在点上方。
+            # 0 放头的左侧，W1 放右峰左侧，W2 放右肩左上，避开原有标签。
+            _label(ax, x0, y0, "0", -14, 2, "right", "center", font, f"{MAIN_LABEL_GID}:0")
+            _label(ax, x1, y1, "W1", -12, -6, "right", "top", font, f"{MAIN_LABEL_GID}:W1")
+            _label(ax, x2, y2, "W2", -12, 10, "right", "bottom", font, f"{MAIN_LABEL_GID}:W2")
         else:
-            ly, va = bot - 0.05, "top"
-        ax.text((xa + xb) / 2.0, ly, HYP_LABEL, transform=tr, fontsize=6.4, color="#868e96",
-                ha="center", va=va, fontproperties=font, zorder=4, alpha=0.95,
-                gid=HYP_LABEL_GID, clip_on=True)
+            # 做空镜像：头/右肩时间标签在点上方。0 放头左侧，W1 放右谷左侧，W2 放右肩左下。
+            _label(ax, x0, y0, "0", -14, -2, "right", "center", font, f"{MAIN_LABEL_GID}:0")
+            _label(ax, x1, y1, "W1", -12, 6, "right", "bottom", font, f"{MAIN_LABEL_GID}:W1")
+            _label(ax, x2, y2, "W2", -12, -10, "right", "top", font, f"{MAIN_LABEL_GID}:W2")
+
+        # W3 参考延伸：从 W2 向右、沿破颈延续方向（做多向上 / 做空向下）一条虚线箭头。
+        xa, xb = ax.get_xlim()
+        ya, yb = ax.get_ylim()
+        yspan = abs(yb - ya) or 1.0
+        room = xb - x2
+        dx = max(2.0, min(5.0, room * 0.35))
+        xe = min(x2 + dx, xb - 0.6)
+        dy = yspan * 0.13
+        ye = y2 + dy if is_long else y2 - dy
+        ye = min(max(ye, min(ya, yb) + yspan * 0.04), max(ya, yb) - yspan * 0.04)
+        arr = ax.annotate(
+            "", xy=(xe, ye), xytext=(x2, y2),
+            arrowprops=dict(arrowstyle="-|>", color=_REF_COLOR, lw=1.3,
+                            linestyle=(0, (4, 3)), shrinkA=3, shrinkB=0),
+            zorder=5,
+        )
+        arr.set_gid(MAIN_W3_GID)
+        # W3 与参考说明叠放在箭头末端外侧（做多向上、做空向下），不向右延伸压到后续 K 线与价签。
+        if is_long:
+            _label(ax, xe, ye, "W3", 0, 6, "center", "bottom", font, f"{MAIN_LABEL_GID}:W3",
+                   color=_REF_COLOR, size=8.5)
+            _label(ax, xe, ye, REF_LABEL, 0, 22, "center", "bottom", font, MAIN_REF_GID,
+                   color=_REF_COLOR, size=7.0)
+        else:
+            # 做空箭头向下，末端下方常是下跌 K 线：W3 放末端左侧，参考说明放末端右侧，避开下方 K 线。
+            _label(ax, xe, ye, "W3", -8, 0, "right", "center", font, f"{MAIN_LABEL_GID}:W3",
+                   color=_REF_COLOR, size=8.5)
+            _label(ax, xe, ye, REF_LABEL, 8, 2, "left", "center", font, MAIN_REF_GID,
+                   color=_REF_COLOR, size=7.0)
+        return True
+    except Exception:
+        return False
+
+
+def draw_reference(ax, *, side: str, last_x: float, font=None, real_points=None) -> None:
+    """旧入口兼容：不再画任何假想 1-2-3-4-5 虚线。主/小周期改由 draw_main_waves / draw_ltf_subwaves。"""
+    return None
+
+
+# ---------------------------------------------------------------- 小周期子浪
+
+def _rs_origin(meta: dict, ot_w, h_w, l_w, is_long: bool):
+    """返回 (x, y, in_window)。RS 在窗口内取窗口内极值棒；在窗口左侧则起于左缘 x=0。"""
+    import numpy as np
+    import chart_cst_time as CCT
+    spec = meta.get("chart_spec") if isinstance(meta.get("chart_spec"), dict) else None
+    rs_ms = CCT.resolve_shoulder_ms(meta, spec).get("R")
+    htf = str(meta.get("htf_tf") or meta.get("tf") or "15m")
+    step = CCT.htf_step_ms(htf)
+    rs_px = _float(meta.get("rs"))
+    if rs_ms is None:
+        return None
+    ix = CCT.ltf_extreme_index_for_ms(ot_w, rs_ms, step, h_w, l_w, side=("long" if is_long else "short"))
+    if ix is not None:
+        y = float(l_w[ix]) if is_long else float(h_w[ix])
+        return float(ix), y, True
+    ot = np.asarray(ot_w, dtype="int64")
+    if len(ot) and int(rs_ms) < int(ot[0]):
+        y = rs_px if rs_px is not None else (float(l_w[0]) if is_long else float(h_w[0]))
+        return 0.0, y, False
+    return None
+
+
+def _first_pullback(hi, lo, i1: int, n: int, is_long: bool):
+    """w1 之后的第一段已收盘回撤点。
+
+    优先取第一处已被随后已收盘 K 线回头确认的回撤极值；
+    若回撤仍在延续、尚未回头，则取 w1 之后当前已收盘回撤极值。
+    """
+    import numpy as np
+    src = lo if is_long else hi
+    run_i, run_v = None, None
+    for j in range(i1 + 1, n):
+        v = float(src[j])
+        if run_v is None or (v < run_v if is_long else v > run_v):
+            run_i, run_v = j, v
+        after = src[j + 1:]
+        if run_i == j and len(after) >= CONFIRM_RIGHT_BARS:
+            chk = after[:CONFIRM_RIGHT_BARS]
+            turned = bool(np.all(chk > v)) if is_long else bool(np.all(chk < v))
+            if turned:
+                return (j, v)
+    if run_i is None:
+        return None
+    return (run_i, run_v)
+
+
+def ltf_subwave_points(meta: dict, ot_w, h_w, l_w, is_long: bool):
+    """计算小周期子浪点。
+
+    返回 dict：origin=(x,y,in_window) 或 None；w1=(i,y) 仅在已收盘真实极值确认后；
+    w2=(i,y) 仅在 w1 之后出现已收盘回撤点；confirmed=bool。
+    确认口径与展示层一致：极值之后至少 CONFIRM_RIGHT_BARS 根已收盘 K 线回头且未再创新极值。
+    """
+    import numpy as np
+    out = {"origin": None, "w1": None, "w2": None, "confirmed": False}
+    try:
+        n = len(ot_w)
+        if n == 0:
+            return out
+        origin = _rs_origin(meta, ot_w, h_w, l_w, is_long)
+        out["origin"] = origin
+        tb = _int(meta.get("tb"))
+        ot = np.asarray(ot_w, dtype="int64")
+        if tb:
+            post = np.where(ot >= tb)[0]
+            if len(post) == 0:
+                return out
+            start = int(post[0])
+        else:
+            return out
+        if origin is not None and origin[2]:
+            start = max(start, int(origin[0]))
+        hi = np.asarray(h_w, dtype=float)
+        lo = np.asarray(l_w, dtype=float)
+        seg = np.arange(start, n)
+        if len(seg) <= CONFIRM_RIGHT_BARS:
+            return out
+        if is_long:
+            ext_val = float(np.nanmax(hi[seg]))
+            i1 = int(max(i for i in seg if hi[i] == ext_val))
+            after = hi[i1 + 1:]
+            ok = len(after) >= CONFIRM_RIGHT_BARS and bool(np.all(after < ext_val))
+        else:
+            ext_val = float(np.nanmin(lo[seg]))
+            i1 = int(max(i for i in seg if lo[i] == ext_val))
+            after = lo[i1 + 1:]
+            ok = len(after) >= CONFIRM_RIGHT_BARS and bool(np.all(after > ext_val))
+        if not ok:
+            return out
+        out["w1"] = (i1, ext_val)
+        out["confirmed"] = True
+        if i1 + 1 < n:
+            out["w2"] = _first_pullback(hi, lo, i1, n, is_long)
+        return out
+    except Exception:
+        return out
+
+
+def draw_ltf_subwaves(ax, meta: dict, ot_w, h_w, l_w, *, side: str, font=None) -> dict:
+    """小周期子浪标注。未确认真实极值：零线，仅角标。已确认：实线 0→w1(→w2)。"""
+    is_long = str(side or "short").lower() == "long"
+    res = ltf_subwave_points(meta, ot_w, h_w, l_w, is_long)
+    try:
+        if not res.get("confirmed") or res.get("w1") is None:
+            t = ax.text(
+                0.995, 0.015, LTF_PENDING_LABEL, transform=ax.transAxes,
+                ha="right", va="bottom", fontsize=7.4, color="#495057",
+                fontproperties=font, zorder=4, alpha=0.98, gid=LTF_PENDING_GID,
+            )
+            return res
+        xs, ys, labs = [], [], []
+        org = res.get("origin")
+        if org is not None:
+            xs.append(org[0]); ys.append(org[1]); labs.append("0")
+        i1, v1 = res["w1"]
+        xs.append(float(i1)); ys.append(float(v1)); labs.append("w1")
+        if res.get("w2") is not None:
+            i2, v2 = res["w2"]
+            xs.append(float(i2)); ys.append(float(v2)); labs.append("w2")
+        if len(xs) >= 2:
+            ax.plot(xs, ys, color=_COLOR, linewidth=1.5, linestyle="-", alpha=0.9,
+                    zorder=5, gid=LTF_SOLID_GID, clip_on=True)
+        for x, y, lab in zip(xs, ys, labs):
+            ax.scatter([x], [y], s=18, color=_COLOR, zorder=6, edgecolors="white",
+                       linewidths=0.4, gid=f"five_wave_ltf_dot:{lab}", clip_on=True)
+            if lab == "w1":
+                # 左上角常有肩/头时间角标，w1 标在极值点右侧，避免压住角标。
+                dy, va = (6, "bottom") if is_long else (-6, "top")
+                _label(ax, x, y, lab, 12, dy, "left", va, font, f"{LTF_LABEL_GID}:{lab}", size=8.5)
+                continue
+            if lab == "w2":
+                dy, va = (-8, "top") if is_long else (8, "bottom")
+            else:
+                dy, va = (8, "bottom") if is_long else (-8, "top")
+            _label(ax, x, y, lab, 0, dy, "center", va, font, f"{LTF_LABEL_GID}:{lab}", size=8.5)
+        t = ax.text(
+            0.995, 0.015, "子浪 " + "→".join(labs) + "·" + REF_LABEL, transform=ax.transAxes,
+            ha="right", va="bottom", fontsize=6.6, color=_REF_COLOR,
+            fontproperties=font, zorder=4, alpha=0.95, gid=MAIN_REF_GID + ":ltf",
+        )
     except Exception:
         pass
+    return res

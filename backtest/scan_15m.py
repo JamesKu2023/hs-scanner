@@ -2328,10 +2328,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
                 an.set_gid(f"hs_peak_label:{kind}")
 
     # t516：五浪路径标注（不做空门；门在 notify_structure_gate）
-    try:
-        _draw_five_wave_overlay(ax, df15, row, h, l, FONT)
-    except Exception as e:  # annotation only
-        print(f"  five-wave overlay skipped: {type(e).__name__} {e}", flush=True)
+    # 旧五浪计数路径与左侧浪图例由封版 v2 主周期大浪标注取代，不再绘制。
 
     # t505：起点/峰/谷/终点 K 线形态标注（只标注，非淘汰门）
     try:
@@ -2502,7 +2499,7 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
         print(f"  decision-bar/peak split skipped: {type(e).__name__} {e}", flush=True)
     try:
         import five_wave_reference_overlay as FWR
-        FWR.draw_reference(ax, side="short", last_x=right, font=FONT)
+        FWR.draw_main_waves(ax, h, l, row, side="short", font=FONT)
     except Exception as e:
         print(f"  five-wave reference skipped: {type(e).__name__} {e}", flush=True)
     fig.savefig(out_path)
