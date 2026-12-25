@@ -627,8 +627,7 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
         ax.annotate(lab, (x, y), xytext=(0, 10), textcoords="offset points",
                     ha="center", va="bottom", color=col, fontproperties=FONT, fontsize=8.0, zorder=8)
 
-    # 五浪路径（已有字段）
-    _draw_five_wave_ihs(ax, h, l, row)
+    # 旧五浪计数路径（起/1-5）由封版 v2 主周期大浪标注取代，不再绘制。
 
     # t505：起点/峰谷/终点 K 线形态（只标注）
     try:
@@ -783,7 +782,7 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
     out_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         import five_wave_reference_overlay as FWR
-        FWR.draw_reference(ax, side="long", last_x=right, font=FONT)
+        FWR.draw_main_waves(ax, h, l, row, side="long", font=FONT)
     except Exception as e:
         print(f"  five-wave reference skipped: {type(e).__name__} {e}", flush=True)
     fig.savefig(out_path, bbox_inches="tight", facecolor="white")
