@@ -111,6 +111,33 @@ except Exception:  # noqa: BLE001
         "stage_rs_reclaim_exit",
     })
 
+# Pre-break pool tickets keep their pool status "观望" after the neck is broken.
+# For break / entry / follow-up / exit nodes that leftover status must not turn
+# the node into an observation. Pure non-execution notices keep the old rule.
+POOL_WATCH_STATUS = "观望"
+NON_EXECUTION_NOTICE_KINDS = frozenset({
+    "missed_fib10_notice",
+    "stage_ltf_preentry_cancel",
+})
+BREAK_FOLLOWUP_KINDS = frozenset(
+    k for k in ACTIONABLE_KINDS
+    if k not in NON_EXECUTION_NOTICE_KINDS and not k.endswith("_cancel")
+)
+
+
+def _is_non_execution_notice(payload: dict, sig: dict, kind: str) -> bool:
+    if kind in NON_EXECUTION_NOTICE_KINDS or kind.endswith("_cancel"):
+        return True
+    for src in (sig, payload):
+        if src.get("already_realized_skip") is True:
+            return True
+        if str(src.get("downgrade_reason") or "") == "already_realized_skip":
+            return True
+        if str(src.get("stage") or "") == "已兑现放弃":
+            return True
+    return False
+
+
 _CHART_KEYS = (
     "chart", "chart_path", "chart_png", "ltf_chart", "ltf_chart_path",
     "counter_chart", "png",
@@ -262,8 +289,16 @@ def is_observation(payload: dict | None) -> bool:
     for sig in _rows(payload):
         kind = _kind_of(payload, sig)
         status = _status_of(payload, sig)
-        if kind in OBSERVATION_KINDS or status in OBSERVATION_STATUSES:
+        if kind in OBSERVATION_KINDS:
             return True
+        if status in OBSERVATION_STATUSES:
+            leftover_pool_watch = (
+                status == POOL_WATCH_STATUS
+                and kind in BREAK_FOLLOWUP_KINDS
+                and not _is_non_execution_notice(payload, sig, kind)
+            )
+            if not leftover_pool_watch:
+                return True
         if sig.get("observe_only") is True or sig.get("watch_only") is True:
             return True
         if sig.get("non_actionable") is True:
