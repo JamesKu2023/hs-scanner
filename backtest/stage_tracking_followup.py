@@ -751,6 +751,66 @@ def find_three_close_below(x: dict, bars: list) -> dict | None:
     return None
 
 
+
+PENDING_EXTREME_TEXT = "待形成有效极值"
+# 沿用既有已确认 swing 的右侧根数（hs_shoulder_v3_core.SW_RIGHT=2），仅用于展示是否可标回撤价。
+EXTREME_CONFIRM_RIGHT_BARS = 2
+
+
+def wave1_extreme_confirmed(x: dict, bars: list, end_ms: int | None = None, *, ltf_bars: list | None = None) -> bool:
+    """Short-canon display check: the post-break wave-1 low is confirmed only when
+    it lies on/after the break bar and at least EXTREME_CONFIRM_RIGHT_BARS later closed
+    bars have bounced above it. Long tickets run in mirrored short coordinates, so the
+    same test is the mirrored "real pullback confirms the swing high".
+    Display only; never gates a notice.
+    """
+    try:
+        src = ltf_bars if ltf_bars else bars
+        if not src:
+            return False
+        step_ms = int(x.get("step") or 0)
+        if ltf_bars:
+            pair = EXTREME_LTF_MAP.get(str(x.get("tf") or "").lower())
+            if pair:
+                step_ms = int(pair[1])
+        start_ms = int(x.get("rs_t") or x.get("tb") or 0)
+        tb = x.get("tb")
+
+        def _collect(seq, step):
+            out = []
+            for b in seq or []:
+                t, _o, _h, l, _cl = _ohlc(b)
+                if t < start_ms:
+                    continue
+                if end_ms is not None and (t + step) > int(end_ms):
+                    continue
+                out.append((int(t), float(l)))
+            return out
+
+        seq = _collect(src, step_ms)
+        if not seq and ltf_bars and bars:
+            step_ms = int(x.get("step") or 0)
+            seq = _collect(bars, step_ms)
+        if len(seq) <= EXTREME_CONFIRM_RIGHT_BARS:
+            return False
+        low_i = min(range(len(seq)), key=lambda i: (seq[i][1], -i))
+        # 同一最低价多次出现时取最后一次
+        m = seq[low_i][1]
+        low_i = max(i for i in range(len(seq)) if seq[i][1] == m)
+        if tb is not None and seq[low_i][0] < int(tb):
+            return False
+        after = seq[low_i + 1:]
+        if len(after) < EXTREME_CONFIRM_RIGHT_BARS:
+            return False
+        return all(l > m for _t, l in after[:EXTREME_CONFIRM_RIGHT_BARS]) and all(l > m for _t, l in after)
+    except Exception:
+        return False
+
+
+def wave1_display_confirmed(w1) -> bool:
+    return isinstance(w1, dict) and w1.get("extreme_confirmed") is True
+
+
 def compute_wave1_fib618(
     x: dict,
     bars: list,
@@ -808,6 +868,8 @@ def compute_wave1_fib618(
         "wave1_extreme": w1_low,
         "entry_618": entry_618,
         "entry_50": entry_50,
+        # 展示口径：破颈后波段极值是否已被随后已收盘 K 线回头确认。不参与任何硬门。
+        "extreme_confirmed": wave1_extreme_confirmed(x, bars, end_ms=end_ms, ltf_bars=ltf_bars),
     }
 
 
@@ -1881,6 +1943,9 @@ def order_and_dedup_stage_candidates(
     return combined
 
 
+
+EQUITY_PCT_REFERENCE = "仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%"
+
 def build_stage_candidate(
     *, kind: str, x: dict, stage: str, entry_hint: str, situation: str,
     body: str, confirm_close_ms: int, extra_key: str = "",
@@ -1899,6 +1964,8 @@ def build_stage_candidate(
     summary = _summary_for_stage(kind, stage, situation, x=x)
     text = prepend_status(text_body, stage=stage, entry_hint=entry_hint, situation=situation, summary=summary)
     text = append_countertrend_warning(text, x)
+    if EQUITY_PCT_REFERENCE not in text:
+        text = text.rstrip() + "\n" + EQUITY_PCT_REFERENCE
     sig = dict(
         kind=kind, status=stage, signal_id=f"{kind}|{x['signal_id']}|{extra_key}",
         source_event_id=x["event_id"],
@@ -3623,11 +3690,13 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             if w1:
                 ticket_state["wave1_fib618"] = dict(w1)
             tf_lbl = t87_confirm_label(x, three) if three.get("t87_basis") else (f"小周期({three.get('tf_used')})" if three.get("is_ltf") else f"{x['tf']}")
-            w1_txt = (
-                f"回踩参考价（1浪回调0.618）：{_fp(w1['entry_618'])}"
-                f"（1浪 {_fp(w1['rs_extreme'])}→{_fp(w1['wave1_extreme'])}），"
-                if w1 else ""
-            )
+            if w1 and wave1_display_confirmed(w1):
+                w1_txt = (
+                    f"回踩参考价（1浪回调0.618）：{_fp(w1['entry_618'])}"
+                    f"（1浪 {_fp(w1['rs_extreme'])}→{_fp(w1['wave1_extreme'])}），"
+                )
+            else:
+                w1_txt = f"回踩参考价（1浪回调0.618）：{PENDING_EXTREME_TEXT}，"
             tp_txt = (
                 f"止盈 TP1 {_fp(x.get('tp1'))}"
                 + (f" / TP2 {_fp(x.get('tp2'))}" if x.get("tp2") is not None else "")
@@ -3680,11 +3749,13 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             if w1:
                 ticket_state["wave1_fib618"] = dict(w1)
             tf_lbl = t87_confirm_label(x, three) if three.get("t87_basis") else (f"小周期({three.get('tf_used')})" if three.get("is_ltf") else f"{x['tf']}")
-            w1_txt = (
-                f"回踩参考价（1浪回调0.618）：{_fp(w1['entry_618'])}"
-                f"（1浪 {_fp(w1['rs_extreme'])}→{_fp(w1['wave1_extreme'])}），"
-                if w1 else ""
-            )
+            if w1 and wave1_display_confirmed(w1):
+                w1_txt = (
+                    f"回踩参考价（1浪回调0.618）：{_fp(w1['entry_618'])}"
+                    f"（1浪 {_fp(w1['rs_extreme'])}→{_fp(w1['wave1_extreme'])}），"
+                )
+            else:
+                w1_txt = f"回踩参考价（1浪回调0.618）：{PENDING_EXTREME_TEXT}，"
             tp_txt = (
                 f"止盈 TP1 {_fp(x.get('tp1'))}"
                 + (f" / TP2 {_fp(x.get('tp2'))}" if x.get("tp2") is not None else "")
@@ -3704,6 +3775,11 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
             )
             _left_stage = "第一次入场条件成立但已离开颈线，不追"
             _left_sit = f"{tf_lbl}在颈下站稳，但已离开颈线，不追"
+            if not wave1_display_confirmed(w1):
+                body = body.replace(
+                    "已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤。",
+                    f"已离开，不追市价 → 0.50/0.618 回踩价{PENDING_EXTREME_TEXT}，先触 fib 1.0 或超时即撤。",
+                )
             _realized = three.get("neck_action") == "space_exhausted"
             if _realized:
                 body = body.replace(
@@ -3781,7 +3857,7 @@ def _evaluate_ticket_short(x: dict, bars: list, cut_ms: int, ticket_state: dict)
                     _wind = _NPA.wind_label(x.get("row") if isinstance(x.get("row"), dict) else x, "short")
                     _line = (
                         f"{_wind}｜首次回踩入场时机｜官方入场 {_fp(x.get('entry'))}｜"
-                        f"第一档仓位 {_NPA.first_tier_u(x.get('tf'))}U"
+                        f"仓位参考（双所账户总净值）逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%"
                     )
                     _stamp_action_on_summary(cand_rt, _line)
                 except Exception:
@@ -5563,8 +5639,10 @@ def format_four_prices_block(
     )
     _e50 = (_w1_meta.get("entry_50") if _w1_meta else None) or x.get("wave1_fib50_entry") or row.get("wave1_fib50_entry")
     _e618 = (_w1_meta.get("entry_618") if _w1_meta else None) or x.get("wave1_fib618_entry") or row.get("wave1_fib618_entry")
-    if _e50 is not None and _e618 is not None:
+    if _e50 is not None and _e618 is not None and wave1_display_confirmed(_w1_meta):
         line += f"｜分批限价参考 0.50={_fp(_e50)} / 0.618={_fp(_e618)}"
+    elif _e50 is not None or _e618 is not None or _w1_meta is not None:
+        line += f"｜分批限价参考 0.50/0.618：{PENDING_EXTREME_TEXT}"
     add_note = _STAGE_ADD_NOTE.get(kind)
     if add_note:
         line += f"｜仓位档位：{add_note}"

@@ -126,7 +126,7 @@ def action_first_line(
     if action == "neck_ok":
         return (
             f"{wind}｜贴颈可入｜官方入场 {en_s}｜挂单价 {lim_s}｜"
-            f"第一档仓位 {tier}U｜现价/收盘 {px_s}"
+            f"仓位参考（双所账户总净值）逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%｜现价/收盘 {px_s}"
         )
     if action == "space_exhausted":
         return (

@@ -1022,8 +1022,7 @@ def attach_htf_strict_gate(
                     row["suggested_risk_u"] = _HSS.daily_yellow_risk_u(row)
                     row["yellow_risk_cap_u"] = _HSS.DAILY_YELLOW_CAP_U
                     row["suggested_risk_u_text"] = (
-                        f"建议风险 {float(row['suggested_risk_u']):.0f}U"
-                        f"（减半档，封顶 ≤{_HSS.DAILY_YELLOW_CAP_U:.0f}U）"
+                        "建议风险：逆风黄牌 4%（双所账户总净值，减半档）"
                     )
                 except Exception:
                     pass

@@ -120,7 +120,7 @@ def test_neck_proximity_and_space_and_mirror_lines():
         action="neck_ok", side="short", entry=100, stop=104, price=99.9, tf="15m", wind="顺风",
     )
     assert near_line.startswith("顺风｜贴颈可入")
-    assert "第一档仓位 10U" in near_line
+    assert "仓位参考（双所账户总净值）逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%" in near_line
 
 
 def test_left_retest_returns_once_when_ltf_confirms():

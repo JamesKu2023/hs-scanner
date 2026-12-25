@@ -1917,7 +1917,7 @@ def _draw_five_wave_overlay(ax, df, row, high, low, font):
         return
 
     ax.plot([p[0] for p in raw], [p[1] for p in raw],
-            color="#6c757d", linewidth=1.0, linestyle="--", alpha=0.85, zorder=5, gid="hs_five_wave_path")
+            color="#495057", linewidth=1.3, linestyle="-", alpha=0.9, zorder=5, gid="hs_five_wave_path")
     for i, y, short, _long, _is_low in raw:
         sc = ax.scatter([i], [y], s=22, color="#495057", zorder=6, edgecolors="white", linewidths=0.4)
         sc.set_gid(f"hs_five_wave_dot:{short}")
@@ -2500,6 +2500,11 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
         )
     except Exception as e:
         print(f"  decision-bar/peak split skipped: {type(e).__name__} {e}", flush=True)
+    try:
+        import five_wave_reference_overlay as FWR
+        FWR.draw_reference(ax, side="short", last_x=right, font=FONT)
+    except Exception as e:
+        print(f"  five-wave reference skipped: {type(e).__name__} {e}", flush=True)
     fig.savefig(out_path)
     plt.close(fig)
 

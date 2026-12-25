@@ -546,7 +546,7 @@ def apply_4h_daily_not_support_yellow(row, *, side: str = "short") -> dict:
             row["htf_strict_yellow_text"] = (prev_y + "；" + text) if prev_y else text
         row["suggested_risk_u"] = risk_u
         row["yellow_risk_cap_u"] = DAILY_YELLOW_CAP_U
-        row["suggested_risk_u_text"] = f"建议风险 {risk_u:.0f}U（减半档，封顶 ≤{DAILY_YELLOW_CAP_U:.0f}U）"
+        row["suggested_risk_u_text"] = "建议风险：逆风黄牌 4%（双所账户总净值，减半档）"
         prev_line = str(row.get("btc_line") or "")
         if text not in prev_line:
             row["btc_line"] = (prev_line + "；" + text) if prev_line else text

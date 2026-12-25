@@ -125,7 +125,7 @@ def test_cluster_labels_two_same_side_alts_short_and_long(tmp_path, monkeypatch)
         assert "本批 2 个同向山寨" in row["text"]
         assert "SOL" in row["text"] and "AVAX" in row["text"]
         assert "逆大盘" in row["text"]
-        assert "逆风期同批相关簇全组最多只选 1 笔，封顶 5U（减半档）" in row["text"]
+        assert "逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）" in row["text"]
     longs = [
         {"symbol": "SOLUSDT", "exchange": "binance", "side": "long", "pattern": "ihs",
          "signal_id": "ihs-long|binance|SOLUSDT|15m", "tf": "4h",
@@ -138,7 +138,7 @@ def test_cluster_labels_two_same_side_alts_short_and_long(tmp_path, monkeypatch)
     for row in out_l:
         assert "同批相关簇" in row["text"]
         assert "顺大盘" in row["text"]
-        assert "封顶 5U" in row["text"]
+        assert "封顶逆风黄牌 4%" in row["text"]
     ledger = json.loads(path.read_text(encoding="utf-8"))
     kinds = [e.get("kind") for e in ledger.get("events") or []]
     assert kinds.count("cluster_related") >= 4

@@ -19,7 +19,7 @@ REGIME_BULL = "单边多"
 REGIMES = (REGIME_BEAR, REGIME_TRANSITION, REGIME_BULL)
 
 YELLOW_RISK_CAP_U = 5.0  # 未验证候选参数：过渡态黄牌风险上限
-YELLOW_CAP_TEXT = "≤5U"
+YELLOW_CAP_TEXT = "逆风黄牌 4%（双所账户总净值）"
 PARAM_MARK = "未验证候选参数"
 AUDIT_KEY = "plan_b_regime_audit"
 TRANSITION_YELLOW_MARK = "变盘过渡黄牌"
