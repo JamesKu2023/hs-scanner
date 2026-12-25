@@ -4727,6 +4727,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_three_close_left|39854e906823b210ee29e0f9": {
+   "at": "2026-12-26T00:01:54+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_three_close_left_39854e906823b210ee29e0f9.json",
+   "kind": "stage_three_close_left",
+   "push": true,
+   "source_event_id": "evt-1e3ad2a6c30b0e31229d90c28adb3dff38591789740aafffe1b284e71e3ce077",
+   "notification_id": "notification-fe0bc2b569ce6d6f19d8d8bbe174b277",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-26T00:02:49+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -8107,23 +8120,23 @@
     "tf": "1h",
     "ltf_tf": "15m",
     "side": "short",
-    "dynamic_neck": 0.16138571428571427,
+    "dynamic_neck": 0.16155714285714284,
     "official_stop": 0.16625714285714285,
     "rr_ceiling": 0.15765714285714283,
     "micro_concession": {
      "ok": true,
      "side": "short",
-     "neck": 0.16138571428571427,
+     "neck": 0.16155714285714284,
      "stop_distance": 0.006057142857142844,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.16126457142857142,
-     "zone_far": 0.16108285714285714,
-     "limit_ref": 0.16117371428571428,
+     "zone_near": 0.161436,
+     "zone_far": 0.1612542857142857,
+     "limit_ref": 0.16134514285714285,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.16108285714285714,
-     "zone_hi": 0.16126457142857142
+     "zone_lo": 0.1612542857142857,
+     "zone_hi": 0.161436
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -8144,22 +8157,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.16117371428571428,
+     "entry_ref": 0.16134514285714285,
      "official_stop": 0.16625714285714285,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 983.5881294964028,
+     "qty_ref": 1017.9153094462541,
      "leverage": {
       "ok": true,
       "leverage": 22,
       "buffer_mult": 1.25,
-      "liq_price": 0.16761333677922077,
-      "liq_multiple": 1.2668,
+      "liq_price": 0.1677916147012987,
+      "liq_multiple": 1.3124,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.005083428571428572
+      "stop_distance": 0.004912
      },
-     "rr_at_entry": 2.38354316546763,
+     "rr_at_entry": 2.5016286644951187,
      "side": "short",
      "tf": "1h"
     },
@@ -8175,7 +8188,7 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.15765714285714283,
-     "deviation_frac": 0.6415094339622629,
+     "deviation_frac": 0.6698113207547159,
      "price": 0.1575,
      "side": "short"
     },
@@ -8190,20 +8203,35 @@
    "ltf_preentry_window_emitted": true,
    "t57b_stages": {
     "15": {
-     "price": 0.1602,
-     "confirm_close_ms": 1798205400000,
+     "price": 0.1575,
+     "confirm_close_ms": 1798214400000,
      "stop": 0.16625714285714285,
-     "locked": "16",
-     "size": "4738.8"
+     "locked": "12",
+     "size": "3322.4"
     },
     "1": {
-     "price": 0.1602,
-     "confirm_close_ms": 1798205400000,
+     "price": 0.1575,
+     "confirm_close_ms": 1798214400000,
      "stop": 0.16625714285714285,
-     "locked": "16",
-     "size": "4738.8"
+     "locked": "12",
+     "size": "3322.4"
     }
-   }
+   },
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1798214400000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 0.1653,
+    "wave1_extreme": 0.1564,
+    "entry_618": 0.1619002,
+    "entry_50": 0.16085,
+    "extreme_confirmed": false
+   },
+   "left_recorded": true,
+   "post_neck_extreme": 0.1564,
+   "post_neck_extreme_bar": "12-25 23:00",
+   "retest_final": "窗口内未回攻颈线",
+   "hv_warn_bars": []
   },
   "evt-282f38022bedae14a1c4d40ce63aa84803200288a7dcb00c14f05f377dd1d6b5": {
    "ltf_preentry_snapshot": {
@@ -12692,6 +12720,12 @@
    "key": "stage|stage_three_close_left|931bb04d735404486d055288",
    "kind": "stage_three_close_left",
    "push": true
+  },
+  "binance|ONDOUSDT|1h|short|1798124400000|1798203600000|1798174800000|stage_three_close_left|1798210800000": {
+   "at": "2026-12-26T00:01:54+08:00",
+   "key": "stage|stage_three_close_left|39854e906823b210ee29e0f9",
+   "kind": "stage_three_close_left",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -12820,6 +12854,14 @@
     "tf": "1h",
     "ts_ms": 1798214400000,
     "kind": "stage_three_close_left"
+   },
+   {
+    "symbol": "ONDOUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "1h",
+    "ts_ms": 1798214400000,
+    "kind": "stage_three_close_left"
    }
   ]
  },
@@ -12941,6 +12983,14 @@
   {
    "symbol": "ONDO-USDT-SWAP",
    "exchange": "okx",
+   "side": "short",
+   "tf": "1h",
+   "ts_ms": 1798214400000,
+   "kind": "stage_three_close_left"
+  },
+  {
+   "symbol": "ONDOUSDT",
+   "exchange": "binance",
    "side": "short",
    "tf": "1h",
    "ts_ms": 1798214400000,
@@ -62242,7 +62292,9 @@
    "updated_ms": 1798166750181,
    "early_bird_sent": true,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": true,
+   "cancel_reason": "htf_close_reclaim",
+   "cancel_sent": true
   },
   "binance|1000SHIBUSDT|1h|long|2026-12-23 23:00|2026-12-25 04:00": {
    "exchange": "binance",
@@ -83614,7 +83666,9 @@
    "updated_ms": 1798166820015,
    "early_bird_sent": true,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": true,
+   "cancel_reason": "htf_close_reclaim",
+   "cancel_sent": true
   },
   "okx|BAT-USDT-SWAP|4h|long|2026-12-16 12:00|2026-12-22 20:00": {
    "exchange": "okx",
@@ -96091,7 +96145,9 @@
    "updated_ms": 1798177628441,
    "early_bird_sent": true,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": true,
+   "cancel_reason": "htf_close_reclaim",
+   "cancel_sent": true
   },
   "okx|PENGU-USDT-SWAP|1h|short|2026-12-24 23:00|2026-12-25 10:00": {
    "symbol": "PENGU-USDT-SWAP",
