@@ -97,7 +97,95 @@ def _is_exit_notice(kind: str, text: str) -> bool:
     return bool(_EXIT_TEXT_RE.search(text or "") and _EXIT_SUGGEST_RE.search(text or ""))
 
 
+# T-132：形态淘汰全渠道单源判定。pattern_cull / notify_blocked_by_cull /
+# pattern_cull_status 含「淘汰」此前未被出口 guard 识别（预备池票据 status 仍为「观望」）。
+_ZERO_SCORE_TEXT_RE = re.compile(
+    r"形态\s*0(?:\.0+)?\s*/\s*100\s*[·・]\s*量能\s*0(?:\.0+)?\s*/\s*100"
+    r"\s*[·・]\s*RSI\s*0(?:\.0+)?\s*/\s*50\s*[·・]\s*MACD\s*0(?:\.0+)?\s*/\s*50"
+)
+_FOUR_SCORE_KEYS = ("score100_pattern", "score100_volume", "score100_rsi", "score100_macd")
+
+
+def _flag_true(v) -> bool:
+    if isinstance(v, str):
+        return v.strip().lower() in ("1", "true", "yes", "y")
+    return v is True
+
+
+def four_scores_all_zero(sig: dict) -> bool:
+    """True only when all four score100 fields are present and exactly 0.
+
+    Rows without the four score fields (system / heartbeat / health alerts) never match.
+    """
+    if not isinstance(sig, dict):
+        return False
+    if any(k not in sig or sig.get(k) is None for k in _FOUR_SCORE_KEYS):
+        return False
+    try:
+        return all(float(sig.get(k)) == 0.0 for k in _FOUR_SCORE_KEYS)
+    except (TypeError, ValueError):
+        return False
+
+
+def cull_block_reason(sig: dict, text: str = "", *, check_scores: bool = True) -> str:
+    """Single-source cull check shared by pool, chart, router and Telegram exit."""
+    if not isinstance(sig, dict):
+        sig = {}
+    if _flag_true(sig.get("pattern_cull")):
+        return "pattern_cull"
+    if _flag_true(sig.get("notify_blocked_by_cull")):
+        return "notify_blocked_by_cull"
+    if sig.get("culled") is True or sig.get("cull") is True:
+        return "culled"
+    for k in ("status", "pattern_status", "sym_status", "pattern_cull_status", "decision", "verdict"):
+        v = sig.get(k)
+        if isinstance(v, str) and "淘汰" in v:
+            return f"{k}_culled"
+    if "形态淘汰" in (text or "")[:400]:
+        return "text_culled"
+    if check_scores:
+        if four_scores_all_zero(sig):
+            return "four_scores_all_zero"
+        if sig.get("score100_passed") is False and any(k in sig for k in _FOUR_SCORE_KEYS):
+            return "score100_not_passed"
+        if text and _ZERO_SCORE_TEXT_RE.search(text):
+            return "four_scores_all_zero_text"
+    return ""
+
+
+def payload_cull_reason(payload: dict, *, check_scores: bool = True) -> str:
+    """Cull reason for a whole outgoing payload (payload-level fields or any signal)."""
+    if not isinstance(payload, dict):
+        return ""
+    ptext = "\n".join(_texts_of(payload))
+    why = cull_block_reason(payload, ptext, check_scores=check_scores)
+    if why:
+        return why
+    sigs = payload.get("signals")
+    if isinstance(sigs, list):
+        for s in sigs:
+            if not isinstance(s, dict):
+                continue
+            stext = "\n".join(_texts_of(s) + ([payload.get("text")] if isinstance(payload.get("text"), str) else []))
+            why = cull_block_reason(s, stext, check_scores=check_scores)
+            if why:
+                return why
+    return ""
+
+
+def telegram_text_cull_reason(text: str) -> str:
+    """Text-only fail-closed check for the final Telegram exit (no payload available)."""
+    t = str(text or "")
+    if "形态淘汰" in t:
+        return "text_culled"
+    if _ZERO_SCORE_TEXT_RE.search(t):
+        return "four_scores_all_zero_text"
+    return ""
+
+
 def _is_culled(sig: dict, text: str) -> bool:
+    if cull_block_reason(sig, text):
+        return True
     if sig.get("culled") is True or sig.get("cull") is True:
         return True
     for k in ("status", "pattern_status", "sym_status", "decision", "verdict"):

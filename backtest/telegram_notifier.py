@@ -236,6 +236,18 @@ def send_telegram_notification(
             result["skipped"] = True
             result["error"] = "telegram_disabled_or_unconfigured"
             return result
+        # T-132：最终 Telegram 出口 Fail-Closed。只看文案中的「形态淘汰」或四项评分全 0；
+        # 无形态评分的系统健康自检 / 心跳 / 告警文案不受影响。
+        try:
+            import notify_guard as _NG
+            _cull_why = _NG.telegram_text_cull_reason(str(text or ""))
+        except Exception:  # noqa: BLE001
+            _cull_why = ""
+        if _cull_why:
+            result["skipped"] = True
+            result["error"] = f"tg_cull_guard:{_cull_why}"
+            _log(log, f"[tg-cull-guard] telegram exit blocked reason={_cull_why}", env)
+            return result
         token, chat_id = _credentials(env)
         poster = http_post or _default_http_post
         body = str(text or "").strip() or "头肩通知"

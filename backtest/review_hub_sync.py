@@ -403,6 +403,19 @@ def load_followup_state(path: Path) -> dict:
     return data
 
 
+
+def _ticket_pattern_culled(delivered: dict, ticket_state: dict) -> bool:
+    """T-132：形态淘汰票据不同步思想库（含活跃墙）。"""
+    try:
+        import notify_guard as NG
+    except Exception:
+        return False
+    for src in (delivered, ticket_state, (delivered or {}).get("row") if isinstance(delivered, dict) else None):
+        if isinstance(src, dict) and NG.cull_block_reason(src, check_scores=True):
+            # weak_pattern tags are not culls; cull_block_reason only matches cull flags/status/zero scores.
+            return True
+    return False
+
 def iter_official_terminal_tickets(state: dict) -> list[dict]:
     tickets = state.get("tickets") if isinstance(state.get("tickets"), dict) else {}
     delivered = state.get("delivered_tickets") if isinstance(state.get("delivered_tickets"), dict) else {}
@@ -415,6 +428,8 @@ def iter_official_terminal_tickets(state: dict) -> list[dict]:
         if not is_terminal_ticket(ticket_state):
             continue
         if ticket_is_hard_unqualified(meta, ticket_state):
+            continue
+        if _ticket_pattern_culled(meta, ticket_state):
             continue
         event_id = str(meta.get("event_id") or tid)
         if event_id in seen:
@@ -432,6 +447,8 @@ def iter_official_terminal_tickets(state: dict) -> list[dict]:
         if not (ticket_state.get("symbol") and ticket_state.get("tf") and ticket_state.get("side")):
             continue
         if ticket_is_hard_unqualified(ticket_state, ticket_state):
+            continue
+        if _ticket_pattern_culled(ticket_state, ticket_state):
             continue
         event_id = str(ticket_state.get("event_id") or tid)
         if event_id in seen:
@@ -1309,6 +1326,8 @@ def iter_active_qualified_tickets(state: dict, now: dt.datetime | None = None) -
         if is_terminal_ticket(item["state"]):
             continue
         if ticket_is_hard_unqualified(item["delivered"], item["state"]):
+            continue
+        if _ticket_pattern_culled(item["delivered"], item["state"]):
             continue
         if ticket_is_inactive_zombie(item["delivered"], item["state"], now=now):
             continue

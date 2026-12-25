@@ -234,20 +234,42 @@ def test_main_and_ltf_charts_have_zero_missing_cjk_glyphs():
 # ---------------------------------------------------------------------------
 # Defect 2: first_break_prep scores + chart + sendPhoto
 # ---------------------------------------------------------------------------
+def _fixture_frame(name: str, end: int | None = None):
+    df = pd.read_csv(HERE / "tests" / "fixtures" / name)
+    if end:
+        df = df.iloc[:end]
+    df = df.reset_index(drop=True)
+    df["dt"] = pd.to_datetime(df["open_time"].astype("int64"), unit="ms", utc=True)
+    return add_indicators(df)
+
+
+def _non_culled_prep_case(kind: str):
+    """T-132：原合成 GRAM 夹具会被既有淘汰门判为形态淘汰（左肩回调越过左肩起点），
+    淘汰票据按 T-132 不再绘图。这里改用仓库内真实、未淘汰的形态，保留「正常预备预警有图有分」的回归意图。
+    """
+    if kind == "ihs4h":
+        import scan_ihs_long as SIL
+        df = _fixture_frame("ake_usdt_swap_1h_20261219.csv")
+        sh = pd.to_datetime(df["open_time"].astype("int64"), unit="ms", utc=True).dt.tz_convert("Asia/Shanghai")
+        df = df[sh <= pd.Timestamp("2026-12-19 13:00", tz="Asia/Shanghai")].reset_index(drop=True)
+        rows = [r for r in SIL.detect(df) if r.get("status") == "可入场"]
+        assert rows
+        row = dict(rows[-1])
+        row.update(exchange="okx", symbol="AKE-USDT-SWAP", timeframe="4h", tf="4h", side="long", pattern="ihs")
+        return df, row, "4小时"
+    import scan_htf as HTF
+    df = _fixture_frame("uni_4h_20261112.csv", 209)
+    rows = [r for r in HTF.live_rows("X", "4h", df, None, nested=False) if r.get("L") == 176]
+    assert rows
+    tf = "1h" if kind == "hs1h" else "15m"
+    row = dict(rows[0])
+    row.update(exchange="okx", symbol="UNIUSDT", timeframe=tf, tf=tf, side="short", pattern="hs")
+    return df, row, ("1小时" if tf == "1h" else "15m")
+
+
 @pytest.mark.parametrize("kind", ["ihs4h", "hs15m", "hs1h"])
 def test_first_break_prep_scores_chart_and_sendphoto(kind, tmp_path, monkeypatch):
-    if kind == "ihs4h":
-        df = _ihs_frame(freq="4h")
-        row = _ihs_row(df)
-        tf_label = "4小时"
-    elif kind == "hs1h":
-        df = _hs_frame(freq="1h")
-        row = _hs_row(df, timeframe="1h", tf="1h")
-        tf_label = "1小时"
-    else:
-        df = _hs_frame(freq="15min")
-        row = _hs_row(df)
-        tf_label = "15m"
+    df, row, tf_label = _non_culled_prep_case(kind)
 
     monkeypatch.setattr(FBP, "fetch_prep_klines", lambda _row, tf=None: df)
     with warnings.catch_warnings(record=True) as caught:
