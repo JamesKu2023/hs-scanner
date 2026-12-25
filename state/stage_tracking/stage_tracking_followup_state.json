@@ -4547,6 +4547,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|missed_fib10_notice|914607088aa62f2666c05a49": {
+   "at": "2026-12-25T16:46:29+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_missed_fib10_notice_914607088aa62f2666c05a49.json",
+   "kind": "missed_fib10_notice",
+   "push": true,
+   "source_event_id": "evt-0d3f59d77424c15f8ceaf37bbbb0a97e040c22286797710f6bd14da6d4c0bc59",
+   "notification_id": "notification-26a62e2a31947bb0c253712e82f73467",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-25T16:47:09+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -7672,23 +7685,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 0.36576296296296296,
+    "dynamic_neck": 0.3655925925925926,
     "official_stop": 0.3553,
     "rr_ceiling": 0.37055,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 0.36576296296296296,
+     "neck": 0.3655925925925926,
      "stop_distance": 0.012507407407407412,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.3660131111111111,
-     "zone_far": 0.3663883333333333,
-     "limit_ref": 0.3662007222222222,
+     "zone_near": 0.36584274074074075,
+     "zone_far": 0.36621796296296294,
+     "limit_ref": 0.36603035185185184,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.3660131111111111,
-     "zone_hi": 0.3663883333333333
+     "zone_lo": 0.36584274074074075,
+     "zone_hi": 0.36621796296296294
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -7709,22 +7722,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.3662007222222222,
+     "entry_ref": 0.36603035185185184,
      "official_stop": 0.3553,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 917.3704086885177,
+     "qty_ref": 931.9358897140177,
      "leverage": {
       "ok": true,
       "leverage": 23,
       "buffer_mult": 1.25,
-      "liq_price": 0.3522930556630435,
-      "liq_multiple": 1.2758,
+      "liq_price": 0.3521291556630435,
+      "liq_multiple": 1.2955,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.010900722222222214
+      "stop_distance": 0.010730351851851838
      },
-     "rr_at_entry": 1.7979797464999765,
+     "rr_at_entry": 1.8424044636277512,
      "side": "long",
      "tf": "15m"
     },
@@ -7740,7 +7753,7 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.37055,
-     "deviation_frac": 0.2668048563814027,
+     "deviation_frac": 0.28042641397690216,
      "price": 0.3691,
      "side": "long"
     },
@@ -7754,7 +7767,19 @@
    "ltf_preentry_trigger_ms": 1798176600000,
    "ltf_preentry_cancelled": true,
    "ltf_preentry_cancel_reason": "ltf_body_reclaim",
-   "t57b_stages": {}
+   "t57b_stages": {},
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1798188300000,
+   "valid_break_basis": "htf_3_close",
+   "reached_fib10": true,
+   "too_late_recorded": true,
+   "closed": true,
+   "closed_reason": "missed_reached_fib10",
+   "terminal_reason": "missed_reached_fib10",
+   "no_more_entry": true,
+   "closed_at_ms": 1798188300000,
+   "missed_fib10_notice_emitted": true,
+   "terminal_at": "2026-12-25T16:47:07+08:00"
   },
   "evt-a0a703b2bc60eecb06348bc616b490e6c40e41d602ab201a5f75d2d194a4624c": {
    "ltf_preentry_snapshot": {
@@ -11974,6 +11999,12 @@
    "at": "2026-12-25T16:05:27+08:00",
    "key": "stage|stage_ltf_preentry_window|2e2e27e1c81d7600b4134101",
    "kind": "stage_ltf_preentry_window",
+   "push": true
+  },
+  "ihs-long|binance|FRAXUSDT|15m|long|1798163100000|1798175700000|1798173000000|missed_fib10_notice|1798175700000": {
+   "at": "2026-12-25T16:46:29+08:00",
+   "key": "stage|missed_fib10_notice|914607088aa62f2666c05a49",
+   "kind": "missed_fib10_notice",
    "push": true
   }
  },
