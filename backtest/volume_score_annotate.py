@@ -85,8 +85,81 @@ def neck_at_bar(row, bar_i: int):
     return VAO._neck_at_bar(row, bar_i)
 
 
+def _is_ihs_long(row: dict) -> bool:
+    """Display-only side check. Same markers as chart_payload_spec.side_of."""
+    if not isinstance(row, dict):
+        return False
+    sid = str(row.get("signal_id") or "")
+    side = str(row.get("side") or "").strip().lower()
+    pattern = str(row.get("pattern") or "").strip().lower()
+    return side == "long" or pattern in {"ihs", "ihs_long"} or "ihs-long" in sid or "|long|" in sid
+
+
+def _first_close_above_neck_ihs(df: pd.DataFrame, row: dict, last_closed=None) -> int | None:
+    """Inverse H&S long: first closed bar after the right-shoulder low whose close is above the neck.
+
+    Mirror of the short rule (first close below the neck). Search starts after R so the
+    right-neck bar, whose close is still under the neck, cannot be treated as the break.
+    """
+    known = VAO._break_index(row)
+    last = len(df) - 1 if last_closed is None else int(last_closed)
+    last = min(last, len(df) - 1)
+    close = df["close"].to_numpy(dtype=float)
+    rs_i = _idx(row.get("R"))
+    rt = _idx(row.get("rt"))
+    if rs_i is not None:
+        start = rs_i + 1
+    elif rt is not None:
+        start = rt + 1
+    else:
+        start = 0
+    start = max(0, start)
+    if known is not None and start <= known <= last:
+        nk = neck_at_bar(row, known)
+        c = _finite(close[known])
+        if nk is not None and c is not None and c > nk:
+            return known
+    for i in range(start, last + 1):
+        nk = neck_at_bar(row, i)
+        c = _finite(close[i])
+        if nk is None or c is None:
+            continue
+        if c > nk:
+            return i
+    return None
+
+
+def _mirror_price_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Negate prices and swap high/low so the short-side segment chain reads the long mirror."""
+    m = df.copy()
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    m["high"] = -low
+    m["low"] = -high
+    if "close" in df.columns:
+        m["close"] = -df["close"].to_numpy(dtype=float)
+    if "open" in df.columns:
+        m["open"] = -df["open"].to_numpy(dtype=float)
+    return m
+
+
+def _mirror_price_row(row: dict) -> dict:
+    m = dict(row)
+    for k in ("y1", "y2", "stop", "official_stop", "rs_high", "head_high", "H_high", "ls_high"):
+        v = _finite(m.get(k))
+        if v is not None:
+            m[k] = -v
+    return m
+
+
 def first_close_break_index(df: pd.DataFrame, row: dict, last_closed=None) -> int | None:
-    """First closed bar whose close is below the then-extended official slanted neck."""
+    """First closed bar whose close is below the then-extended official slanted neck.
+
+    Inverse head-and-shoulders long uses the mirror: first close above the neck after R.
+    Short-side behavior is unchanged.
+    """
+    if _is_ihs_long(row):
+        return _first_close_above_neck_ihs(df, row, last_closed=last_closed)
     known = VAO._break_index(row)
     last = len(df) - 1 if last_closed is None else int(last_closed)
     last = min(last, len(df) - 1)
@@ -465,7 +538,16 @@ def attach_segments_to_adv(df: pd.DataFrame, row: dict, adv: dict, last_closed=N
             ctx[k] = adv[k]
     brk = first_close_break_index(df, ctx, last_closed=last)
     rs_i = _idx(adv.get("R") if adv.get("R") is not None else ctx.get("R"))
-    vrd_ix = v_rd_interval(high, low, rs_i, brk)
+    seg_df, seg_ctx = df, ctx
+    seg_high, seg_low = high, low
+    if _is_ihs_long(ctx):
+        # Price-negated view: last pre-break pullback low, post-break pullback high,
+        # and the down-then-up first wave become the short-side rebound geometry.
+        seg_df = _mirror_price_frame(df)
+        seg_ctx = _mirror_price_row(ctx)
+        seg_high = seg_df["high"].to_numpy(dtype=float)
+        seg_low = seg_df["low"].to_numpy(dtype=float)
+    vrd_ix = v_rd_interval(seg_high, seg_low, rs_i, brk)
     if vrd_ix.get("missing"):
         vrd = dict(VAO.interval_volume(vol, 1, 0, last_closed=last))  # start>end -> 未核到
         vrd["missing"] = True
@@ -476,8 +558,13 @@ def attach_segments_to_adv(df: pd.DataFrame, row: dict, adv: dict, last_closed=N
     else:
         vrd = VAO.interval_volume(vol, vrd_ix["start"], vrd_ix["end"], last_closed=last)
         vrd["rebound_high"] = vrd_ix.get("rebound_high")
-    reb = complete_first_rebound(df, ctx, brk, last_closed=last)
-    dn = post_rebound_down(df, ctx, reb, last_closed=last)
+    reb = complete_first_rebound(seg_df, seg_ctx, brk, last_closed=last)
+    if _is_ihs_long(ctx) and brk is None:
+        # Not yet closed above the neck: keep the honest unfinished label.
+        reb = dict(reb)
+        reb["status"] = UNFINISHED_FIRST
+        reb["unfinished"] = True
+    dn = post_rebound_down(seg_df, seg_ctx, reb, last_closed=last)
     p0 = adv.get("p0")
     span = official_time_span(ctx, p0, brk)
     # Per-bar averages (section 3). Missing/unfinished must not invent an average.
