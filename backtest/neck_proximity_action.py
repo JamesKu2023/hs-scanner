@@ -19,12 +19,28 @@ def _f(v):
         return None
 
 
-def near_official_entry(price, entry, stop) -> bool:
+def _entry_ratio_denom(en: float, entry_denom) -> float:
+    """Denominator for the |price - entry| / entry ratio.
+
+    entry_denom, when given, is the REAL (unmirrored) official entry. Under the
+    IHS-long mirror y' = P - y (P = 2*hi + 1.0) price differences are preserved
+    but the mirrored entry sits near ~1, which dilutes |close - entry| / entry
+    for low-priced coins. Dividing by the real entry keeps the ratio identical
+    to real price space. None keeps the legacy behaviour (short side unchanged).
+    """
+    d = _f(entry_denom)
+    if d is None:
+        return abs(en)
+    return abs(d)
+
+
+def near_official_entry(price, entry, stop, *, entry_denom=None) -> bool:
     px, en, st = _f(price), _f(entry), _f(stop)
     if px is None or en is None or en == 0:
         return False
     dist = abs(px - en)
-    if dist / abs(en) <= NEAR_REL:
+    denom = _entry_ratio_denom(en, entry_denom)
+    if denom > 0 and dist / denom <= NEAR_REL:
         return True
     if st is None:
         return False
@@ -43,13 +59,18 @@ def fib_space_exhausted(price, entry, fib10) -> bool:
     return (remain / full) < SPACE_LEFT_FRAC
 
 
-def classify_break_action(*, price, entry, stop, fib10=None, reached_fib10: bool = False) -> str:
-    """Return neck_ok | left | space_exhausted | fib_void."""
+def classify_break_action(*, price, entry, stop, fib10=None, reached_fib10: bool = False,
+                          entry_denom=None) -> str:
+    """Return neck_ok | left | space_exhausted | fib_void.
+
+    entry_denom: optional REAL official entry used only as the denominator of the
+    <=0.3% proximity ratio when price/entry/stop are mirrored (IHS long).
+    """
     if reached_fib10:
         return "fib_void"
     if fib_space_exhausted(price, entry, fib10):
         return "space_exhausted"
-    if near_official_entry(price, entry, stop):
+    if near_official_entry(price, entry, stop, entry_denom=entry_denom):
         return "neck_ok"
     return "left"
 
@@ -118,12 +139,16 @@ def action_first_line(
     )
 
 
-def in_retest_zone(price, entry, fib618) -> bool:
+def in_retest_zone(price, entry, fib618, *, entry_denom=None) -> bool:
     px, en, f6 = _f(price), _f(entry), _f(fib618)
     if px is None or en is None:
         return False
     if f6 is None:
         # Without 0.618, the zone collapses to the neck-proximity band around entry.
-        return near_official_entry(px, en, None) or abs(px - en) / max(abs(en), 1e-12) <= 0.01
+        denom = _entry_ratio_denom(en, entry_denom)
+        within_1pct = denom > 0 and abs(px - en) / denom <= 0.01
+        if entry_denom is None:
+            within_1pct = abs(px - en) / max(abs(en), 1e-12) <= 0.01
+        return near_official_entry(px, en, None, entry_denom=entry_denom) or within_1pct
     lo, hi = (en, f6) if en <= f6 else (f6, en)
     return lo <= px <= hi
