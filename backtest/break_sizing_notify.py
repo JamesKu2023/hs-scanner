@@ -653,7 +653,9 @@ def attach_to_signal(sig: dict, log=_noop, deadline: float | None = None) -> boo
             return False
         prefix_line = ""
         meta618 = sig.get("wave1_fib618_meta")
-        if isinstance(meta618, dict) and meta618.get("entry_618") is not None:
+        if isinstance(meta618, dict) and meta618.get("entry_618") is not None and meta618.get("extreme_confirmed") is not True:
+            prefix_line = "建议入场价（1浪回调0.618）：待形成有效极值｜分批限价参考 0.50/0.618：待形成有效极值\n"
+        elif isinstance(meta618, dict) and meta618.get("entry_618") is not None:
             e618_s = _fmt_px(float(meta618["entry_618"]))
             rs_s = _fmt_px(float(meta618["rs_extreme"]))
             w1_s = _fmt_px(float(meta618["wave1_extreme"]))
@@ -667,7 +669,7 @@ def attach_to_signal(sig: dict, log=_noop, deadline: float | None = None) -> boo
         cap_line = ""
         if sig.get("daily_headwind_yellow") or sig.get("yellow_risk_cap_u") is not None:
             cap_u = sig.get("suggested_risk_u") or sig.get("yellow_risk_cap_u") or 5.0
-            cap_line = f"日线逆风·黄牌：建议风险减半，封顶 ≤{float(cap_u):.0f}U，勿按满档数量开仓。\n"
+            cap_line = "日线逆风·黄牌：建议风险减半，仓位参考逆风黄牌 4%（双所账户总净值），勿按满档数量开仓。\n"
         full_block = prefix_line + cap_line + block
         for f in missing_fields:
             sig[f] = (sig.get(f) or "").rstrip() + "\n" + full_block

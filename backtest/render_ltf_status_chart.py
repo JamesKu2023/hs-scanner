@@ -424,6 +424,12 @@ def plot_ltf_status_chart(df_ltf: pd.DataFrame, meta: dict, out_path: Path) -> P
         pass
 
     fig.subplots_adjust(left=0.07, right=0.91, top=0.94, bottom=0.06)
+    try:
+        import five_wave_reference_overlay as FWR
+        _real = FWR._real_points_ltf(ax_p, meta, ot_w, h_w, l_w, is_long)
+        FWR.draw_reference(ax_p, side=("long" if is_long else "short"), last_x=n - 1, font=FONT, real_points=_real)
+    except Exception:
+        pass
     fig.savefig(out_path, dpi=135)
     plt.close(fig)
     return out_path

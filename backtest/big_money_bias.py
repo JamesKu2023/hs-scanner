@@ -429,7 +429,7 @@ def _line_for(label: str, tag: str) -> str:
     if label == "分歧":
         return f"大资金风向：分歧（{tag}，按常规纪律执行）"
     if label == "逆风":
-        return f"大资金风向：逆风（{tag}，建议轻仓减半 ≤5U）"
+        return f"大资金风向：逆风（{tag}，建议轻仓减半，逆风黄牌 4%（双所账户总净值））"
     return "大资金风向：暂不可用"
 
 

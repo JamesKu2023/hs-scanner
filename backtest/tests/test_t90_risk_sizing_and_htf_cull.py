@@ -235,7 +235,7 @@ def test_split_limit_050_0618_short_and_long(side, rs, w1, stop, tp1):
     # Also verify stage_tracking_followup.format_four_prices_block includes 0.50/0.618
     x_stf = {
         "side": side, "entry": exp618, "stop": stop, "tp1": tp1, "rs": rs,
-        "wave1_fib618": {"entry_50": exp50, "entry_618": exp618},
+        "wave1_fib618": {"entry_50": exp50, "entry_618": exp618, "extreme_confirmed": True},
     }
     fp_line = STF.format_four_prices_block(x_stf, side=side)
     assert "0.50=" in fp_line and "0.618=" in fp_line

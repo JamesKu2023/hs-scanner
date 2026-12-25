@@ -906,17 +906,17 @@ def format_notify_lines(snap: dict, *, side: str | None = None) -> list[str]:
         (
             f"40/60 拆单{REF_MARK}（{PARAM_MARK}，只通知不下单）："
             f"第一笔 {int(float(split.get('tranche1_frac') or TRANCHE1_FRAC)*100)}% "
-            f"小周期贴颈回踩限价（可亏 {split.get('tranche1_u')}U）；"
+            f"小周期贴颈回踩限价；"
             f"第二笔 {int(float(split.get('tranche2_frac') or TRANCHE2_FRAC)*100)}% "
-            f"本周期确认加仓（可亏 {split.get('tranche2_u')}U）；"
-            f"两笔合计 ≤{split.get('total_u')}U。"
+            f"本周期确认加仓；"
+            f"仓位参考（双所账户总净值）逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%。"
         ),
         f"按实际入场参考重算最高安全整数杠杆 {lev_s}×（强平缓冲 ≥{BUFFER_MULT:.2f}×）。",
     ]
     if snap.get("plan_b_yellow"):
-        lines.append(f"方案 B 黄牌：两笔合计风险 ≤{YELLOW_RISK_CAP_U:.0f}U。")
+        lines.append("方案 B 黄牌：仓位参考逆风黄牌 4%（双所账户总净值）。")
     elif snap.get("tailwind"):
-        lines.append(f"顺风：两笔合计风险 ≤{TAILWIND_RISK_CAP_U:.0f}U（既有档位上限更低时取更低）。")
+        lines.append("顺风：仓位参考常规顺风 8%（双所账户总净值；既有档位上限更低时取更低）。")
     if snap.get("forbid_chase") or guard.get("forbid_chase"):
         why = "、".join(guard.get("reasons") or []) or "no_chase"
         lines.append(f"禁止追价（{why}）：现价已越过 RR=1.0 上限、偏离颈线超过止损距 15%、或已触 fib 1.0。{chase}，不市价追。")

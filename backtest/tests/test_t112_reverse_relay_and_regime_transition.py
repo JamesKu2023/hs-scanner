@@ -338,7 +338,7 @@ def test_transition_downgrades_original_and_relaxes_reverse_never_green():
     assert rev.get("green_card") is False
     assert rev.get("never_green") is True
     assert rev.get("plan_b_yellow_cap_u") == 5.0
-    assert "≤5U" in str(rev.get("yellow_text") or "")
+    assert "逆风黄牌 4%" in str(rev.get("yellow_text") or "")
     assert rev["reason_code"] == "transition_reverse_yellow"
 
     # Original short with-trend would have been green → yellow ≤5U.

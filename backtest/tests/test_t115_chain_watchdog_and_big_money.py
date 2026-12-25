@@ -372,7 +372,7 @@ def test_big_money_tailwind_headwind_divergence():
     BMB.reset_run_cache()
     short_bias = BMB.evaluate_bias(side="short", symbol="BTCUSDT", env=env, http_post=long_mkt)
     assert short_bias["label"] == "逆风"
-    assert "建议轻仓减半 ≤5U" in short_bias["big_money_line"]
+    assert "建议轻仓减半，逆风黄牌 4%" in short_bias["big_money_line"]
 
     BMB.reset_run_cache()
     mixed = _http_from_map({"metaAndAssetCtxs": _meta_payload(

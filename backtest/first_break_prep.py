@@ -277,6 +277,13 @@ def _side(row: dict) -> str:
 
 
 def _fib_refs(row: dict) -> tuple[str, str]:
+    # 首根破颈预备：破颈后尚无已收盘回头确认的波段极值时，不展示强算的 0.50/0.618。
+    meta = row.get("wave1_fib618") if isinstance(row.get("wave1_fib618"), dict) else row.get("wave1_fib618_meta")
+    confirmed = row.get("wave1_extreme_confirmed") is True or (
+        isinstance(meta, dict) and meta.get("extreme_confirmed") is True
+    )
+    if not confirmed:
+        return "待形成有效极值", "待形成有效极值"
     f50 = row.get("fib_50") or row.get("entry_50")
     f618 = row.get("fib_618") or row.get("entry_618") or row.get("wave1_fib618")
     if isinstance(f618, dict):
@@ -316,11 +323,13 @@ def build_prep_text(row: dict) -> str:
     lines = [
         f"首根破颈预备预警｜{row.get('exchange') or ''} {row.get('symbol') or ''} {tf_s} {direction}",
         PREP_MARK + f"（{chase}）",
-        f"颈线 {_fmt(neck)}｜0.50 {f50}｜0.618 {f618}",
+        (f"颈线 {_fmt(neck)}｜0.50/0.618：待形成有效极值" if f50 == "待形成有效极值"
+         else f"颈线 {_fmt(neck)}｜0.50 {f50}｜0.618 {f618}"),
         f"官方止损 {_fmt(stop)}｜TP1 {_fmt(tp1)}｜盈亏比 {rr_s}",
         f"顺逆风：{wind_text(row, side)}｜{five_wave_text(row)}",
         "只通知不下单。未满 3 根收盘站稳前，不启动小周期回攻跟踪。",
     ]
+    lines.append("仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%")
     if row.get("early_bird") or row.get("ltf_preentry_trigger") == "ltf_two_bar_body":
         lines.insert(1, "小周期 2 根早鸟确认（大周期 3 根未满）")
     if row.get("fake_break_caution"):

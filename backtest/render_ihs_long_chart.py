@@ -126,7 +126,7 @@ def _draw_five_wave_ihs(ax, high, low, row: dict) -> None:
 
     ax.plot(
         [p[0] for p in raw], [p[1] for p in raw],
-        color="#6c757d", linewidth=1.0, linestyle="--", alpha=0.85, zorder=5,
+        color="#495057", linewidth=1.3, linestyle="-", alpha=0.9, zorder=5,
         gid="ihs_five_wave_path",
     )
     for i, y, short, _long in raw:
@@ -781,6 +781,11 @@ def plot_ihs_long(df: pd.DataFrame, row: dict, out_path: Path, *,
         print(f"  decision-bar/peak split skipped: {type(e).__name__} {e}", flush=True)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import five_wave_reference_overlay as FWR
+        FWR.draw_reference(ax, side="long", last_x=right, font=FONT)
+    except Exception as e:
+        print(f"  five-wave reference skipped: {type(e).__name__} {e}", flush=True)
     fig.savefig(out_path, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return out_path
