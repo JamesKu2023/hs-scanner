@@ -449,6 +449,71 @@ def _watch_still_unbroken(row: dict, df) -> bool:
     return close >= neck
 
 
+INGEST_MARKS_KEY = "prebreak_ingest_marks"
+# Bump when ingest_frame detection / frozen-gate inputs change so stored marks stop skipping.
+INGEST_MARKS_VERSION = 1
+
+
+def last_closed_bar_ts(df) -> int | None:
+    """Open time (ms) of the last bar in an already-closed frame, or None if unknown."""
+    try:
+        if df is None or not len(df) or "open_time" not in df.columns:
+            return None
+        return int(df["open_time"].iloc[-1])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _marks_bucket(state: dict | None) -> dict | None:
+    if not isinstance(state, dict):
+        return None
+    blob = state.get(INGEST_MARKS_KEY)
+    if not isinstance(blob, dict) or blob.get("v") != INGEST_MARKS_VERSION:
+        return None
+    marks = blob.get("marks")
+    return marks if isinstance(marks, dict) else None
+
+
+def ingest_mark_key(exchange: str, symbol: str, tf: str) -> str:
+    return f"{exchange}|{symbol}|{str(tf).lower()}"
+
+
+def ingest_unchanged(state: dict | None, *, exchange: str, symbol: str, tf: str, df) -> bool:
+    """True when this 1H/4H frame's last closed bar was already ingested under the same rules version.
+
+    Never skips 15m or any non-HTF timeframe, and never skips when the bar timestamp is unknown.
+    """
+    tf_l = str(tf).lower()
+    if tf_l not in HTF_TFS:
+        return False
+    ts = last_closed_bar_ts(df)
+    if ts is None:
+        return False
+    marks = _marks_bucket(state)
+    if marks is None:
+        return False
+    prev = marks.get(ingest_mark_key(exchange, symbol, tf_l))
+    try:
+        return prev is not None and int(prev) == ts
+    except (TypeError, ValueError):
+        return False
+
+
+def record_ingest_mark(state: dict | None, *, exchange: str, symbol: str, tf: str, df) -> None:
+    """Remember the last closed 1H/4H bar that was ingested for (exchange, symbol, tf)."""
+    tf_l = str(tf).lower()
+    if not isinstance(state, dict) or tf_l not in HTF_TFS:
+        return
+    ts = last_closed_bar_ts(df)
+    if ts is None:
+        return
+    blob = state.get(INGEST_MARKS_KEY)
+    if not isinstance(blob, dict) or blob.get("v") != INGEST_MARKS_VERSION or not isinstance(blob.get("marks"), dict):
+        blob = {"v": INGEST_MARKS_VERSION, "marks": {}}
+        state[INGEST_MARKS_KEY] = blob
+    blob["marks"][ingest_mark_key(exchange, symbol, tf_l)] = ts
+
+
 def ingest_frame(pool: dict, *, exchange: str, symbol: str, tf: str, df, df_up=None, log=None) -> int:
     added = 0
     tf = str(tf).lower()
@@ -495,6 +560,21 @@ def ingest_frame(pool: dict, *, exchange: str, symbol: str, tf: str, df, df_up=N
     return added
 
 
+def _state_differs_from_disk(STF, state: dict) -> bool:
+    """True when writing ``state`` would change the on-disk stage state (or the file is absent/unreadable)."""
+    import json
+    from pathlib import Path
+
+    try:
+        path = Path(STF.STATE_PATH)
+        if not path.exists():
+            return True
+        disk = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return True
+    return disk != state
+
+
 def refresh_from_scan(*, bars_cache: dict | None = None, log=None) -> int:
     """Refresh pool from already-closed 1H frames and cached 4H frames. No notify."""
     import stage_tracking_followup as STF
@@ -522,7 +602,11 @@ def refresh_from_scan(*, bars_cache: dict | None = None, log=None) -> int:
             added += ingest_frame(pool, exchange=exchange, symbol=symbol, tf="4h", df=df4, log=log)
     # Drop pool items whose HTF close already reclaimed inside the neck, or that broke and registered.
     save_pool(state, pool)
-    STF._atomic_write(STF.STATE_PATH, state)
+    # T-131: scan_runner calls this with bars_cache=None after the 15m scan, which ingests nothing.
+    # Skip the multi-MB rewrite when the resulting state equals what is already on disk; any
+    # prune / migrate / ingest change (or twin-ticket merge done by _load_stage_state) still writes.
+    if _state_differs_from_disk(STF, state):
+        STF._atomic_write(STF.STATE_PATH, state)
     _log(log, f"prebreak watch pool refresh added={added} size={len(pool)}")
     return added
 

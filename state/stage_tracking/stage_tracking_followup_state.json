@@ -7653,6 +7653,94 @@
    "missed_fib10_notice_emitted": true,
    "t57b_stages": {},
    "terminal_at": "2026-12-24T17:26:28+08:00"
+  },
+  "evt-0d3f59d77424c15f8ceaf37bbbb0a97e040c22286797710f6bd14da6d4c0bc59": {
+   "ltf_preentry_snapshot": {
+    "tf": "15m",
+    "ltf_tf": "5m",
+    "side": "long",
+    "dynamic_neck": 0.36763703703703704,
+    "official_stop": 0.3553,
+    "rr_ceiling": 0.37055,
+    "micro_concession": {
+     "ok": true,
+     "side": "long",
+     "neck": 0.36763703703703704,
+     "stop_distance": 0.012507407407407412,
+     "lo_frac": 0.02,
+     "hi_frac": 0.05,
+     "default_frac": 0.035,
+     "zone_near": 0.3678871851851852,
+     "zone_far": 0.3682624074074074,
+     "limit_ref": 0.3680747962962963,
+     "param_mark": "未验证候选参数",
+     "zone_lo": 0.3678871851851852,
+     "zone_hi": 0.3682624074074074
+    },
+    "split": {
+     "label": "40/60 拆单参考",
+     "param_mark": "未验证候选参数",
+     "notify_only": true,
+     "places_orders": false,
+     "tranche1_frac": 0.4,
+     "tranche2_frac": 0.6,
+     "tranche1_u": 4.0,
+     "tranche2_u": 6.0,
+     "total_u": 10.0,
+     "budget": {
+      "total_u": 10.0,
+      "tier1_u": 10.0,
+      "yellow": false,
+      "tailwind": true,
+      "basis": "tailwind",
+      "yellow_cap_u": 5.0,
+      "tailwind_cap_u": 10.0
+     },
+     "entry_ref": 0.3680747962962963,
+     "official_stop": 0.3553,
+     "official_stop_locked": true,
+     "stop_formula": "RS ± 0.5×ATR",
+     "never_ltf_narrow_stop": true,
+     "qty_ref": 782.791346966466,
+     "leverage": {
+      "ok": true,
+      "leverage": 20,
+      "buffer_mult": 1.25,
+      "liq_price": 0.3516954678611111,
+      "liq_multiple": 1.2822,
+      "param_mark": "未验证候选参数",
+      "stop_distance": 0.012774796296296298
+     },
+     "rr_at_entry": 1.387513608247719,
+     "side": "long",
+     "tf": "15m"
+    },
+    "trigger": "htf_first_close",
+    "trigger_ms": 1798176600000,
+    "window_open": false,
+    "cancel_reason": "ltf_body_reclaim",
+    "forbid_chase": true,
+    "no_chase": {
+     "forbid_chase": true,
+     "reasons": [
+      "fib10"
+     ],
+     "rr_ceiling": 0.37055,
+     "deviation_frac": -0.19484749777909208,
+     "price": 0.3652,
+     "side": "long"
+    },
+    "plan_b_yellow": false,
+    "plan_b_blocked": false,
+    "reached_fib10": true,
+    "param_mark": "未验证候选参数"
+   },
+   "ltf_preentry_window_open": false,
+   "ltf_preentry_trigger": "htf_first_close",
+   "ltf_preentry_trigger_ms": 1798176600000,
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "ltf_body_reclaim",
+   "t57b_stages": {}
   }
  },
  "delivered_tickets": {
@@ -9833,6 +9921,75 @@
     "y2": 0.05652,
     "valid_until_shanghai": "2026-12-24 23:00"
    }
+  },
+  "evt-0d3f59d77424c15f8ceaf37bbbb0a97e040c22286797710f6bd14da6d4c0bc59": {
+   "event_id": "evt-0d3f59d77424c15f8ceaf37bbbb0a97e040c22286797710f6bd14da6d4c0bc59",
+   "signal_id": "ihs-long|binance|FRAXUSDT|15m|2026-12-25 09:45|2026-12-25 12:30",
+   "exchange": "binance",
+   "symbol": "FRAXUSDT",
+   "tf": "15m",
+   "step": 900000,
+   "side": "long",
+   "pattern": "ihs",
+   "source": "main_scan",
+   "t1": 1798145100000,
+   "y1": 0.3736,
+   "t2": 1798169400000,
+   "y2": 0.369,
+   "tb": 1798175700000,
+   "rs_t": 1798173000000,
+   "L_ms": 1798136100000,
+   "stop": 0.3553,
+   "entry": 0.3678074074074074,
+   "tp1": 0.3858,
+   "tp2": 0.39479629629629626,
+   "rs": 0.3587,
+   "rs_low": 0.3587,
+   "head_low": 0.3522,
+   "valid_until_shanghai": "2026-12-25 19:45",
+   "delivered_ms": 1798176761981,
+   "notification_id": "notification-85f2299ec43f419195a8da22eff15eb4",
+   "neck_note": "ihs_row",
+   "fib_ext": {
+    "1.0": 0.3755,
+    "1.272": 0.3800696,
+    "1.618": 0.3858824,
+    "2.0": 0.3923
+   },
+   "htf_supports_long": true,
+   "htf_mode": "uptrend",
+   "htf_reason": "高周期上涨：低点抬升且高点抬升、前高已破（或结构对称成立）",
+   "htf_support_mode": "uptrend",
+   "htf_support_reason": "高周期上涨：低点抬升且高点抬升、前高已破（或结构对称成立）",
+   "htf_ema_bias": "",
+   "htf_align_state": "",
+   "htf_align_text": "",
+   "htf_align_tf": "",
+   "row": {
+    "exchange": "binance",
+    "symbol": "FRAXUSDT",
+    "side": "long",
+    "pattern": "ihs",
+    "stop": 0.3553,
+    "official_entry": 0.3678074074074074,
+    "entry": 0.3678074074074074,
+    "target_1h": 0.3858,
+    "target_15h": 0.39479629629629626,
+    "rs_low": 0.3587,
+    "head_low": 0.3522,
+    "y1": 0.3736,
+    "y2": 0.369,
+    "valid_until_shanghai": "2026-12-25 19:45",
+    "htf_supports_long": true,
+    "htf_mode": "uptrend",
+    "htf_reason": "高周期上涨：低点抬升且高点抬升、前高已破（或结构对称成立）",
+    "htf_support_mode": "uptrend",
+    "htf_support_reason": "高周期上涨：低点抬升且高点抬升、前高已破（或结构对称成立）",
+    "htf_ema_bias": "",
+    "htf_align_state": "",
+    "htf_align_text": "",
+    "htf_align_tf": ""
+   }
   }
  },
  "sent_dedup_keys": {
@@ -11749,7 +11906,16 @@
     "at_ms": 1798096524311
    }
   ],
-  "recent_signals": []
+  "recent_signals": [
+   {
+    "symbol": "FRAXUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798176755065,
+    "kind": "entry"
+   }
+  ]
  },
  "display_review_events": [
   {
@@ -11865,7 +12031,16 @@
    "at_ms": 1798096524311
   }
  ],
- "display_review_recent_signals": [],
+ "display_review_recent_signals": [
+  {
+   "symbol": "FRAXUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798176755065,
+   "kind": "entry"
+  }
+ ],
  "prebreak_watch_pool": {
   "binance|NEARUSDT|1h|long|2026-12-23 01:00|2026-12-23 13:00": {
    "exchange": "binance",
@@ -19698,7 +19873,7 @@
    "current": 120.07,
    "rr": 1.2941955405793746,
    "pool_key": "binance|QNTUSDT|4h|long|2026-12-17 00:00|2026-12-23 00:00",
-   "updated_ms": 1798174856895,
+   "updated_ms": 1798177563275,
    "early_bird_sent": false,
    "first_break_prep_sent": true,
    "cancelled": false,
@@ -31446,7 +31621,7 @@
    "current": 0.7329,
    "rr": 1.1765463645386762,
    "pool_key": "okx|GRAM-USDT-SWAP|4h|long|2026-12-16 20:00|2026-12-22 12:00",
-   "updated_ms": 1798174927929,
+   "updated_ms": 1798177639513,
    "early_bird_sent": false,
    "first_break_prep_sent": true,
    "cancelled": false,
@@ -32024,7 +32199,7 @@
    "rs_ms": 1797912000000,
    "h_ms": 1797436800000,
    "pool_key": "binance|ETHUSDT|4h|long|2026-12-17 00:00|2026-12-22 12:00",
-   "updated_ms": 1798174822202,
+   "updated_ms": 1798177523439,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32067,7 +32242,7 @@
    "rs_ms": 1797912000000,
    "h_ms": 1797436800000,
    "pool_key": "binance|SOLUSDT|4h|long|2026-12-17 00:00|2026-12-22 12:00",
-   "updated_ms": 1798174823568,
+   "updated_ms": 1798177525021,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32198,7 +32373,7 @@
    "rs_ms": 1797955200000,
    "h_ms": 1797436800000,
    "pool_key": "binance|SUIUSDT|4h|long|2026-12-17 00:00|2026-12-23 00:00",
-   "updated_ms": 1798174835005,
+   "updated_ms": 1798177537022,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32241,7 +32416,7 @@
    "rs_ms": 1798027200000,
    "h_ms": 1797436800000,
    "pool_key": "binance|AAVEUSDT|4h|long|2026-12-17 00:00|2026-12-23 20:00",
-   "updated_ms": 1798174838114,
+   "updated_ms": 1798177540591,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32284,7 +32459,7 @@
    "rs_ms": 1797883200000,
    "h_ms": 1797307200000,
    "pool_key": "binance|ASTERUSDT|4h|long|2026-12-15 12:00|2026-12-22 04:00",
-   "updated_ms": 1798174855869,
+   "updated_ms": 1798177561469,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32413,7 +32588,7 @@
    "rs_ms": 1798027200000,
    "h_ms": 1797436800000,
    "pool_key": "okx|BTC-USDT-SWAP|4h|long|2026-12-17 00:00|2026-12-23 20:00",
-   "updated_ms": 1798174892421,
+   "updated_ms": 1798177599664,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32456,7 +32631,7 @@
    "rs_ms": 1797912000000,
    "h_ms": 1797436800000,
    "pool_key": "okx|ETH-USDT-SWAP|4h|long|2026-12-17 00:00|2026-12-22 12:00",
-   "updated_ms": 1798174893000,
+   "updated_ms": 1798177600474,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32499,7 +32674,7 @@
    "rs_ms": 1797912000000,
    "h_ms": 1797436800000,
    "pool_key": "okx|SOL-USDT-SWAP|4h|long|2026-12-17 00:00|2026-12-22 12:00",
-   "updated_ms": 1798174894170,
+   "updated_ms": 1798177601892,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32630,7 +32805,7 @@
    "rs_ms": 1798027200000,
    "h_ms": 1797436800000,
    "pool_key": "okx|DOGE-USDT-SWAP|4h|long|2026-12-17 00:00|2026-12-23 20:00",
-   "updated_ms": 1798174896497,
+   "updated_ms": 1798177604837,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32673,7 +32848,7 @@
    "rs_ms": 1797955200000,
    "h_ms": 1797436800000,
    "pool_key": "okx|SUI-USDT-SWAP|4h|long|2026-12-17 00:00|2026-12-23 00:00",
-   "updated_ms": 1798174902197,
+   "updated_ms": 1798177611406,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32716,7 +32891,7 @@
    "rs_ms": 1797955200000,
    "h_ms": 1797436800000,
    "pool_key": "okx|AAVE-USDT-SWAP|4h|long|2026-12-17 00:00|2026-12-23 00:00",
-   "updated_ms": 1798174910836,
+   "updated_ms": 1798177619788,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -32759,7 +32934,7 @@
    "rs_ms": 1797883200000,
    "h_ms": 1797307200000,
    "pool_key": "okx|ASTER-USDT-SWAP|4h|long|2026-12-15 12:00|2026-12-22 04:00",
-   "updated_ms": 1798174927415,
+   "updated_ms": 1798177640174,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -43205,7 +43380,7 @@
    "rs_ms": 1798088400000,
    "h_ms": 1798038000000,
    "pool_key": "binance|APTUSDT|1h|long|2026-12-23 23:00|2026-12-24 13:00",
-   "updated_ms": 1798174850006,
+   "updated_ms": 1798177554111,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -43248,7 +43423,7 @@
    "rs_ms": 1798088400000,
    "h_ms": 1798034400000,
    "pool_key": "okx|APT-USDT-SWAP|1h|long|2026-12-23 22:00|2026-12-24 13:00",
-   "updated_ms": 1798174922834,
+   "updated_ms": 1798177633346,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -46619,7 +46794,7 @@
    "rs_ms": 1798110000000,
    "h_ms": 1797958800000,
    "pool_key": "binance|ARPAUSDT|1h|long|2026-12-23 01:00|2026-12-24 19:00",
-   "updated_ms": 1798174844581,
+   "updated_ms": 1798177547903,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -48665,7 +48840,7 @@
    "rs_ms": 1798099200000,
    "h_ms": 1797768000000,
    "pool_key": "binance|PONSUSDT|4h|short|2026-12-20 20:00|2026-12-24 16:00",
-   "updated_ms": 1798174865184,
+   "updated_ms": 1798177570290,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -50488,7 +50663,7 @@
    "rs_ms": 1798099200000,
    "h_ms": 1797768000000,
    "pool_key": "okx|PONS-USDT-SWAP|4h|short|2026-12-20 20:00|2026-12-24 16:00",
-   "updated_ms": 1798174917588,
+   "updated_ms": 1798177627398,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -54579,7 +54754,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1798038000000,
    "pool_key": "binance|ETHUSDT|1h|long|2026-12-23 23:00|2026-12-25 04:00",
-   "updated_ms": 1798174821981,
+   "updated_ms": 1798177523180,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -57608,7 +57783,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1798038000000,
    "pool_key": "binance|NEARUSDT|1h|long|2026-12-23 23:00|2026-12-25 04:00",
-   "updated_ms": 1798174829123,
+   "updated_ms": 1798177531758,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -57651,7 +57826,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1798038000000,
    "pool_key": "binance|LINKUSDT|1h|long|2026-12-23 23:00|2026-12-25 04:00",
-   "updated_ms": 1798174835846,
+   "updated_ms": 1798177537997,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -59481,7 +59656,7 @@
    "rs_ms": 1798113600000,
    "h_ms": 1797681600000,
    "pool_key": "binance|TAOUSDT|4h|short|2026-12-19 20:00|2026-12-24 20:00",
-   "updated_ms": 1798174839647,
+   "updated_ms": 1798177542392,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -61019,7 +61194,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1798038000000,
    "pool_key": "binance|1000SHIBUSDT|1h|long|2026-12-23 23:00|2026-12-25 04:00",
-   "updated_ms": 1798174851147,
+   "updated_ms": 1798177555365,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -61062,7 +61237,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1798038000000,
    "pool_key": "binance|QNTUSDT|1h|long|2026-12-23 23:00|2026-12-25 04:00",
-   "updated_ms": 1798174856755,
+   "updated_ms": 1798177563112,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -62661,7 +62836,7 @@
    "rs_ms": 1798149600000,
    "h_ms": 1798124400000,
    "pool_key": "binance|TIAUSDT|1h|short|2026-12-24 23:00|2026-12-25 06:00",
-   "updated_ms": 1798174860863,
+   "updated_ms": 1798177567176,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -62704,7 +62879,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1798038000000,
    "pool_key": "okx|ETH-USDT-SWAP|1h|long|2026-12-23 23:00|2026-12-25 04:00",
-   "updated_ms": 1798174892792,
+   "updated_ms": 1798177600226,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -64203,7 +64378,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1798038000000,
    "pool_key": "okx|NEAR-USDT-SWAP|1h|long|2026-12-23 23:00|2026-12-25 04:00",
-   "updated_ms": 1798174899603,
+   "updated_ms": 1798177608256,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -64246,7 +64421,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1798038000000,
    "pool_key": "okx|LINK-USDT-SWAP|1h|long|2026-12-23 23:00|2026-12-25 04:00",
-   "updated_ms": 1798174906979,
+   "updated_ms": 1798177616757,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -66077,7 +66252,7 @@
    "rs_ms": 1798113600000,
    "h_ms": 1797681600000,
    "pool_key": "okx|TAO-USDT-SWAP|4h|short|2026-12-19 20:00|2026-12-24 20:00",
-   "updated_ms": 1798174913507,
+   "updated_ms": 1798177622693,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -67598,7 +67773,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1798038000000,
    "pool_key": "okx|SHIB-USDT-SWAP|1h|long|2026-12-23 23:00|2026-12-25 04:00",
-   "updated_ms": 1798174919587,
+   "updated_ms": 1798177629521,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -67641,7 +67816,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1797436800000,
    "pool_key": "binance|XRPUSDT|4h|long|2026-12-17 00:00|2026-12-25 04:00",
-   "updated_ms": 1798174824151,
+   "updated_ms": 1798177525754,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -69596,7 +69771,7 @@
    "rs_ms": 1798128000000,
    "h_ms": 1797768000000,
    "pool_key": "binance|DOTUSDT|4h|short|2026-12-20 20:00|2026-12-25 00:00",
-   "updated_ms": 1798174846761,
+   "updated_ms": 1798177550353,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -69639,7 +69814,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1797883200000,
    "pool_key": "binance|OPUSDT|4h|long|2026-12-22 04:00|2026-12-25 04:00",
-   "updated_ms": 1798174854818,
+   "updated_ms": 1798177559620,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -69682,7 +69857,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1797436800000,
    "pool_key": "okx|XRP-USDT-SWAP|4h|long|2026-12-17 00:00|2026-12-25 04:00",
-   "updated_ms": 1798174894778,
+   "updated_ms": 1798177602601,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -71633,7 +71808,7 @@
    "rs_ms": 1798128000000,
    "h_ms": 1797768000000,
    "pool_key": "okx|DOT-USDT-SWAP|4h|short|2026-12-20 20:00|2026-12-25 00:00",
-   "updated_ms": 1798174918192,
+   "updated_ms": 1798177628012,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -71676,7 +71851,7 @@
    "rs_ms": 1798142400000,
    "h_ms": 1797883200000,
    "pool_key": "okx|OP-USDT-SWAP|4h|long|2026-12-22 04:00|2026-12-25 04:00",
-   "updated_ms": 1798174919235,
+   "updated_ms": 1798177630381,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -80818,7 +80993,7 @@
    "rs_ms": 1797912000000,
    "h_ms": 1797422400000,
    "pool_key": "binance|ORDIUSDT|4h|long|2026-12-16 20:00|2026-12-22 12:00",
-   "updated_ms": 1798174870856,
+   "updated_ms": 1798177575705,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -80861,7 +81036,7 @@
    "rs_ms": 1798160400000,
    "h_ms": 1798077600000,
    "pool_key": "binance|FRAXUSDT|1h|long|2026-12-24 10:00|2026-12-25 09:00",
-   "updated_ms": 1798174843626,
+   "updated_ms": 1798177546162,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -82386,7 +82561,7 @@
    "rs_ms": 1797940800000,
    "h_ms": 1797393600000,
    "pool_key": "okx|BAT-USDT-SWAP|4h|long|2026-12-16 12:00|2026-12-22 20:00",
-   "updated_ms": 1798174926874,
+   "updated_ms": 1798177637685,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -87230,7 +87405,7 @@
    "rs_ms": 1798164000000,
    "h_ms": 1798124400000,
    "pool_key": "binance|SOLUSDT|1h|short|2026-12-24 23:00|2026-12-25 10:00",
-   "updated_ms": 1798174823343,
+   "updated_ms": 1798177524763,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -88729,7 +88904,7 @@
    "rs_ms": 1798164000000,
    "h_ms": 1798023600000,
    "pool_key": "binance|WLFIUSDT|1h|short|2026-12-23 19:00|2026-12-25 10:00",
-   "updated_ms": 1798174849057,
+   "updated_ms": 1798177553006,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -90252,7 +90427,7 @@
    "rs_ms": 1798164000000,
    "h_ms": 1798124400000,
    "pool_key": "binance|PENGUUSDT|1h|short|2026-12-24 23:00|2026-12-25 10:00",
-   "updated_ms": 1798174853692,
+   "updated_ms": 1798177558842,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -91766,7 +91941,7 @@
    "rs_ms": 1798164000000,
    "h_ms": 1798124400000,
    "pool_key": "okx|SOL-USDT-SWAP|1h|short|2026-12-24 23:00|2026-12-25 10:00",
-   "updated_ms": 1798174893970,
+   "updated_ms": 1798177601670,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -93333,7 +93508,7 @@
    "rs_ms": 1798164000000,
    "h_ms": 1798124400000,
    "pool_key": "okx|XRP-USDT-SWAP|1h|short|2026-12-24 23:00|2026-12-25 10:00",
-   "updated_ms": 1798174894613,
+   "updated_ms": 1798177602413,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -94814,7 +94989,7 @@
    "rs_ms": 1798164000000,
    "h_ms": 1798023600000,
    "pool_key": "okx|WLFI-USDT-SWAP|1h|short|2026-12-23 19:00|2026-12-25 10:00",
-   "updated_ms": 1798174918563,
+   "updated_ms": 1798177628441,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -96342,7 +96517,7 @@
    "rs_ms": 1798164000000,
    "h_ms": 1798124400000,
    "pool_key": "okx|PENGU-USDT-SWAP|1h|short|2026-12-24 23:00|2026-12-25 10:00",
-   "updated_ms": 1798174920571,
+   "updated_ms": 1798177630838,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -97839,7 +98014,7 @@
    "rs_ms": 1798164000000,
    "h_ms": 1798128000000,
    "pool_key": "okx|ICP-USDT-SWAP|1h|short|2026-12-25 00:00|2026-12-25 10:00",
-   "updated_ms": 1798174921079,
+   "updated_ms": 1798177632134,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
@@ -97882,7 +98057,7 @@
    "rs_ms": 1798167600000,
    "h_ms": 1798142400000,
    "pool_key": "okx|RAY-USDT-SWAP|1h|long|2026-12-25 04:00|2026-12-25 11:00",
-   "updated_ms": 1798174930359,
+   "updated_ms": 1798177638666,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false
