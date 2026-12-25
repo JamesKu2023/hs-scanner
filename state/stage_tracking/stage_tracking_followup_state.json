@@ -4625,6 +4625,32 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|dc1ff1ae401e94df696702d0": {
+   "at": "2026-12-25T20:50:08+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_dc1ff1ae401e94df696702d0.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-a0a703b2bc60eecb06348bc616b490e6c40e41d602ab201a5f75d2d194a4624c",
+   "notification_id": "notification-0ef433da575777429ef6cef1154c89b1",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-25T20:51:07+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|cd010d6585981de8e40038c4": {
+   "at": "2026-12-25T20:50:08+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_cd010d6585981de8e40038c4.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-a0a703b2bc60eecb06348bc616b490e6c40e41d602ab201a5f75d2d194a4624c",
+   "notification_id": "notification-c8d6810c07bbcacc229a3b7ad77e60b3",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-25T20:51:13+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -7916,8 +7942,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.2664077731092437,
-     "deviation_frac": 0.07950268817204231,
-     "price": 0.2626,
+     "deviation_frac": -0.08044354838709807,
+     "price": 0.2616,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -7967,18 +7993,20 @@
    "hv_warn_bars": [],
    "retest_dip_observed": true,
    "t85_start_episodes": [
-    "1"
+    "1",
+    "2"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_single_close_beyond_reclaim|1798197600000",
     "ltf_wick_pierce_reclaim|1798197900000",
-    "ltf_wick_pierce_reclaim|1798198200000"
+    "ltf_wick_pierce_reclaim|1798198200000",
+    "ltf_single_close_beyond_reclaim|1798202700000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798197600000,
-    "last_severity": 2,
+    "last_bar_ms": 1798202700000,
+    "last_severity": 3,
     "last_rule": "ltf_single_close_beyond_reclaim",
-    "last_vol_expand": false
+    "last_vol_expand": true
    },
    "retest_started": true,
    "retest_start_bar_ms": 1798197300000,
@@ -12139,6 +12167,18 @@
    "key": "stage|stage_reclaim_warn_no_add|f7ea48e4df5140f8c3dce0a0",
    "kind": "stage_reclaim_warn_no_add",
    "push": true
+  },
+  "ihs-long|okx|WLD-USDT-SWAP|15m|long|1798147800000|1798184700000|1798172100000|stage_ltf_neck_retest_start|1798202700000": {
+   "at": "2026-12-25T20:50:08+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|dc1ff1ae401e94df696702d0",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "ihs-long|okx|WLD-USDT-SWAP|15m|long|1798147800000|1798184700000|1798172100000|stage_reclaim_warn_no_add|1798202700000": {
+   "at": "2026-12-25T20:50:08+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|cd010d6585981de8e40038c4",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -12259,7 +12299,24 @@
     "at_ms": 1798096524311
    }
   ],
-  "recent_signals": []
+  "recent_signals": [
+   {
+    "symbol": "WLD-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798203000000,
+    "kind": "stage_ltf_neck_retest_start"
+   },
+   {
+    "symbol": "WLD-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798203000000,
+    "kind": "stage_reclaim_warn_no_add"
+   }
+  ]
  },
  "display_review_events": [
   {
@@ -12375,7 +12432,24 @@
    "at_ms": 1798096524311
   }
  ],
- "display_review_recent_signals": [],
+ "display_review_recent_signals": [
+  {
+   "symbol": "WLD-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798203000000,
+   "kind": "stage_ltf_neck_retest_start"
+  },
+  {
+   "symbol": "WLD-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798203000000,
+   "kind": "stage_reclaim_warn_no_add"
+  }
+ ],
  "prebreak_watch_pool": {
   "binance|NEARUSDT|1h|long|2026-12-23 01:00|2026-12-23 13:00": {
    "exchange": "binance",
