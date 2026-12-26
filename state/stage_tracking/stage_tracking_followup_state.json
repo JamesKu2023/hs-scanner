@@ -6333,6 +6333,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_preentry_cancel|021b3e4d549f6383cfa12e26": {
+   "at": "2026-12-27T05:55:52+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_preentry_cancel_021b3e4d549f6383cfa12e26.json",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true,
+   "source_event_id": "evt-15f8427c9ec1a89ec560dda334974e388c9fe88519e350741a1ec679a4abbf34",
+   "notification_id": "notification-dbf8fdc6832785150b3904f4b1d5423f",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T05:56:31+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -10066,7 +10079,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T05:54:45+08:00"
+   "terminal_at": "2026-12-27T05:56:24+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -11745,15 +11758,15 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798320600000,
-    "window_open": true,
-    "cancel_reason": null,
+    "window_open": false,
+    "cancel_reason": "ltf_body_reclaim",
     "forbid_chase": false,
     "no_chase": {
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.046310119047619044,
-     "deviation_frac": 0.005811540058129332,
-     "price": 0.0464,
+     "deviation_frac": -0.2905770029057649,
+     "price": 0.04657,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -11761,7 +11774,7 @@
     "reached_fib10": false,
     "param_mark": "未验证候选参数"
    },
-   "ltf_preentry_window_open": true,
+   "ltf_preentry_window_open": false,
    "ltf_preentry_trigger": "htf_first_close",
    "ltf_preentry_trigger_ms": 1798320600000,
    "ltf_preentry_window_emitted": true,
@@ -11780,7 +11793,10 @@
      "locked": "38",
      "size": "133.9"
     }
-   }
+   },
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "ltf_body_reclaim",
+   "ltf_preentry_cancel_emitted": true
   }
  },
  "delivered_tickets": {
@@ -18908,6 +18924,12 @@
    "key": "stage|stage_ltf_preentry_window|74b838d06ce8eded1900fc2c",
    "kind": "stage_ltf_preentry_window",
    "push": true
+  },
+  "okx|HBAR-USDT-SWAP|15m|short||1798319700000|1798309800000|stage_ltf_preentry_cancel|1798320600000": {
+   "at": "2026-12-27T05:55:52+08:00",
+   "key": "stage|stage_ltf_preentry_cancel|021b3e4d549f6383cfa12e26",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -19523,6 +19545,14 @@
     "tf": "15m",
     "ts_ms": 1798320600000,
     "kind": "stage_ltf_preentry_window"
+   },
+   {
+    "symbol": "HBAR-USDT-SWAP",
+    "exchange": "okx",
+    "side": "short",
+    "tf": "15m",
+    "ts_ms": 1798321500000,
+    "kind": "stage_ltf_preentry_cancel"
    }
   ]
  },
@@ -20133,6 +20163,14 @@
    "tf": "15m",
    "ts_ms": 1798320600000,
    "kind": "stage_ltf_preentry_window"
+  },
+  {
+   "symbol": "HBAR-USDT-SWAP",
+   "exchange": "okx",
+   "side": "short",
+   "tf": "15m",
+   "ts_ms": 1798321500000,
+   "kind": "stage_ltf_preentry_cancel"
   }
  ],
  "prebreak_watch_pool": {
