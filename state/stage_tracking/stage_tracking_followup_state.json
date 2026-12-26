@@ -8261,23 +8261,23 @@
     "tf": "1h",
     "ltf_tf": "15m",
     "side": "short",
-    "dynamic_neck": 0.16344285714285714,
+    "dynamic_neck": 0.1636142857142857,
     "official_stop": 0.16625714285714285,
     "rr_ceiling": 0.15765714285714283,
     "micro_concession": {
      "ok": true,
      "side": "short",
-     "neck": 0.16344285714285714,
+     "neck": 0.1636142857142857,
      "stop_distance": 0.006057142857142844,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.1633217142857143,
-     "zone_far": 0.16314,
-     "limit_ref": 0.16323085714285715,
+     "zone_near": 0.16349314285714286,
+     "zone_far": 0.16331142857142858,
+     "limit_ref": 0.16340228571428572,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.16314,
-     "zone_hi": 0.1633217142857143
+     "zone_lo": 0.16331142857142858,
+     "zone_hi": 0.16349314285714286
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -8298,22 +8298,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.16323085714285715,
+     "entry_ref": 0.16340228571428572,
      "official_stop": 0.16625714285714285,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 1652.1903323262898,
+     "qty_ref": 1751.4011208967245,
      "leverage": {
       "ok": true,
-      "leverage": 34,
+      "leverage": 36,
       "buffer_mult": 1.25,
-      "liq_price": 0.16713399499159665,
-      "liq_multiple": 1.2897,
+      "liq_price": 0.16704252552380952,
+      "liq_multiple": 1.2751,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.0030262857142857036
+      "stop_distance": 0.002854857142857131
      },
-     "rr_at_entry": 4.6835347432024435,
+     "rr_at_entry": 5.02481985588474,
      "side": "short",
      "tf": "1h"
     },
@@ -8329,7 +8329,7 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.15765714285714283,
-     "deviation_frac": 1.129716981132079,
+     "deviation_frac": 1.1580188679245322,
      "price": 0.1566,
      "side": "short"
     },
@@ -8607,7 +8607,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "invalidated_before_valid_break",
    "no_more_entry": true,
-   "terminal_at": "2026-12-26T12:00:25+08:00"
+   "terminal_at": "2026-12-26T12:02:42+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -102420,7 +102420,7 @@
    "pool_key": "binance|DOTUSDT|1h|short|2026-12-25 00:00|2026-12-25 13:00",
    "updated_ms": 1798182044349,
    "early_bird_sent": false,
-   "first_break_prep_sent": false,
+   "first_break_prep_sent": true,
    "cancelled": false
   },
   "binance|TIAUSDT|1h|short|2026-12-24 23:00|2026-12-25 13:00": {
@@ -105639,7 +105639,7 @@
    "pool_key": "okx|DOT-USDT-SWAP|1h|short|2026-12-25 00:00|2026-12-25 13:00",
    "updated_ms": 1798182104620,
    "early_bird_sent": false,
-   "first_break_prep_sent": false,
+   "first_break_prep_sent": true,
    "cancelled": false
   },
   "okx|ICP-USDT-SWAP|1h|short|2026-12-25 00:00|2026-12-25 13:00": {
@@ -124397,7 +124397,7 @@
      },
      "span_ls_rs_closeness": 0.13333333333333333,
      "ls_high": 0.5945,
-     "preferred_ref": true,
+     "preferred_ref": false,
      "wave_label": "单套",
      "L_time": "2026-12-24 23:00",
      "H_time": "2026-12-25 18:00",
@@ -125881,7 +125881,9 @@
    "updated_ms": 1798246830730,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": false,
+   "culled_pattern": true,
+   "culled_reason": "pattern_cull"
   },
   "binance|UNIUSDT|1h|short|2026-12-25 18:00|2026-12-26 06:00": {
    "symbol": "UNIUSDT",
@@ -127392,7 +127394,9 @@
    "updated_ms": 1798243235129,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": false,
+   "culled_pattern": true,
+   "culled_reason": "pattern_cull"
   },
   "binance|PONSUSDT|1h|short|2026-12-25 14:00|2026-12-26 06:00": {
    "symbol": "PONSUSDT",
@@ -132237,7 +132241,9 @@
    "updated_ms": 1798243290592,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": false,
+   "culled_pattern": true,
+   "culled_reason": "pattern_cull"
   },
   "okx|SUI-USDT-SWAP|1h|short|2026-12-25 18:00|2026-12-26 06:00": {
    "symbol": "SUI-USDT-SWAP",
@@ -132356,7 +132362,7 @@
      },
      "span_ls_rs_closeness": 0.1,
      "ls_high": 0.5943,
-     "preferred_ref": true,
+     "preferred_ref": false,
      "wave_label": "单套",
      "L_time": "2026-12-24 23:00",
      "H_time": "2026-12-25 18:00",
@@ -133830,7 +133836,9 @@
    "updated_ms": 1798243291212,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": false,
+   "culled_pattern": true,
+   "culled_reason": "pattern_cull"
   },
   "okx|PONS-USDT-SWAP|1h|short|2026-12-25 14:00|2026-12-26 06:00": {
    "symbol": "PONS-USDT-SWAP",
@@ -142734,7 +142742,7 @@
      },
      "span_ls_rs_closeness": 0.2,
      "ls_high": 0.5945,
-     "preferred_ref": true,
+     "preferred_ref": false,
      "wave_label": "单套",
      "L_time": "2026-12-24 23:00",
      "H_time": "2026-12-25 18:00",
@@ -144218,7 +144226,9 @@
    "updated_ms": 1798254038534,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": false,
+   "culled_pattern": true,
+   "culled_reason": "pattern_cull"
   },
   "binance|ALGOUSDT|1h|short|2026-12-25 00:00|2026-12-26 09:00": {
    "symbol": "ALGOUSDT",
@@ -145812,7 +145822,7 @@
      },
      "span_ls_rs_closeness": 0.2,
      "ls_high": 0.5943,
-     "preferred_ref": true,
+     "preferred_ref": false,
      "wave_label": "单套",
      "L_time": "2026-12-24 23:00",
      "H_time": "2026-12-25 18:00",
@@ -147287,7 +147297,9 @@
    "updated_ms": 1798254113695,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": false,
+   "culled_pattern": true,
+   "culled_reason": "pattern_cull"
   },
   "okx|UNI-USDT-SWAP|1h|short|2026-12-25 18:00|2026-12-26 09:00": {
    "symbol": "UNI-USDT-SWAP",
@@ -148816,7 +148828,9 @@
    "updated_ms": 1798254114562,
    "early_bird_sent": false,
    "first_break_prep_sent": false,
-   "cancelled": false
+   "cancelled": false,
+   "culled_pattern": true,
+   "culled_reason": "pattern_cull"
   },
   "okx|ALGO-USDT-SWAP|1h|short|2026-12-25 00:00|2026-12-26 09:00": {
    "symbol": "ALGO-USDT-SWAP",
