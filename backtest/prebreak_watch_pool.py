@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import time
 import traceback
+
+import numpy as np
 from typing import Any, Callable
 
 POOL_KEY = "prebreak_watch_pool"
@@ -722,6 +724,30 @@ def _bars_from_df(df) -> list:
     return out
 
 
+
+def post_rs_extreme_broken(item: dict, df, *, side: str) -> bool:
+    """Reuse the scan's own watch invalidation on a pooled item (no new threshold).
+
+    scan_v6.py:305 / scan_htf.py:238 (short): max(high[R:t+1]) > high[R] -> structure dropped.
+    scan_ihs_long.py:136 (long mirror): min(low[R:t+1]) < low[R] -> structure dropped.
+    The pool kept items the scan had already dropped; this re-applies that same rule.
+    """
+    if df is None or not len(df) or not isinstance(item, dict):
+        return False
+    try:
+        R = int(item["R"])
+    except (TypeError, ValueError, KeyError):
+        return False
+    n = len(df)
+    if not (0 <= R < n):
+        return False
+    if side == "long":
+        low = df["low"].to_numpy(dtype=float)
+        return bool(float(np.min(low[R:n])) < float(low[R]) - 1e-15)
+    high = df["high"].to_numpy(dtype=float)
+    return bool(float(np.max(high[R:n])) > float(high[R]) + 1e-15)
+
+
 def evaluate_pool(
     *,
     state: dict | None = None,
@@ -798,6 +824,28 @@ def evaluate_pool(
             neck = float(item.get("neck") or item.get("break_level") or item.get("official_entry"))
             neck_fn = _neck_fn_from_item(item)
             rs_ms = resolve_rs_ms(item)
+            # 池内续评：扫描识别本身已在右肩后出现更高高点（做多镜像：更低低点）时丢弃该结构
+            # （scan_v6.py:305 / scan_htf.py:238 / scan_ihs_long.py:136）。池子此前不复查，
+            # 导致扫描已丢弃的旧结构仍存活并触发预备/小周期前置回踩窗口推送（DOT 1H 12-25）。
+            if rs_ms is not None:
+                try:
+                    import first_break_prep as _FBP2
+                    _pdf = inj.get("htf_df")
+                    if _pdf is None:
+                        _pdf = _FBP2.fetch_prep_klines(dict(item, timeframe=tf))
+                    if _pdf is not None and len(_pdf):
+                        _probe = dict(item)
+                        _probe["timeframe"] = tf
+                        _FBP2.align_prep_row_to_df(_probe, _pdf)
+                        if post_rs_extreme_broken(_probe, _pdf, side=side):
+                            item["voided"] = True
+                            item["void_reason"] = "post_rs_extreme_broken_scan_rule"
+                            pool[key] = item
+                            report["voided"] += 1
+                            _log(log, f"[scan-rule] prebreak void {exchange} {symbol} {tf} post-RS extreme broken (no chart, no notify)")
+                            continue
+                except Exception as _pp_ex:
+                    _log(log, f"[WARN] prebreak post-RS scan-rule check {exchange} {symbol} {tf} err={type(_pp_ex).__name__}: {_pp_ex}")
             fib_row = dict(item)
             if ltf_bars:
                 last = ltf_bars[-1]

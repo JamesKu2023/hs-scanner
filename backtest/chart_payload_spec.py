@@ -94,9 +94,22 @@ def build_compact_spec(df: pd.DataFrame, row: dict, tf: str, *, side: str | None
     gate = row.get("notify_structure_gate") if isinstance(row.get("notify_structure_gate"), dict) else {}
     waves = gate.get("waves") if isinstance(gate.get("waves"), dict) else {}
     wp = gate.get("wave_plot") if isinstance(gate.get("wave_plot"), dict) else {}
-    p0 = row.get("p0")
-    if p0 is None:
-        p0 = wp.get("p0", waves.get("p0", gate.get("ls_start_neck")))
+    # T-82: chart_spec 的 p0 只写唯一真相源 neck_left_intersection 的左肩起点；
+    # 不再写 row.p0 / 五浪起点 waves.p0 / 旧起涨低点。无交点则不写 p0。
+    p0 = None
+    try:
+        import volume_advance_observe as VAO
+        probe = dict(row)
+        probe["side"] = side
+        p0, _meta = VAO.neck_left_origin(df, probe)
+    except Exception:
+        p0 = None
+    try:
+        b_i, rt_i = _int_or_none(idx_src["break_i"]), _int_or_none(idx_src["rt"])
+        if b_i is not None and rt_i is not None and b_i < rt_i:
+            idx_src["break_i"] = None
+    except Exception:
+        pass
     idx_src["p0"] = p0
     idx_ms = {k: t(v) for k, v in idx_src.items() if t(v) is not None}
     wave_src = {
@@ -252,6 +265,22 @@ def resolve_indices(spec: dict, df: pd.DataFrame) -> dict:
     row["y1"], row["y2"] = float(spec["y1"]), float(spec["y2"])
     if "p0" in row:
         row["p0"] = int(row["p0"])
+        # T-82: 恢复的 p0 必须 0 <= p0 < L 且不超回看上限 max(3*(rt-lt), 120)，否则丢弃，
+        # 由当前窗口的 neck_left_intersection 重新计算。
+        try:
+            import volume_advance_observe as VAO
+            if not VAO.p0_in_bounds(row["p0"], row.get("L"), row.get("lt"), row.get("rt"), len(df)):
+                row.pop("p0", None)
+                row["chart_spec_p0_rejected"] = True
+        except Exception:
+            pass
+    if row.get("break_i") is not None and row.get("rt") is not None:
+        try:
+            if int(row["break_i"]) < int(row["rt"]):
+                row.pop("break_i", None)
+                row["chart_spec_break_rejected"] = True
+        except (TypeError, ValueError):
+            pass
     wm = spec.get("wave_ms") or {}
     if wm:
         waves = {}
@@ -265,7 +294,7 @@ def resolve_indices(spec: dict, df: pd.DataFrame) -> dict:
             waves["case"] = disp.get("wave_case")
         row["notify_structure_gate"] = {"waves": waves, "wave_case": disp.get("wave_case"),
                                         "row_ls_wave": disp.get("_row_ls_wave")}
-    elif "p0" in row:
+    elif "p0" in row and "p0" in idx:
         row["notify_structure_gate"] = {"waves": {"p0": row["p0"]}}
     for k, v in (spec.get("display") or {}).items():
         if not k.startswith("_"):
@@ -513,11 +542,40 @@ def ensure_chart_score100(row: dict, df=None, *, side: str | None = None) -> dic
             ls_protrusion=ls_prot, rs_protrusion=rs_prot, y2=y2,
         ))
         adv = row.get("volume_advance") if isinstance(row.get("volume_advance"), dict) else {}
-        p0 = row.get("p0") if row.get("p0") is not None else adv.get("p0")
+        # T-82: 缺分回补的跨度统一走 neck_left_intersection，不读可能错位的 row.p0 / adv.p0。
+        p0 = None
+        try:
+            import volume_advance_observe as VAO
+            probe = dict(row)
+            probe.setdefault("side", side)
+            p0, _meta = VAO.neck_left_origin(df, probe)
+        except Exception:  # noqa: BLE001
+            p0 = None
         break_i = row.get("break_i") if row.get("break_i") is not None else adv.get("break_i")
+        try:
+            if break_i is not None and int(break_i) < rt:
+                break_i = None
+        except (TypeError, ValueError):
+            break_i = None
+        if break_i is None:
+            try:
+                import volume_score_annotate as VSA
+                break_i = VSA.first_close_break_index(df, dict(row, side=side))
+            except Exception:  # noqa: BLE001
+                break_i = None
         pref.update(S100.chart_time_span(p0, lt, rt, break_i))
         work = dict(row)
         work.setdefault("side", side)
+        # 关键点 K 线评分也按统一左肩起点取 p0；无交点则不给起点位。
+        if p0 is None:
+            work.pop("p0", None)
+        else:
+            work["p0"] = int(p0)
+        if break_i is None:
+            work.pop("break_i", None)
+        else:
+            work["break_i"] = int(break_i)
+        work.pop("candle_pattern_labels", None)
         scored = S100.score_100(work, pref, df=df, side=side, passed=True)
         for key in (
             "score100_pattern", "score100_volume", "score100_rsi", "score100_macd",

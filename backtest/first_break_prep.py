@@ -450,10 +450,114 @@ def _bar_index_for_stamp(df, stamp) -> int | None:
     return None
 
 
+_STRUCT_TIME_KEYS = (
+    ("L", "L_ms", "L_time"),
+    ("H", "H_ms", "H_time"),
+    ("R", "R_ms", "R_time"),
+    ("lt", "lt_ms", "lt_time"),
+    ("rt", "rt_ms", "rt_time"),
+    ("break_i", "break_ms", "break_bar_shanghai"),
+    ("p0", "p0_ms", "p0_time"),
+    ("t", "t_ms", "t_time"),
+)
+
+
+def _align_structure_dict(st: dict, df, shift: int | None, n: int) -> None:
+    """Remap one structure's bar indices onto df (by its own bar times, else by shift)."""
+    if not isinstance(st, dict):
+        return
+    for idx_key, ms_key, time_key in _STRUCT_TIME_KEYS:
+        if idx_key not in st and st.get(ms_key) is None and not st.get(time_key):
+            continue
+        mapped = None
+        if st.get(ms_key) is not None:
+            mapped = _bar_index_for_stamp(df, st.get(ms_key))
+        if mapped is None and st.get(time_key):
+            mapped = _bar_index_for_stamp(df, st.get(time_key))
+        if mapped is None and shift:
+            try:
+                cur = int(st[idx_key]) if st.get(idx_key) is not None else None
+            except (TypeError, ValueError):
+                cur = None
+            if cur is not None and 0 <= cur + shift < n:
+                mapped = cur + shift
+        if mapped is not None:
+            st[idx_key] = mapped
+            continue
+        try:
+            cur = int(st[idx_key]) if st.get(idx_key) is not None else None
+        except (TypeError, ValueError):
+            cur = None
+        if cur is not None and not (0 <= cur < n):
+            st[idx_key] = None
+    obs = st.get("pattern_quality_observations")
+    if isinstance(obs, dict) and obs is not st:
+        _align_structure_dict(obs, df, shift, n)
+
+
+def align_same_hr_ls_structures(row: dict, df, before: dict | None = None) -> dict:
+    """T-82: keep same_hr_ls_structures indices on the same window as the aligned row.
+
+    `before` holds the row-level L/H/R/lt/rt prior to alignment; the offset between
+    an old row index and its aligned value gives the window shift for structures
+    that carry no bar times of their own.
+    """
+    if not isinstance(row, dict) or df is None:
+        return row
+    n = len(df)
+    shift = None
+    if isinstance(before, dict):
+        for k in ("L", "H", "R", "lt", "rt"):
+            try:
+                if before.get(k) is None or row.get(k) is None:
+                    continue
+                d = int(row[k]) - int(before[k])
+            except (TypeError, ValueError):
+                continue
+            shift = d
+            break
+    structs = row.get("same_hr_ls_structures")
+    if isinstance(structs, list):
+        for st in structs:
+            if not isinstance(st, dict):
+                continue
+            st_shift = shift
+            # Prefer the structure's own L_time vs its stored L when available.
+            if st.get("L_time") or st.get("L_ms") is not None:
+                mapped = _bar_index_for_stamp(df, st.get("L_ms") if st.get("L_ms") is not None else st.get("L_time"))
+                try:
+                    if mapped is not None and st.get("L") is not None:
+                        st_shift = int(mapped) - int(st["L"])
+                except (TypeError, ValueError):
+                    pass
+            _align_structure_dict(st, df, st_shift, n)
+    for key in ("sym_ls_candidates",):
+        cands = row.get(key)
+        if isinstance(cands, list):
+            for st in cands:
+                if isinstance(st, dict) and any(st.get(t) for _, _, t in _STRUCT_TIME_KEYS):
+                    _align_structure_dict(st, df, shift, n)
+    return row
+
+
+def _drop_misaligned_p0_break(row: dict, df) -> None:
+    """Drop row p0 / break_i that cannot belong to the aligned structure."""
+    try:
+        import volume_advance_observe as VAO
+        L = row.get("L")
+        if row.get("p0") is not None and not VAO.p0_in_bounds(row.get("p0"), L, row.get("lt"), row.get("rt"), len(df)):
+            row["p0"] = None
+        if row.get("break_i") is not None and row.get("rt") is not None and int(row["break_i"]) < int(row["rt"]):
+            row["break_i"] = None
+    except Exception:
+        pass
+
+
 def align_prep_row_to_df(row: dict, df) -> dict:
     """Remap L/H/R/lt/rt onto the live frame using chart_spec or stored bar times."""
     if not isinstance(row, dict) or df is None:
         return row
+    before = {k: row.get(k) for k in ("L", "H", "R", "lt", "rt")}
     spec = row.get("chart_spec") if isinstance(row.get("chart_spec"), dict) else None
     if spec and spec.get("idx_ms"):
         try:
@@ -462,6 +566,8 @@ def align_prep_row_to_df(row: dict, df) -> dict:
             for k in ("L", "H", "R", "lt", "rt", "break_i", "p0", "y1", "y2"):
                 if resolved.get(k) is not None:
                     row[k] = resolved.get(k)
+            align_same_hr_ls_structures(row, df, before)
+            _drop_misaligned_p0_break(row, df)
             return row
         except Exception:
             pass
@@ -489,6 +595,8 @@ def align_prep_row_to_df(row: dict, df) -> dict:
             cur = None
         if cur is not None and not (0 <= cur < n):
             row[idx_key] = None
+    align_same_hr_ls_structures(row, df, before)
+    _drop_misaligned_p0_break(row, df)
     return row
 
 

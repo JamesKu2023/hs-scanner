@@ -205,7 +205,21 @@ def official_time_span(row: dict, p0, break_i) -> dict:
     label = MISSING
     if None not in (left, head, right):
         label = f"左 {left}根 / 头 {head}根 / 右 {right}根"
+    # T-82: 未破颈时右端标「未破颈」，不用窗口最后一根顶替右肩终点。
+    unbroken = brk is None
+    if unbroken and left is not None and head is not None:
+        ratio = f"{left}:{head}:未破颈"
+        label = f"左 {left}根 / 头 {head}根 / 右 未破颈"
+    no_intersect = p0_i is None
+    if no_intersect:
+        left_txt = VAO.LS_ORIGIN_NO_INTERSECT_NOTE
+        if head is not None:
+            right_txt = "未破颈" if unbroken else (str(right) if right is not None else "—")
+            ratio = f"—:{head}:{right_txt}"
+            label = f"左 {left_txt} / 头 {head}根 / 右 {right_txt if right_txt == '未破颈' else right_txt + '根'}"
     return {
+        "right_unbroken": unbroken,
+        "ls_origin_no_intersect": no_intersect,
         "span_left": left,
         "span_head": head,
         "span_right": right,
