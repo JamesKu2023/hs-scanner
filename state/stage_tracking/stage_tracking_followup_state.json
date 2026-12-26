@@ -5962,6 +5962,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|75535e046752d0ec0ff4027d": {
+   "at": "2026-12-27T01:17:52+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_75535e046752d0ec0ff4027d.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-bf87b2be021cbafecea79e7cec9102bd9aca33c80a8747ca1a5c62fdf38b766d",
+   "notification_id": "notification-a69d2c119f7048ab0831b181608824cc",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T01:18:45+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -9695,7 +9708,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T01:16:09+08:00"
+   "terminal_at": "2026-12-27T01:18:28+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -11249,7 +11262,16 @@
    ],
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1798304400000"
-   ]
+   ],
+   "t90_reclaim_warn_keys": [
+    "ltf_single_close_beyond_reclaim|1798305000000"
+   ],
+   "t90_reclaim_warn_state": {
+    "last_bar_ms": 1798305000000,
+    "last_severity": 3,
+    "last_rule": "ltf_single_close_beyond_reclaim",
+    "last_vol_expand": true
+   }
   }
  },
  "delivered_tickets": {
@@ -17564,6 +17586,12 @@
    "key": "stage|stage_reclaim_early_exit|f5baba9db8f9c60fdac4d046",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|binance|TRXUSDT|15m|long|1798256700000|1798292700000|1798286400000|stage_reclaim_warn_no_add|1798305000000": {
+   "at": "2026-12-27T01:17:52+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|75535e046752d0ec0ff4027d",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -17964,6 +17992,20 @@
     "cluster_wind": "顺大盘",
     "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（805.46）越过站回线（805.5869），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（805.46）越过站回线（805.5869），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】okx ZEC-USDT-SWAP 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（805.46）越过站回线（805.5869），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 794.26357）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.92（入场参考 809.372（官方入场）→ 官方 TP1 838.443，官方止损 794.264）\n同批相关簇（本批 2 个同向山寨：ZEC、TRX） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798305379634
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "TRXUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：ZEC、TRX） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "ZEC",
+     "TRX"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：回攻颈线成功（持仓风险警告），仅1根小周期收盘（0.28596）越过站回线（0.285989259259）。\n阶段：回攻颈线成功（持仓风险警告）\n入场提示：禁加仓、继续观察\n当前：仅1根小周期收盘（0.28596）越过站回线（0.285989259259）\n【夜间信号】binance TRXUSDT 15m 倒头肩做多 · 【风险警示·只预警不离场、禁加仓】：仅1根小周期收盘（0.28596）越过站回线（0.285989259259）。 量化辅证：反攻量比 5.81×（放量≥1.5×）；RSI14=37.0（破50轴）；MACD柱反向扩张。继续紧盯站回线（0.285989）与官方止损（0.285446），暂不加仓，只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.84（入场参考 0.286141（官方入场）→ 官方 TP1 0.287417，官方止损 0.285446）\n同批相关簇（本批 2 个同向山寨：ZEC、TRX） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798305518904
    }
   ],
   "recent_signals": [
@@ -18006,6 +18048,14 @@
     "tf": "15m",
     "ts_ms": 1798305300000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "TRXUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798305300000,
+    "kind": "stage_reclaim_warn_no_add"
    }
   ]
  },
@@ -18402,6 +18452,20 @@
    "cluster_wind": "顺大盘",
    "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（805.46）越过站回线（805.5869），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（805.46）越过站回线（805.5869），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】okx ZEC-USDT-SWAP 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（805.46）越过站回线（805.5869），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 794.26357）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.92（入场参考 809.372（官方入场）→ 官方 TP1 838.443，官方止损 794.264）\n同批相关簇（本批 2 个同向山寨：ZEC、TRX） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798305379634
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "TRXUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：ZEC、TRX） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "ZEC",
+    "TRX"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：回攻颈线成功（持仓风险警告），仅1根小周期收盘（0.28596）越过站回线（0.285989259259）。\n阶段：回攻颈线成功（持仓风险警告）\n入场提示：禁加仓、继续观察\n当前：仅1根小周期收盘（0.28596）越过站回线（0.285989259259）\n【夜间信号】binance TRXUSDT 15m 倒头肩做多 · 【风险警示·只预警不离场、禁加仓】：仅1根小周期收盘（0.28596）越过站回线（0.285989259259）。 量化辅证：反攻量比 5.81×（放量≥1.5×）；RSI14=37.0（破50轴）；MACD柱反向扩张。继续紧盯站回线（0.285989）与官方止损（0.285446），暂不加仓，只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.84（入场参考 0.286141（官方入场）→ 官方 TP1 0.287417，官方止损 0.285446）\n同批相关簇（本批 2 个同向山寨：ZEC、TRX） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798305518904
   }
  ],
  "display_review_recent_signals": [
@@ -18444,6 +18508,14 @@
    "tf": "15m",
    "ts_ms": 1798305300000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "TRXUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798305300000,
+   "kind": "stage_reclaim_warn_no_add"
   }
  ],
  "prebreak_watch_pool": {
