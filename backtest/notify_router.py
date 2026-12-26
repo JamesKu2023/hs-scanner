@@ -625,36 +625,144 @@ def _tf_cn(row: dict) -> str:
     return raw or "15m"
 
 
-def _kind_action(kind: str, status: str, side: str) -> str:
-    chase = "未回踩不追多" if side == "long" else "未回踩不追空"
-    table = {
-        "signals": "首次破颈观察，暂不入场，等本周期站稳",
-        "ihs_long": "首次破颈观察，暂不入场，等本周期站稳",
-        "first_break_prep": "首根破颈预备，暂不入场",
-        "missed_fib10_notice": "未入场先触 fib 1.0 已错失不追单",
-        "valid_break_confirm": "有效突破确认，第一次入场",
-        "stage_first_entry_hint": "有效突破确认，第一次入场（轻仓）",
-        "stage_three_close_left": "有效突破确认，第一次入场（轻仓）",
-        "stage_first_retest_entry": "首次回踩入场（轻仓）",
-        "stage_ltf_preentry_window": "小周期前置回踩窗口，限价拆单参考",
-        "stage_second_entry_hint": "回踩/回攻失败，二次入场加仓",
-        "stage_retest_fail_nonideal": "回攻失败，二次入场加仓",
-        "stage_rebreak_third_entry": "二次破颈，加仓至正式仓",
-        "stage_third_entry_hint": "第一加仓",
-        "stage_rs_reject_third_entry": "反攻右肩失败，第一加仓",
-        "stage_fourth_entry_hint": "第二次重仓加仓",
-        "stage_ltf_preentry_cancel": "回踩窗口撤销，拆单作废",
+# Telegram stage ladder: first line must be unmistakable on a phone preview.
+_STAGE_PREP_KINDS = frozenset({
+    "first_break_prep", "signals", "ihs_long", "forming", "watch", "observe_only",
+    "stage_reverse_incubating",
+})
+_STAGE_BREAK_KINDS = frozenset({
+    "valid_break_confirm", "stage_first_entry_hint", "stage_three_close_left",
+    "stage_ltf_neck_retest_start", "stage_ltf_rs_retest_start",
+})
+_STAGE_ENTRY_KINDS = frozenset({
+    "stage_first_retest_entry", "stage_ltf_preentry_window",
+    "stage_second_entry_hint", "stage_third_entry_hint", "stage_fourth_entry_hint",
+    "stage_rebreak_third_entry", "stage_rs_reject_second_entry",
+    "stage_rs_reject_third_entry", "stage_ltf_neck_reclaim_success",
+    "stage_ltf_rs_reclaim_success", "stage_reverse_handover",
+})
+_STAGE_FIB_KINDS = frozenset({
+    "stage_fib_1.0", "stage_fib_1.272", "stage_fib_1.618", "stage_tp1",
+})
+_STAGE_WARN_KINDS = frozenset({
+    "stage_high_vol_up_warn", "stage_ltf_rs_strong_vol_warn",
+    "stage_neck_reclaim_warn", "stage_reclaim_warn_no_add",
+    "stage_rs_intrabar_pierce_alert", "stage_intrabar_rs_pierce",
+    "stage_retest_wick_only", "stage_retest_success_watch",
+    "stage_retest_success_learn",
+})
+_STAGE_VOID_KINDS = frozenset({
+    "missed_fib10_notice", "stage_ltf_preentry_cancel",
+    "stage_retest_fail_nonideal", "stage_retest_fail_after_fib",
+    "stage_retest_fail_after_second", "stage_retest_fail_no_pullback_confirm",
+    "neckline_retest_failure", "stage_ltf_neck_reclaim_fail",
+    "stage_ltf_rs_reclaim_fail", "stage_rs_reclaim_exit",
+    "stage_reclaim_early_exit", "stage_retest_success_exit",
+    "stage_rs_stop_exit", "stage_stop", "stage_sl",
+    "stage_time_floor_exit", "stage_span_stall_exit",
+    "stage_old_runner_force_exit",
+})
+
+_STAGE_CUES = {
+    "prep": "只盯盘，先不要开仓。",
+    "break": "已进视线，等小周期回踩；未回踩不追。",
+    "entry": "回踩到位，按计划评估入场或加仓。",
+    "fib": "若已持仓检查止盈或移损；空仓不要追。",
+    "warn": "先防守，考虑撤销未成交限价。",
+    "void": "本票停止跟踪，不要再追。",
+    "system": "这是系统告警，不是开仓信号。",
+    "other": "先看阶段，再决定是否动手。",
+}
+
+_ENTRY_CUES = {
+    "stage_first_retest_entry": "首次回踩到位，按计划评估轻仓入场。",
+    "stage_ltf_preentry_window": "小周期回踩窗口打开，可按限价拆单评估。",
+    "stage_second_entry_hint": "二次入场窗口，按计划评估加仓。",
+    "stage_third_entry_hint": "第一加仓窗口，按计划评估加仓。",
+    "stage_fourth_entry_hint": "第二次加仓窗口，按计划评估加仓。",
+    "stage_rebreak_third_entry": "二次破颈，按计划评估加仓至正式仓。",
+    "stage_rs_reject_second_entry": "反攻失败，按计划评估二次入场。",
+    "stage_rs_reject_third_entry": "反攻右肩失败，按计划评估加仓。",
+    "stage_reverse_handover": "反向交接节点，按提示处理旧仓与新方向。",
+}
+
+_VOID_CUES = {
+    "missed_fib10_notice": "未入场已触 Fib 1.0，停止跟踪，不要追单。",
+    "stage_ltf_preentry_cancel": "回踩窗口已撤销，拆单作废，不要再挂。",
+    "stage_old_runner_force_exit": "旧票底仓强制离场提醒，按提示处理。",
+}
+
+
+def _side_cn(side: str) -> str:
+    return "做多" if side == "long" else "做空"
+
+
+def classify_telegram_stage(kind: str | None, payload: dict | None = None) -> str:
+    k = str(kind or "").strip()
+    if k in _STAGE_PREP_KINDS:
+        return "prep"
+    if k in _STAGE_BREAK_KINDS:
+        return "break"
+    if k in _STAGE_ENTRY_KINDS:
+        return "entry"
+    if k in _STAGE_FIB_KINDS or k.startswith("stage_fib_"):
+        return "fib"
+    if k in _STAGE_WARN_KINDS or "warn" in k:
+        return "warn"
+    if (
+        k in _STAGE_VOID_KINDS
+        or k.endswith("_cancel")
+        or k.endswith("_fail")
+        or k.endswith("_exit")
+        or "retest_fail" in k
+        or "missed" in k
+    ):
+        return "void"
+    if isinstance(payload, dict) and is_observation(payload):
+        return "prep"
+    return "other"
+
+
+def stage_banner_lines(payload: dict | None) -> list[str]:
+    payload = payload if isinstance(payload, dict) else {}
+    rows = _rows(payload)
+    sig = rows[0] if rows else payload
+    kind = _kind_of(payload, sig if isinstance(sig, dict) else None)
+    family = classify_telegram_stage(kind, payload)
+    side = _side_of(_merged_row(payload, sig if isinstance(sig, dict) else None))
+    side_s = _side_cn(side)
+    titles = {
+        "prep": "🟡 【第1阶段｜破颈预备·盯盘】",
+        "break": f"🔴 【第2阶段｜确认破颈·进视线｜{side_s}】",
+        "entry": f"🎯 【第3阶段｜回踩到位·入场窗口｜{side_s}】",
+        "fib": f"🚀 【第4阶段｜到达Fib 1.0·落袋/移损｜{side_s}】",
+        "warn": "⚠️ 【异动预警｜放量反攻/转弱】",
+        "void": "⛔ 【失效/错失｜停止跟踪】",
+        "system": "🛠️ 【系统｜扫描链路告警】",
+        "other": "📌 【阶段跟踪】",
     }
-    action = table.get(kind) or (status or "阶段跟踪")
-    if kind in {
-        "signals", "ihs_long", "first_break_prep", "valid_break_confirm",
-        "stage_first_entry_hint", "stage_three_close_left", "stage_first_retest_entry",
-        "stage_ltf_preentry_window", "stage_second_entry_hint", "stage_retest_fail_nonideal",
-        "stage_rebreak_third_entry", "stage_third_entry_hint", "stage_rs_reject_third_entry",
-        "stage_fourth_entry_hint",
-    }:
-        return f"{action}｜{chase}"
-    return action
+    cue = _STAGE_CUES[family]
+    if family == "entry":
+        cue = _ENTRY_CUES.get(kind, cue)
+    elif family == "void":
+        cue = _VOID_CUES.get(kind, cue)
+        if kind.endswith("_exit") or kind in {"stage_stop", "stage_sl"}:
+            cue = "按提示离场或停止跟踪，不要加仓。"
+    elif family == "break":
+        cue = f"已进视线，等小周期回踩；未回踩不追{side_s[-1]}。"
+    elif family == "prep" and kind == "first_break_prep":
+        cue = "破颈预备，只盯盘，先不要开仓。"
+    return [titles[family], f"👉 决策提示：{cue}"]
+
+
+def compose_telegram_text(payload: dict | None, stamp_header: str, body: str) -> str:
+    banner = stage_banner_lines(payload)
+    parts = list(banner)
+    if stamp_header:
+        parts.append(stamp_header)
+    if body:
+        parts.append(body)
+    return "\n".join(parts).strip()
 
 
 CANCEL_HEADLINE = "回踩窗口撤销，拆单作废"
@@ -923,9 +1031,9 @@ def _sizing_lines(row: dict, payload: dict, side: str, entry, stop) -> list[str]
         fib_note = "（官方入场核算）"
     lines = []
     if lev is not None:
-        lines.append(f"最高安全整数杠杆 {int(lev)}×{fib_note}")
+        lines.append(f"开仓杠杆 {int(lev)}×｜最高安全整数杠杆 {int(lev)}×{fib_note}")
     else:
-        lines.append(f"最高安全整数杠杆 —{('｜' + str(err)) if err else ''}")
+        lines.append(f"开仓杠杆 —｜最高安全整数杠杆 —{('｜' + str(err)) if err else ''}")
     tier = row.get("telegram_tier_label") or ""
     cap = row.get("telegram_tier_cap_u")
     tier_s = ""
@@ -955,7 +1063,6 @@ def _compact_card(payload: dict, sig: dict) -> str:
     kind = _kind_of(payload, row)
     if is_cancel_kind(kind):
         return _cancel_card(payload, sig)
-    status = str(row.get("status") or row.get("stage") or "").strip()
     entry = row.get("official_entry")
     if entry is None:
         entry = row.get("entry")
@@ -981,11 +1088,8 @@ def _compact_card(payload: dict, sig: dict) -> str:
         f618 = meta.get("entry_618") or parsed.get("0.618")
     direction = "倒头肩做多" if side == "long" else "头肩顶做空"
     ident = f"{_exchange_cn(row)} {row.get('symbol') or '—'} · {_tf_cn(row)} · {direction}"
-    stage = status or kind or "通知"
-    action = _kind_action(kind, status, side)
     lines = [
         ident,
-        f"阶段：{stage}｜动作：{action}",
         (
             f"入场 {_px(entry)}"
             + (f"｜0.50 {_px(f50)}" if f50 is not None else "")
@@ -1038,7 +1142,7 @@ def format_notification(payload: dict | None) -> dict:
             rows = [s for s in (payload.get("signals") or []) if isinstance(s, dict)]
             text = str((rows[0].get("text") if rows else "") or "")
         stamp = datetime.now(CST).strftime("%Y-%m-%d %H:%M:%S")
-        return {"text": f"北京时间 {stamp}\n{text}".strip(), "images": []}
+        return {"text": compose_telegram_text(payload, f"北京时间 {stamp}", text), "images": []}
     kind_early = _kind_of(payload, (_rows(payload) or [{}])[0])
     cancel_notice = is_cancel_kind(kind_early)
     if not cancel_notice:
@@ -1108,7 +1212,7 @@ def format_notification(payload: dict | None) -> dict:
     fresh = payload.get("freshness_line")
     if isinstance(fresh, str) and fresh.strip() and fresh.strip() not in body:
         body = (body + "\n" + fresh.strip()).strip() if body else fresh.strip()
-    text = f"{header}\n{body}".strip() if body else header
+    text = compose_telegram_text(payload, header, body)
     if len(text) > _CAPTION_SOFT and rows:
         # Keep trading-critical fields intact. Optional rounding/addenda may drop;
         # overflow itself is split by telegram_notifier (caption + follow-up text).
@@ -1121,7 +1225,7 @@ def format_notification(payload: dict | None) -> dict:
                 keep.append(ln)
             trimmed.append("\n".join(keep))
         body = "\n\n".join(trimmed).strip()
-        text = f"{header}\n{body}".strip() if body else header
+        text = compose_telegram_text(payload, header, body)
     images = _maybe_render_charts(payload, _collect_existing_charts(payload))
     return {"text": text, "images": images}
 

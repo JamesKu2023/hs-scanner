@@ -6,7 +6,10 @@ bar_open_ms. notification_id and wake_key are recorded as extra identities.
 
 The ledger lives in state/notify_idempotency.json so hs-scan-chain and
 hs-stage-watch-fast share it. Check immediately before a webhook send, after
-union-merging the latest remote ledger. Register only after a successful send.
+union-merging the latest remote ledger. Register the full notice after a
+successful send. Telegram delivery is recorded separately (`tg|` keys) as soon
+as Telegram succeeds, so a later Grok webhook 400/disabled retry cannot resend
+the same Telegram alert.
 """
 from __future__ import annotations
 
@@ -21,6 +24,7 @@ ROOT = HERE.parent
 LEDGER_REL = "state/notify_idempotency.json"
 TTL_MS = 14 * 24 * 3600 * 1000
 MAX_ENTRIES = 8000
+TG_KEY_PREFIX = "tg|"
 
 # Events that fire at most once per physical ticket. Their keys must not include
 # the current scan bar, or stage-watch (11:00 bar) and scan-chain (11:15 bar)
@@ -127,6 +131,28 @@ def _payload_rows(payload: dict | None) -> tuple[str, list[dict]]:
     return kind, sigs
 
 
+def _fallback_identity(payload: dict | None, sig: dict | None = None) -> str:
+    srcs = [s for s in (sig, payload) if isinstance(s, dict)]
+    symbol = ""
+    exchange = ""
+    kind = ""
+    for src in srcs:
+        symbol = symbol or str(src.get("symbol") or "").strip()
+        exchange = exchange or str(src.get("exchange") or "").strip()
+        kind = kind or str(src.get("kind") or "").strip()
+    if isinstance(payload, dict):
+        kind = kind or str(payload.get("kind") or "").strip()
+        nid = str(payload.get("notification_id") or "").strip()
+        wake = str(payload.get("wake_key") or payload.get("_key") or "").strip()
+        if nid:
+            return f"nid|{nid}"
+        if wake:
+            return f"wake|{wake}"
+    if symbol and kind:
+        return f"{exchange or 'binance'}|{symbol}|{kind}"
+    return ""
+
+
 def keys_from_payload(payload: dict | None) -> list[str]:
     kind, sigs = _payload_rows(payload)
     out: list[str] = []
@@ -135,6 +161,10 @@ def keys_from_payload(payload: dict | None) -> list[str]:
         knd = str(sig.get("kind") or kind or "").strip()
         phys = physical_key_of(sig) or physical_key_of(payload)
         if not phys or not knd:
+            fb = _fallback_identity(payload, sig)
+            if fb and fb not in seen:
+                seen.add(fb)
+                out.append(fb)
             continue
         key = make_key(phys, knd, _bar_open_ms(sig, payload))
         if key not in seen:
@@ -315,6 +345,38 @@ def mark_sent(keys: list[str], *, path: Path | None = None, now_ms: int | None =
 
 def mark_payload_sent(payload: dict | None, *, path: Path | None = None) -> None:
     mark_sent(mark_keys_from_payload(payload), path=path)
+
+
+def telegram_mark_keys_from_payload(payload: dict | None) -> list[str]:
+    """Ledger keys that mean this notice already went out on Telegram."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for key in mark_keys_from_payload(payload):
+        tg_key = TG_KEY_PREFIX + key
+        if tg_key not in seen:
+            seen.add(tg_key)
+            out.append(tg_key)
+    return out
+
+
+def payload_telegram_already_sent(payload: dict | None, path: Path | None = None) -> bool:
+    """True when Telegram already delivered this event, even if Grok did not."""
+    if payload_already_sent(payload, path=path):
+        return True
+    data = load(path)
+    entries = data.get("entries") or {}
+    if not entries:
+        return False
+    keys = telegram_mark_keys_from_payload(payload)
+    return bool(keys) and any(k in entries for k in keys)
+
+
+def mark_payload_telegram_sent(payload: dict | None, *, path: Path | None = None) -> None:
+    mark_sent(
+        telegram_mark_keys_from_payload(payload),
+        path=path,
+        extra={"channel": "telegram"},
+    )
 
 
 def merge_ledgers(local: dict, remote: dict) -> dict:

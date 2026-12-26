@@ -70,6 +70,8 @@ def _write_chart(path: Path, stamp: str) -> Path:
 
 def _message(stamp: str) -> str:
     return (
+        "🛠️ 【系统｜通道核验】\n"
+        "👉 决策提示：这是维护者签核消息，不是开仓信号。\n"
         f"北京时间 {stamp}\n"
         "【人工核验】Telegram 直推通道测试\n"
         "这是一条中文通知正文，附图为实时北京时间标注图。\n"
