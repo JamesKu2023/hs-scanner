@@ -4828,6 +4828,19 @@
    "cross_exchange_merged_into": "stage|stage_ltf_preentry_window|4a52f4e9b0f45e7ec4842c6e",
    "wake_attempted": true,
    "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_ltf_preentry_cancel|95b53917096e2c7f1818fc43": {
+   "at": "2026-12-26T09:05:16+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_preentry_cancel_95b53917096e2c7f1818fc43.json",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true,
+   "source_event_id": "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d",
+   "notification_id": "notification-65e94eb2e404ef3acbf3cb170e687694",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-26T09:06:18+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -8516,8 +8529,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 3.823767261904762e-06,
-     "deviation_frac": -0.7557699830486383,
-     "price": 3.9525e-06,
+     "deviation_frac": -0.687616812274531,
+     "price": 3.9469e-06,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -8552,7 +8565,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "invalidated_before_valid_break",
    "no_more_entry": true,
-   "terminal_at": "2026-12-26T09:04:12+08:00"
+   "terminal_at": "2026-12-26T09:06:09+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -8617,15 +8630,15 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798245900000,
-    "window_open": true,
-    "cancel_reason": null,
+    "window_open": false,
+    "cancel_reason": "ltf_body_reclaim",
     "forbid_chase": false,
     "no_chase": {
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 5.00897619047619,
-     "deviation_frac": 0.09616829451538546,
-     "price": 5.007,
+     "deviation_frac": -0.06160781367394268,
+     "price": 4.997,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -8633,7 +8646,7 @@
     "reached_fib10": false,
     "param_mark": "未验证候选参数"
    },
-   "ltf_preentry_window_open": true,
+   "ltf_preentry_window_open": false,
    "ltf_preentry_trigger": "htf_first_close",
    "ltf_preentry_trigger_ms": 1798245900000,
    "ltf_preentry_window_emitted": true,
@@ -8652,7 +8665,10 @@
      "locked": "42",
      "size": "126.61"
     }
-   }
+   },
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "ltf_body_reclaim",
+   "ltf_preentry_cancel_emitted": true
   },
   "evt-2484989a5d8933a4a51f0febb32ca98774fe7a2f97346cfc5f8deb14c071112f": {
    "ltf_preentry_snapshot": {
@@ -8724,8 +8740,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 5.011053571428571,
-     "deviation_frac": 0.04695360536612872,
-     "price": 5.007,
+     "deviation_frac": -0.10955841252095774,
+     "price": 4.997,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -13930,6 +13946,12 @@
    "key": "stage|stage_ltf_preentry_window|1e1d7cdea1d2102f63b3278c",
    "kind": "stage_ltf_preentry_window",
    "push": true
+  },
+  "ihs-long|binance|ETCUSDT|15m|long|1798230600000|1798245000000|1798238700000|stage_ltf_preentry_cancel|1798245900000": {
+   "at": "2026-12-26T09:05:16+08:00",
+   "key": "stage|stage_ltf_preentry_cancel|95b53917096e2c7f1818fc43",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -14067,6 +14089,14 @@
     "tf": "15m",
     "ts_ms": 1798245900000,
     "kind": "stage_ltf_preentry_window"
+   },
+   {
+    "symbol": "ETCUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798246800000,
+    "kind": "stage_ltf_preentry_cancel"
    }
   ]
  },
@@ -14200,6 +14230,14 @@
    "tf": "15m",
    "ts_ms": 1798245900000,
    "kind": "stage_ltf_preentry_window"
+  },
+  {
+   "symbol": "ETCUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798246800000,
+   "kind": "stage_ltf_preentry_cancel"
   }
  ],
  "prebreak_watch_pool": {
