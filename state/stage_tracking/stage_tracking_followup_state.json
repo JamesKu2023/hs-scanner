@@ -8529,8 +8529,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 3.823767261904762e-06,
-     "deviation_frac": -0.6198693151359743,
-     "price": 3.9416e-06,
+     "deviation_frac": -0.8291969110850397,
+     "price": 3.9588e-06,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -8565,7 +8565,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "invalidated_before_valid_break",
    "no_more_entry": true,
-   "terminal_at": "2026-12-26T09:23:33+08:00"
+   "terminal_at": "2026-12-26T09:25:35+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -8632,13 +8632,16 @@
     "trigger_ms": 1798245900000,
     "window_open": false,
     "cancel_reason": "ltf_body_reclaim",
-    "forbid_chase": false,
+    "forbid_chase": true,
     "no_chase": {
-     "forbid_chase": false,
-     "reasons": [],
+     "forbid_chase": true,
+     "reasons": [
+      "rr_ceiling",
+      "deviation_gt_15pct"
+     ],
      "rr_ceiling": 5.00897619047619,
-     "deviation_frac": -0.07438016528925909,
-     "price": 4.996,
+     "deviation_frac": 0.19383921863259593,
+     "price": 5.013,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -8735,13 +8738,16 @@
     "trigger_ms": 1798245900000,
     "window_open": true,
     "cancel_reason": null,
-    "forbid_chase": false,
+    "forbid_chase": true,
     "no_chase": {
-     "forbid_chase": false,
-     "reasons": [],
+     "forbid_chase": true,
+     "reasons": [
+      "rr_ceiling",
+      "deviation_gt_15pct"
+     ],
      "rr_ceiling": 5.011053571428571,
-     "deviation_frac": -0.09390721073224353,
-     "price": 4.998,
+     "deviation_frac": 0.18781442146451488,
+     "price": 5.016,
      "side": "long"
     },
     "plan_b_yellow": false,
