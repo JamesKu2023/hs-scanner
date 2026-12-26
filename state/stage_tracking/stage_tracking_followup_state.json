@@ -6248,6 +6248,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|6c7463f9443b4f699373ac3f": {
+   "at": "2026-12-27T03:02:56+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_6c7463f9443b4f699373ac3f.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-7ba049c6680aef8b913fc6d8a14819aa9e9cd488dfa60c804816ec4b5d6ea1d1",
+   "notification_id": "notification-4d76fb0f4965b331239091440f3c39ab",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T03:03:50+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -9981,7 +9994,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T03:01:26+08:00"
+   "terminal_at": "2026-12-27T03:03:33+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -10386,7 +10399,10 @@
    "ltf_neck_reclaim_close_ms": 1798307100000,
    "ltf_neck_reclaim_bar": "12-27 01:30",
    "t85_rs_reject_emitted": true,
-   "t85_rs_reject_bar": "12-27 01:30"
+   "t85_rs_reject_bar": "12-27 01:30",
+   "rs_intrabar_pierce_bars": [
+    "1798311600000"
+   ]
   },
   "evt-c2e581e59c9878ca41e351b45daa703a3295e1e4bbd741f5b1230bbd3fe555fb": {
    "ltf_preentry_snapshot": {
@@ -18027,6 +18043,12 @@
    "key": "stage|stage_reclaim_early_exit|0237f84f2160d6a657cca666",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "okx|GRAM-USDT-SWAP|1h|short|1798192800000|1798250400000|1798236000000|stage_rs_intrabar_pierce_alert|1798308216627": {
+   "at": "2026-12-27T03:02:56+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|6c7463f9443b4f699373ac3f",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -18629,6 +18651,14 @@
     "tf": "15m",
     "ts_ms": 1798311600000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "GRAM-USDT-SWAP",
+    "exchange": "okx",
+    "side": "short",
+    "tf": "1h",
+    "ts_ms": 1798311816627,
+    "kind": "stage_rs_intrabar_pierce_alert"
    }
   ]
  },
@@ -19227,6 +19257,14 @@
    "tf": "15m",
    "ts_ms": 1798311600000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "GRAM-USDT-SWAP",
+   "exchange": "okx",
+   "side": "short",
+   "tf": "1h",
+   "ts_ms": 1798311816627,
+   "kind": "stage_rs_intrabar_pierce_alert"
   }
  ],
  "prebreak_watch_pool": {
