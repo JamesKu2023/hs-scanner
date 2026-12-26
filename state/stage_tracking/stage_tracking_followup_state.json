@@ -6001,6 +6001,32 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|7db3615c41dd2ea0aa402639": {
+   "at": "2026-12-27T01:34:53+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_7db3615c41dd2ea0aa402639.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-74cf9400f66b7c335ae119d63faf7e242214adf87268ab78310d79b4efd222eb",
+   "notification_id": "notification-85851f6b843e892fe29b05c98de633b3",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T01:35:56+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|fbfb333ead4b4ffd7dee54f0": {
+   "at": "2026-12-27T01:34:53+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_fbfb333ead4b4ffd7dee54f0.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-bf87b2be021cbafecea79e7cec9102bd9aca33c80a8747ca1a5c62fdf38b766d",
+   "notification_id": "notification-8548151cf4e63272ee12a96456549de7",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T01:35:48+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -9734,7 +9760,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T01:33:38+08:00"
+   "terminal_at": "2026-12-27T01:35:30+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -11059,8 +11085,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 816.3531650246305,
-     "deviation_frac": 0.06351902783053759,
-     "price": 806.31,
+     "deviation_frac": -0.07084551289470857,
+     "price": 804.28,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -11112,7 +11138,8 @@
    "t85_start_episodes": [
     "1",
     "2",
-    "3"
+    "3",
+    "4"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_single_close_beyond_reclaim|1798295400000",
@@ -11226,8 +11253,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.286431369047619,
-     "deviation_frac": -0.09431915500989571,
-     "price": 0.28592,
+     "deviation_frac": -0.29574650299738786,
+     "price": 0.28578,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -11289,7 +11316,8 @@
    ],
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1798304400000",
-    "htf_close_beyond_reclaim_line|1798305300000"
+    "htf_close_beyond_reclaim_line|1798305300000",
+    "ltf_two_close_reclaim_confirm|1798306200000"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_single_close_beyond_reclaim|1798305000000",
@@ -17634,6 +17662,18 @@
    "key": "stage|stage_reclaim_early_exit|94cda8fe32c4c40185799440",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|okx|ZEC-USDT-SWAP|15m|long|1798258500000|1798290000000|1798278300000|stage_ltf_neck_retest_start|1798306200000": {
+   "at": "2026-12-27T01:34:53+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|7db3615c41dd2ea0aa402639",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "ihs-long|binance|TRXUSDT|15m|long|1798256700000|1798292700000|1798286400000|stage_reclaim_early_exit|1798306200000": {
+   "at": "2026-12-27T01:34:53+08:00",
+   "key": "stage|stage_reclaim_early_exit|fbfb333ead4b4ffd7dee54f0",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -18062,6 +18102,34 @@
     "cluster_wind": "顺大盘",
     "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.28592）越过站回线（0.285986），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.28592）越过站回线（0.285986），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】binance TRXUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.28592）越过站回线（0.285986），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.285446）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.84（入场参考 0.286141（官方入场）→ 官方 TP1 0.287417，官方止损 0.285446）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798306305067
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "TRXUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "TRX",
+     "ZEC"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：建议离场，小周期连收2根越过站回线（0.285974444444）且满足反推过半（已推进 59%≥50%）且站稳EMA20外侧（EMA20=0.286055855399）、RSI=30.4，建议果断减仓≥50%或全平。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（0.285974444444）且满足反推过半（已推进 59%≥50%）且站稳EMA20外侧（EMA20=0.286055855399）、RSI=30.4，建议果断减仓≥50%或全平\n【夜间信号】binance TRXUSDT 15m 倒头肩做多 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（0.285974444444）且满足反推过半（已推进 59%≥50%）且站稳EMA20外侧（EMA20=0.286055855399）、RSI=30.4，建议果断减仓≥50%或全平。 量化辅证：反攻量比 2.28×（放量≥1.5×）；RSI14=30.4（破50轴）；MACD柱反向扩张。严禁撤移交易所预挂官方止损（0.285446），只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.84（入场参考 0.286141（官方入场）→ 官方 TP1 0.287417，官方止损 0.285446）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798306542071
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "ZEC-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "TRX",
+     "ZEC"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：小周期已开始回攻颈线，正在观察是回攻成功还是失败，暂不加仓。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：回攻颈线\n入场提示：暂不加仓\n当前：正在观察是回攻成功还是失败，暂不加仓\n【夜间信号】okx ZEC-USDT-SWAP 15m 倒头肩做多 · 小周期（5m）已开始回攻颈线：5m 12-27 01:30 最低 804.22 触及/进入颈线区（外延颈 805.1137931）。正在观察是回攻成功还是失败，暂不加仓。 量能佐证：当前小周期量能为右肩均量 0.23 倍。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n四价位参考：入场价 官方 809.37172 / 当前参考 806.31｜离场价 失效离场参考 右肩防线 796.58 / 官方止损 794.26357｜止损价 794.26357（官方止损，不拆止损）｜止盈价 TP1 838.44276 / TP2 852.97828\n小级别(5m)均线佐证：现价 804.28｜EMA5 805.17058 / EMA10 804.85062 / BB20中轨 804.1645（测试EMA10/BB20中轨附近，仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.92（入场参考 809.372（官方入场）→ 官方 TP1 838.443，官方止损 794.264）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798306542141
    }
   ],
   "recent_signals": [
@@ -18120,6 +18188,22 @@
     "tf": "15m",
     "ts_ms": 1798306200000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "TRXUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798306500000,
+    "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "ZEC-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798306500000,
+    "kind": "stage_ltf_neck_retest_start"
    }
   ]
  },
@@ -18544,6 +18628,34 @@
    "cluster_wind": "顺大盘",
    "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.28592）越过站回线（0.285986），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.28592）越过站回线（0.285986），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】binance TRXUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.28592）越过站回线（0.285986），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.285446）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.84（入场参考 0.286141（官方入场）→ 官方 TP1 0.287417，官方止损 0.285446）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798306305067
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "TRXUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "TRX",
+    "ZEC"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：建议离场，小周期连收2根越过站回线（0.285974444444）且满足反推过半（已推进 59%≥50%）且站稳EMA20外侧（EMA20=0.286055855399）、RSI=30.4，建议果断减仓≥50%或全平。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（0.285974444444）且满足反推过半（已推进 59%≥50%）且站稳EMA20外侧（EMA20=0.286055855399）、RSI=30.4，建议果断减仓≥50%或全平\n【夜间信号】binance TRXUSDT 15m 倒头肩做多 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（0.285974444444）且满足反推过半（已推进 59%≥50%）且站稳EMA20外侧（EMA20=0.286055855399）、RSI=30.4，建议果断减仓≥50%或全平。 量化辅证：反攻量比 2.28×（放量≥1.5×）；RSI14=30.4（破50轴）；MACD柱反向扩张。严禁撤移交易所预挂官方止损（0.285446），只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.84（入场参考 0.286141（官方入场）→ 官方 TP1 0.287417，官方止损 0.285446）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798306542071
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "ZEC-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "TRX",
+    "ZEC"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：小周期已开始回攻颈线，正在观察是回攻成功还是失败，暂不加仓。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：回攻颈线\n入场提示：暂不加仓\n当前：正在观察是回攻成功还是失败，暂不加仓\n【夜间信号】okx ZEC-USDT-SWAP 15m 倒头肩做多 · 小周期（5m）已开始回攻颈线：5m 12-27 01:30 最低 804.22 触及/进入颈线区（外延颈 805.1137931）。正在观察是回攻成功还是失败，暂不加仓。 量能佐证：当前小周期量能为右肩均量 0.23 倍。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n四价位参考：入场价 官方 809.37172 / 当前参考 806.31｜离场价 失效离场参考 右肩防线 796.58 / 官方止损 794.26357｜止损价 794.26357（官方止损，不拆止损）｜止盈价 TP1 838.44276 / TP2 852.97828\n小级别(5m)均线佐证：现价 804.28｜EMA5 805.17058 / EMA10 804.85062 / BB20中轨 804.1645（测试EMA10/BB20中轨附近，仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.92（入场参考 809.372（官方入场）→ 官方 TP1 838.443，官方止损 794.264）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798306542141
   }
  ],
  "display_review_recent_signals": [
@@ -18602,6 +18714,22 @@
    "tf": "15m",
    "ts_ms": 1798306200000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "TRXUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798306500000,
+   "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "ZEC-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798306500000,
+   "kind": "stage_ltf_neck_retest_start"
   }
  ],
  "prebreak_watch_pool": {
