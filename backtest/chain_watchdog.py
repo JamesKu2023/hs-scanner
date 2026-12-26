@@ -260,6 +260,8 @@ def dispatch_scan_chain(request, *, repo: str, token: str, ref: str = "main") ->
 
 def _alert_text(reason: str, failures: int, detail: str) -> str:
     return (
+        "🛠️ 【系统｜扫描链路告警】\n"
+        "👉 决策提示：这是系统告警，不是开仓信号。\n"
         "【紧急】三栋：hs-scan-chain 自动修复连续失败\n"
         f"原因：{reason}\n"
         f"连续失败：{failures} 次\n"

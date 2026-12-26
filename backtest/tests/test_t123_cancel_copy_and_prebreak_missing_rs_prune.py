@@ -91,7 +91,9 @@ def _cancel_payload(*, side: str, reason: str, exchange: str = "binance") -> dic
 
 
 def _assert_pure_cancel(text: str, *, side: str, symbol: str, reason_cn: str) -> None:
-    assert text.startswith("北京时间 ")
+    assert text.startswith("⛔ 【失效/错失｜停止跟踪】")
+    assert "👉 决策提示：" in text
+    assert "北京时间 " in text
     assert symbol in text
     assert "15m" in text
     if side == "long":

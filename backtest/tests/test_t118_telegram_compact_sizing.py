@@ -109,7 +109,9 @@ def test_duplicate_fields_are_not_concatenated():
 def test_telegram_card_is_compact_enough_for_caption():
     p = _entry_payload(side="short", kind="stage_first_entry_hint")
     text = NR.format_notification(p)["text"]
-    assert text.startswith("北京时间 ")
+    assert text.startswith("🔴 【第2阶段｜确认破颈·进视线")
+    assert "👉 决策提示：" in text
+    assert "北京时间 " in text
     assert len(text) <= 1024
     assert "币安 TRUMPUSDT" in text
     assert "15m" in text

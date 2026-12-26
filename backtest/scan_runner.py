@@ -300,6 +300,55 @@ def decorate_payload(payload: dict) -> dict:
     return payload
 
 
+def grok_webhook_disabled(status, excerpt: str = "") -> bool:
+    """True when the Grok Bot receiver rejected the POST because it is paused/disabled."""
+    try:
+        code = int(status or 0)
+    except (TypeError, ValueError):
+        return False
+    if code != 400:
+        return False
+    blob = str(excerpt or "").lower()
+    return ("disabled" in blob) or ("automation" in blob and "paus" in blob)
+
+
+def _mark_telegram_delivery(payload: dict) -> None:
+    try:
+        import notify_idempotency as _NI
+        _NI.mark_payload_telegram_sent(payload)
+    except Exception as _ie:  # noqa: BLE001
+        log(f"notify telegram idempotency mark skip: {type(_ie).__name__}: {_ie}")
+
+
+def _telegram_already_delivered(payload: dict) -> bool:
+    try:
+        import notify_idempotency as _NI
+        return bool(_NI.payload_telegram_already_sent(payload))
+    except Exception as _ie:  # noqa: BLE001
+        log(f"notify telegram idempotency check skip: {type(_ie).__name__}: {_ie}")
+        return False
+
+
+def _complete_after_telegram_grok_paused(payload: dict, route, excerpt: str) -> tuple[int, str, str]:
+    """Telegram already reached the trader; Grok is paused. Stop the retry loop."""
+    try:
+        import notify_idempotency as _NI
+        _NI.mark_payload_sent(payload)
+    except Exception as _ie:  # noqa: BLE001
+        log(f"notify idempotency mark skip: {type(_ie).__name__}: {_ie}")
+    log(
+        f"grok webhook paused/disabled after telegram sent; notice complete "
+        f"kind={payload.get('kind')} body={str(excerpt or '')[:160]!r}"
+    )
+    if route is not None:
+        try:
+            import notify_router as _NR
+            _NR.log_route(route, tg="sent", grok="paused", log=log)
+        except Exception:  # noqa: BLE001
+            pass
+    return 200, "telegram", "grok webhook disabled; telegram already sent"
+
+
 def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[int, str, str]:
     """POST JSON. Returns (status_code, style_used, body_excerpt). Never logs the key.
 
@@ -382,8 +431,17 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
             _NR.log_route(_route, tg="skip", grok="suppressed", log=log)
             return 0, "router_blocked", str(_route.get("reason") or "blocked")
         if _route.get("send_telegram"):
-            _tg = _NR.send_telegram_for_payload(payload, log=log)
-            _tg_sent = bool(_tg.get("ok"))
+            if _telegram_already_delivered(payload):
+                _tg_sent = True
+                log(
+                    f"telegram idempotency skip kind={payload.get('kind')} "
+                    f"n={len(payload.get('signals') or [])}; already tg=sent"
+                )
+            else:
+                _tg = _NR.send_telegram_for_payload(payload, log=log)
+                _tg_sent = bool(_tg.get("ok"))
+                if _tg_sent:
+                    _mark_telegram_delivery(payload)
         _grok_allowed = bool(_route.get("send_grok"))
         if not _grok_allowed:
             _NR.log_route(
@@ -488,7 +546,26 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
                     sleep_fn(retry_delays[attempt])
                     attempt += 1
                     continue
+            if _tg_sent and grok_webhook_disabled(r.status_code, excerpt):
+                return _complete_after_telegram_grok_paused(payload, _route, excerpt)
+            if _tg_sent and r.status_code == 400:
+                # Permanent client rejection: Telegram already delivered, do not
+                # retry-loop the same alert. Keep the 400 visible in logs.
+                return _complete_after_telegram_grok_paused(payload, _route, excerpt)
+            if _route is not None:
+                try:
+                    import notify_router as _NR
+                    _NR.log_route(
+                        _route,
+                        tg="sent" if _tg_sent else "skip",
+                        grok="failed",
+                        log=log,
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             return r.status_code, style, excerpt
+    if _tg_sent and grok_webhook_disabled(last_status, last_excerpt):
+        return _complete_after_telegram_grok_paused(payload, _route, last_excerpt)
     return last_status, last_style, last_excerpt
 
 
