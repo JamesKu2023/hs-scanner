@@ -9382,7 +9382,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-26T23:18:38+08:00"
+   "terminal_at": "2026-12-26T23:20:30+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -10693,13 +10693,15 @@
     "trigger_ms": 1798290900000,
     "window_open": false,
     "cancel_reason": "ltf_body_reclaim",
-    "forbid_chase": false,
+    "forbid_chase": true,
     "no_chase": {
-     "forbid_chase": false,
-     "reasons": [],
+     "forbid_chase": true,
+     "reasons": [
+      "deviation_gt_15pct"
+     ],
      "rr_ceiling": 816.3531650246305,
-     "deviation_frac": 0.14235292007871098,
-     "price": 809.63,
+     "deviation_frac": 0.21780886905742075,
+     "price": 810.77,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -10841,8 +10843,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.286431369047619,
-     "deviation_frac": 0.03516985441049802,
-     "price": 0.28611,
+     "deviation_frac": 0.06394518983730542,
+     "price": 0.28613,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -17300,14 +17302,6 @@
     "exchange": "okx",
     "side": "long",
     "tf": "15m",
-    "ts_ms": 1798296600000,
-    "kind": "stage_ltf_neck_retest_start"
-   },
-   {
-    "symbol": "ZEC-USDT-SWAP",
-    "exchange": "okx",
-    "side": "long",
-    "tf": "15m",
     "ts_ms": 1798296900000,
     "kind": "stage_reclaim_warn_no_add"
    },
@@ -17587,14 +17581,6 @@
   }
  ],
  "display_review_recent_signals": [
-  {
-   "symbol": "ZEC-USDT-SWAP",
-   "exchange": "okx",
-   "side": "long",
-   "tf": "15m",
-   "ts_ms": 1798296600000,
-   "kind": "stage_ltf_neck_retest_start"
-  },
   {
    "symbol": "ZEC-USDT-SWAP",
    "exchange": "okx",
