@@ -4918,6 +4918,26 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_three_close_left|26e232cf6881c798c97bc75b": {
+   "at": "2026-12-26T12:46:51+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_three_close_left_26e232cf6881c798c97bc75b.json",
+   "kind": "stage_three_close_left",
+   "push": true,
+   "source_event_id": "evt-c2e581e59c9878ca41e351b45daa703a3295e1e4bbd741f5b1230bbd3fe555fb",
+   "notification_id": "notification-5581084fc9c20257a2b4847135bce2af",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-26T12:47:55+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_high_vol_up_warn|c0d56efaf421481c368b21d2": {
+   "at": "2026-12-26T12:46:51+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_c0d56efaf421481c368b21d2.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": false,
+   "source_event_id": "evt-c2e581e59c9878ca41e351b45daa703a3295e1e4bbd741f5b1230bbd3fe555fb"
   }
  },
  "tickets": {
@@ -8643,9 +8663,9 @@
    "ltf_preentry_cancel_emitted": true,
    "closed": true,
    "closed_reason": "invalidated_before_valid_break",
-   "terminal_reason": "invalidated_before_valid_break",
+   "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-26T12:45:36+08:00"
+   "terminal_at": "2026-12-26T12:47:45+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -8970,23 +8990,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "short",
-    "dynamic_neck": 0.1071631512605042,
+    "dynamic_neck": 0.10718021008403361,
     "official_stop": 0.10896714285714286,
     "rr_ceiling": 0.10656151260504201,
     "micro_concession": {
      "ok": true,
      "side": "short",
-     "neck": 0.1071631512605042,
+     "neck": 0.10718021008403361,
      "stop_distance": 0.0018210504201680716,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.10712673025210084,
-     "zone_far": 0.1070720987394958,
-     "limit_ref": 0.10709941449579832,
+     "zone_near": 0.10714378907563026,
+     "zone_far": 0.10708915756302521,
+     "limit_ref": 0.10711647331932773,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.1070720987394958,
-     "zone_hi": 0.10712673025210084
+     "zone_lo": 0.10708915756302521,
+     "zone_hi": 0.10714378907563026
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -9007,22 +9027,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.10709941449579832,
+     "entry_ref": 0.10711647331932773,
      "official_stop": 0.10896714285714286,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 2677.0488168850256,
+     "qty_ref": 2701.724915136892,
      "leverage": {
       "ok": true,
       "leverage": 36,
       "buffer_mult": 1.25,
-      "liq_price": 0.10948535145206582,
-      "liq_multiple": 1.2775,
+      "liq_price": 0.10950279030827498,
+      "liq_multiple": 1.2894,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.0018677283613445367
+      "stop_distance": 0.001850669537815125
      },
-     "rr_at_entry": 1.5759958480997511,
+     "rr_at_entry": 1.599740475483152,
      "side": "short",
      "tf": "15m"
     },
@@ -9038,7 +9058,7 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.10656151260504201,
-     "deviation_frac": 0.6442167924136468,
+     "deviation_frac": 0.6535843658429631,
      "price": 0.10599,
      "side": "short"
     },
@@ -9053,20 +9073,37 @@
    "ltf_preentry_window_emitted": true,
    "t57b_stages": {
     "15": {
-     "price": 0.10651,
-     "confirm_close_ms": 1798258500000,
+     "price": 0.10599,
+     "confirm_close_ms": 1798260300000,
      "stop": 0.10896714285714286,
-     "locked": "27",
-     "size": "3836.9"
+     "locked": "23",
+     "size": "3198.9"
     },
     "1": {
-     "price": 0.10651,
-     "confirm_close_ms": 1798258500000,
+     "price": 0.10599,
+     "confirm_close_ms": 1798260300000,
      "stop": 0.10896714285714286,
-     "locked": "27",
-     "size": "3836.9"
+     "locked": "23",
+     "size": "3198.9"
     }
-   }
+   },
+   "valid_break_confirmed": true,
+   "valid_break_confirm_ms": 1798260300000,
+   "valid_break_basis": "htf_3_close",
+   "wave1_fib618": {
+    "rs_extreme": 0.10857,
+    "wave1_extreme": 0.10558,
+    "entry_618": 0.10742782,
+    "entry_50": 0.107075,
+    "extreme_confirmed": true
+   },
+   "left_recorded": true,
+   "post_neck_extreme": 0.10558,
+   "post_neck_extreme_bar": "12-26 12:15",
+   "retest_final": "窗口内未回攻颈线",
+   "hv_warn_bars": [
+    "12-26 12:30"
+   ]
   },
   "evt-5e8542cfbc9db3737e125315fa598e474c06dfad5e0dff6d11e8b0916b66c7d9": {
    "ltf_preentry_snapshot": {
@@ -14647,6 +14684,12 @@
    "key": "stage|stage_three_close_left|41e4f0095d3de9ab189dea41",
    "kind": "stage_three_close_left",
    "push": true
+  },
+  "binance|ARBUSDT|15m|short|1798248600000|1798257600000|1798255800000|stage_three_close_left|1798259400000": {
+   "at": "2026-12-26T12:46:51+08:00",
+   "key": "stage|stage_three_close_left|26e232cf6881c798c97bc75b",
+   "kind": "stage_three_close_left",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -14774,12 +14817,12 @@
     "exchange": "okx",
     "side": "short",
     "tf": "15m",
-    "ts_ms": 1798258640830,
-    "kind": null
+    "ts_ms": 1798260300000,
+    "kind": "stage_three_close_left"
    },
    {
-    "symbol": "ARB-USDT-SWAP",
-    "exchange": "okx",
+    "symbol": "ARBUSDT",
+    "exchange": "binance",
     "side": "short",
     "tf": "15m",
     "ts_ms": 1798260300000,
@@ -14907,12 +14950,12 @@
    "exchange": "okx",
    "side": "short",
    "tf": "15m",
-   "ts_ms": 1798258640830,
-   "kind": null
+   "ts_ms": 1798260300000,
+   "kind": "stage_three_close_left"
   },
   {
-   "symbol": "ARB-USDT-SWAP",
-   "exchange": "okx",
+   "symbol": "ARBUSDT",
+   "exchange": "binance",
    "side": "short",
    "tf": "15m",
    "ts_ms": 1798260300000,
