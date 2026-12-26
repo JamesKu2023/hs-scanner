@@ -6092,6 +6092,58 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_high_vol_up_warn|8c718fe4e3531e95be22a223": {
+   "at": "2026-12-27T02:01:28+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_8c718fe4e3531e95be22a223.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": true,
+   "source_event_id": "evt-7ba049c6680aef8b913fc6d8a14819aa9e9cd488dfa60c804816ec4b5d6ea1d1",
+   "notification_id": "notification-fb1922da3e75cf62258d3eb42f9b6da5",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T02:02:50+08:00",
+   "wake_http_status": 400,
+   "wake_style": "bearer",
+   "wake_status": "wake_failed"
+  },
+  "stage|stage_reclaim_early_exit|45de120c9a3821632f4eb737": {
+   "at": "2026-12-27T02:01:28+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_45de120c9a3821632f4eb737.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-7ba049c6680aef8b913fc6d8a14819aa9e9cd488dfa60c804816ec4b5d6ea1d1",
+   "notification_id": "notification-00d8cf5296fc32b50dc38076384c80ff",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T02:02:56+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|ba0930b1626c69f2c284a960": {
+   "at": "2026-12-27T02:01:28+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_ba0930b1626c69f2c284a960.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-74cf9400f66b7c335ae119d63faf7e242214adf87268ab78310d79b4efd222eb",
+   "notification_id": "notification-256e57fca9bba06f528e7826c1953eaf",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T02:03:12+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|62e05367eb20f53b20d5ec54": {
+   "at": "2026-12-27T02:01:28+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_62e05367eb20f53b20d5ec54.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-bf87b2be021cbafecea79e7cec9102bd9aca33c80a8747ca1a5c62fdf38b766d",
+   "notification_id": "notification-63452269afe9fce2fa168285c0dbc095",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T02:03:04+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -9825,7 +9877,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T01:58:42+08:00"
+   "terminal_at": "2026-12-27T02:02:31+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -10048,23 +10100,23 @@
     "tf": "1h",
     "ltf_tf": "15m",
     "side": "short",
-    "dynamic_neck": 0.7310636363636364,
+    "dynamic_neck": 0.7313272727272727,
     "official_stop": 0.7423785714285714,
     "rr_ceiling": 0.719002922077922,
     "micro_concession": {
      "ok": true,
      "side": "short",
-     "neck": 0.7310636363636364,
+     "neck": 0.7313272727272727,
      "stop_distance": 0.015578571428571442,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.730752064935065,
-     "zone_far": 0.7302847077922078,
-     "limit_ref": 0.7305183863636363,
+     "zone_near": 0.7310157012987013,
+     "zone_far": 0.7305483441558441,
+     "limit_ref": 0.7307820227272727,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.7302847077922078,
-     "zone_hi": 0.730752064935065
+     "zone_lo": 0.7305483441558441,
+     "zone_hi": 0.7310157012987013
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -10085,22 +10137,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.7305183863636363,
+     "entry_ref": 0.7307820227272727,
      "official_stop": 0.7423785714285714,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 421.5785818370234,
+     "qty_ref": 431.16276478363034,
      "leverage": {
       "ok": true,
-      "leverage": 38,
+      "leverage": 39,
       "buffer_mult": 1.25,
-      "liq_price": 0.7457247033008373,
-      "liq_multiple": 1.2821,
+      "liq_price": 0.7455007221850233,
+      "liq_multiple": 1.2692,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.011860185064935136
+      "stop_distance": 0.011596548701298781
      },
-     "rr_at_entry": 2.941869241106524,
+     "rr_at_entry": 3.0314838410554668,
      "side": "short",
      "tf": "1h"
     },
@@ -10113,8 +10165,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.719002922077922,
-     "deviation_frac": -0.27835438289358855,
-     "price": 0.7354,
+     "deviation_frac": -0.267850443916472,
+     "price": 0.7355,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -10176,7 +10228,8 @@
    "retest_final": "回攻触及后回落（仅影线触及、未收盘站上，薄弱回落） → 回攻失败（未到颈线） → 回攻进行中/未决（窗口结束）",
    "hv_warn_bars": [
     "12-26 13:00",
-    "12-26 22:00"
+    "12-26 22:00",
+    "12-27 01:00"
    ],
    "t85_start_episodes": [
     "1",
@@ -10219,7 +10272,8 @@
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1798293600000",
     "htf_close_beyond_reclaim_line|1798297200000",
-    "ltf_two_close_reclaim_confirm|1798305300000"
+    "ltf_two_close_reclaim_confirm|1798305300000",
+    "htf_close_beyond_reclaim_line|1798304400000"
    ],
    "t85_ltf_reclaim_emitted": true,
    "ltf_neck_reclaim_confirmed": true,
@@ -10867,23 +10921,23 @@
     "tf": "1h",
     "ltf_tf": "15m",
     "side": "short",
-    "dynamic_neck": 0.1310405263157895,
+    "dynamic_neck": 0.1309289473684211,
     "official_stop": 0.1412782142857143,
     "rr_ceiling": 0.13004279135338348,
     "micro_concession": {
      "ok": true,
      "side": "short",
-     "neck": 0.1310405263157895,
+     "neck": 0.1309289473684211,
      "stop_distance": 0.00976821428571431,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.1308451620300752,
-     "zone_far": 0.1305521156015038,
-     "limit_ref": 0.1306986388157895,
+     "zone_near": 0.1307335830827068,
+     "zone_far": 0.13044053665413538,
+     "limit_ref": 0.1305870598684211,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.1305521156015038,
-     "zone_hi": 0.1308451620300752
+     "zone_lo": 0.13044053665413538,
+     "zone_hi": 0.1307335830827068
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -10904,22 +10958,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.1306986388157895,
+     "entry_ref": 0.1305870598684211,
      "official_stop": 0.1412782142857143,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 472.6087558252032,
+     "qty_ref": 467.676342969322,
      "leverage": {
       "ok": true,
       "leverage": 9,
       "buffer_mult": 1.25,
-      "liq_price": 0.1445018672818348,
-      "liq_multiple": 1.3047,
+      "liq_price": 0.14437850435785823,
+      "liq_multiple": 1.29,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.010579575469924801
+      "stop_distance": 0.010691154417293208
      },
-     "rr_at_entry": 1.1239837012875324,
+     "rr_at_entry": 1.1018166034824557,
      "side": "short",
      "tf": "1h"
     },
@@ -10936,8 +10990,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.13004279135338348,
-     "deviation_frac": 0.612243562729353,
-     "price": 0.12506,
+     "deviation_frac": 0.6683869924894524,
+     "price": 0.1244,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -10978,8 +11032,8 @@
     "extreme_confirmed": true
    },
    "left_recorded": true,
-   "post_neck_extreme": 0.12434,
-   "post_neck_extreme_bar": "12-27 00:00",
+   "post_neck_extreme": 0.12428,
+   "post_neck_extreme_bar": "12-27 01:00",
    "retest_final": "窗口内未回攻颈线",
    "hv_warn_bars": []
   },
@@ -10988,23 +11042,23 @@
     "tf": "1h",
     "ltf_tf": "15m",
     "side": "long",
-    "dynamic_neck": 0.37574067796610167,
+    "dynamic_neck": 0.37541694915254237,
     "official_stop": 0.34407857142857146,
     "rr_ceiling": 0.40739860774818404,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 0.37574067796610167,
+     "neck": 0.37541694915254237,
      "stop_distance": 0.03392820823244547,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.37641924213075056,
-     "zone_far": 0.37743708837772394,
-     "limit_ref": 0.3769281652542373,
+     "zone_near": 0.37609551331719127,
+     "zone_far": 0.37711335956416464,
+     "limit_ref": 0.376604436440678,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.37641924213075056,
-     "zone_hi": 0.37743708837772394
+     "zone_lo": 0.37609551331719127,
+     "zone_hi": 0.37711335956416464
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -11025,22 +11079,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.3769281652542373,
+     "entry_ref": 0.376604436440678,
      "official_stop": 0.34407857142857146,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 304.41776702233886,
+     "qty_ref": 307.44762656666865,
      "leverage": {
       "ok": true,
       "leverage": 8,
       "buffer_mult": 1.25,
-      "liq_price": 0.3318852495063559,
-      "liq_multiple": 1.3712,
+      "liq_price": 0.33160020628601694,
+      "liq_multiple": 1.3836,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.032849593825665824
+      "stop_distance": 0.032525865012106525
      },
-     "rr_at_entry": 2.855148812837972,
+     "rr_at_entry": 2.8935189761160287,
      "side": "long",
      "tf": "1h"
     },
@@ -11053,8 +11107,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.40739860774818404,
-     "deviation_frac": -0.23699094013495112,
-     "price": 0.3677,
+     "deviation_frac": -0.23629155709070934,
+     "price": 0.3674,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -11091,23 +11145,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 805.1137931034482,
+    "dynamic_neck": 804.8772413793102,
     "official_stop": 794.2635714285715,
     "rr_ceiling": 816.3531650246305,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 805.1137931034482,
+     "neck": 804.8772413793102,
      "stop_distance": 15.108152709359501,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 805.4159561576354,
-     "zone_far": 805.8692007389161,
-     "limit_ref": 805.6425784482758,
+     "zone_near": 805.1794044334974,
+     "zone_far": 805.6326490147783,
+     "limit_ref": 805.4060267241379,
      "param_mark": "未验证候选参数",
-     "zone_lo": 805.4159561576354,
-     "zone_hi": 805.8692007389161
+     "zone_lo": 805.1794044334974,
+     "zone_hi": 805.6326490147783
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -11128,22 +11182,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 805.6425784482758,
+     "entry_ref": 805.4060267241379,
      "official_stop": 794.2635714285715,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 0.878811304245056,
+     "qty_ref": 0.8974682630298759,
      "leverage": {
       "ok": true,
       "leverage": 43,
       "buffer_mult": 1.25,
-      "liq_price": 791.3377387123395,
-      "liq_multiple": 1.2571,
+      "liq_price": 791.1053871566057,
+      "liq_multiple": 1.2834,
       "param_mark": "未验证候选参数",
-      "stop_distance": 11.379007019704318
+      "stop_distance": 11.142455295566378
      },
-     "rr_at_entry": 2.882516911679178,
+     "rr_at_entry": 2.9649418391381963,
      "side": "long",
      "tf": "15m"
     },
@@ -11156,8 +11210,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 816.3531650246305,
-     "deviation_frac": -0.1332918154977756,
-     "price": 803.1,
+     "deviation_frac": -0.025631285754104376,
+     "price": 804.49,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -11245,7 +11299,8 @@
     "htf_close_beyond_reclaim_line|1798302600000",
     "htf_close_beyond_reclaim_line|1798303500000",
     "htf_close_beyond_reclaim_line|1798304400000",
-    "htf_close_beyond_reclaim_line|1798306200000"
+    "htf_close_beyond_reclaim_line|1798306200000",
+    "htf_close_beyond_reclaim_line|1798307100000"
    ],
    "neck_reclaim_warned": true,
    "neck_reclaim_confirmed": true,
@@ -11260,23 +11315,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 0.28597444444444436,
+    "dynamic_neck": 0.2859633333333333,
     "official_stop": 0.2854460714285714,
     "rr_ceiling": 0.286431369047619,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 0.28597444444444436,
+     "neck": 0.2859633333333333,
      "stop_distance": 0.0006950396825396443,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.28598834523809513,
-     "zone_far": 0.28600919642857137,
-     "limit_ref": 0.28599877083333325,
+     "zone_near": 0.28597723412698406,
+     "zone_far": 0.2859980853174603,
+     "limit_ref": 0.2859876597222222,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.28598834523809513,
-     "zone_hi": 0.28600919642857137
+     "zone_lo": 0.28597723412698406,
+     "zone_hi": 0.2859980853174603
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -11297,22 +11352,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.28599877083333325,
+     "entry_ref": 0.2859876597222222,
      "official_stop": 0.2854460714285714,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 18093.01749530435,
+     "qty_ref": 18464.210023063362,
      "leverage": {
       "ok": true,
       "leverage": 125,
       "buffer_mult": 1.25,
-      "liq_price": 0.2852837739062499,
-      "liq_multiple": 1.2936,
+      "liq_price": 0.2852726905729166,
+      "liq_multiple": 1.3201,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.000552699404761825
+      "stop_distance": 0.0005415882936507521
      },
-     "rr_at_entry": 2.565401411901943,
+     "rr_at_entry": 2.638548434663784,
      "side": "long",
      "tf": "15m"
     },
@@ -11325,8 +11380,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.286431369047619,
-     "deviation_frac": -0.0927205252639531,
-     "price": 0.28591,
+     "deviation_frac": -0.10550956323149405,
+     "price": 0.28589,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -11390,7 +11445,8 @@
     "htf_close_beyond_reclaim_line|1798304400000",
     "htf_close_beyond_reclaim_line|1798305300000",
     "ltf_two_close_reclaim_confirm|1798306200000",
-    "htf_close_beyond_reclaim_line|1798306200000"
+    "htf_close_beyond_reclaim_line|1798306200000",
+    "htf_close_beyond_reclaim_line|1798307100000"
    ],
    "t90_reclaim_warn_keys": [
     "ltf_single_close_beyond_reclaim|1798305000000",
@@ -17783,6 +17839,30 @@
    "key": "stage|stage_reclaim_early_exit|36fde8d4451c53508058784a",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "okx|GRAM-USDT-SWAP|1h|short|1798192800000|1798250400000|1798236000000|stage_high_vol_up_warn|1798304400000": {
+   "at": "2026-12-27T02:01:28+08:00",
+   "key": "stage|stage_high_vol_up_warn|8c718fe4e3531e95be22a223",
+   "kind": "stage_high_vol_up_warn",
+   "push": true
+  },
+  "okx|GRAM-USDT-SWAP|1h|short|1798192800000|1798250400000|1798236000000|stage_reclaim_early_exit|1798304400000": {
+   "at": "2026-12-27T02:01:28+08:00",
+   "key": "stage|stage_reclaim_early_exit|45de120c9a3821632f4eb737",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
+  },
+  "ihs-long|okx|ZEC-USDT-SWAP|15m|long|1798258500000|1798290000000|1798278300000|stage_reclaim_early_exit|1798307100000": {
+   "at": "2026-12-27T02:01:28+08:00",
+   "key": "stage|stage_reclaim_early_exit|ba0930b1626c69f2c284a960",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
+  },
+  "ihs-long|binance|TRXUSDT|15m|long|1798256700000|1798292700000|1798286400000|stage_reclaim_early_exit|1798307100000": {
+   "at": "2026-12-27T02:01:28+08:00",
+   "key": "stage|stage_reclaim_early_exit|62e05367eb20f53b20d5ec54",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -18281,25 +18361,37 @@
     "cluster_wind": "顺大盘",
     "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（802.37）越过站回线（805.11379），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（802.37）越过站回线（805.11379），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】okx ZEC-USDT-SWAP 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（802.37）越过站回线（805.11379），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 794.26357）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.92（入场参考 809.372（官方入场）→ 官方 TP1 838.443，官方止损 794.264）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798307130588
-   }
-  ],
-  "recent_signals": [
-   {
-    "symbol": "GRAM-USDT-SWAP",
-    "exchange": "okx",
-    "side": "short",
-    "tf": "1h",
-    "ts_ms": 1798306200000,
-    "kind": "stage_reclaim_early_exit"
    },
    {
+    "kind": "cluster_related",
     "symbol": "TRXUSDT",
     "exchange": "binance",
     "side": "long",
-    "tf": "15m",
-    "ts_ms": 1798306200000,
-    "kind": "stage_reclaim_early_exit"
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "TRX",
+     "ZEC"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.28589）越过站回线（0.285963），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.28589）越过站回线（0.285963），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】binance TRXUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.28589）越过站回线（0.285963），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.285446）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.84（入场参考 0.286141（官方入场）→ 官方 TP1 0.287417，官方止损 0.285446）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798308165173
    },
+   {
+    "kind": "cluster_related",
+    "symbol": "ZEC-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "TRX",
+     "ZEC"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（804.49）越过站回线（804.87724），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（804.49）越过站回线（804.87724），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】okx ZEC-USDT-SWAP 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（804.49）越过站回线（804.87724），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 794.26357）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.92（入场参考 809.372（官方入场）→ 官方 TP1 838.443，官方止损 794.264）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798308165237
+   }
+  ],
+  "recent_signals": [
    {
     "symbol": "TRXUSDT",
     "exchange": "binance",
@@ -18354,6 +18446,38 @@
     "side": "long",
     "tf": "15m",
     "ts_ms": 1798307100000,
+    "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "GRAM-USDT-SWAP",
+    "exchange": "okx",
+    "side": "short",
+    "tf": "1h",
+    "ts_ms": 1798308000000,
+    "kind": "stage_high_vol_up_warn"
+   },
+   {
+    "symbol": "GRAM-USDT-SWAP",
+    "exchange": "okx",
+    "side": "short",
+    "tf": "1h",
+    "ts_ms": 1798308000000,
+    "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "TRXUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798308000000,
+    "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "ZEC-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798308000000,
     "kind": "stage_reclaim_early_exit"
    }
   ]
@@ -18849,25 +18973,37 @@
    "cluster_wind": "顺大盘",
    "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（802.37）越过站回线（805.11379），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（802.37）越过站回线（805.11379），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】okx ZEC-USDT-SWAP 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（802.37）越过站回线（805.11379），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 794.26357）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.92（入场参考 809.372（官方入场）→ 官方 TP1 838.443，官方止损 794.264）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798307130588
-  }
- ],
- "display_review_recent_signals": [
-  {
-   "symbol": "GRAM-USDT-SWAP",
-   "exchange": "okx",
-   "side": "short",
-   "tf": "1h",
-   "ts_ms": 1798306200000,
-   "kind": "stage_reclaim_early_exit"
   },
   {
+   "kind": "cluster_related",
    "symbol": "TRXUSDT",
    "exchange": "binance",
    "side": "long",
-   "tf": "15m",
-   "ts_ms": 1798306200000,
-   "kind": "stage_reclaim_early_exit"
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "TRX",
+    "ZEC"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.28589）越过站回线（0.285963），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.28589）越过站回线（0.285963），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】binance TRXUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.28589）越过站回线（0.285963），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.285446）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.84（入场参考 0.286141（官方入场）→ 官方 TP1 0.287417，官方止损 0.285446）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798308165173
   },
+  {
+   "kind": "cluster_related",
+   "symbol": "ZEC-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "TRX",
+    "ZEC"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（804.49）越过站回线（804.87724），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（804.49）越过站回线（804.87724），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】okx ZEC-USDT-SWAP 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（804.49）越过站回线（804.87724），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 794.26357）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.92（入场参考 809.372（官方入场）→ 官方 TP1 838.443，官方止损 794.264）\n同批相关簇（本批 2 个同向山寨：TRX、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798308165237
+  }
+ ],
+ "display_review_recent_signals": [
   {
    "symbol": "TRXUSDT",
    "exchange": "binance",
@@ -18922,6 +19058,38 @@
    "side": "long",
    "tf": "15m",
    "ts_ms": 1798307100000,
+   "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "GRAM-USDT-SWAP",
+   "exchange": "okx",
+   "side": "short",
+   "tf": "1h",
+   "ts_ms": 1798308000000,
+   "kind": "stage_high_vol_up_warn"
+  },
+  {
+   "symbol": "GRAM-USDT-SWAP",
+   "exchange": "okx",
+   "side": "short",
+   "tf": "1h",
+   "ts_ms": 1798308000000,
+   "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "TRXUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798308000000,
+   "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "ZEC-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798308000000,
    "kind": "stage_reclaim_early_exit"
   }
  ],
@@ -132190,12 +132358,12 @@
     {
      "structure_id": "2026-12-24 17:00|2026-12-25 14:00|2026-12-26 06:00",
      "ls_role": "primary_pick_ls",
-     "L": 543,
-     "H": 564,
-     "R": 580,
-     "lt": 554,
+     "L": 542,
+     "H": 563,
+     "R": 579,
+     "lt": 553,
      "y1": 0.1363,
-     "rt": 573,
+     "rt": 572,
      "y2": 0.1338,
      "head_height": 0.012915789473684214,
      "neck": 0.1319578947368421,
@@ -132235,14 +132403,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 543,
-      "H": 564,
-      "R": 580,
+      "L": 542,
+      "H": 563,
+      "R": 579,
       "p0": null,
       "t": null,
-      "lt": 554,
+      "lt": 553,
       "y1": 0.1363,
-      "rt": 573,
+      "rt": 572,
       "y2": 0.1338,
       "L_time": "2026-12-24 17:00",
       "H_time": "2026-12-25 14:00",
@@ -133007,7 +133175,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 543,
+     "L": 542,
      "L_time": "2026-12-24 17:00",
      "ls_px": 0.1444,
      "peak_ratio": 0.7619047619047619,
@@ -133029,7 +133197,7 @@
      "hgt": 0.012915789473684214
     },
     {
-     "L": 508,
+     "L": 507,
      "L_time": "2026-12-23 06:00",
      "ls_px": 0.1405,
      "peak_ratio": 0.2857142857142857,
@@ -138661,12 +138829,12 @@
     {
      "structure_id": "2026-12-24 17:00|2026-12-25 14:00|2026-12-26 06:00",
      "ls_role": "primary_pick_ls",
-     "L": 544,
-     "H": 565,
-     "R": 581,
-     "lt": 555,
+     "L": 543,
+     "H": 564,
+     "R": 580,
+     "lt": 554,
      "y1": 0.13595,
-     "rt": 574,
+     "rt": 573,
      "y2": 0.13383,
      "head_height": 0.01312578947368423,
      "neck": 0.13204473684210527,
@@ -138706,14 +138874,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 544,
-      "H": 565,
-      "R": 581,
+      "L": 543,
+      "H": 564,
+      "R": 580,
       "p0": null,
       "t": null,
-      "lt": 555,
+      "lt": 554,
       "y1": 0.13595,
-      "rt": 574,
+      "rt": 573,
       "y2": 0.13383,
       "L_time": "2026-12-24 17:00",
       "H_time": "2026-12-25 14:00",
@@ -139494,7 +139662,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 544,
+     "L": 543,
      "L_time": "2026-12-24 17:00",
      "ls_px": 0.14436,
      "peak_ratio": 0.7619047619047619,
@@ -139516,7 +139684,7 @@
      "hgt": 0.01312578947368423
     },
     {
-     "L": 509,
+     "L": 508,
      "L_time": "2026-12-23 06:00",
      "ls_px": 0.1402,
      "peak_ratio": 0.2857142857142857,
@@ -140201,12 +140369,12 @@
     {
      "structure_id": "2026-12-24 23:00|2026-12-25 18:00|2026-12-26 06:00",
      "ls_role": "primary_pick_ls",
-     "L": 550,
-     "H": 569,
-     "R": 581,
-     "lt": 554,
+     "L": 549,
+     "H": 568,
+     "R": 580,
+     "lt": 553,
      "y1": 0.7192,
-     "rt": 576,
+     "rt": 575,
      "y2": 0.725,
      "head_height": 0.03174545454545463,
      "neck": 0.7271090909090909,
@@ -140246,14 +140414,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 550,
-      "H": 569,
-      "R": 581,
+      "L": 549,
+      "H": 568,
+      "R": 580,
       "p0": null,
       "t": null,
-      "lt": 554,
+      "lt": 553,
       "y1": 0.7192,
-      "rt": 576,
+      "rt": 575,
       "y2": 0.725,
       "L_time": "2026-12-24 23:00",
       "H_time": "2026-12-25 18:00",
@@ -141016,7 +141184,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 550,
+     "L": 549,
      "L_time": "2026-12-24 23:00",
      "ls_px": 0.7419,
      "peak_ratio": 0.631578947368421,
@@ -141038,7 +141206,7 @@
      "hgt": 0.03174545454545463
     },
     {
-     "L": 523,
+     "L": 522,
      "L_time": "2026-12-23 20:00",
      "ls_px": 0.7305,
      "peak_ratio": 0.2608695652173913,
@@ -141703,12 +141871,12 @@
     {
      "structure_id": "2026-12-25 01:00|2026-12-25 18:00|2026-12-26 07:00",
      "ls_role": "primary_pick_ls",
-     "L": 551,
-     "H": 568,
-     "R": 581,
-     "lt": 554,
+     "L": 550,
+     "H": 567,
+     "R": 580,
+     "lt": 553,
      "y1": 0.3883,
-     "rt": 575,
+     "rt": 574,
      "y2": 0.4022,
      "head_height": 0.03473333333333334,
      "neck": 0.4114666666666667,
@@ -141751,14 +141919,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 551,
-      "H": 568,
-      "R": 581,
+      "L": 550,
+      "H": 567,
+      "R": 580,
       "p0": null,
       "t": null,
-      "lt": 554,
+      "lt": 553,
       "y1": 0.3883,
-      "rt": 575,
+      "rt": 574,
       "y2": 0.4022,
       "L_time": "2026-12-25 01:00",
       "H_time": "2026-12-25 18:00",
@@ -141839,12 +142007,12 @@
     {
      "structure_id": "2026-12-25 10:00|2026-12-25 18:00|2026-12-26 07:00",
      "ls_role": "companion",
-     "L": 560,
-     "H": 568,
-     "R": 581,
-     "lt": 565,
+     "L": 559,
+     "H": 567,
+     "R": 580,
+     "lt": 564,
      "y1": 0.404,
-     "rt": 575,
+     "rt": 574,
      "y2": 0.4022,
      "head_height": 0.028839999999999977,
      "neck": 0.39968,
@@ -141887,14 +142055,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 560,
-      "H": 568,
-      "R": 581,
+      "L": 559,
+      "H": 567,
+      "R": 580,
       "p0": null,
       "t": null,
-      "lt": 565,
+      "lt": 564,
       "y1": 0.404,
-      "rt": 575,
+      "rt": 574,
       "y2": 0.4022,
       "L_time": "2026-12-25 10:00",
       "H_time": "2026-12-25 18:00",
@@ -142846,7 +143014,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 551,
+     "L": 550,
      "L_time": "2026-12-25 01:00",
      "ls_px": 0.4045,
      "peak_ratio": 0.7647058823529411,
@@ -145308,12 +145476,12 @@
     {
      "structure_id": "2026-12-25 00:00|2026-12-25 19:00|2026-12-26 09:00",
      "ls_role": "primary_pick_ls",
-     "L": 550,
-     "H": 569,
-     "R": 583,
-     "lt": 554,
+     "L": 549,
+     "H": 568,
+     "R": 582,
+     "lt": 553,
      "y1": 0.003841,
-     "rt": 578,
+     "rt": 577,
      "y2": 0.0038638,
      "head_height": 0.0002187500000000002,
      "neck": 0.00387045,
@@ -145356,14 +145524,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 550,
-      "H": 569,
-      "R": 583,
+      "L": 549,
+      "H": 568,
+      "R": 582,
       "p0": null,
       "t": null,
-      "lt": 554,
+      "lt": 553,
       "y1": 0.003841,
-      "rt": 578,
+      "rt": 577,
       "y2": 0.0038638,
       "L_time": "2026-12-25 00:00",
       "H_time": "2026-12-25 19:00",
@@ -145444,12 +145612,12 @@
     {
      "structure_id": "2026-12-24 16:00|2026-12-25 19:00|2026-12-26 09:00",
      "ls_role": "companion",
-     "L": 542,
-     "H": 569,
-     "R": 583,
-     "lt": 554,
+     "L": 541,
+     "H": 568,
+     "R": 582,
+     "lt": 553,
      "y1": 0.003841,
-     "rt": 578,
+     "rt": 577,
      "y2": 0.0038638,
      "head_height": 0.0002187500000000002,
      "neck": 0.00387045,
@@ -145492,14 +145660,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 542,
-      "H": 569,
-      "R": 583,
+      "L": 541,
+      "H": 568,
+      "R": 582,
       "p0": null,
       "t": null,
-      "lt": 554,
+      "lt": 553,
       "y1": 0.003841,
-      "rt": 578,
+      "rt": 577,
       "y2": 0.0038638,
       "L_time": "2026-12-24 16:00",
       "H_time": "2026-12-25 19:00",
@@ -145580,12 +145748,12 @@
     {
      "structure_id": "2026-12-24 04:00|2026-12-25 19:00|2026-12-26 09:00",
      "ls_role": "companion",
-     "L": 530,
-     "H": 569,
-     "R": 583,
-     "lt": 554,
+     "L": 529,
+     "H": 568,
+     "R": 582,
+     "lt": 553,
      "y1": 0.003841,
-     "rt": 578,
+     "rt": 577,
      "y2": 0.0038638,
      "head_height": 0.0002187500000000002,
      "neck": 0.00387045,
@@ -145628,14 +145796,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 530,
-      "H": 569,
-      "R": 583,
+      "L": 529,
+      "H": 568,
+      "R": 582,
       "p0": null,
       "t": null,
-      "lt": 554,
+      "lt": 553,
       "y1": 0.003841,
-      "rt": 578,
+      "rt": 577,
       "y2": 0.0038638,
       "L_time": "2026-12-24 04:00",
       "H_time": "2026-12-25 19:00",
@@ -146728,7 +146896,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 550,
+     "L": 549,
      "L_time": "2026-12-25 00:00",
      "ls_px": 0.0039812,
      "peak_ratio": 0.7368421052631579,
@@ -146750,7 +146918,7 @@
      "hgt": 0.0002187500000000002
     },
     {
-     "L": 542,
+     "L": 541,
      "L_time": "2026-12-24 16:00",
      "ls_px": 0.0039543,
      "peak_ratio": 0.5185185185185185,
@@ -146772,7 +146940,7 @@
      "hgt": 0.0002187500000000002
     },
     {
-     "L": 530,
+     "L": 529,
      "L_time": "2026-12-24 04:00",
      "ls_px": 0.0039386,
      "peak_ratio": 0.358974358974359,
@@ -146794,7 +146962,7 @@
      "hgt": 0.0002187500000000002
     },
     {
-     "L": 489,
+     "L": 488,
      "L_time": "2026-12-22 11:00",
      "ls_px": 0.0039594,
      "peak_ratio": 0.175,
@@ -146816,7 +146984,7 @@
      "hgt": 0.0002184000000000001
     },
     {
-     "L": 522,
+     "L": 521,
      "L_time": "2026-12-23 20:00",
      "ls_px": 0.0039008,
      "peak_ratio": 0.2978723404255319,
@@ -146838,7 +147006,7 @@
      "hgt": 0.00021940000000000024
     },
     {
-     "L": 495,
+     "L": 494,
      "L_time": "2026-12-22 17:00",
      "ls_px": 0.0039319,
      "peak_ratio": 0.1891891891891892,
@@ -147521,12 +147689,12 @@
     {
      "structure_id": "2026-12-24 23:00|2026-12-25 18:00|2026-12-26 09:00",
      "ls_role": "primary_pick_ls",
-     "L": 549,
-     "H": 568,
-     "R": 583,
-     "lt": 554,
+     "L": 548,
+     "H": 567,
+     "R": 582,
+     "lt": 553,
      "y1": 0.5678,
-     "rt": 578,
+     "rt": 577,
      "y2": 0.5776,
      "head_height": 0.031683333333333286,
      "neck": 0.58005,
@@ -147566,14 +147734,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 549,
-      "H": 568,
-      "R": 583,
+      "L": 548,
+      "H": 567,
+      "R": 582,
       "p0": null,
       "t": null,
-      "lt": 554,
+      "lt": 553,
       "y1": 0.5678,
-      "rt": 578,
+      "rt": 577,
       "y2": 0.5776,
       "L_time": "2026-12-24 23:00",
       "H_time": "2026-12-25 18:00",
@@ -148310,7 +148478,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 549,
+     "L": 548,
      "L_time": "2026-12-24 23:00",
      "ls_px": 0.5945,
      "peak_ratio": 0.7894736842105263,
@@ -148332,7 +148500,7 @@
      "hgt": 0.031683333333333286
     },
     {
-     "L": 508,
+     "L": 507,
      "L_time": "2026-12-23 06:00",
      "ls_px": 0.5965,
      "peak_ratio": 0.25,
@@ -148354,7 +148522,7 @@
      "hgt": 0.0323592592592592
     },
     {
-     "L": 490,
+     "L": 489,
      "L_time": "2026-12-22 12:00",
      "ls_px": 0.5636,
      "peak_ratio": 0.19230769230769232,
@@ -148376,7 +148544,7 @@
      "hgt": 0.032127027027026966
     },
     {
-     "L": 497,
+     "L": 496,
      "L_time": "2026-12-22 19:00",
      "ls_px": 0.5627,
      "peak_ratio": 0.2112676056338028,
@@ -148398,7 +148566,7 @@
      "hgt": 0.032127027027026966
     },
     {
-     "L": 520,
+     "L": 519,
      "L_time": "2026-12-23 18:00",
      "ls_px": 0.5703,
      "peak_ratio": 0.3125,
@@ -148420,7 +148588,7 @@
      "hgt": 0.0323592592592592
     },
     {
-     "L": 528,
+     "L": 527,
      "L_time": "2026-12-24 02:00",
      "ls_px": 0.5763,
      "peak_ratio": 0.375,
@@ -148442,7 +148610,7 @@
      "hgt": 0.030217021276595646
     },
     {
-     "L": 544,
+     "L": 543,
      "L_time": "2026-12-24 18:00",
      "ls_px": 0.5829,
      "peak_ratio": 0.625,
@@ -150626,12 +150794,12 @@
     {
      "structure_id": "2026-12-24 23:00|2026-12-25 18:00|2026-12-26 09:00",
      "ls_role": "primary_pick_ls",
-     "L": 550,
-     "H": 569,
-     "R": 584,
-     "lt": 555,
+     "L": 549,
+     "H": 568,
+     "R": 583,
+     "lt": 554,
      "y1": 0.5678,
-     "rt": 579,
+     "rt": 578,
      "y2": 0.5775,
      "head_height": 0.03174166666666667,
      "neck": 0.579925,
@@ -150671,14 +150839,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 550,
-      "H": 569,
-      "R": 584,
+      "L": 549,
+      "H": 568,
+      "R": 583,
       "p0": null,
       "t": null,
-      "lt": 555,
+      "lt": 554,
       "y1": 0.5678,
-      "rt": 579,
+      "rt": 578,
       "y2": 0.5775,
       "L_time": "2026-12-24 23:00",
       "H_time": "2026-12-25 18:00",
@@ -151415,7 +151583,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 550,
+     "L": 549,
      "L_time": "2026-12-24 23:00",
      "ls_px": 0.5943,
      "peak_ratio": 0.7894736842105263,
@@ -151437,7 +151605,7 @@
      "hgt": 0.03174166666666667
     },
     {
-     "L": 509,
+     "L": 508,
      "L_time": "2026-12-23 06:00",
      "ls_px": 0.5962,
      "peak_ratio": 0.25,
@@ -151459,7 +151627,7 @@
      "hgt": 0.03245925925925919
     },
     {
-     "L": 491,
+     "L": 490,
      "L_time": "2026-12-22 12:00",
      "ls_px": 0.5635,
      "peak_ratio": 0.19230769230769232,
@@ -151481,7 +151649,7 @@
      "hgt": 0.032199999999999895
     },
     {
-     "L": 498,
+     "L": 497,
      "L_time": "2026-12-22 19:00",
      "ls_px": 0.5627,
      "peak_ratio": 0.2112676056338028,
@@ -151503,7 +151671,7 @@
      "hgt": 0.032199999999999895
     },
     {
-     "L": 521,
+     "L": 520,
      "L_time": "2026-12-23 18:00",
      "ls_px": 0.5701,
      "peak_ratio": 0.3125,
@@ -151525,7 +151693,7 @@
      "hgt": 0.03245925925925919
     },
     {
-     "L": 529,
+     "L": 528,
      "L_time": "2026-12-24 02:00",
      "ls_px": 0.5763,
      "peak_ratio": 0.375,
@@ -151547,7 +151715,7 @@
      "hgt": 0.030295744680851056
     },
     {
-     "L": 545,
+     "L": 544,
      "L_time": "2026-12-24 18:00",
      "ls_px": 0.5828,
      "peak_ratio": 0.625,
@@ -152222,12 +152390,12 @@
     {
      "structure_id": "2026-12-24 16:00|2026-12-25 18:00|2026-12-26 09:00",
      "ls_role": "primary_pick_ls",
-     "L": 543,
-     "H": 569,
-     "R": 584,
-     "lt": 555,
+     "L": 542,
+     "H": 568,
+     "R": 583,
+     "lt": 554,
      "y1": 4.353,
-     "rt": 579,
+     "rt": 578,
      "y2": 4.394,
      "head_height": 0.23808333333333387,
      "neck": 4.40425,
@@ -152267,14 +152435,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 543,
-      "H": 569,
-      "R": 584,
+      "L": 542,
+      "H": 568,
+      "R": 583,
       "p0": null,
       "t": null,
-      "lt": 555,
+      "lt": 554,
       "y1": 4.353,
-      "rt": 579,
+      "rt": 578,
       "y2": 4.394,
       "L_time": "2026-12-24 16:00",
       "H_time": "2026-12-25 18:00",
@@ -153045,7 +153213,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 543,
+     "L": 542,
      "L_time": "2026-12-24 16:00",
      "ls_px": 4.556,
      "peak_ratio": 0.5769230769230769,
@@ -153067,7 +153235,7 @@
      "hgt": 0.23808333333333387
     },
     {
-     "L": 509,
+     "L": 508,
      "L_time": "2026-12-23 06:00",
      "ls_px": 4.552,
      "peak_ratio": 0.25,
@@ -155388,12 +155556,12 @@
     {
      "structure_id": "2026-12-25 21:00|2026-12-26 03:00|2026-12-26 16:00",
      "ls_role": "primary_pick_ls",
-     "L": 571,
-     "H": 577,
-     "R": 590,
-     "lt": 574,
+     "L": 570,
+     "H": 576,
+     "R": 589,
+     "lt": 573,
      "y1": 1.232,
-     "rt": 587,
+     "rt": 586,
      "y2": 1.2336,
      "head_height": 0.08343076923076942,
      "neck": 1.2343384615384616,
@@ -155433,14 +155601,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 571,
-      "H": 577,
-      "R": 590,
+      "L": 570,
+      "H": 576,
+      "R": 589,
       "p0": null,
       "t": null,
-      "lt": 574,
+      "lt": 573,
       "y1": 1.232,
-      "rt": 587,
+      "rt": 586,
       "y2": 1.2336,
       "L_time": "2026-12-25 21:00",
       "H_time": "2026-12-26 03:00",
@@ -156205,7 +156373,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 571,
+     "L": 570,
      "L_time": "2026-12-25 21:00",
      "ls_px": 1.2927,
      "peak_ratio": 2.1666666666666665,
@@ -156894,12 +157062,12 @@
     {
      "structure_id": "2026-12-25 21:00|2026-12-26 03:00|2026-12-26 16:00",
      "ls_role": "primary_pick_ls",
-     "L": 572,
-     "H": 578,
-     "R": 591,
-     "lt": 575,
+     "L": 571,
+     "H": 577,
+     "R": 590,
+     "lt": 574,
      "y1": 1.232,
-     "rt": 588,
+     "rt": 587,
      "y2": 1.2341,
      "head_height": 0.08361538461538465,
      "neck": 1.2350692307692308,
@@ -156939,14 +157107,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 572,
-      "H": 578,
-      "R": 591,
+      "L": 571,
+      "H": 577,
+      "R": 590,
       "p0": null,
       "t": null,
-      "lt": 575,
+      "lt": 574,
       "y1": 1.232,
-      "rt": 588,
+      "rt": 587,
       "y2": 1.2341,
       "L_time": "2026-12-25 21:00",
       "H_time": "2026-12-26 03:00",
@@ -157711,7 +157879,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 572,
+     "L": 571,
      "L_time": "2026-12-25 21:00",
      "ls_px": 1.2928,
      "peak_ratio": 2.1666666666666665,
@@ -158386,12 +158554,12 @@
     {
      "structure_id": "2026-12-23 20:00|2026-12-25 17:00|2026-12-26 23:00",
      "ls_role": "primary_pick_ls",
-     "L": 522,
-     "H": 567,
-     "R": 597,
-     "lt": 529,
+     "L": 521,
+     "H": 566,
+     "R": 596,
+     "lt": 528,
      "y1": 0.008175,
-     "rt": 576,
+     "rt": 575,
      "y2": 0.008345,
      "head_height": 0.0013485531914893614,
      "neck": 0.008424574468085106,
@@ -158434,14 +158602,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 522,
-      "H": 567,
-      "R": 597,
+      "L": 521,
+      "H": 566,
+      "R": 596,
       "p0": null,
       "t": null,
-      "lt": 529,
+      "lt": 528,
       "y1": 0.008175,
-      "rt": 576,
+      "rt": 575,
       "y2": 0.008345,
       "L_time": "2026-12-23 20:00",
       "H_time": "2026-12-25 17:00",
@@ -158522,12 +158690,12 @@
     {
      "structure_id": "2026-12-25 06:00|2026-12-25 17:00|2026-12-26 23:00",
      "ls_role": "companion",
-     "L": 556,
-     "H": 567,
-     "R": 597,
-     "lt": 565,
+     "L": 555,
+     "H": 566,
+     "R": 596,
+     "lt": 564,
      "y1": 0.008686,
-     "rt": 576,
+     "rt": 575,
      "y2": 0.008345,
      "head_height": 0.0010369999999999997,
      "neck": 0.007663000000000001,
@@ -158570,14 +158738,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 556,
-      "H": 567,
-      "R": 597,
+      "L": 555,
+      "H": 566,
+      "R": 596,
       "p0": null,
       "t": null,
-      "lt": 565,
+      "lt": 564,
       "y1": 0.008686,
-      "rt": 576,
+      "rt": 575,
       "y2": 0.008345,
       "L_time": "2026-12-25 06:00",
       "H_time": "2026-12-25 17:00",
@@ -158658,12 +158826,12 @@
     {
      "structure_id": "2026-12-25 01:00|2026-12-25 17:00|2026-12-26 23:00",
      "ls_role": "companion",
-     "L": 551,
-     "H": 567,
-     "R": 597,
-     "lt": 554,
+     "L": 550,
+     "H": 566,
+     "R": 596,
+     "lt": 553,
      "y1": 0.008652,
-     "rt": 576,
+     "rt": 575,
      "y2": 0.008345,
      "head_height": 0.001190409090909091,
      "neck": 0.008038,
@@ -158706,14 +158874,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 551,
-      "H": 567,
-      "R": 597,
+      "L": 550,
+      "H": 566,
+      "R": 596,
       "p0": null,
       "t": null,
-      "lt": 554,
+      "lt": 553,
       "y1": 0.008652,
-      "rt": 576,
+      "rt": 575,
       "y2": 0.008345,
       "L_time": "2026-12-25 01:00",
       "H_time": "2026-12-25 17:00",
@@ -159895,7 +160063,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 522,
+     "L": 521,
      "L_time": "2026-12-23 20:00",
      "ls_px": 0.008739,
      "peak_ratio": 0.6666666666666666,
@@ -159917,7 +160085,7 @@
      "hgt": 0.0013485531914893614
     },
     {
-     "L": 556,
+     "L": 555,
      "L_time": "2026-12-25 06:00",
      "ls_px": 0.009043,
      "peak_ratio": 2.727272727272727,
@@ -159939,7 +160107,7 @@
      "hgt": 0.0010369999999999997
     },
     {
-     "L": 551,
+     "L": 550,
      "L_time": "2026-12-25 01:00",
      "ls_px": 0.008999,
      "peak_ratio": 1.875,
@@ -159961,7 +160129,7 @@
      "hgt": 0.001190409090909091
     },
     {
-     "L": 508,
+     "L": 507,
      "L_time": "2026-12-23 06:00",
      "ls_px": 0.008312,
      "peak_ratio": 0.5084745762711864,
