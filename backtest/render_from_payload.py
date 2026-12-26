@@ -197,6 +197,88 @@ def _needs_ltf_chart(sig: dict, *, force: bool = False) -> bool:
     return False
 
 
+def _finite_px(v):
+    try:
+        if v is None or v == "":
+            return None
+        f = float(v)
+        return f if f == f else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _shoulder_sources(sig: dict, spec: dict, layer: dict, disp: dict) -> list:
+    """layer / sig / display / 票对象，按补传右肩真极值的查找顺序。"""
+    out = []
+    for src in (layer, sig, disp):
+        if isinstance(src, dict):
+            out.append(src)
+    ticket_objs = []
+    if isinstance(sig, dict):
+        for k in ("row", "stage_chart", "ticket"):
+            v = sig.get(k)
+            if isinstance(v, dict):
+                ticket_objs.append(v)
+    if isinstance(spec, dict):
+        for k in ("row", "display"):
+            v = spec.get(k)
+            if isinstance(v, dict):
+                ticket_objs.append(v)
+    for src in ticket_objs:
+        if src not in out:
+            out.append(src)
+    return out
+
+
+def resolve_ltf_rs_extreme(sig: dict, spec: dict, df_ltf=None, *, layer=None, disp=None):
+    """小周期子浪用的右肩真极值。
+
+    做多取 rs_low，做空取 rs_high。绝不回退到票面 rs：短线票的 rs 常被写成官方止损。
+    对应字段为空时，若右肩周期落在已取到的小周期 K 线内，取该周期真实最低/最高价。
+    """
+    sig = sig if isinstance(sig, dict) else {}
+    spec = spec if isinstance(spec, dict) else {}
+    layer = layer if isinstance(layer, dict) else (
+        sig.get("t90_reclaim_layer") if isinstance(sig.get("t90_reclaim_layer"), dict) else {}
+    )
+    if disp is None:
+        disp = spec.get("display") if isinstance(spec.get("display"), dict) else (
+            spec.get("row") if isinstance(spec.get("row"), dict) else {}
+        )
+    disp = disp if isinstance(disp, dict) else {}
+    is_long = _is_long(sig, spec)
+    key = "rs_low" if is_long else "rs_high"
+    for src in _shoulder_sources(sig, spec, layer, disp):
+        v = _finite_px(src.get(key))
+        if v is not None:
+            return v
+    # 字段缺失：用 R_ms 所在主周期覆盖的小周期真实极值。不使用 meta/票面 rs。
+    try:
+        import chart_cst_time as CCT
+        idx_ms = spec.get("idx_ms") if isinstance(spec.get("idx_ms"), dict) else {}
+        rs_ms = CCT.resolve_shoulder_ms(
+            {
+                "R_ms": idx_ms.get("R") or sig.get("R_ms") or sig.get("rs_t"),
+                "rs_t": sig.get("rs_t"),
+                "chart_spec": spec,
+            },
+            spec,
+        ).get("R")
+        if rs_ms is None or df_ltf is None or getattr(df_ltf, "empty", True):
+            return None
+        htf = str(spec.get("tf") or sig.get("timeframe") or "15m").lower()
+        step = CCT.htf_step_ms(htf)
+        ot = df_ltf["open_time"].astype("int64")
+        hits = df_ltf[(ot >= int(rs_ms)) & (ot < int(rs_ms) + int(step))]
+        if hits.empty:
+            return None
+        if is_long:
+            return float(hits["low"].astype(float).min())
+        return float(hits["high"].astype(float).max())
+    except Exception:
+        return None
+
+
 def render_ltf_status_for_signal(sig: dict, out_dir: Path, payload_spec=None, *, end_ms: int | None = None) -> Path:
     """Render the companion LTF real-time counter-attack status chart (2nd chart)."""
     from render_ltf_status_chart import plot_ltf_status_chart
@@ -226,6 +308,7 @@ def render_ltf_status_for_signal(sig: dict, out_dir: Path, payload_spec=None, *,
         "entry": disp.get("official_entry") or disp.get("suggest_entry") or disp.get("entry") or sig.get("entry"),
         "stop": disp.get("stop") or sig.get("stop"),
         "rs": layer.get("rs") or disp.get("rs") or sig.get("rs"),
+        "rs_extreme": resolve_ltf_rs_extreme(sig, spec, df_ltf, layer=layer, disp=disp),
         "reclaim_line": layer.get("reclaim_line") or disp.get("reclaim_line"),
         "trigger_bar_ms": layer.get("bar_ms") or sig.get("bar_open_ms"),
         "vol_ratio": ev.get("vol_ratio"),
@@ -331,9 +414,18 @@ def specs_from_repo_state(query: str, state_path: Path | None = None) -> list[di
             if not isinstance(spec, dict):
                 continue
             seen.add(sid)
-            out.append({"signal_id": sid, "exchange": tk.get("exchange"), "symbol": tk.get("symbol"),
-                        "timeframe": tk.get("tf"), "side": tk.get("side"), "pattern": tk.get("pattern"),
-                        "chart_spec": spec})
+            row_tk = tk.get("row") if isinstance(tk.get("row"), dict) else {}
+            item = {"signal_id": sid, "exchange": tk.get("exchange"), "symbol": tk.get("symbol"),
+                    "timeframe": tk.get("tf"), "side": tk.get("side"), "pattern": tk.get("pattern"),
+                    "chart_spec": spec}
+            for k in ("rs_low", "rs_high", "rs", "stop", "rs_t", "R_ms"):
+                if tk.get(k) is not None:
+                    item[k] = tk.get(k)
+                elif row_tk.get(k) is not None:
+                    item[k] = row_tk.get(k)
+            if row_tk:
+                item["row"] = row_tk
+            out.append(item)
     return out
 
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 REF_LABEL = "参考标注·非硬门"
 LTF_PENDING_LABEL = "子浪待形成实极值·参考标注·非硬门"
+LTF_RS_OUTSIDE_NOTE = "右肩在窗外"
 MAIN_SOLID_GID = "five_wave_main_solid"
 MAIN_W3_GID = "five_wave_main_w3_ref"
 MAIN_LABEL_GID = "five_wave_main_label"
@@ -170,14 +171,19 @@ def draw_reference(ax, *, side: str, last_x: float, font=None, real_points=None)
 # ---------------------------------------------------------------- 小周期子浪
 
 def _rs_origin(meta: dict, ot_w, h_w, l_w, is_long: bool):
-    """返回 (x, y, in_window)。RS 在窗口内取窗口内极值棒；在窗口左侧则起于左缘 x=0。"""
+    """返回 (x, y, in_window)。
+
+    方案 A：仅当右肩时间落在图窗内、且能定位该右肩周期内的真实极值棒时，
+    返回该棒上的真实 0 点 (ix, y, True)。
+    右肩早于图窗左缘时返回 (None, None, False)，绝不在左缘 x=0 画假 0，
+    也不读取票面 rs（该字段可能等于官方止损）。
+    """
     import numpy as np
     import chart_cst_time as CCT
     spec = meta.get("chart_spec") if isinstance(meta.get("chart_spec"), dict) else None
     rs_ms = CCT.resolve_shoulder_ms(meta, spec).get("R")
     htf = str(meta.get("htf_tf") or meta.get("tf") or "15m")
     step = CCT.htf_step_ms(htf)
-    rs_px = _float(meta.get("rs"))
     if rs_ms is None:
         return None
     ix = CCT.ltf_extreme_index_for_ms(ot_w, rs_ms, step, h_w, l_w, side=("long" if is_long else "short"))
@@ -186,8 +192,7 @@ def _rs_origin(meta: dict, ot_w, h_w, l_w, is_long: bool):
         return float(ix), y, True
     ot = np.asarray(ot_w, dtype="int64")
     if len(ot) and int(rs_ms) < int(ot[0]):
-        y = rs_px if rs_px is not None else (float(l_w[0]) if is_long else float(h_w[0]))
-        return 0.0, y, False
+        return None, None, False
     return None
 
 
@@ -223,12 +228,18 @@ def ltf_subwave_points(meta: dict, ot_w, h_w, l_w, is_long: bool):
     确认口径与展示层一致：极值之后至少 CONFIRM_RIGHT_BARS 根已收盘 K 线回头且未再创新极值。
     """
     import numpy as np
-    out = {"origin": None, "w1": None, "w2": None, "confirmed": False}
+    out = {"origin": None, "w1": None, "w2": None, "confirmed": False, "rs_outside": False}
     try:
         n = len(ot_w)
         if n == 0:
             return out
         origin = _rs_origin(meta, ot_w, h_w, l_w, is_long)
+        if origin is not None and origin[2] is False:
+            # 右肩在窗外：不保留任何可绘制的起点。
+            out["rs_outside"] = True
+            origin = None
+        elif origin is not None and not origin[2]:
+            origin = None
         out["origin"] = origin
         tb = _int(meta.get("tb"))
         ot = np.asarray(ot_w, dtype="int64")
@@ -281,7 +292,8 @@ def draw_ltf_subwaves(ax, meta: dict, ot_w, h_w, l_w, *, side: str, font=None) -
             return res
         xs, ys, labs = [], [], []
         org = res.get("origin")
-        if org is not None:
+        # 只有右肩在窗内的真实极值才画 0；窗外不画、不从左缘引线。
+        if org is not None and org[2] and org[0] is not None:
             xs.append(org[0]); ys.append(org[1]); labs.append("0")
         i1, v1 = res["w1"]
         xs.append(float(i1)); ys.append(float(v1)); labs.append("w1")
@@ -304,8 +316,11 @@ def draw_ltf_subwaves(ax, meta: dict, ot_w, h_w, l_w, *, side: str, font=None) -
             else:
                 dy, va = (8, "bottom") if is_long else (-8, "top")
             _label(ax, x, y, lab, 0, dy, "center", va, font, f"{LTF_LABEL_GID}:{lab}", size=8.5)
+        note = "子浪 " + "→".join(labs) + "·" + REF_LABEL
+        if res.get("rs_outside"):
+            note = "子浪 " + "→".join(labs) + "·" + LTF_RS_OUTSIDE_NOTE + "·" + REF_LABEL
         t = ax.text(
-            0.995, 0.015, "子浪 " + "→".join(labs) + "·" + REF_LABEL, transform=ax.transAxes,
+            0.995, 0.015, note, transform=ax.transAxes,
             ha="right", va="bottom", fontsize=6.6, color=_REF_COLOR,
             fontproperties=font, zorder=4, alpha=0.95, gid=MAIN_REF_GID + ":ltf",
         )
