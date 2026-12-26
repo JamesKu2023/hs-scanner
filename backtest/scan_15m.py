@@ -2411,17 +2411,37 @@ def plot_setup(df15: pd.DataFrame, row: dict, out_path: Path, title_extra: str =
     y_brace = ymin - 0.30 * band
     ax.set_ylim(ymin - band, ymax + 0.38 * rng)
     span_l, span_h, span_r = span.get("span_left"), span.get("span_head"), span.get("span_right")
-    x0 = span.get("p0") if span.get("p0") is not None else (adv or {}).get("p0") or L
+    # T-82: 左肩起点只认颈线向左首次相交；无交点时不画左括号、不回退到 L 或窗口左缘。
+    x0 = span.get("p0") if span.get("p0") is not None else (adv or {}).get("p0")
     x_lt = span.get("lt") if span.get("lt") is not None else lt
     x_rt = span.get("rt") if span.get("rt") is not None else rt
-    x_brk = span.get("break_i") if span.get("break_i") is not None else (adv or {}).get("break_i") or R
-    if None not in (x0, x_lt, x_rt, x_brk):
-        _time_brace(ax, int(x0), int(x_lt), y_brace, tick, f"左  {span_l if span_l is not None else '—'}根", "#3d5a80")
+    # 未破颈：右端不画括号，绝不用右肩 R 或窗口最后一根顶替。
+    x_brk = span.get("break_i") if span.get("break_i") is not None else (adv or {}).get("break_i")
+    if None not in (x_lt, x_rt):
+        if x0 is not None:
+            _time_brace(ax, int(x0), int(x_lt), y_brace, tick, f"左  {span_l if span_l is not None else '—'}根", "#3d5a80")
         _time_brace(ax, int(x_lt), int(x_rt), y_brace, tick, f"头  {span_h if span_h is not None else '—'}根", "#c9a227")
-        _time_brace(ax, int(x_rt), int(x_brk), y_brace, tick, f"右  {span_r if span_r is not None else '—'}根", "#e76f51")
+        if x_brk is not None:
+            _time_brace(ax, int(x_rt), int(x_brk), y_brace, tick, f"右  {span_r if span_r is not None else '—'}根", "#e76f51")
+        else:
+            _ub = ax.text(
+                int(x_rt) + 1.0, y_brace - tick * 0.15, "右 未破颈", ha="left", va="top",
+                color="#e76f51", fontproperties=FONT, fontsize=8.2, zorder=9, clip_on=False,
+            )
+            _ub.set_gid("hs_time_span_right_unbroken")
+        _nx0 = int(x0) if x0 is not None else int(x_lt)
+        _nx1 = int(x_brk) if x_brk is not None else int(x_rt)
+        _ratio_txt = span.get("ratio", "—")
+        if x0 is None:
+            _ratio_txt = f"{_ratio_txt}    左肩起点未与颈线相交"
+            _ni = ax.text(
+                int(x_lt), y_brace + tick * 0.6, "左肩起点未与颈线相交", ha="right", va="bottom",
+                color="#3d5a80", fontproperties=FONT, fontsize=7.6, zorder=9, clip_on=False,
+            )
+            _ni.set_gid("hs_ls_origin_no_intersect")
         note = ax.text(
-            (int(x0) + int(x_brk)) / 2, y_brace - 3.15 * tick,
-            f"时间跨度  {span.get('ratio', '—')}    {span.get('note', '越对称越好')}",
+            (_nx0 + _nx1) / 2, y_brace - 3.15 * tick,
+            f"时间跨度  {_ratio_txt}    {span.get('note', '越对称越好')}",
             ha="center", va="top", color="#444", fontproperties=FONT, fontsize=8.0, zorder=9, clip_on=True,
         )
         note.set_gid("hs_time_span")

@@ -131,13 +131,77 @@ def interval_volume(volume, start, end, last_closed=None) -> dict:
     return out
 
 
-def ls_origin_index(low, high, L, H) -> int | None:
-    """Scan-identified up-wave start-low (same as scan_15m._prop_pre_trough)."""
-    L_i, H_i = _idx(L), _idx(H)
-    if L_i is None or H_i is None:
-        return None
-    import scan_15m as SC
-    return int(SC._prop_pre_trough(low, L_i, H_i, high))
+LS_ORIGIN_NO_INTERSECT_NOTE = "左肩起点未与颈线相交"
+
+
+def side_of_set(s: dict) -> str:
+    """Display-side marker, same convention as chart_payload_spec.side_of."""
+    if not isinstance(s, dict):
+        return "short"
+    sid = str(s.get("signal_id") or "")
+    side = str(s.get("side") or "").strip().lower()
+    pattern = str(s.get("pattern") or "").strip().lower()
+    if side == "long" or pattern in {"ihs", "ihs_long"} or "ihs-long" in sid or "|long|" in sid:
+        return "long"
+    return "short"
+
+
+def ls_lookback_cap(lt, rt) -> int:
+    """T-66 lookback cap: max(3 * H_width, 120)."""
+    lt_i, rt_i = _idx(lt), _idx(rt)
+    if lt_i is None or rt_i is None:
+        return 120
+    return max(3 * max(1, rt_i - lt_i), 120)
+
+
+def p0_in_bounds(p0, L, lt=None, rt=None, n: int | None = None) -> bool:
+    """True when 0 <= p0 < L and L - p0 <= max(3 * (rt - lt), 120)."""
+    p0_i, L_i = _idx(p0), _idx(L)
+    if p0_i is None or L_i is None:
+        return False
+    if p0_i < 0 or p0_i >= L_i:
+        return False
+    if n is not None and p0_i >= int(n):
+        return False
+    return (L_i - p0_i) <= ls_lookback_cap(lt, rt)
+
+
+def neck_left_origin(df, s: dict) -> tuple[int | None, dict]:
+    """Left-shoulder origin from the shared neck_left_intersection source (mirror long/short).
+
+    Returns (p0, meta). p0 is None when the neck cannot be evaluated or the left
+    extension never meets price within max(3H, 120); meta then carries
+    neck_left_no_intersect / ls_origin_unavailable. Never falls back to the
+    window's left edge or to the legacy up-wave start.
+    """
+    meta: dict = {"ls_origin_source": "neck_left_intersection"}
+    if df is None or not isinstance(s, dict):
+        meta["ls_origin_unavailable"] = True
+        return None, meta
+    L = _idx(s.get("L"))
+    lt, rt = _idx(s.get("lt")), _idx(s.get("rt"))
+    try:
+        y1 = float(s.get("y1"))
+        y2 = float(s.get("y2"))
+    except (TypeError, ValueError):
+        y1 = y2 = float("nan")
+    n = len(df)
+    if (L is None or lt is None or rt is None or not np.isfinite(y1) or not np.isfinite(y2)
+            or lt == rt or not (0 <= L < n) or "high" not in df.columns or "low" not in df.columns):
+        meta["ls_origin_unavailable"] = True
+        return None, meta
+    import symmetry_select_and_score100 as S100
+    side = side_of_set(s)
+    p0, m = S100.neck_left_intersection(
+        df["high"].to_numpy(dtype=float), df["low"].to_numpy(dtype=float),
+        L, lt, y1, rt, y2, side=side,
+    )
+    meta.update(m or {})
+    meta["ls_origin_side"] = side
+    if p0 is not None and not p0_in_bounds(p0, L, lt, rt, n):
+        p0 = None
+        meta["neck_left_no_intersect"] = True
+    return (None if p0 is None else int(p0)), meta
 
 
 def judgments(vl, vh, vr, vhd=None) -> dict:
@@ -170,10 +234,11 @@ def _set_indices(df, s: dict, last_closed=None) -> dict:
     low = df["low"].to_numpy(dtype=float)
     L, H, R = _idx(s.get("L")), _idx(s.get("H")), _idx(s.get("R"))
     lt, rt = _idx(s.get("lt")), _idx(s.get("rt"))
-    p0 = _idx(s.get("advance_p0") or s.get("p0"))
-    if p0 is None and L is not None and H is not None:
-        p0 = ls_origin_index(low, high, L, H)
-    return {"p0": p0, "L": L, "H": H, "R": R, "lt": lt, "rt": rt, "last_closed": last_closed}
+    # T-82: 左肩起点统一取颈线向左首次相交 K 线；传入的旧 p0（起涨低点 / 错位索引）不再盲信。
+    # 颈线信息不足时不回退旧起涨低点 / 传入 p0，左肩起点留空。
+    p0, meta = neck_left_origin(df, s)
+    return {"p0": p0, "L": L, "H": H, "R": R, "lt": lt, "rt": rt, "last_closed": last_closed,
+            "ls_origin_meta": meta}
 
 
 def advance_volumes_for_set(df: pd.DataFrame, s: dict, last_closed=None) -> dict:
@@ -197,6 +262,8 @@ def advance_volumes_for_set(df: pd.DataFrame, s: dict, last_closed=None) -> dict
         "structure_id": s.get("structure_id"),
         "L": ix["L"], "H": ix["H"], "R": ix["R"],
         "p0": ix["p0"], "lt": ix["lt"], "rt": ix["rt"],
+        "ls_origin_meta": ix.get("ls_origin_meta"),
+        "ls_origin_no_intersect": bool((ix.get("ls_origin_meta") or {}).get("neck_left_no_intersect")),
         "ls": ls, "head": hd_up, "head_decline": hd_dn, "rs": rs,
         **j,
     }

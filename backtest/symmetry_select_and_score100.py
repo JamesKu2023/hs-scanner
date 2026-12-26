@@ -428,45 +428,6 @@ def peak_ratio(L: int, H: int, R: int) -> float | None:
     return float(R - H) / float(H - L)
 
 
-def p0_index(high, low, L: int, H: int, *, side: str = "short") -> int:
-    """Left-shoulder origin matching chart / volume path.
-    short: scan_15m._prop_pre_trough；long: ihs_v6_core.ls_start（镜像）。
-    """
-    L, H = int(L), int(H)
-    high = np.asarray(high, float)
-    low = np.asarray(low, float)
-    if side == "long":
-        try:
-            import ihs_v6_core as I6
-            import hs_v6_core as C6
-            thr = 0.0
-            A = max(0, L - (H - L))
-            return int(I6.ls_start(high, low, L, A, thr if thr > 0 else 1e-12))
-        except Exception:
-            # mirror of short walk on flipped series
-            fh, fl = -low, -high
-            a0 = max(0, L - (H - L))
-            m, mp = float(fl[L]), L
-            for i in range(L - 1, a0 - 1, -1):
-                if float(fl[i]) < m:
-                    m, mp = float(fl[i]), i
-                elif float(fh[i]) - m >= 0.5 * (float(fh[L]) - m):
-                    break
-            return int(mp)
-    try:
-        import scan_15m as SC
-        return int(SC._prop_pre_trough(low, L, H, high))
-    except Exception:
-        a0 = max(0, L - (H - L))
-        m, mp = float(low[L]), L
-        for i in range(L - 1, a0 - 1, -1):
-            if float(low[i]) < m:
-                m, mp = float(low[i]), i
-            elif float(high[i]) - m >= 0.5 * (float(high[L]) - m):
-                break
-        return int(mp)
-
-
 def neck_left_intersection(
     high, low, L: int, lt: int, y1: float, rt: int, y2: float,
     *, side: str = "short", max_lookback: int | None = None,
