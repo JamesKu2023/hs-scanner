@@ -6300,6 +6300,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|d02f904715bdff3ae7cc5414": {
+   "at": "2026-12-27T04:05:01+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_d02f904715bdff3ae7cc5414.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-bf87b2be021cbafecea79e7cec9102bd9aca33c80a8747ca1a5c62fdf38b766d",
+   "notification_id": "notification-117bc9c9bd89b3f997109c1fd37a9d79",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T04:05:53+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -10033,7 +10046,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T04:03:52+08:00"
+   "terminal_at": "2026-12-27T04:05:40+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -11551,8 +11564,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.286431369047619,
-     "deviation_frac": 0.022380816443116798,
-     "price": 0.28589,
+     "deviation_frac": -0.03516985441041815,
+     "price": 0.28585,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -11611,7 +11624,8 @@
    "retest_start_bar_ms": 1798304400000,
    "retest_start_bar": "12-27 01:00",
    "t85_start_episodes": [
-    "1"
+    "1",
+    "2"
    ],
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1798304400000",
@@ -18115,6 +18129,12 @@
    "key": "stage|stage_reclaim_early_exit|191ddfa6c4123eb47ed0e07f",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|binance|TRXUSDT|15m|long|1798256700000|1798292700000|1798286400000|stage_ltf_neck_retest_start|1798315200000": {
+   "at": "2026-12-27T04:05:01+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|d02f904715bdff3ae7cc5414",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -18713,7 +18733,16 @@
     "at_ms": 1798312640865
    }
   ],
-  "recent_signals": []
+  "recent_signals": [
+   {
+    "symbol": "TRXUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798315500000,
+    "kind": "stage_ltf_neck_retest_start"
+   }
+  ]
  },
  "display_review_events": [
   {
@@ -19306,7 +19335,16 @@
    "at_ms": 1798312640865
   }
  ],
- "display_review_recent_signals": [],
+ "display_review_recent_signals": [
+  {
+   "symbol": "TRXUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798315500000,
+   "kind": "stage_ltf_neck_retest_start"
+  }
+ ],
  "prebreak_watch_pool": {
   "binance|NEARUSDT|1h|long|2026-12-23 01:00|2026-12-23 13:00": {
    "exchange": "binance",
