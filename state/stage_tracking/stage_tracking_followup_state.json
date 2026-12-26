@@ -5308,6 +5308,19 @@
    "wake_http_status": 400,
    "wake_style": "bearer",
    "wake_status": "wake_failed"
+  },
+  "stage|stage_ltf_preentry_window|0e94be80c5824cfbbbd429b4": {
+   "at": "2026-12-26T17:04:45+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_preentry_window_0e94be80c5824cfbbbd429b4.json",
+   "kind": "stage_ltf_preentry_window",
+   "push": true,
+   "source_event_id": "evt-3f65278a60793e49a230bded79ed3361be2a06065538d5e72ac279a342a24854",
+   "notification_id": "notification-4b16dd8f85672a2d3e509746510adfc9",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-26T17:05:57+08:00",
+   "wake_http_status": 400,
+   "wake_style": "bearer",
+   "wake_status": "wake_failed"
   }
  },
  "tickets": {
@@ -9035,7 +9048,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-26T17:03:28+08:00"
+   "terminal_at": "2026-12-26T17:05:38+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -9461,8 +9474,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.10656151260504201,
-     "deviation_frac": 0.8787291479199763,
-     "price": 0.10587,
+     "deviation_frac": 0.8677464756235406,
+     "price": 0.10589,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -9633,8 +9646,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.10656151260504201,
-     "deviation_frac": 0.8787291479199763,
-     "price": 0.10587,
+     "deviation_frac": 0.8567638033270975,
+     "price": 0.10591,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -9803,8 +9816,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.10662117647058825,
-     "deviation_frac": 0.8275015160703357,
-     "price": 0.10587,
+     "deviation_frac": 0.8171922377198243,
+     "price": 0.10589,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -9944,8 +9957,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.10662117647058825,
-     "deviation_frac": 0.8275015160703357,
-     "price": 0.10587,
+     "deviation_frac": 0.8068829593693058,
+     "price": 0.10591,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -10012,6 +10025,106 @@
    "reached_fib10": true,
    "reverse_relay_unlocked": true,
    "no_more_entry": true
+  },
+  "evt-3f65278a60793e49a230bded79ed3361be2a06065538d5e72ac279a342a24854": {
+   "ltf_preentry_snapshot": {
+    "tf": "1h",
+    "ltf_tf": "15m",
+    "side": "short",
+    "dynamic_neck": 0.13193315789473686,
+    "official_stop": 0.1412782142857143,
+    "rr_ceiling": 0.13004279135338348,
+    "micro_concession": {
+     "ok": true,
+     "side": "short",
+     "neck": 0.13193315789473686,
+     "stop_distance": 0.00976821428571431,
+     "lo_frac": 0.02,
+     "hi_frac": 0.05,
+     "default_frac": 0.035,
+     "zone_near": 0.13173779360902257,
+     "zone_far": 0.13144474718045115,
+     "limit_ref": 0.13159127039473686,
+     "param_mark": "未验证候选参数",
+     "zone_lo": 0.13144474718045115,
+     "zone_hi": 0.13173779360902257
+    },
+    "split": {
+     "label": "40/60 拆单参考",
+     "param_mark": "未验证候选参数",
+     "notify_only": true,
+     "places_orders": false,
+     "tranche1_frac": 0.4,
+     "tranche2_frac": 0.6,
+     "tranche1_u": 2.0,
+     "tranche2_u": 3.0,
+     "total_u": 5.0,
+     "budget": {
+      "total_u": 5.0,
+      "tier1_u": 30.0,
+      "yellow": true,
+      "tailwind": true,
+      "basis": "plan_b_yellow",
+      "yellow_cap_u": 5.0,
+      "tailwind_cap_u": 10.0
+     },
+     "entry_ref": 0.13159127039473686,
+     "official_stop": 0.1412782142857143,
+     "official_stop_locked": true,
+     "stop_formula": "RS ± 0.5×ATR",
+     "never_ltf_narrow_stop": true,
+     "qty_ref": 516.1586622440412,
+     "leverage": {
+      "ok": true,
+      "leverage": 10,
+      "buffer_mult": 1.25,
+      "liq_price": 0.1440266454470395,
+      "liq_multiple": 1.2837,
+      "param_mark": "未验证候选参数",
+      "stop_distance": 0.009686943890977434
+     },
+     "rr_at_entry": 1.3197043481991622,
+     "side": "short",
+     "tf": "1h"
+    },
+    "trigger": "htf_first_close",
+    "trigger_ms": 1798275600000,
+    "window_open": true,
+    "cancel_reason": null,
+    "forbid_chase": false,
+    "no_chase": {
+     "forbid_chase": false,
+     "reasons": [],
+     "rr_ceiling": 0.13004279135338348,
+     "deviation_frac": 0.043319882463648415,
+     "price": 0.13151,
+     "side": "short"
+    },
+    "plan_b_yellow": true,
+    "plan_b_blocked": false,
+    "reached_fib10": false,
+    "param_mark": "未验证候选参数"
+   },
+   "ltf_preentry_window_open": true,
+   "ltf_preentry_trigger": "htf_first_close",
+   "ltf_preentry_trigger_ms": 1798275600000,
+   "ltf_preentry_window_emitted": true,
+   "t57b_stages": {
+    "15": {
+     "price": 0.13151,
+     "confirm_close_ms": 1798275600000,
+     "stop": 0.1412782142857143,
+     "locked": "8",
+     "size": "300"
+    },
+    "1": {
+     "price": 0.13151,
+     "confirm_close_ms": 1798275600000,
+     "stop": 0.1412782142857143,
+     "locked": "8",
+     "size": "300"
+    }
+   }
   }
  },
  "delivered_tickets": {
@@ -13680,7 +13793,6 @@
   "evt-3f65278a60793e49a230bded79ed3361be2a06065538d5e72ac279a342a24854": {
    "event_id": "evt-3f65278a60793e49a230bded79ed3361be2a06065538d5e72ac279a342a24854",
    "signal_id": "okx|PONS-USDT-SWAP|1h|short|2026-12-25 14:00|599|2026-12-26 06:00",
-   "notification_id": "notification-e5bfdf433854a50033aecb1341cc8e6c",
    "exchange": "okx",
    "symbol": "PONS-USDT-SWAP",
    "tf": "1h",
@@ -13700,226 +13812,15 @@
    "tp1": 0.11880736842105263,
    "tp2": 0.11224447368421052,
    "rs": 0.1412782142857143,
-   "rs_high": null,
    "valid_until_shanghai": "2026-12-26 20:00",
    "delivered_ms": 1798275768231,
+   "notification_id": "notification-e5bfdf433854a50033aecb1341cc8e6c",
    "neck_note": "chart_spec_matches_break_level",
    "fib_ext": {
     "1.0": 0.12619,
     "1.272": 0.12234663999999999,
     "1.618": 0.11745765999999999,
     "2.0": 0.11205999999999999
-   },
-   "row": {
-    "exchange": "okx",
-    "symbol": "PONS-USDT-SWAP",
-    "stop": 0.1412782142857143,
-    "official_entry": 0.13151,
-    "entry": 0.13151,
-    "target_1h": 0.11880736842105263,
-    "target_15h": 0.11224447368421052,
-    "fib_ext": {
-     "1.0": 0.12619,
-     "1.272": 0.12234663999999999,
-     "1.618": 0.11745765999999999,
-     "2.0": 0.11205999999999999
-    },
-    "valid_until_shanghai": "2026-12-26 20:00",
-    "neck_standard_angle_deg": -4.3,
-    "rr": 1.3004046806717304,
-    "score100_pattern": 60.0,
-    "score100_volume": 50.0,
-    "score100_rsi": 35.0,
-    "score100_macd": 50.0,
-    "score100_summary_line": "形态 60/100 · 量能 50/100 · RSI 35/50 · MACD 50/50｜盈亏比 1.30　高周期 支持做空｜跨度 左 20根 / 头 49根 / 右 17根",
-    "htf_supports_short": true,
-    "htf_mode": "uptrend_broken",
-    "htf_reason": "高周期上涨后的破坏：近端峰值之后已跌破峰值前摆动低点",
-    "htf_support_mode": "uptrend_broken",
-    "htf_support_reason": "高周期上涨后的破坏：近端峰值之后已跌破峰值前摆动低点",
-    "htf_ema_bias": "空头排列",
-    "htf_align_state": "空头排列",
-    "htf_align_text": "高周期：空头排列（4小时 EMA20<EMA60）",
-    "htf_align_tf": "4小时",
-    "btc_wind": "逆风",
-    "btc_line": "⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）",
-    "htf_trend_bullish": false,
-    "htf_trend_note": "4H未明显偏多",
-    "htf_strict_yellow": true,
-    "htf_strict_yellow_text": "⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）",
-    "strict_gate": "yellow_card",
-    "strict_mode": "enforce",
-    "score100": 195.0,
-    "score100_total": 195.0,
-    "score100_passed": true,
-    "pattern_quality_tier": "一般",
-    "ltf_preentry": {
-     "ok": true,
-     "notify_only": true,
-     "places_orders": false,
-     "tf": "15m",
-     "ltf_tf": "5m",
-     "side": "short",
-     "gates_passed": true,
-     "plan_b_blocked": false,
-     "plan_b_yellow": true,
-     "tailwind": true,
-     "dynamic_neck": 0.13151,
-     "official_stop": 0.1412782142857143,
-     "official_stop_locked": true,
-     "stop_formula": "RS ± 0.5×ATR",
-     "never_ltf_narrow_stop": true,
-     "tp1": 0.11880736842105263,
-     "official_entry": 0.13151,
-     "price": null,
-     "micro_concession": {
-      "ok": true,
-      "side": "short",
-      "neck": 0.13151,
-      "stop_distance": 0.00976821428571431,
-      "lo_frac": 0.02,
-      "hi_frac": 0.05,
-      "default_frac": 0.035,
-      "zone_near": 0.1313146357142857,
-      "zone_far": 0.13102158928571428,
-      "limit_ref": 0.1311681125,
-      "param_mark": "未验证候选参数",
-      "zone_lo": 0.13102158928571428,
-      "zone_hi": 0.1313146357142857
-     },
-     "rr_ceiling": 0.13004279135338348,
-     "rr_min": 1.0,
-     "no_chase": {
-      "forbid_chase": false,
-      "reasons": [],
-      "rr_ceiling": 0.13004279135338348,
-      "deviation_frac": null,
-      "price": null,
-      "side": "short"
-     },
-     "forbid_chase": false,
-     "split": {
-      "label": "40/60 拆单参考",
-      "param_mark": "未验证候选参数",
-      "notify_only": true,
-      "places_orders": false,
-      "tranche1_frac": 0.4,
-      "tranche2_frac": 0.6,
-      "tranche1_u": 2.0,
-      "tranche2_u": 3.0,
-      "total_u": 5.0,
-      "budget": {
-       "total_u": 5.0,
-       "tier1_u": 10.0,
-       "yellow": true,
-       "tailwind": true,
-       "basis": "plan_b_yellow",
-       "yellow_cap_u": 5.0,
-       "tailwind_cap_u": 10.0
-      },
-      "entry_ref": 0.1311681125,
-      "official_stop": 0.1412782142857143,
-      "official_stop_locked": true,
-      "stop_formula": "RS ± 0.5×ATR",
-      "never_ltf_narrow_stop": true,
-      "qty_ref": 494.5548626488665,
-      "leverage": {
-       "ok": true,
-       "leverage": 9,
-       "buffer_mult": 1.25,
-       "liq_price": 0.1450209226034722,
-       "liq_multiple": 1.3702,
-       "param_mark": "未验证候选参数",
-       "stop_distance": 0.01011010178571431
-      },
-      "rr_at_entry": 1.2226132180403197,
-      "side": "short",
-      "tf": "15m"
-     },
-     "trigger": null,
-     "trigger_ms": null,
-     "htf_first_close": null,
-     "ltf_two_bar": null,
-     "window_open": false,
-     "allow_open": false,
-     "cancel_reason": null,
-     "reclaim": null,
-     "reached_fib10": false,
-     "timeout": false,
-     "window_timeout_htf_bars": 8,
-     "param_mark": "未验证候选参数",
-     "audit_key": "ltf_preentry"
-    },
-    "ltf_preentry_dynamic_neck": 0.13151,
-    "ltf_preentry_concession": {
-     "ok": true,
-     "side": "short",
-     "neck": 0.13151,
-     "stop_distance": 0.00976821428571431,
-     "lo_frac": 0.02,
-     "hi_frac": 0.05,
-     "default_frac": 0.035,
-     "zone_near": 0.1313146357142857,
-     "zone_far": 0.13102158928571428,
-     "limit_ref": 0.1311681125,
-     "param_mark": "未验证候选参数",
-     "zone_lo": 0.13102158928571428,
-     "zone_hi": 0.1313146357142857
-    },
-    "ltf_preentry_rr_ceiling": 0.13004279135338348,
-    "ltf_preentry_split": {
-     "label": "40/60 拆单参考",
-     "param_mark": "未验证候选参数",
-     "notify_only": true,
-     "places_orders": false,
-     "tranche1_frac": 0.4,
-     "tranche2_frac": 0.6,
-     "tranche1_u": 2.0,
-     "tranche2_u": 3.0,
-     "total_u": 5.0,
-     "budget": {
-      "total_u": 5.0,
-      "tier1_u": 10.0,
-      "yellow": true,
-      "tailwind": true,
-      "basis": "plan_b_yellow",
-      "yellow_cap_u": 5.0,
-      "tailwind_cap_u": 10.0
-     },
-     "entry_ref": 0.1311681125,
-     "official_stop": 0.1412782142857143,
-     "official_stop_locked": true,
-     "stop_formula": "RS ± 0.5×ATR",
-     "never_ltf_narrow_stop": true,
-     "qty_ref": 494.5548626488665,
-     "leverage": {
-      "ok": true,
-      "leverage": 9,
-      "buffer_mult": 1.25,
-      "liq_price": 0.1450209226034722,
-      "liq_multiple": 1.3702,
-      "param_mark": "未验证候选参数",
-      "stop_distance": 0.01011010178571431
-     },
-     "rr_at_entry": 1.2226132180403197,
-     "side": "short",
-     "tf": "15m"
-    },
-    "ltf_preentry_trigger": null,
-    "ltf_preentry_window_open": false,
-    "ltf_preentry_cancel_reason": null,
-    "ltf_preentry_forbid_chase": false,
-    "ltf_preentry_lines": [
-     "大周期定骨架、官方止损锁定 0.14127821（RS ± 0.5×ATR），不改用小周期窄止损。",
-     "小周期前置回踩窗口（15m→5m）：动态颈线 0.13151。",
-     "微让价限价区 0.13102159–0.13131464（止损距 2%–5%，未验证候选参数），挂单参考 0.13116811。",
-     "RR=1.0 上限价 0.13004279｜盈亏比 1.22。",
-     "40/60 拆单参考（未验证候选参数，只通知不下单）：第一笔 40% 小周期贴颈回踩限价；第二笔 60% 本周期确认加仓；仓位参考（双所账户总净值）逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%。",
-     "按实际入场参考重算最高安全整数杠杆 9×（强平缓冲 ≥1.25×）。",
-     "方案 B 黄牌：仓位参考逆风黄牌 4%（双所账户总净值）。",
-     "未回踩不追；仅在微让价区挂限价参考。不追空。",
-     "只通知不下单。"
-    ]
    },
    "htf_supports_short": true,
    "htf_mode": "uptrend_broken",
@@ -13938,182 +13839,39 @@
    "htf_strict_yellow_text": "⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）",
    "strict_gate": "yellow_card",
    "strict_mode": "enforce",
-   "score100_pattern": 60.0,
-   "score100_volume": 50.0,
-   "score100_rsi": 35.0,
-   "score100_macd": 50.0,
-   "score100": 195.0,
-   "score100_total": 195.0,
-   "score100_summary_line": "形态 60/100 · 量能 50/100 · RSI 35/50 · MACD 50/50｜盈亏比 1.30　高周期 支持做空｜跨度 左 20根 / 头 49根 / 右 17根",
-   "score100_passed": true,
-   "pattern_quality_tier": "一般",
-   "ltf_preentry": {
-    "ok": true,
-    "notify_only": true,
-    "places_orders": false,
-    "tf": "1h",
-    "ltf_tf": "15m",
-    "side": "short",
-    "gates_passed": true,
-    "plan_b_blocked": false,
-    "plan_b_yellow": true,
-    "tailwind": true,
-    "dynamic_neck": 0.13193315789473686,
-    "official_stop": 0.1412782142857143,
-    "official_stop_locked": true,
-    "stop_formula": "RS ± 0.5×ATR",
-    "never_ltf_narrow_stop": true,
-    "tp1": 0.11880736842105263,
+   "row": {
+    "exchange": "okx",
+    "symbol": "PONS-USDT-SWAP",
+    "stop": 0.1412782142857143,
     "official_entry": 0.13151,
-    "price": null,
-    "micro_concession": {
-     "ok": true,
-     "side": "short",
-     "neck": 0.13193315789473686,
-     "stop_distance": 0.00976821428571431,
-     "lo_frac": 0.02,
-     "hi_frac": 0.05,
-     "default_frac": 0.035,
-     "zone_near": 0.13173779360902257,
-     "zone_far": 0.13144474718045115,
-     "limit_ref": 0.13159127039473686,
-     "param_mark": "未验证候选参数",
-     "zone_lo": 0.13144474718045115,
-     "zone_hi": 0.13173779360902257
+    "entry": 0.13151,
+    "target_1h": 0.11880736842105263,
+    "target_15h": 0.11224447368421052,
+    "fib_ext": {
+     "1.0": 0.12619,
+     "1.272": 0.12234663999999999,
+     "1.618": 0.11745765999999999,
+     "2.0": 0.11205999999999999
     },
-    "rr_ceiling": 0.13004279135338348,
-    "rr_min": 1.0,
-    "no_chase": {
-     "forbid_chase": false,
-     "reasons": [],
-     "rr_ceiling": 0.13004279135338348,
-     "deviation_frac": null,
-     "price": null,
-     "side": "short"
-    },
-    "forbid_chase": false,
-    "split": {
-     "label": "40/60 拆单参考",
-     "param_mark": "未验证候选参数",
-     "notify_only": true,
-     "places_orders": false,
-     "tranche1_frac": 0.4,
-     "tranche2_frac": 0.6,
-     "tranche1_u": 2.0,
-     "tranche2_u": 3.0,
-     "total_u": 5.0,
-     "budget": {
-      "total_u": 5.0,
-      "tier1_u": 30.0,
-      "yellow": true,
-      "tailwind": true,
-      "basis": "plan_b_yellow",
-      "yellow_cap_u": 5.0,
-      "tailwind_cap_u": 10.0
-     },
-     "entry_ref": 0.13159127039473686,
-     "official_stop": 0.1412782142857143,
-     "official_stop_locked": true,
-     "stop_formula": "RS ± 0.5×ATR",
-     "never_ltf_narrow_stop": true,
-     "qty_ref": 516.1586622440412,
-     "leverage": {
-      "ok": true,
-      "leverage": 10,
-      "buffer_mult": 1.25,
-      "liq_price": 0.1440266454470395,
-      "liq_multiple": 1.2837,
-      "param_mark": "未验证候选参数",
-      "stop_distance": 0.009686943890977434
-     },
-     "rr_at_entry": 1.3197043481991622,
-     "side": "short",
-     "tf": "1h"
-    },
-    "trigger": null,
-    "trigger_ms": null,
-    "htf_first_close": null,
-    "ltf_two_bar": null,
-    "window_open": false,
-    "allow_open": false,
-    "cancel_reason": null,
-    "reclaim": null,
-    "reached_fib10": false,
-    "timeout": false,
-    "window_timeout_htf_bars": 8,
-    "param_mark": "未验证候选参数",
-    "audit_key": "ltf_preentry"
-   },
-   "ltf_preentry_dynamic_neck": 0.13193315789473686,
-   "ltf_preentry_concession": {
-    "ok": true,
-    "side": "short",
-    "neck": 0.13193315789473686,
-    "stop_distance": 0.00976821428571431,
-    "lo_frac": 0.02,
-    "hi_frac": 0.05,
-    "default_frac": 0.035,
-    "zone_near": 0.13173779360902257,
-    "zone_far": 0.13144474718045115,
-    "limit_ref": 0.13159127039473686,
-    "param_mark": "未验证候选参数",
-    "zone_lo": 0.13144474718045115,
-    "zone_hi": 0.13173779360902257
-   },
-   "ltf_preentry_rr_ceiling": 0.13004279135338348,
-   "ltf_preentry_split": {
-    "label": "40/60 拆单参考",
-    "param_mark": "未验证候选参数",
-    "notify_only": true,
-    "places_orders": false,
-    "tranche1_frac": 0.4,
-    "tranche2_frac": 0.6,
-    "tranche1_u": 2.0,
-    "tranche2_u": 3.0,
-    "total_u": 5.0,
-    "budget": {
-     "total_u": 5.0,
-     "tier1_u": 30.0,
-     "yellow": true,
-     "tailwind": true,
-     "basis": "plan_b_yellow",
-     "yellow_cap_u": 5.0,
-     "tailwind_cap_u": 10.0
-    },
-    "entry_ref": 0.13159127039473686,
-    "official_stop": 0.1412782142857143,
-    "official_stop_locked": true,
-    "stop_formula": "RS ± 0.5×ATR",
-    "never_ltf_narrow_stop": true,
-    "qty_ref": 516.1586622440412,
-    "leverage": {
-     "ok": true,
-     "leverage": 10,
-     "buffer_mult": 1.25,
-     "liq_price": 0.1440266454470395,
-     "liq_multiple": 1.2837,
-     "param_mark": "未验证候选参数",
-     "stop_distance": 0.009686943890977434
-    },
-    "rr_at_entry": 1.3197043481991622,
-    "side": "short",
-    "tf": "1h"
-   },
-   "ltf_preentry_trigger": null,
-   "ltf_preentry_window_open": false,
-   "ltf_preentry_cancel_reason": null,
-   "ltf_preentry_forbid_chase": false,
-   "ltf_preentry_lines": [
-    "大周期定骨架、官方止损锁定 0.14127821（RS ± 0.5×ATR），不改用小周期窄止损。",
-    "小周期前置回踩窗口（1h→15m）：动态颈线 0.13193316。",
-    "微让价限价区 0.13144475–0.13173779（止损距 2%–5%，未验证候选参数），挂单参考 0.13159127。",
-    "RR=1.0 上限价 0.13004279｜盈亏比 1.32。",
-    "40/60 拆单参考（未验证候选参数，只通知不下单）：第一笔 40% 小周期贴颈回踩限价；第二笔 60% 本周期确认加仓；仓位参考（双所账户总净值）逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%。",
-    "按实际入场参考重算最高安全整数杠杆 10×（强平缓冲 ≥1.25×）。",
-    "方案 B 黄牌：仓位参考逆风黄牌 4%（双所账户总净值）。",
-    "未回踩不追；仅在微让价区挂限价参考。不追空。",
-    "只通知不下单。"
-   ]
+    "valid_until_shanghai": "2026-12-26 20:00",
+    "htf_supports_short": true,
+    "htf_mode": "uptrend_broken",
+    "htf_reason": "高周期上涨后的破坏：近端峰值之后已跌破峰值前摆动低点",
+    "htf_support_mode": "uptrend_broken",
+    "htf_support_reason": "高周期上涨后的破坏：近端峰值之后已跌破峰值前摆动低点",
+    "htf_ema_bias": "空头排列",
+    "htf_align_state": "空头排列",
+    "htf_align_text": "高周期：空头排列（4小时 EMA20<EMA60）",
+    "htf_align_tf": "4小时",
+    "btc_wind": "逆风",
+    "btc_line": "⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）",
+    "htf_trend_bullish": false,
+    "htf_trend_note": "4H未明显偏多",
+    "htf_strict_yellow": true,
+    "htf_strict_yellow_text": "⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）",
+    "strict_gate": "yellow_card",
+    "strict_mode": "enforce"
+   }
   }
  },
  "sent_dedup_keys": {
@@ -16216,6 +15974,12 @@
    "key": "stage|stage_retest_fail_after_fib|012664dbd79eef5a3639da1d",
    "kind": "stage_retest_fail_after_fib",
    "push": true
+  },
+  "okx|PONS-USDT-SWAP|1h|short|1798178400000|1798272000000|1798236000000|stage_ltf_preentry_window|1798272000000": {
+   "at": "2026-12-26T17:04:45+08:00",
+   "key": "stage|stage_ltf_preentry_window|0e94be80c5824cfbbbd429b4",
+   "kind": "stage_ltf_preentry_window",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -16349,6 +16113,20 @@
     "cluster_wind": "逆大盘",
     "text": "概要：顺风｜已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤｜不追空｜官方入场 0.7268｜现价/收盘 0.7228｜第一档仅在回踩成交后启用 30U｜本周期收盘站稳颈线外侧，确认有效跌破，建议第一次入场，轻仓（累计可亏上限 30U），入场价参考 1 浪回调的 0.618。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：第一次入场条件成立但已离开颈线，不追\n入场提示：尚未提示第一次入场\n当前：1h连续3根收盘在颈下站稳，但已离开颈线，不追\nokx GRAM-USDT-SWAP 1h · 有效突破确认通知（1h连续3根收盘站稳颈线确认）：1h连续3根收盘在颈下站稳完成于 12-26 12:00，收盘 0.7228 < 官方入场 0.7268，外延颈 0.7279。连续三根收盘已在颈线外侧确认。回踩参考价（1浪回调0.618）：0.730954（1浪 0.7389→0.7181），止盈 TP1 0.695627 / TP2 0.679755，官方止损 0.742379。收盘已离开颈线，不提示追价。未回踩不追空。已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤。下方仓位数据仅供参考。只通知不下单。\n四档综合加仓核算（1H 档(30/50/70/90)，累计总可亏上限 30/50/70/90 USDT，okx GRAM-USDT-SWAP 做空，入场 0.7268，止损 0.742379）\n档位方案：1H 档(30/50/70/90)（依据：1H 周期固定四档累计上限）\n最高安全整数杠杆（锁定）：28×（防爆仓新公式：1.25× 安全缓冲，强平价严格在含滑点止损线外侧；持仓后不改杠杆，用数量控可亏）\n第一档 轻仓（累计上限30U）：单开 1792 张（1792 币），预估强平价 0.747524（强平距离为止损距离 1.33 倍）\n风控纪律：只做确认/顺势加仓，浮亏扛单时不触发后两档（第一加仓、第二次重仓）。\n手动核算公式（简化）：按含费含滑点止损可亏反推数量，在 1.25× 防爆仓安全缓冲下取最高安全整数杠杆；合并均价 = 加权平均成本，预估强平价按实时阶梯 MMR 估算。\n估算，实时档位与资金费以下单预览为准。只通知不下单。未回踩不追。\n⚠️ 逆势警示：⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）；⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）（只提醒，不拦单）\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n四价位参考：入场价 官方 0.7268 / 当前参考 0.7228｜离场价 失效离场参考 右肩防线 0.7389 / 官方止损 0.742379｜止损价 0.742379（官方止损，不拆止损）｜止盈价 TP1 0.695627 / TP2 0.679755\n小级别(15m)均线佐证：现价 0.7228｜EMA5 0.72271 / EMA10 0.724474 / BB20中轨 0.728425（测试EMA10/BB20中轨附近，仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 2.00（入场参考 0.7268（官方入场）→ 官方 TP1 0.695627，官方止损 0.742379）（0.618回踩参考 0.730954：盈亏比 3.09 / 51×）\n破颈分阶段量能：单根破颈量比 2.91×（脉冲放量，易直接走远踏空、严禁追单）；3根确认均量比 4.28×（接力良好）（只标注）\n大盘背景：BTC 4H 偏多/反弹（日线震荡；逆势做空提醒，注意仓位控制）\n同批相关簇（本批 2 个同向山寨：ARB、GRAM） + 逆大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798261305642
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "PONS-USDT-SWAP",
+    "exchange": "okx",
+    "side": "short",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：ARB、PONS） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "ARB",
+     "PONS"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：主周期首根收盘破颈或小周期连续两根放量实体站稳颈外，启动小周期前置回踩窗口，按微让价限价与 40/60 拆单参考，未回踩不追。\n阶段：小周期前置回踩窗口\n入场提示：尚未提示第一次入场\n当前：大周期定骨架，小周期紧盯回踩，40/60 拆单仅作参考\nokx PONS-USDT-SWAP 1h 头肩顶做空 · 小周期前置回踩窗口。触发=htf_first_close。大周期定骨架、官方止损锁定 0.14127821（RS ± 0.5×ATR），不改用小周期窄止损。\n小周期前置回踩窗口（1h→15m）：动态颈线 0.13193316。\n微让价限价区 0.13144475–0.13173779（止损距 2%–5%，未验证候选参数），挂单参考 0.13159127。\nRR=1.0 上限价 0.13004279｜盈亏比 1.32。\n40/60 拆单参考（未验证候选参数，只通知不下单）：第一笔 40% 小周期贴颈回踩限价；第二笔 60% 本周期确认加仓；仓位参考（双所账户总净值）逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%。\n按实际入场参考重算最高安全整数杠杆 10×（强平缓冲 ≥1.25×）。\n方案 B 黄牌：仓位参考逆风黄牌 4%（双所账户总净值）。\n未回踩不追；仅在微让价区挂限价参考。不追空。\n只通知不下单。\n四档综合加仓核算（1H 档(30/50/70/90)，累计总可亏上限 30/50/70/90 USDT，okx PONS-USDT-SWAP 做空，入场 0.13151，止损 0.141278）\n档位方案：1H 档(30/50/70/90)（依据：1H 周期固定四档累计上限）\n最高安全整数杠杆（锁定）：8×（防爆仓新公式：1.25× 安全缓冲，强平价严格在含滑点止损线外侧；持仓后不改杠杆，用数量控可亏）\n第一档 轻仓（累计上限30U）：单开 300 张（3000 币），预估强平价 0.144977（强平距离为止损距离 1.38 倍）\n风控纪律：只做确认/顺势加仓，浮亏扛单时不触发后两档（第一加仓、第二次重仓）。\n手动核算公式（简化）：按含费含滑点止损可亏反推数量，在 1.25× 防爆仓安全缓冲下取最高安全整数杠杆；合并均价 = 加权平均成本，预估强平价按实时阶梯 MMR 估算。\n估算，实时档位与资金费以下单预览为准。只通知不下单。未回踩不追。\n⚠️ 逆势警示：⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）；⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）（只提醒，不拦单）\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n⚠️ 弱形慎试：形态偏弱，即使贴颈也只宜谨慎试错，不改硬门放行结论。\n盈亏比参考：盈亏比 1.30（入场参考 0.13151（官方入场）→ 官方 TP1 0.118807，官方止损 0.141278）\n同批相关簇（本批 2 个同向山寨：ARB、PONS） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798275952521
    }
   ],
   "recent_signals": [
@@ -16359,6 +16137,14 @@
     "tf": "15m",
     "ts_ms": 1798275600000,
     "kind": "stage_retest_fail_after_fib"
+   },
+   {
+    "symbol": "PONS-USDT-SWAP",
+    "exchange": "okx",
+    "side": "short",
+    "tf": "1h",
+    "ts_ms": 1798275600000,
+    "kind": "stage_ltf_preentry_window"
    }
   ]
  },
@@ -16488,6 +16274,20 @@
    "cluster_wind": "逆大盘",
    "text": "概要：顺风｜已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤｜不追空｜官方入场 0.7268｜现价/收盘 0.7228｜第一档仅在回踩成交后启用 30U｜本周期收盘站稳颈线外侧，确认有效跌破，建议第一次入场，轻仓（累计可亏上限 30U），入场价参考 1 浪回调的 0.618。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：第一次入场条件成立但已离开颈线，不追\n入场提示：尚未提示第一次入场\n当前：1h连续3根收盘在颈下站稳，但已离开颈线，不追\nokx GRAM-USDT-SWAP 1h · 有效突破确认通知（1h连续3根收盘站稳颈线确认）：1h连续3根收盘在颈下站稳完成于 12-26 12:00，收盘 0.7228 < 官方入场 0.7268，外延颈 0.7279。连续三根收盘已在颈线外侧确认。回踩参考价（1浪回调0.618）：0.730954（1浪 0.7389→0.7181），止盈 TP1 0.695627 / TP2 0.679755，官方止损 0.742379。收盘已离开颈线，不提示追价。未回踩不追空。已离开，不追市价 → 挂 0.50/0.618 回踩单，先触 fib 1.0 或超时即撤。下方仓位数据仅供参考。只通知不下单。\n四档综合加仓核算（1H 档(30/50/70/90)，累计总可亏上限 30/50/70/90 USDT，okx GRAM-USDT-SWAP 做空，入场 0.7268，止损 0.742379）\n档位方案：1H 档(30/50/70/90)（依据：1H 周期固定四档累计上限）\n最高安全整数杠杆（锁定）：28×（防爆仓新公式：1.25× 安全缓冲，强平价严格在含滑点止损线外侧；持仓后不改杠杆，用数量控可亏）\n第一档 轻仓（累计上限30U）：单开 1792 张（1792 币），预估强平价 0.747524（强平距离为止损距离 1.33 倍）\n风控纪律：只做确认/顺势加仓，浮亏扛单时不触发后两档（第一加仓、第二次重仓）。\n手动核算公式（简化）：按含费含滑点止损可亏反推数量，在 1.25× 防爆仓安全缓冲下取最高安全整数杠杆；合并均价 = 加权平均成本，预估强平价按实时阶梯 MMR 估算。\n估算，实时档位与资金费以下单预览为准。只通知不下单。未回踩不追。\n⚠️ 逆势警示：⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）；⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）（只提醒，不拦单）\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n四价位参考：入场价 官方 0.7268 / 当前参考 0.7228｜离场价 失效离场参考 右肩防线 0.7389 / 官方止损 0.742379｜止损价 0.742379（官方止损，不拆止损）｜止盈价 TP1 0.695627 / TP2 0.679755\n小级别(15m)均线佐证：现价 0.7228｜EMA5 0.72271 / EMA10 0.724474 / BB20中轨 0.728425（测试EMA10/BB20中轨附近，仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 2.00（入场参考 0.7268（官方入场）→ 官方 TP1 0.695627，官方止损 0.742379）（0.618回踩参考 0.730954：盈亏比 3.09 / 51×）\n破颈分阶段量能：单根破颈量比 2.91×（脉冲放量，易直接走远踏空、严禁追单）；3根确认均量比 4.28×（接力良好）（只标注）\n大盘背景：BTC 4H 偏多/反弹（日线震荡；逆势做空提醒，注意仓位控制）\n同批相关簇（本批 2 个同向山寨：ARB、GRAM） + 逆大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798261305642
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "PONS-USDT-SWAP",
+   "exchange": "okx",
+   "side": "short",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：ARB、PONS） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "ARB",
+    "PONS"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：主周期首根收盘破颈或小周期连续两根放量实体站稳颈外，启动小周期前置回踩窗口，按微让价限价与 40/60 拆单参考，未回踩不追。\n阶段：小周期前置回踩窗口\n入场提示：尚未提示第一次入场\n当前：大周期定骨架，小周期紧盯回踩，40/60 拆单仅作参考\nokx PONS-USDT-SWAP 1h 头肩顶做空 · 小周期前置回踩窗口。触发=htf_first_close。大周期定骨架、官方止损锁定 0.14127821（RS ± 0.5×ATR），不改用小周期窄止损。\n小周期前置回踩窗口（1h→15m）：动态颈线 0.13193316。\n微让价限价区 0.13144475–0.13173779（止损距 2%–5%，未验证候选参数），挂单参考 0.13159127。\nRR=1.0 上限价 0.13004279｜盈亏比 1.32。\n40/60 拆单参考（未验证候选参数，只通知不下单）：第一笔 40% 小周期贴颈回踩限价；第二笔 60% 本周期确认加仓；仓位参考（双所账户总净值）逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%。\n按实际入场参考重算最高安全整数杠杆 10×（强平缓冲 ≥1.25×）。\n方案 B 黄牌：仓位参考逆风黄牌 4%（双所账户总净值）。\n未回踩不追；仅在微让价区挂限价参考。不追空。\n只通知不下单。\n四档综合加仓核算（1H 档(30/50/70/90)，累计总可亏上限 30/50/70/90 USDT，okx PONS-USDT-SWAP 做空，入场 0.13151，止损 0.141278）\n档位方案：1H 档(30/50/70/90)（依据：1H 周期固定四档累计上限）\n最高安全整数杠杆（锁定）：8×（防爆仓新公式：1.25× 安全缓冲，强平价严格在含滑点止损线外侧；持仓后不改杠杆，用数量控可亏）\n第一档 轻仓（累计上限30U）：单开 300 张（3000 币），预估强平价 0.144977（强平距离为止损距离 1.38 倍）\n风控纪律：只做确认/顺势加仓，浮亏扛单时不触发后两档（第一加仓、第二次重仓）。\n手动核算公式（简化）：按含费含滑点止损可亏反推数量，在 1.25× 防爆仓安全缓冲下取最高安全整数杠杆；合并均价 = 加权平均成本，预估强平价按实时阶梯 MMR 估算。\n估算，实时档位与资金费以下单预览为准。只通知不下单。未回踩不追。\n⚠️ 逆势警示：⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）；⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）（只提醒，不拦单）\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n⚠️ 弱形慎试：形态偏弱，即使贴颈也只宜谨慎试错，不改硬门放行结论。\n盈亏比参考：盈亏比 1.30（入场参考 0.13151（官方入场）→ 官方 TP1 0.118807，官方止损 0.141278）\n同批相关簇（本批 2 个同向山寨：ARB、PONS） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798275952521
   }
  ],
  "display_review_recent_signals": [
@@ -16498,6 +16298,14 @@
    "tf": "15m",
    "ts_ms": 1798275600000,
    "kind": "stage_retest_fail_after_fib"
+  },
+  {
+   "symbol": "PONS-USDT-SWAP",
+   "exchange": "okx",
+   "side": "short",
+   "tf": "1h",
+   "ts_ms": 1798275600000,
+   "kind": "stage_ltf_preentry_window"
   }
  ],
  "prebreak_watch_pool": {
