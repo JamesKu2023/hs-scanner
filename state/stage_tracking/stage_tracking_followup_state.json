@@ -10429,7 +10429,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T10:34:31+08:00"
+   "terminal_at": "2026-12-27T10:36:15+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -12261,15 +12261,13 @@
     "trigger_ms": 1798323000000,
     "window_open": false,
     "cancel_reason": "ltf_body_reclaim",
-    "forbid_chase": true,
+    "forbid_chase": false,
     "no_chase": {
-     "forbid_chase": true,
-     "reasons": [
-      "deviation_gt_15pct"
-     ],
+     "forbid_chase": false,
+     "reasons": [],
      "rr_ceiling": 0.0031423992857142853,
-     "deviation_frac": 0.18181304875639717,
-     "price": 0.003115,
+     "deviation_frac": 0.043477033398274294,
+     "price": 0.003108,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -12419,8 +12417,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.15183964285714285,
-     "deviation_frac": 0.02513464991024484,
-     "price": 0.152,
+     "deviation_frac": 0.07540394973070662,
+     "price": 0.1519,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -21002,14 +21000,6 @@
   ],
   "recent_signals": [
    {
-    "symbol": "HBAR-USDT-SWAP",
-    "exchange": "okx",
-    "side": "short",
-    "tf": "15m",
-    "ts_ms": 1798337100000,
-    "kind": "stage_reclaim_early_exit"
-   },
-   {
     "symbol": "PUMPUSDT",
     "exchange": "binance",
     "side": "long",
@@ -21030,6 +21020,14 @@
     "exchange": "okx",
     "side": "short",
     "tf": "15m",
+    "ts_ms": 1798337805216,
+    "kind": null
+   },
+   {
+    "symbol": "ONDO-USDT-SWAP",
+    "exchange": "okx",
+    "side": "short",
+    "tf": "15m",
     "ts_ms": 1798337700000,
     "kind": "stage_ltf_preentry_window"
    },
@@ -21040,14 +21038,6 @@
     "tf": "15m",
     "ts_ms": 1798338000000,
     "kind": "stage_reclaim_warn_no_add"
-   },
-   {
-    "symbol": "ONDO-USDT-SWAP",
-    "exchange": "okx",
-    "side": "short",
-    "tf": "15m",
-    "ts_ms": 1798337805216,
-    "kind": null
    }
   ]
  },
@@ -21672,14 +21662,6 @@
  ],
  "display_review_recent_signals": [
   {
-   "symbol": "HBAR-USDT-SWAP",
-   "exchange": "okx",
-   "side": "short",
-   "tf": "15m",
-   "ts_ms": 1798337100000,
-   "kind": "stage_reclaim_early_exit"
-  },
-  {
    "symbol": "PUMPUSDT",
    "exchange": "binance",
    "side": "long",
@@ -21700,6 +21682,14 @@
    "exchange": "okx",
    "side": "short",
    "tf": "15m",
+   "ts_ms": 1798337805216,
+   "kind": null
+  },
+  {
+   "symbol": "ONDO-USDT-SWAP",
+   "exchange": "okx",
+   "side": "short",
+   "tf": "15m",
    "ts_ms": 1798337700000,
    "kind": "stage_ltf_preentry_window"
   },
@@ -21710,14 +21700,6 @@
    "tf": "15m",
    "ts_ms": 1798338000000,
    "kind": "stage_reclaim_warn_no_add"
-  },
-  {
-   "symbol": "ONDO-USDT-SWAP",
-   "exchange": "okx",
-   "side": "short",
-   "tf": "15m",
-   "ts_ms": 1798337805216,
-   "kind": null
   }
  ],
  "prebreak_watch_pool": {
