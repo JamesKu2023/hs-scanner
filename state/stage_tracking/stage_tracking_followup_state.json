@@ -6668,6 +6668,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|dd13fae4c214c1bf45a8e4f2": {
+   "at": "2026-12-27T10:20:10+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_dd13fae4c214c1bf45a8e4f2.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee",
+   "notification_id": "notification-d8a04c7286c77b44d6cb1da1fa90c3a4",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T10:21:08+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -10401,7 +10414,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T10:18:47+08:00"
+   "terminal_at": "2026-12-27T10:20:47+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -12090,11 +12103,12 @@
      "forbid_chase": true,
      "reasons": [
       "fib10",
+      "rr_ceiling",
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.046310119047619044,
-     "deviation_frac": 0.23246160232462884,
-     "price": 0.04633,
+     "deviation_frac": 0.47654628476548005,
+     "price": 0.04619,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -12237,8 +12251,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.0031423992857142853,
-     "deviation_frac": 0.054543914626918294,
-     "price": 0.003109,
+     "deviation_frac": -0.04426752491459315,
+     "price": 0.003104,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -12301,12 +12315,13 @@
     "ltf_single_close_beyond_reclaim|1798333800000",
     "ltf_wick_pierce_reclaim|1798334100000",
     "ltf_wick_pierce_reclaim|1798334400000",
-    "ltf_wick_pierce_reclaim|1798337400000"
+    "ltf_wick_pierce_reclaim|1798337400000",
+    "ltf_single_close_beyond_reclaim|1798337700000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798337400000,
-    "last_severity": 2,
-    "last_rule": "ltf_wick_pierce_reclaim",
+    "last_bar_ms": 1798337700000,
+    "last_severity": 3,
+    "last_rule": "ltf_single_close_beyond_reclaim",
     "last_vol_expand": true
    },
    "retest_started": true,
@@ -12381,13 +12396,16 @@
     "trigger_ms": 1798337700000,
     "window_open": true,
     "cancel_reason": null,
-    "forbid_chase": false,
+    "forbid_chase": true,
     "no_chase": {
-     "forbid_chase": false,
-     "reasons": [],
+     "forbid_chase": true,
+     "reasons": [
+      "rr_ceiling",
+      "deviation_gt_15pct"
+     ],
      "rr_ceiling": 0.15183964285714285,
-     "deviation_frac": 0.0301615798922966,
-     "price": 0.152,
+     "deviation_frac": 0.23123877917415767,
+     "price": 0.1516,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -17095,6 +17113,8 @@
    "htf_strict_yellow_text": "⚠️ 黄牌强警示：单侧逆风或大周期跨级逆风，放行并黄牌强警示（≤50% 减半档 / 同源批簇最多 1 笔）",
    "strict_gate": "yellow_card",
    "strict_mode": "enforce",
+   "plan_b_regime": "单边多",
+   "market_regime_state": "单边多",
    "row": {
     "exchange": "okx",
     "symbol": "ONDO-USDT-SWAP",
@@ -17128,8 +17148,6 @@
     "plan_b_regime": "单边多",
     "market_regime_state": "单边多"
    },
-   "plan_b_regime": "单边多",
-   "market_regime_state": "单边多",
    "alias_event_ids": [
     "evt-31f69c8eeca1122ef5cb83ccd0ff885393defd339a720e25a103374362480f15"
    ]
@@ -20333,6 +20351,12 @@
    "key": "stage|stage_ltf_preentry_window|a317be0556e0488f7b561dd9",
    "kind": "stage_ltf_preentry_window",
    "push": true
+  },
+  "ihs-long|binance|PUMPUSDT|15m|long|1798300800000|1798322400000|1798315200000|stage_reclaim_warn_no_add|1798337700000": {
+   "at": "2026-12-27T10:20:10+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|dd13fae4c214c1bf45a8e4f2",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -20971,14 +20995,6 @@
     "kind": "stage_reclaim_early_exit"
    },
    {
-    "symbol": "ONDO-USDT-SWAP",
-    "exchange": "okx",
-    "side": "short",
-    "tf": "15m",
-    "ts_ms": 1798337805216,
-    "kind": null
-   },
-   {
     "symbol": "HBAR-USDT-SWAP",
     "exchange": "okx",
     "side": "short",
@@ -21007,8 +21023,24 @@
     "exchange": "okx",
     "side": "short",
     "tf": "15m",
+    "ts_ms": 1798337805216,
+    "kind": null
+   },
+   {
+    "symbol": "ONDO-USDT-SWAP",
+    "exchange": "okx",
+    "side": "short",
+    "tf": "15m",
     "ts_ms": 1798337700000,
     "kind": "stage_ltf_preentry_window"
+   },
+   {
+    "symbol": "PUMPUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798338000000,
+    "kind": "stage_reclaim_warn_no_add"
    }
   ]
  },
@@ -21641,14 +21673,6 @@
    "kind": "stage_reclaim_early_exit"
   },
   {
-   "symbol": "ONDO-USDT-SWAP",
-   "exchange": "okx",
-   "side": "short",
-   "tf": "15m",
-   "ts_ms": 1798337805216,
-   "kind": null
-  },
-  {
    "symbol": "HBAR-USDT-SWAP",
    "exchange": "okx",
    "side": "short",
@@ -21677,8 +21701,24 @@
    "exchange": "okx",
    "side": "short",
    "tf": "15m",
+   "ts_ms": 1798337805216,
+   "kind": null
+  },
+  {
+   "symbol": "ONDO-USDT-SWAP",
+   "exchange": "okx",
+   "side": "short",
+   "tf": "15m",
    "ts_ms": 1798337700000,
    "kind": "stage_ltf_preentry_window"
+  },
+  {
+   "symbol": "PUMPUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798338000000,
+   "kind": "stage_reclaim_warn_no_add"
   }
  ],
  "prebreak_watch_pool": {
