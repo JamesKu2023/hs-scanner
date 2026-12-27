@@ -8239,6 +8239,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_rs_strong_vol_warn|6aa17907de7350ab9a9bbc1b": {
+   "at": "2026-12-28T04:50:27+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_rs_strong_vol_warn_6aa17907de7350ab9a9bbc1b.json",
+   "kind": "stage_ltf_rs_strong_vol_warn",
+   "push": true,
+   "source_event_id": "evt-1df231133280257a7b9e2c46f3817aab5ef3f02b821aa7e742ac17f0f4c0c061",
+   "notification_id": "notification-146498d98e0baecaf26621f382929529",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-28T04:51:28+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -11972,7 +11985,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T04:49:26+08:00"
+   "terminal_at": "2026-12-28T04:51:11+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -13745,7 +13758,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-28T04:49:26+08:00"
+   "terminal_at": "2026-12-28T04:51:11+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -14012,7 +14025,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T04:49:26+08:00"
+   "terminal_at": "2026-12-28T04:51:11+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -15145,8 +15158,8 @@
       "fib10"
      ],
      "rr_ceiling": 0.13145567857142856,
-     "deviation_frac": -0.4163738867554607,
-     "price": 0.12975,
+     "deviation_frac": -0.5955824277582666,
+     "price": 0.12928,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -15262,7 +15275,9 @@
    "neck_reclaim_bar": "12-28 04:30",
    "neck_reclaim_complete_i": 23,
    "neck_reclaim_close_ms": 1798404300000,
-   "retest_success_open": true
+   "retest_success_open": true,
+   "t85_rs_strong_vol_warned": true,
+   "t85_rs_strong_vol_bar": "12-28 04:45"
   },
   "evt-96ff8f323e8b9eaf991dabb94bd4cddcb4afa70ddc99d3295d7899e4a64e8b85": {
    "ltf_preentry_snapshot": {
@@ -15327,26 +15342,27 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798402500000,
-    "window_open": true,
-    "cancel_reason": null,
+    "window_open": false,
+    "cancel_reason": "fib10",
     "forbid_chase": true,
     "no_chase": {
      "forbid_chase": true,
      "reasons": [
+      "fib10",
       "rr_ceiling",
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.43745275974025977,
-     "deviation_frac": 0.40679212897690475,
-     "price": 0.4367,
+     "deviation_frac": 0.5955986023417073,
+     "price": 0.4357,
      "side": "short"
     },
     "plan_b_yellow": true,
     "plan_b_blocked": false,
-    "reached_fib10": false,
+    "reached_fib10": true,
     "param_mark": "未验证候选参数"
    },
-   "ltf_preentry_window_open": true,
+   "ltf_preentry_window_open": false,
    "ltf_preentry_trigger": "htf_first_close",
    "ltf_preentry_trigger_ms": 1798402500000,
    "ltf_preentry_window_emitted": true,
@@ -15365,7 +15381,9 @@
      "locked": "38",
      "size": "1679.9"
     }
-   }
+   },
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "fib10"
   },
   "evt-a29e2f8b7091ea94f1ae088c081f7b57d8679a4a419d7f3e0e92591cca00fcab": {
    "ltf_preentry_snapshot": {
@@ -15430,26 +15448,27 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798402500000,
-    "window_open": true,
-    "cancel_reason": null,
+    "window_open": false,
+    "cancel_reason": "fib10",
     "forbid_chase": true,
     "no_chase": {
      "forbid_chase": true,
      "reasons": [
+      "fib10",
       "rr_ceiling",
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.4374724025974026,
-     "deviation_frac": 0.41150936376038866,
-     "price": 0.4368,
+     "deviation_frac": 0.6025052709909481,
+     "price": 0.4358,
      "side": "short"
     },
     "plan_b_yellow": true,
     "plan_b_blocked": false,
-    "reached_fib10": false,
+    "reached_fib10": true,
     "param_mark": "未验证候选参数"
    },
-   "ltf_preentry_window_open": true,
+   "ltf_preentry_window_open": false,
    "ltf_preentry_trigger": "htf_first_close",
    "ltf_preentry_trigger_ms": 1798402500000,
    "ltf_preentry_window_emitted": true,
@@ -15468,7 +15487,9 @@
      "locked": "43",
      "size": "16832"
     }
-   }
+   },
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "fib10"
   }
  },
  "delivered_tickets": {
@@ -25186,6 +25207,12 @@
    "key": "stage|stage_reclaim_early_exit|eb18867c3663447ce10e5f22",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|binance|ENAUSDT|15m|long|1798378200000|1798387200000|1798383600000|stage_ltf_rs_strong_vol_warn|1798404300000": {
+   "at": "2026-12-28T04:50:27+08:00",
+   "key": "stage|stage_ltf_rs_strong_vol_warn|6aa17907de7350ab9a9bbc1b",
+   "kind": "stage_ltf_rs_strong_vol_warn",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -26162,6 +26189,14 @@
     "tf": "15m",
     "ts_ms": 1798404300000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "ENAUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798404600000,
+    "kind": "stage_ltf_rs_strong_vol_warn"
    }
   ]
  },
@@ -27131,6 +27166,14 @@
    "tf": "15m",
    "ts_ms": 1798404300000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "ENAUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798404600000,
+   "kind": "stage_ltf_rs_strong_vol_warn"
   }
  ],
  "prebreak_watch_pool": {
