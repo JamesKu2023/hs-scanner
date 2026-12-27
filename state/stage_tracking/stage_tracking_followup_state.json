@@ -8059,6 +8059,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|14db66a94f0de55a2908a9ed": {
+   "at": "2026-12-28T03:02:25+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_14db66a94f0de55a2908a9ed.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-1df231133280257a7b9e2c46f3817aab5ef3f02b821aa7e742ac17f0f4c0c061",
+   "notification_id": "notification-28964511ee619592cc55b49a4f6853bd",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-28T03:03:25+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -11792,7 +11805,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T03:01:03+08:00"
+   "terminal_at": "2026-12-28T03:03:06+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -13565,7 +13578,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-28T03:01:03+08:00"
+   "terminal_at": "2026-12-28T03:03:06+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -13832,7 +13845,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T03:01:03+08:00"
+   "terminal_at": "2026-12-28T03:03:06+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -15028,10 +15041,11 @@
     "ltf_single_close_beyond_reclaim|1798396500000",
     "ltf_wick_pierce_reclaim|1798396800000",
     "ltf_wick_pierce_reclaim|1798397100000",
-    "ltf_wick_pierce_reclaim|1798397400000"
+    "ltf_wick_pierce_reclaim|1798397400000",
+    "ltf_single_close_beyond_reclaim|1798397700000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798396500000,
+    "last_bar_ms": 1798397700000,
     "last_severity": 2,
     "last_rule": "ltf_single_close_beyond_reclaim",
     "last_vol_expand": false
@@ -23971,6 +23985,12 @@
    "key": "stage|stage_reclaim_early_exit|517846960f1c73fcd6281da1",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|binance|ENAUSDT|15m|long|1798378200000|1798387200000|1798383600000|stage_reclaim_warn_no_add|1798397700000": {
+   "at": "2026-12-28T03:02:25+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|14db66a94f0de55a2908a9ed",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -24946,6 +24966,14 @@
     "tf": "15m",
     "ts_ms": 1798398000000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "ENAUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798398000000,
+    "kind": "stage_reclaim_warn_no_add"
    }
   ]
  },
@@ -25915,6 +25943,14 @@
    "tf": "15m",
    "ts_ms": 1798398000000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "ENAUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798398000000,
+   "kind": "stage_reclaim_warn_no_add"
   }
  ],
  "prebreak_watch_pool": {
