@@ -7046,6 +7046,19 @@
    "cross_exchange_merged_into": "stage|stage_ltf_preentry_window|a2d96f4798b6c6eb9ee179f6",
    "wake_attempted": true,
    "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_reclaim_early_exit|3ee523c2f4ff6010bd381dbe": {
+   "at": "2026-12-27T16:19:27+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_3ee523c2f4ff6010bd381dbe.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-9371af98df15c81ebeb4c7ab87192921aeb779098db2cd607629c30c8ed87426",
+   "notification_id": "notification-31794388c48c7205d8495542f13d2f1c",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T16:20:27+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -10779,7 +10792,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T16:17:54+08:00"
+   "terminal_at": "2026-12-27T16:20:08+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -12547,7 +12560,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-27T16:18:00+08:00"
+   "terminal_at": "2026-12-27T16:20:13+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -12966,8 +12979,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 808.5620642857142,
-     "deviation_frac": 0.848653381024373,
-     "price": 809.32,
+     "deviation_frac": 0.878600316887507,
+     "price": 809.6,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -13181,7 +13194,8 @@
    "retest_dip_observed": true,
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1798355700000",
-    "htf_close_beyond_reclaim_line|1798357500000"
+    "htf_close_beyond_reclaim_line|1798357500000",
+    "htf_close_beyond_reclaim_line|1798358400000"
    ],
    "t85_ltf_reclaim_emitted": true,
    "ltf_neck_reclaim_confirmed": true,
@@ -21794,6 +21808,12 @@
    "key": "stage|stage_ltf_preentry_window|d90984aa27ffb8e1ee5c9a4f",
    "kind": "stage_ltf_preentry_window",
    "push": true
+  },
+  "ihs-long|binance|CRVUSDT|15m|long|1798336800000|1798353000000|1798351200000|stage_reclaim_early_exit|1798358400000": {
+   "at": "2026-12-27T16:19:27+08:00",
+   "key": "stage|stage_reclaim_early_exit|3ee523c2f4ff6010bd381dbe",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -22476,17 +22496,23 @@
     "cluster_wind": "顺大盘",
     "text": "概要：量能偏高的下降警示，放量下降一般重视（非唯一特别警示）。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：量能偏高的下降警示\n入场提示：第一次入场（轻仓，可亏15）\n当前：放量下降一般重视（非唯一特别警示）\nokx ZEC-USDT-SWAP 15m 一般重视：12-27 16:00 下降且成交量特别大（1.72×近20根均量，对照非硬门）。收盘 809.32，外延颈 801.3852。这不是「未到fib1.0就打到右肩」那种唯一特别警示。继续跟踪，反攻过程中不加仓。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n四价位参考：入场价 官方 804.9688 / 当前参考 809.32｜离场价 失效离场参考 右肩防线 797.52 / 官方止损 795.61893｜止损价 795.61893（官方止损，不拆止损）｜止盈价 TP1 821.5052 / TP2 829.7734\n小级别(5m)均线佐证：现价 809.32｜EMA5 809.93214 / EMA10 810.15638 / BB20中轨 810.177（位于均线下方（回踩/反攻承压测试中）｜小级别K线：下影承接，仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.77（入场参考 804.969（官方入场）→ 官方 TP1 821.505，官方止损 795.619）\n同批相关簇（本批 2 个同向山寨：CRV、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798359491044
-   }
-  ],
-  "recent_signals": [
+   },
    {
+    "kind": "cluster_related",
     "symbol": "CRVUSDT",
     "exchange": "binance",
     "side": "long",
-    "tf": "15m",
-    "ts_ms": 1798357800000,
-    "kind": "stage_reclaim_warn_no_add"
-   },
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：CRV、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "CRV",
+     "ZEC"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.138）越过站回线（0.1381），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.138）越过站回线（0.1381），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\nbinance CRVUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.138）越过站回线（0.1381），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.136611）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.46（入场参考 0.13825（官方入场）→ 官方 TP1 0.14065，官方止损 0.136611）\n同批相关簇（本批 2 个同向山寨：CRV、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798359622476
+   }
+  ],
+  "recent_signals": [
    {
     "symbol": "ETHUSDT",
     "exchange": "binance",
@@ -22510,6 +22536,14 @@
     "tf": "15m",
     "ts_ms": 1798359300000,
     "kind": "stage_high_vol_up_warn"
+   },
+   {
+    "symbol": "CRVUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798359300000,
+    "kind": "stage_reclaim_early_exit"
    }
   ]
  },
@@ -23186,17 +23220,23 @@
    "cluster_wind": "顺大盘",
    "text": "概要：量能偏高的下降警示，放量下降一般重视（非唯一特别警示）。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：量能偏高的下降警示\n入场提示：第一次入场（轻仓，可亏15）\n当前：放量下降一般重视（非唯一特别警示）\nokx ZEC-USDT-SWAP 15m 一般重视：12-27 16:00 下降且成交量特别大（1.72×近20根均量，对照非硬门）。收盘 809.32，外延颈 801.3852。这不是「未到fib1.0就打到右肩」那种唯一特别警示。继续跟踪，反攻过程中不加仓。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n四价位参考：入场价 官方 804.9688 / 当前参考 809.32｜离场价 失效离场参考 右肩防线 797.52 / 官方止损 795.61893｜止损价 795.61893（官方止损，不拆止损）｜止盈价 TP1 821.5052 / TP2 829.7734\n小级别(5m)均线佐证：现价 809.32｜EMA5 809.93214 / EMA10 810.15638 / BB20中轨 810.177（位于均线下方（回踩/反攻承压测试中）｜小级别K线：下影承接，仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.77（入场参考 804.969（官方入场）→ 官方 TP1 821.505，官方止损 795.619）\n同批相关簇（本批 2 个同向山寨：CRV、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798359491044
-  }
- ],
- "display_review_recent_signals": [
+  },
   {
+   "kind": "cluster_related",
    "symbol": "CRVUSDT",
    "exchange": "binance",
    "side": "long",
-   "tf": "15m",
-   "ts_ms": 1798357800000,
-   "kind": "stage_reclaim_warn_no_add"
-  },
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：CRV、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "CRV",
+    "ZEC"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.138）越过站回线（0.1381），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.138）越过站回线（0.1381），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\nbinance CRVUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.138）越过站回线（0.1381），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.136611）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.46（入场参考 0.13825（官方入场）→ 官方 TP1 0.14065，官方止损 0.136611）\n同批相关簇（本批 2 个同向山寨：CRV、ZEC） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798359622476
+  }
+ ],
+ "display_review_recent_signals": [
   {
    "symbol": "ETHUSDT",
    "exchange": "binance",
@@ -23220,6 +23260,14 @@
    "tf": "15m",
    "ts_ms": 1798359300000,
    "kind": "stage_high_vol_up_warn"
+  },
+  {
+   "symbol": "CRVUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798359300000,
+   "kind": "stage_reclaim_early_exit"
   }
  ],
  "prebreak_watch_pool": {
