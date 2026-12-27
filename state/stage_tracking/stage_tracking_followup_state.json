@@ -8592,6 +8592,20 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_neck_retest_start|06aa36a2fe80d0be5563d83a": {
+   "at": "2026-12-28T07:55:16+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_06aa36a2fe80d0be5563d83a.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": false,
+   "source_event_id": "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8"
+  },
+  "stage|stage_reclaim_warn_no_add|7d28ec2cbbd3d2cca2dc2ae4": {
+   "at": "2026-12-28T07:55:16+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_7d28ec2cbbd3d2cca2dc2ae4.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": false,
+   "source_event_id": "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8"
   }
  },
  "tickets": {
@@ -12325,7 +12339,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T07:54:11+08:00"
+   "terminal_at": "2026-12-28T07:55:52+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -14098,7 +14112,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-28T07:54:11+08:00"
+   "terminal_at": "2026-12-28T07:55:52+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -14365,7 +14379,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T07:54:11+08:00"
+   "terminal_at": "2026-12-28T07:55:52+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -15868,8 +15882,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.4374724025974026,
-     "deviation_frac": 2.1131092645417375,
-     "price": 0.428,
+     "deviation_frac": 2.055810492372565,
+     "price": 0.4283,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -15922,7 +15936,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-28T07:54:20+08:00"
+   "terminal_at": "2026-12-28T07:56:02+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -15998,8 +16012,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.14070357142857143,
-     "deviation_frac": 0.6750524109014607,
-     "price": 0.1394,
+     "deviation_frac": 0.4696016771488401,
+     "price": 0.1401,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -16116,11 +16130,12 @@
     "no_chase": {
      "forbid_chase": true,
      "reasons": [
-      "fib10"
+      "fib10",
+      "rr_ceiling"
      ],
      "rr_ceiling": 0.048046785714285715,
-     "deviation_frac": 0.0829805249788328,
-     "price": 0.04805,
+     "deviation_frac": 0.09483488569009817,
+     "price": 0.04804,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -16164,7 +16179,19 @@
    "post_neck_extreme": 0.04763,
    "post_neck_extreme_bar": "12-28 07:30",
    "retest_final": "窗口内未回攻颈线",
-   "hv_warn_bars": []
+   "hv_warn_bars": [],
+   "t85_start_episodes": [
+    "1"
+   ],
+   "t90_reclaim_warn_keys": [
+    "ltf_wick_pierce_reclaim|1798415400000"
+   ],
+   "t90_reclaim_warn_state": {
+    "last_bar_ms": 1798415400000,
+    "last_severity": 1,
+    "last_rule": "ltf_wick_pierce_reclaim",
+    "last_vol_expand": false
+   }
   }
  },
  "delivered_tickets": {
