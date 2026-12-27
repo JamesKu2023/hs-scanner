@@ -11615,7 +11615,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T01:03:55+08:00"
+   "terminal_at": "2026-12-28T01:05:32+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -13388,7 +13388,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-28T01:03:55+08:00"
+   "terminal_at": "2026-12-28T01:05:32+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -13655,7 +13655,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T01:03:55+08:00"
+   "terminal_at": "2026-12-28T01:05:32+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -14775,13 +14775,16 @@
     "trigger_ms": 1798388100000,
     "window_open": false,
     "cancel_reason": "ltf_body_reclaim",
-    "forbid_chase": false,
+    "forbid_chase": true,
     "no_chase": {
-     "forbid_chase": false,
-     "reasons": [],
+     "forbid_chase": true,
+     "reasons": [
+      "rr_ceiling",
+      "deviation_gt_15pct"
+     ],
      "rr_ceiling": 0.13145567857142856,
-     "deviation_frac": 0.035460413432473956,
-     "price": 0.13089,
+     "deviation_frac": 0.4510717106517412,
+     "price": 0.13198,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -178661,12 +178664,12 @@
     {
      "structure_id": "2026-12-24 23:00|2026-12-25 18:00|2026-12-27 22:00",
      "ls_role": "primary_pick_ls",
-     "L": 226,
-     "H": 245,
-     "R": 297,
-     "lt": 230,
+     "L": 526,
+     "H": 545,
+     "R": 597,
+     "lt": 530,
      "y1": 0.7192,
-     "rt": 280,
+     "rt": 580,
      "y2": 0.7151,
      "head_height": 0.03693000000000002,
      "neck": 0.713542,
@@ -178706,14 +178709,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 226,
-      "H": 245,
-      "R": 297,
+      "L": 526,
+      "H": 545,
+      "R": 597,
       "p0": null,
       "t": null,
-      "lt": 230,
+      "lt": 530,
       "y1": 0.7192,
-      "rt": 280,
+      "rt": 580,
       "y2": 0.7151,
       "L_time": "2026-12-24 23:00",
       "H_time": "2026-12-25 18:00",
@@ -179500,7 +179503,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 226,
+     "L": 526,
      "L_time": "2026-12-24 23:00",
      "ls_px": 0.7419,
      "peak_ratio": 2.736842105263158,
@@ -179522,7 +179525,7 @@
      "hgt": 0.03693000000000002
     },
     {
-     "L": 199,
+     "L": 499,
      "L_time": "2026-12-23 20:00",
      "ls_px": 0.7305,
      "peak_ratio": 1.1304347826086956,
