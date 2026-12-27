@@ -8318,6 +8318,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|368ee3e05e3dc9ddaab95ee8": {
+   "at": "2026-12-28T05:05:19+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_368ee3e05e3dc9ddaab95ee8.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-1df231133280257a7b9e2c46f3817aab5ef3f02b821aa7e742ac17f0f4c0c061",
+   "notification_id": "notification-9afd78495c9652c587e707cb6ea35995",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-28T05:06:03+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -12051,7 +12064,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T05:04:05+08:00"
+   "terminal_at": "2026-12-28T05:05:47+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -13824,7 +13837,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-28T05:04:05+08:00"
+   "terminal_at": "2026-12-28T05:05:47+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -14091,7 +14104,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T05:04:05+08:00"
+   "terminal_at": "2026-12-28T05:05:47+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -15224,8 +15237,8 @@
       "fib10"
      ],
      "rr_ceiling": 0.13145567857142856,
-     "deviation_frac": -0.6806111610425668,
-     "price": 0.12906,
+     "deviation_frac": -0.6996758994471186,
+     "price": 0.12901,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -15348,7 +15361,8 @@
    "t85_rs_strong_vol_bar": "12-28 04:45",
    "rs_intrabar_pierce_bars": [
     "1798404600000",
-    "1798404900000"
+    "1798404900000",
+    "1798405500000"
    ]
   },
   "evt-96ff8f323e8b9eaf991dabb94bd4cddcb4afa70ddc99d3295d7899e4a64e8b85": {
@@ -15414,7 +15428,7 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798402500000,
-    "window_open": true,
+    "window_open": false,
     "cancel_reason": "fib10",
     "forbid_chase": true,
     "no_chase": {
@@ -15425,8 +15439,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.43745275974025977,
-     "deviation_frac": 0.8238827928645995,
-     "price": 0.4345,
+     "deviation_frac": 0.8427634402010777,
+     "price": 0.4344,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -15520,7 +15534,7 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798402500000,
-    "window_open": true,
+    "window_open": false,
     "cancel_reason": "fib10",
     "forbid_chase": true,
     "no_chase": {
@@ -15531,8 +15545,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.4374724025974026,
-     "deviation_frac": 0.8143370953739395,
-     "price": 0.4347,
+     "deviation_frac": 0.871635867543101,
+     "price": 0.4344,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -25309,6 +25323,12 @@
    "key": "stage|stage_reclaim_early_exit|d398b2146a3987aada58b070",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|binance|ENAUSDT|15m|long|1798378200000|1798387200000|1798383600000|stage_rs_intrabar_pierce_alert|1798404653364": {
+   "at": "2026-12-28T05:05:19+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|368ee3e05e3dc9ddaab95ee8",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -26259,14 +26279,6 @@
     "exchange": "binance",
     "side": "long",
     "tf": "15m",
-    "ts_ms": 1798403700000,
-    "kind": "stage_reclaim_warn_no_add"
-   },
-   {
-    "symbol": "ENAUSDT",
-    "exchange": "binance",
-    "side": "long",
-    "tf": "15m",
     "ts_ms": 1798404000000,
     "kind": "stage_reclaim_warn_no_add"
    },
@@ -26317,6 +26329,14 @@
     "tf": "15m",
     "ts_ms": 1798405200000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "ENAUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798405553364,
+    "kind": "stage_rs_intrabar_pierce_alert"
    }
   ]
  },
@@ -27260,14 +27280,6 @@
    "exchange": "binance",
    "side": "long",
    "tf": "15m",
-   "ts_ms": 1798403700000,
-   "kind": "stage_reclaim_warn_no_add"
-  },
-  {
-   "symbol": "ENAUSDT",
-   "exchange": "binance",
-   "side": "long",
-   "tf": "15m",
    "ts_ms": 1798404000000,
    "kind": "stage_reclaim_warn_no_add"
   },
@@ -27318,6 +27330,14 @@
    "tf": "15m",
    "ts_ms": 1798405200000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "ENAUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798405553364,
+   "kind": "stage_rs_intrabar_pierce_alert"
   }
  ],
  "prebreak_watch_pool": {
@@ -180474,12 +180494,12 @@
     {
      "structure_id": "2026-12-24 23:00|2026-12-25 18:00|2026-12-27 22:00",
      "ls_role": "primary_pick_ls",
-     "L": 222,
-     "H": 241,
-     "R": 293,
-     "lt": 226,
+     "L": 522,
+     "H": 541,
+     "R": 593,
+     "lt": 526,
      "y1": 0.7192,
-     "rt": 276,
+     "rt": 576,
      "y2": 0.7151,
      "head_height": 0.03693000000000002,
      "neck": 0.713214,
@@ -180519,14 +180539,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 222,
-      "H": 241,
-      "R": 293,
+      "L": 522,
+      "H": 541,
+      "R": 593,
       "p0": null,
       "t": null,
-      "lt": 226,
+      "lt": 526,
       "y1": 0.7192,
-      "rt": 276,
+      "rt": 576,
       "y2": 0.7151,
       "L_time": "2026-12-24 23:00",
       "H_time": "2026-12-25 18:00",
@@ -181313,7 +181333,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 222,
+     "L": 522,
      "L_time": "2026-12-24 23:00",
      "ls_px": 0.7419,
      "peak_ratio": 2.736842105263158,
@@ -181335,7 +181355,7 @@
      "hgt": 0.03693000000000002
     },
     {
-     "L": 195,
+     "L": 495,
      "L_time": "2026-12-23 20:00",
      "ls_px": 0.7305,
      "peak_ratio": 1.1304347826086956,
