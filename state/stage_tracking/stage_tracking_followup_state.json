@@ -7632,6 +7632,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|e10e614d59c229c4808470c7": {
+   "at": "2026-12-27T19:30:40+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_e10e614d59c229c4808470c7.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-9371af98df15c81ebeb4c7ab87192921aeb779098db2cd607629c30c8ed87426",
+   "notification_id": "notification-5f75e9fa0fb632a01d4bdb0c2ecff615",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T19:31:33+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -11365,7 +11378,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T19:29:30+08:00"
+   "terminal_at": "2026-12-27T19:31:19+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -13138,7 +13151,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-27T19:29:30+08:00"
+   "terminal_at": "2026-12-27T19:31:19+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -13405,7 +13418,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T19:29:30+08:00"
+   "terminal_at": "2026-12-27T19:31:19+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -13477,8 +13490,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.7134904761904761,
-     "deviation_frac": -0.24630290668026628,
-     "price": 0.724,
+     "deviation_frac": -0.3141254462009196,
+     "price": 0.7259,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -13647,23 +13660,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 0.1378,
+    "dynamic_neck": 0.137775,
     "official_stop": 0.13661071428571428,
     "rr_ceiling": 0.13863035714285715,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 0.1378,
+     "neck": 0.137775,
      "stop_distance": 0.001639285714285732,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.13783278571428573,
-     "zone_far": 0.13788196428571428,
-     "limit_ref": 0.137857375,
+     "zone_near": 0.13780778571428573,
+     "zone_far": 0.13785696428571428,
+     "limit_ref": 0.137832375,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.13783278571428573,
-     "zone_hi": 0.13788196428571428
+     "zone_lo": 0.13780778571428573,
+     "zone_hi": 0.13785696428571428
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -13684,22 +13697,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.137857375,
+     "entry_ref": 0.137832375,
      "official_stop": 0.13661071428571428,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 8021.428673742647,
+     "qty_ref": 8185.578764269862,
      "leverage": {
       "ok": true,
-      "leverage": 59,
+      "leverage": 60,
       "buffer_mult": 1.25,
-      "liq_price": 0.1362790248845339,
-      "liq_multiple": 1.2661,
+      "liq_price": 0.13629324681250002,
+      "liq_multiple": 1.2599,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.0012466607142857244
+      "stop_distance": 0.0012216607142857272
      },
-     "rr_at_entry": 2.240084225001073,
+     "rr_at_entry": 2.306389136567602,
      "side": "long",
      "tf": "15m"
     },
@@ -13712,8 +13725,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.13863035714285715,
-     "deviation_frac": 0.0,
-     "price": 0.1378,
+     "deviation_frac": -0.0457516339869395,
+     "price": 0.1377,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -13799,7 +13812,8 @@
     "htf_close_beyond_reclaim_line|1798365600000",
     "ltf_two_close_reclaim_confirm|1798368600000",
     "htf_close_beyond_reclaim_line|1798368300000",
-    "htf_close_beyond_reclaim_line|1798369200000"
+    "htf_close_beyond_reclaim_line|1798369200000",
+    "htf_close_beyond_reclaim_line|1798370100000"
    ],
    "t85_ltf_reclaim_emitted": true,
    "ltf_neck_reclaim_confirmed": true,
@@ -13809,7 +13823,14 @@
    "ltf_preentry_cancel_reason": "ltf_body_reclaim",
    "ltf_preentry_cancel_emitted": true,
    "t85_rs_strong_vol_warned": true,
-   "t85_rs_strong_vol_bar": "12-27 18:45"
+   "t85_rs_strong_vol_bar": "12-27 18:45",
+   "neck_reclaim_warned": true,
+   "neck_reclaim_confirmed": true,
+   "branch": "B",
+   "neck_reclaim_bar": "12-27 19:15",
+   "neck_reclaim_complete_i": 22,
+   "neck_reclaim_close_ms": 1798371000000,
+   "retest_success_open": true
   },
   "evt-11745e670524b57dd6d3ca37baf8231e65f4787e5004f5049745857ddf349a53": {
    "ltf_preentry_snapshot": {
@@ -13883,8 +13904,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 1597.6931071428571,
-     "deviation_frac": 0.43866716642151976,
-     "price": 1592.28,
+     "deviation_frac": 0.3553256963233484,
+     "price": 1590.39,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -14004,8 +14025,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 1596.9927857142857,
-     "deviation_frac": 0.5818061244931328,
-     "price": 1592.25,
+     "deviation_frac": 0.4875140747290336,
+     "price": 1590.3,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -23070,6 +23091,12 @@
    "key": "stage|missed_fib10_notice|82426a3f3f6e0d5fb5c5a514",
    "kind": "missed_fib10_notice",
    "push": true
+  },
+  "ihs-long|binance|CRVUSDT|15m|long|1798336800000|1798353000000|1798351200000|stage_reclaim_early_exit|1798370100000": {
+   "at": "2026-12-27T19:30:40+08:00",
+   "key": "stage|stage_reclaim_early_exit|e10e614d59c229c4808470c7",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -24019,7 +24046,7 @@
     "exchange": "binance",
     "side": "long",
     "tf": "15m",
-    "ts_ms": 1798369200000,
+    "ts_ms": 1798370100000,
     "kind": "stage_reclaim_early_exit"
    },
    {
@@ -24027,7 +24054,7 @@
     "exchange": "binance",
     "side": "long",
     "tf": "15m",
-    "ts_ms": 1798370100000,
+    "ts_ms": 1798371000000,
     "kind": "stage_reclaim_early_exit"
    }
   ]
@@ -24972,7 +24999,7 @@
    "exchange": "binance",
    "side": "long",
    "tf": "15m",
-   "ts_ms": 1798369200000,
+   "ts_ms": 1798370100000,
    "kind": "stage_reclaim_early_exit"
   },
   {
@@ -24980,7 +25007,7 @@
    "exchange": "binance",
    "side": "long",
    "tf": "15m",
-   "ts_ms": 1798370100000,
+   "ts_ms": 1798371000000,
    "kind": "stage_reclaim_early_exit"
   }
  ],
