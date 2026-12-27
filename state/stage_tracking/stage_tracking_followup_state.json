@@ -8380,6 +8380,19 @@
    "wake_attempted": true,
    "wake_status": "cross_exchange_merged",
    "alias_source_event_id": "evt-0411da44455d8b4a97519c17994efe1191d8378a1e7edaa3b05b7ae88c4e36ba"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|eac09a8a95ca7ea0c43f81f4": {
+   "at": "2026-12-28T05:21:13+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_eac09a8a95ca7ea0c43f81f4.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-1df231133280257a7b9e2c46f3817aab5ef3f02b821aa7e742ac17f0f4c0c061",
+   "notification_id": "notification-cee1d5cbc2d6476979de17ec389a6b84",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-28T05:22:11+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -12113,7 +12126,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T05:19:52+08:00"
+   "terminal_at": "2026-12-28T05:21:48+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -13886,7 +13899,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-28T05:19:52+08:00"
+   "terminal_at": "2026-12-28T05:21:48+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -14153,7 +14166,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T05:19:52+08:00"
+   "terminal_at": "2026-12-28T05:21:48+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -15412,7 +15425,8 @@
    "rs_intrabar_pierce_bars": [
     "1798404600000",
     "1798404900000",
-    "1798405500000"
+    "1798405500000",
+    "1798406400000"
    ],
    "branch_b_suggested_stop": {
     "suggested": 0.12816535714285715,
@@ -25452,6 +25466,12 @@
    "key": "stage|stage_three_close_left|87c96cd6e56b942a8b7f4200",
    "kind": "stage_three_close_left",
    "push": true
+  },
+  "ihs-long|binance|ENAUSDT|15m|long|1798378200000|1798387200000|1798383600000|stage_rs_intrabar_pierce_alert|1798405616812": {
+   "at": "2026-12-28T05:21:13+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|eac09a8a95ca7ea0c43f81f4",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -26452,6 +26472,14 @@
     "tf": "15m",
     "ts_ms": 1798406100000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "ENAUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798406516812,
+    "kind": "stage_rs_intrabar_pierce_alert"
    }
   ]
  },
@@ -27445,6 +27473,14 @@
    "tf": "15m",
    "ts_ms": 1798406100000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "ENAUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798406516812,
+   "kind": "stage_rs_intrabar_pierce_alert"
   }
  ],
  "prebreak_watch_pool": {
