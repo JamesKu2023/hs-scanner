@@ -6735,6 +6735,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_preentry_cancel|ed55ea7e7f6628daf9ee9356": {
+   "at": "2026-12-27T12:04:53+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_preentry_cancel_ed55ea7e7f6628daf9ee9356.json",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true,
+   "source_event_id": "evt-0ea448b744046a3cfa983420835e6c51770dc06a9f6882d58c6628c2e41e4dd8",
+   "notification_id": "notification-1f8f6e73b76778b6d443b11c864839b0",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T12:05:39+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -10468,7 +10481,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T12:03:39+08:00"
+   "terminal_at": "2026-12-27T12:05:24+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -12161,8 +12174,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.046310119047619044,
-     "deviation_frac": 0.499792444997949,
-     "price": 0.0462,
+     "deviation_frac": 0.5520963055209799,
+     "price": 0.04617,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -12235,7 +12248,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired",
-   "terminal_at": "2026-12-27T12:03:46+08:00"
+   "terminal_at": "2026-12-27T12:05:32+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -12309,8 +12322,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.0031423992857142853,
-     "deviation_frac": 0.5699443832754618,
-     "price": 0.003132,
+     "deviation_frac": 0.530419807458859,
+     "price": 0.00313,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -12457,15 +12470,15 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798337700000,
-    "window_open": true,
-    "cancel_reason": null,
+    "window_open": false,
+    "cancel_reason": "ltf_body_reclaim",
     "forbid_chase": false,
     "no_chase": {
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.15183964285714285,
-     "deviation_frac": -0.2563734290843746,
-     "price": 0.1525,
+     "deviation_frac": -0.4574506283662496,
+     "price": 0.1529,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -12473,7 +12486,7 @@
     "reached_fib10": false,
     "param_mark": "未验证候选参数"
    },
-   "ltf_preentry_window_open": true,
+   "ltf_preentry_window_open": false,
    "ltf_preentry_trigger": "htf_first_close",
    "ltf_preentry_trigger_ms": 1798337700000,
    "ltf_preentry_window_emitted": true,
@@ -12492,7 +12505,10 @@
      "locked": "40",
      "size": "443"
     }
-   }
+   },
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "ltf_body_reclaim",
+   "ltf_preentry_cancel_emitted": true
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -21143,6 +21159,12 @@
    "key": "stage|stage_reclaim_warn_no_add|86ada88ed27b4516b4dc0bed",
    "kind": "stage_reclaim_warn_no_add",
    "push": true
+  },
+  "okx|ONDO-USDT-SWAP|15m|short||1798336800000|1798335900000|stage_ltf_preentry_cancel|1798343100000": {
+   "at": "2026-12-27T12:04:53+08:00",
+   "key": "stage|stage_ltf_preentry_cancel|ed55ea7e7f6628daf9ee9356",
+   "kind": "stage_ltf_preentry_cancel",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -21773,6 +21795,14 @@
   ],
   "recent_signals": [
    {
+    "symbol": "ONDO-USDT-SWAP",
+    "exchange": "okx",
+    "side": "short",
+    "tf": "15m",
+    "ts_ms": 1798344000000,
+    "kind": "stage_ltf_preentry_cancel"
+   },
+   {
     "symbol": "ZEC-USDT-SWAP",
     "exchange": "okx",
     "side": "long",
@@ -22402,6 +22432,14 @@
   }
  ],
  "display_review_recent_signals": [
+  {
+   "symbol": "ONDO-USDT-SWAP",
+   "exchange": "okx",
+   "side": "short",
+   "tf": "15m",
+   "ts_ms": 1798344000000,
+   "kind": "stage_ltf_preentry_cancel"
+  },
   {
    "symbol": "ZEC-USDT-SWAP",
    "exchange": "okx",
