@@ -7351,6 +7351,44 @@
    "cross_exchange_merged_into": "stage|stage_reclaim_early_exit|08bd9adac93276823ead08a6",
    "wake_attempted": true,
    "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_high_vol_up_warn|2771b6b5a3ba27cbe0caa8c2": {
+   "at": "2026-12-27T17:12:35+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_2771b6b5a3ba27cbe0caa8c2.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": false,
+   "source_event_id": "evt-72a5d2db4a05bc699761c17d3798b87f84eaf8cace54362d32de72837843fac2"
+  },
+  "stage|stage_reclaim_early_exit|82353810574231a1b7966169": {
+   "at": "2026-12-27T17:12:35+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_82353810574231a1b7966169.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-72a5d2db4a05bc699761c17d3798b87f84eaf8cace54362d32de72837843fac2",
+   "notification_id": "notification-8515438a0303a11609383794e9fc50dc",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T17:13:31+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_high_vol_up_warn|1462daa880db9728886cedc0": {
+   "at": "2026-12-27T17:12:35+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_1462daa880db9728886cedc0.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": false,
+   "source_event_id": "evt-f987916c94862aebb0eeef31d7517a82ea40389ee3a1209cb02b93898d8b5dec"
+  },
+  "stage|stage_reclaim_early_exit|f21b230681df0f2a2dc23809": {
+   "at": "2026-12-27T17:12:35+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_f21b230681df0f2a2dc23809.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": false,
+   "source_event_id": "evt-f987916c94862aebb0eeef31d7517a82ea40389ee3a1209cb02b93898d8b5dec",
+   "notification_id": "notification-e918ebd5307f82c6f9530802c24a350a",
+   "cross_exchange_merged_into": "stage|stage_reclaim_early_exit|82353810574231a1b7966169",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
   }
  },
  "tickets": {
@@ -11084,7 +11122,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T17:11:11+08:00"
+   "terminal_at": "2026-12-27T17:13:12+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -12853,7 +12891,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-27T17:11:15+08:00"
+   "terminal_at": "2026-12-27T17:13:16+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -13120,7 +13158,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "invalidated_before_valid_break",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T17:11:15+08:00"
+   "terminal_at": "2026-12-27T17:13:16+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -13833,7 +13871,8 @@
    "hv_warn_bars": [
     "12-27 14:45",
     "12-27 15:00",
-    "12-27 15:15"
+    "12-27 15:15",
+    "12-27 15:30"
    ],
    "t85_start_episodes": [
     "1",
@@ -13846,7 +13885,8 @@
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1798356600000",
     "htf_close_beyond_reclaim_line|1798357500000",
-    "htf_close_beyond_reclaim_line|1798358400000"
+    "htf_close_beyond_reclaim_line|1798358400000",
+    "ltf_two_close_reclaim_confirm|1798358100000"
    ],
    "t57b_stages": {
     "15": {
@@ -13981,7 +14021,8 @@
    "hv_warn_bars": [
     "12-27 14:45",
     "12-27 15:00",
-    "12-27 15:15"
+    "12-27 15:15",
+    "12-27 15:30"
    ],
    "t85_start_episodes": [
     "1",
@@ -13994,7 +14035,8 @@
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1798356600000",
     "htf_close_beyond_reclaim_line|1798357500000",
-    "htf_close_beyond_reclaim_line|1798358400000"
+    "htf_close_beyond_reclaim_line|1798358400000",
+    "ltf_two_close_reclaim_confirm|1798358100000"
    ],
    "t57b_stages": {
     "15": {
@@ -22613,6 +22655,18 @@
    "key": "stage|stage_reclaim_early_exit|13647cbd402084c7e7197bc6",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|binance|ALGOUSDT|15m|long|1798335000000|1798353000000|1798347600000|stage_reclaim_early_exit|1798358100000": {
+   "at": "2026-12-27T17:12:35+08:00",
+   "key": "stage|stage_reclaim_early_exit|82353810574231a1b7966169",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
+  },
+  "ihs-long|okx|ALGO-USDT-SWAP|15m|long|1798336800000|1798353000000|1798347600000|stage_reclaim_early_exit|1798358100000": {
+   "at": "2026-12-27T17:12:35+08:00",
+   "key": "stage|stage_reclaim_early_exit|f21b230681df0f2a2dc23809",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -23469,6 +23523,21 @@
     "cluster_wind": "大盘方向未明",
     "text": "概要：【补发】回攻颈线成功（继续跟踪），主周期收盘（0.10717）越过站回线（0.107205），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n【补发说明】本条为延迟补发，非刚刚发生；实际触发棒 12-27 16:00，确认时间 12-27 16:15（距今约 56 分钟），仍在有效期内；当前已在颈线上方（最新收盘 0.10769，外延颈 0.107124864865），已破位、不追多，入场仍等回踩。只通知不下单。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.10717）越过站回线（0.107205），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\nbinance ALGOUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.10717）越过站回线（0.107205），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.10581）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.51（入场参考 0.107366（官方入场）→ 官方 TP1 0.109706，官方止损 0.10581）\n对照 okx ALGO-USDT-SWAP：现价 — / 入场 0.10739676 / 止损 0.10584679\n同批相关簇（本批 3 个同向山寨：CRV、ZEC、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798362687092
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "ALGOUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 3 个同向山寨：CRV、ZEC、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "CRV",
+     "ZEC",
+     "ALGO"
+    ],
+    "cluster_wind": "大盘方向未明",
+    "text": "概要：【补发】建议离场，小周期连收2根越过站回线（0.107214054054）且满足反推过半（已推进 55%≥50%）且站稳EMA20外侧（EMA20=0.10758886524）、RSI=40.3，建议果断减仓≥50%或全平。\n【补发说明】本条为延迟补发，非刚刚发生；实际触发棒 12-27 15:45，确认时间 12-27 16:00（距今约 73 分钟），仍在有效期内；当前已在颈线上方（最新收盘 0.10769，外延颈 0.107124864865），已破位、不追多，入场仍等回踩。只通知不下单。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（0.107214054054）且满足反推过半（已推进 55%≥50%）且站稳EMA20外侧（EMA20=0.10758886524）、RSI=40.3，建议果断减仓≥50%或全平\nbinance ALGOUSDT 15m 倒头肩做多 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（0.107214054054）且满足反推过半（已推进 55%≥50%）且站稳EMA20外侧（EMA20=0.10758886524）、RSI=40.3，建议果断减仓≥50%或全平。 量化辅证：反攻量比 0.76×；RSI14=40.3（破50轴）。严禁撤移交易所预挂官方止损（0.10581），只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.51（入场参考 0.107366（官方入场）→ 官方 TP1 0.109706，官方止损 0.10581）\n对照 okx ALGO-USDT-SWAP：现价 — / 入场 0.10739676 / 止损 0.10584679\n同批相关簇（本批 3 个同向山寨：CRV、ZEC、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798362806275
    }
   ],
   "recent_signals": [
@@ -24361,6 +24430,21 @@
    "cluster_wind": "大盘方向未明",
    "text": "概要：【补发】回攻颈线成功（继续跟踪），主周期收盘（0.10717）越过站回线（0.107205），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n【补发说明】本条为延迟补发，非刚刚发生；实际触发棒 12-27 16:00，确认时间 12-27 16:15（距今约 56 分钟），仍在有效期内；当前已在颈线上方（最新收盘 0.10769，外延颈 0.107124864865），已破位、不追多，入场仍等回踩。只通知不下单。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.10717）越过站回线（0.107205），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\nbinance ALGOUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.10717）越过站回线（0.107205），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.10581）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.51（入场参考 0.107366（官方入场）→ 官方 TP1 0.109706，官方止损 0.10581）\n对照 okx ALGO-USDT-SWAP：现价 — / 入场 0.10739676 / 止损 0.10584679\n同批相关簇（本批 3 个同向山寨：CRV、ZEC、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798362687092
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "ALGOUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 3 个同向山寨：CRV、ZEC、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "CRV",
+    "ZEC",
+    "ALGO"
+   ],
+   "cluster_wind": "大盘方向未明",
+   "text": "概要：【补发】建议离场，小周期连收2根越过站回线（0.107214054054）且满足反推过半（已推进 55%≥50%）且站稳EMA20外侧（EMA20=0.10758886524）、RSI=40.3，建议果断减仓≥50%或全平。\n【补发说明】本条为延迟补发，非刚刚发生；实际触发棒 12-27 15:45，确认时间 12-27 16:00（距今约 73 分钟），仍在有效期内；当前已在颈线上方（最新收盘 0.10769，外延颈 0.107124864865），已破位、不追多，入场仍等回踩。只通知不下单。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（0.107214054054）且满足反推过半（已推进 55%≥50%）且站稳EMA20外侧（EMA20=0.10758886524）、RSI=40.3，建议果断减仓≥50%或全平\nbinance ALGOUSDT 15m 倒头肩做多 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（0.107214054054）且满足反推过半（已推进 55%≥50%）且站稳EMA20外侧（EMA20=0.10758886524）、RSI=40.3，建议果断减仓≥50%或全平。 量化辅证：反攻量比 0.76×；RSI14=40.3（破50轴）。严禁撤移交易所预挂官方止损（0.10581），只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.51（入场参考 0.107366（官方入场）→ 官方 TP1 0.109706，官方止损 0.10581）\n对照 okx ALGO-USDT-SWAP：现价 — / 入场 0.10739676 / 止损 0.10584679\n同批相关簇（本批 3 个同向山寨：CRV、ZEC、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798362806275
   }
  ],
  "display_review_recent_signals": [
