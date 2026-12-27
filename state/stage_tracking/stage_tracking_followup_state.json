@@ -8393,6 +8393,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|937fe2651a42702185310d33": {
+   "at": "2026-12-28T05:23:09+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_937fe2651a42702185310d33.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true,
+   "source_event_id": "evt-1df231133280257a7b9e2c46f3817aab5ef3f02b821aa7e742ac17f0f4c0c061",
+   "notification_id": "notification-a3c2c95da200dce486608cf964d88dad",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-28T05:24:08+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -12126,7 +12139,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T05:21:48+08:00"
+   "terminal_at": "2026-12-28T05:23:46+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -13899,7 +13912,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-28T05:21:48+08:00"
+   "terminal_at": "2026-12-28T05:23:46+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -14166,7 +14179,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-28T05:21:48+08:00"
+   "terminal_at": "2026-12-28T05:23:46+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -15446,7 +15459,14 @@
    "branch_b_second_hinted": true,
    "branch_b_rs_reject_i": 25,
    "branch_b_rs_reject_close_ms": 1798406100000,
-   "second_entry_hinted": true
+   "second_entry_hinted": true,
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "no_more_entry": true,
+   "closed_at_ms": 1798406634220,
+   "terminal_at": "2026-12-28T05:23:55+08:00"
   },
   "evt-96ff8f323e8b9eaf991dabb94bd4cddcb4afa70ddc99d3295d7899e4a64e8b85": {
    "ltf_preentry_snapshot": {
@@ -25472,6 +25492,12 @@
    "key": "stage|stage_rs_intrabar_pierce_alert|eac09a8a95ca7ea0c43f81f4",
    "kind": "stage_rs_intrabar_pierce_alert",
    "push": true
+  },
+  "ihs-long|binance|ENAUSDT|15m|long|1798378200000|1798387200000|1798383600000|stage_rs_reclaim_exit|1798405734220": {
+   "at": "2026-12-28T05:23:09+08:00",
+   "key": "stage|stage_rs_reclaim_exit|937fe2651a42702185310d33",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -26422,14 +26448,6 @@
     "exchange": "binance",
     "side": "long",
     "tf": "15m",
-    "ts_ms": 1798404792443,
-    "kind": "stage_rs_intrabar_pierce_alert"
-   },
-   {
-    "symbol": "ENAUSDT",
-    "exchange": "binance",
-    "side": "long",
-    "tf": "15m",
     "ts_ms": 1798405011385,
     "kind": "stage_rs_intrabar_pierce_alert"
    },
@@ -26480,6 +26498,14 @@
     "tf": "15m",
     "ts_ms": 1798406516812,
     "kind": "stage_rs_intrabar_pierce_alert"
+   },
+   {
+    "symbol": "ENAUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798406634220,
+    "kind": "stage_rs_reclaim_exit"
    }
   ]
  },
@@ -27423,14 +27449,6 @@
    "exchange": "binance",
    "side": "long",
    "tf": "15m",
-   "ts_ms": 1798404792443,
-   "kind": "stage_rs_intrabar_pierce_alert"
-  },
-  {
-   "symbol": "ENAUSDT",
-   "exchange": "binance",
-   "side": "long",
-   "tf": "15m",
    "ts_ms": 1798405011385,
    "kind": "stage_rs_intrabar_pierce_alert"
   },
@@ -27481,6 +27499,14 @@
    "tf": "15m",
    "ts_ms": 1798406516812,
    "kind": "stage_rs_intrabar_pierce_alert"
+  },
+  {
+   "symbol": "ENAUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798406634220,
+   "kind": "stage_rs_reclaim_exit"
   }
  ],
  "prebreak_watch_pool": {
