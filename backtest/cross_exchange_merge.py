@@ -268,5 +268,12 @@ def merge_same_coin(rows: list[dict]) -> list[dict]:
         else:
             primary["cross_exchange_lines"] = [comparison_line(r) for r in others]
         primary["cross_exchange_merged"] = True
+        venues = []
+        for r in items:
+            ex = str(r.get("exchange") or "binance").lower()
+            label = "欧易" if ex == "okx" else "币安"
+            if label not in venues:
+                venues.append(label)
+        primary["cross_exchange_label"] = "/".join(venues) if len(venues) > 1 else (venues[0] if venues else "")
         out.append(primary)
     return out

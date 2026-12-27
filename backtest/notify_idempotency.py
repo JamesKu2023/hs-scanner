@@ -49,6 +49,23 @@ ONCE_KINDS = frozenset({
     "stage_old_runner_force_exit",
 })
 
+# Same kind may fire again only when the reclaim rule upgrades (e.g. 站回线 -> 破右肩).
+RULE_ONCE_KINDS = frozenset({
+    "stage_reclaim_early_exit",
+})
+
+RECLAIM_FAMILY_KINDS = frozenset({
+    "stage_ltf_neck_retest_start",
+    "stage_ltf_rs_retest_start",
+    "stage_reclaim_warn_no_add",
+    "stage_high_vol_up_warn",
+    "stage_ltf_rs_strong_vol_warn",
+    "stage_neck_reclaim_warn",
+    "stage_ltf_neck_reclaim_success",
+    "stage_ltf_rs_reclaim_success",
+    "stage_reclaim_early_exit",
+})
+
 
 def ledger_path() -> Path | None:
     override = (os.environ.get("HS_NOTIFY_IDEMPOTENCY_PATH") or "").strip()
@@ -68,11 +85,46 @@ def is_once_kind(kind: str) -> bool:
     return str(kind or "").strip() in ONCE_KINDS
 
 
-def make_key(physical_key: str, kind: str, bar_open_ms: int | None = None) -> str:
+def _rule_of(row: dict | None) -> str:
+    if not isinstance(row, dict):
+        return ""
+    layer = row.get("t90_reclaim_layer")
+    if isinstance(layer, dict) and layer.get("rule"):
+        return str(layer.get("rule") or "").strip()
+    return str(row.get("reclaim_rule") or row.get("rule") or "").strip()
+
+
+def make_key(physical_key: str, kind: str, bar_open_ms: int | None = None, rule: str | None = None) -> str:
     kind = str(kind or "").strip()
     if is_once_kind(kind):
         return f"{physical_key}|{kind}"
+    if kind in RULE_ONCE_KINDS:
+        token = str(rule or "").strip() or "once"
+        return f"{physical_key}|{kind}|{token}"
     return f"{physical_key}|{kind}|{int(bar_open_ms or 0)}"
+
+
+def coin_scope_key(row: dict | None, kind: str, bar_open_ms: int | None = None) -> str:
+    """Cross-exchange identity: same coin / tf / side / kind, ignoring venue."""
+    if not isinstance(row, dict):
+        return ""
+    try:
+        import cross_exchange_merge as CEM
+        coin = CEM.coin_key(str(row.get("symbol") or ""), str(row.get("exchange") or "binance"))
+    except Exception:
+        coin = str(row.get("symbol") or "")
+    tf = str(row.get("timeframe") or row.get("tf") or "15m").lower()
+    side = str(row.get("side") or "").lower() or "short"
+    kind = str(kind or "").strip()
+    if not coin or not kind:
+        return ""
+    if is_once_kind(kind) or kind in RULE_ONCE_KINDS:
+        rule = _rule_of(row)
+        extra = f"|{rule}" if kind in RULE_ONCE_KINDS and rule else ""
+        return f"xex|{coin}|{tf}|{side}|{kind}{extra}"
+    if kind in RECLAIM_FAMILY_KINDS:
+        return f"xex|{coin}|{tf}|{side}|reclaim|{int(bar_open_ms or 0)}"
+    return f"xex|{coin}|{tf}|{side}|{kind}|{int(bar_open_ms or 0)}"
 
 
 def stable_key(physical_key: str, kind: str) -> str:
@@ -166,10 +218,14 @@ def keys_from_payload(payload: dict | None) -> list[str]:
                 seen.add(fb)
                 out.append(fb)
             continue
-        key = make_key(phys, knd, _bar_open_ms(sig, payload))
+        key = make_key(phys, knd, _bar_open_ms(sig, payload), _rule_of(sig) or _rule_of(payload))
         if key not in seen:
             seen.add(key)
             out.append(key)
+        xex = coin_scope_key(sig if sig.get("symbol") else payload, knd, _bar_open_ms(sig, payload))
+        if xex and xex not in seen:
+            seen.add(xex)
+            out.append(xex)
     return out
 
 
@@ -200,10 +256,16 @@ def identity_keys_from_payload(payload: dict | None) -> list[str]:
             # Stable phys|kind is only for once-per-ticket events. Bar-repeating
             # kinds (high-vol warn, trailing-stop hints, ...) must keep bar_open_ms
             # so a later candle is not treated as already sent.
+            rule = _rule_of(sig) or _rule_of(payload if isinstance(payload, dict) else None)
             if is_once_kind(knd):
                 _add(stable_key(phys, knd))
-                _add(make_key(phys, knd, bar))
+                _add(make_key(phys, knd, bar, rule))
+            elif knd in RULE_ONCE_KINDS:
+                _add(make_key(phys, knd, bar, rule))
             _add(f"{phys}|{knd}|{int(bar)}")
+            xex = coin_scope_key(sig if isinstance(sig, dict) else payload, knd, bar)
+            if xex:
+                _add(xex)
         nid = sig.get("notification_id")
         if nid:
             _add(f"nid|{nid}")
@@ -314,10 +376,17 @@ def payload_already_sent(payload: dict | None, path: Path | None = None) -> bool
         phys = physical_key_of(sig) or physical_key_of(payload if isinstance(payload, dict) else None)
         if not phys or not knd:
             continue
-        if is_once_kind(knd):
-            once_hits.append(_entry_matches_once(entries, phys, knd))
+        if is_once_kind(knd) or knd in RULE_ONCE_KINDS:
+            if is_once_kind(knd):
+                once_hits.append(_entry_matches_once(entries, phys, knd))
+            else:
+                rule = _rule_of(sig) or _rule_of(payload if isinstance(payload, dict) else None)
+                once_hits.append(make_key(phys, knd, None, rule) in entries)
         else:
             bar_keys.append(make_key(phys, knd, _bar_open_ms(sig, payload if isinstance(payload, dict) else None)))
+        xex = coin_scope_key(sig, knd, _bar_open_ms(sig, payload if isinstance(payload, dict) else None))
+        if xex and xex in entries:
+            return True
     if once_hits and all(once_hits) and not bar_keys:
         return True
     if bar_keys and all(k in entries for k in bar_keys) and (not once_hits or all(once_hits)):

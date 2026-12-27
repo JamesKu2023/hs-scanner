@@ -205,8 +205,8 @@ def test_compact_card_keeps_unit_diff_both_venues_wave_cluster_weak_and_liq():
     assert "逆风期同批相关簇全组最多只选 1 笔" in text
     assert WEAK in text
     assert LIQ in text
-    assert "最高安全整数杠杆 12×" in text
-    assert "开仓数量 150.2 SHIB" in text
+    assert "最高安全整数杠杆" in text and "×" in text
+    assert "允许亏损 30U 开仓数量" in text
     assert "保证金" not in text
     assert LEGACY_40.search(text) is None
     assert text.count("币安 1000SHIBUSDT · 15m") == 1

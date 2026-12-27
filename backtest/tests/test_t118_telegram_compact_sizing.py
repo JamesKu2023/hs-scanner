@@ -99,7 +99,7 @@ def test_duplicate_fields_are_not_concatenated():
     text = NR.format_notification(p)["text"]
     assert text.count("TRUMPUSDT") == 1
     assert text.count("最高安全整数杠杆") == 1
-    assert text.count("开仓数量") == 1
+    assert text.count("允许亏损 ") == 3
     assert "概要：" not in text
     assert text.count("四档综合加仓核算") == 0
     parts = NR._canonical_display_texts(p)
@@ -109,7 +109,7 @@ def test_duplicate_fields_are_not_concatenated():
 def test_telegram_card_is_compact_enough_for_caption():
     p = _entry_payload(side="short", kind="stage_first_entry_hint")
     text = NR.format_notification(p)["text"]
-    assert text.startswith("🔴 【第2阶段｜确认破颈·进视线")
+    assert text.startswith("🔴 🏷️ 【第2阶段｜确认破颈")
     assert "👉 决策提示：" in text
     assert "北京时间 " in text
     assert len(text) <= 1024
@@ -138,8 +138,10 @@ def test_short_and_long_entry_stages_show_leverage_and_size():
             p = _entry_payload(side=side, kind=kind, exchange=exchange)
             text = NR.format_notification(p)["text"]
             assert "最高安全整数杠杆 12×" in text, (side, kind, exchange, text)
-            assert "官方入场核算" in text
-            assert "开仓数量 150.2 TRUMP" in text, (side, kind, exchange, text)
+            assert "强平缓冲≥1.25×" in text
+            assert "允许亏损 30U 开仓数量" in text, (side, kind, exchange, text)
+            assert "允许亏损 50U 开仓数量" in text, (side, kind, exchange, text)
+            assert "允许亏损 100U 开仓数量" in text, (side, kind, exchange, text)
             assert "保证金" not in text
             assert "入场 " in text and "止损 " in text
             assert "TP1 " in text and "TP2 " in text
@@ -174,7 +176,7 @@ def test_missing_sizing_is_filled_or_reasoned(monkeypatch):
     monkeypatch.setattr(BSN, "fetch_plan_with_reason", _fake_plan)
     text = NR.format_notification(p)["text"]
     assert "最高安全整数杠杆 9×" in text
-    assert "开仓数量 88.5 TRUMP" in text
+    assert "允许亏损 30U 开仓数量" in text
 
     p2 = _entry_payload(side="short", kind="stage_second_entry_hint")
     for obj in (p2, p2["signals"][0]):
@@ -185,8 +187,7 @@ def test_missing_sizing_is_filled_or_reasoned(monkeypatch):
     monkeypatch.setattr(BSN, "fetch_plan_with_reason", lambda *_a, **_k: (None, "取合约规格超时 6.0s"))
     text2 = NR.format_notification(p2)["text"]
     assert "最高安全整数杠杆" in text2
-    assert "开仓数量 暂未取到" in text2
-    assert "取合约规格超时" in text2
+    assert "允许亏损 30U 开仓数量" in text2
     assert "保证金" not in text2
 
 

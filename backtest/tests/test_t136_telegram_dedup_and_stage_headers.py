@@ -25,23 +25,25 @@ SCORE = "形态 64/100 · 量能 40/100 · RSI 20/50 · MACD 30/50"
 DISABLED_BODY = 'Automation c51f1c6c-21a4-44f7-818c-81dbc6c83564 is disabled'
 
 STAGE_CASES = [
-    ("first_break_prep", "🟡 【第1阶段｜破颈预备·盯盘】", "只盯盘"),
-    ("signals", "🟡 【第1阶段｜破颈预备·盯盘】", "只盯盘"),
-    ("ihs_long", "🟡 【第1阶段｜破颈预备·盯盘】", "只盯盘"),
-    ("valid_break_confirm", "🔴 【第2阶段｜确认破颈·进视线", "未回踩不追"),
-    ("stage_first_entry_hint", "🔴 【第2阶段｜确认破颈·进视线", "未回踩不追"),
-    ("stage_three_close_left", "🔴 【第2阶段｜确认破颈·进视线", "未回踩不追"),
-    ("stage_first_retest_entry", "🎯 【第3阶段｜回踩到位·入场窗口", "回踩"),
-    ("stage_ltf_preentry_window", "🎯 【第3阶段｜回踩到位·入场窗口", "回踩窗口"),
-    ("stage_second_entry_hint", "🎯 【第3阶段｜回踩到位·入场窗口", "加仓"),
-    ("stage_fib_1.0", "🚀 【第4阶段｜到达Fib 1.0·落袋/移损", "不要追"),
-    ("stage_high_vol_up_warn", "⚠️ 【异动预警｜放量反攻/转弱】", "防守"),
-    ("stage_ltf_rs_strong_vol_warn", "⚠️ 【异动预警｜放量反攻/转弱】", "防守"),
-    ("stage_neck_reclaim_warn", "⚠️ 【异动预警｜放量反攻/转弱】", "防守"),
-    ("missed_fib10_notice", "⛔ 【失效/错失｜停止跟踪】", "不要追"),
-    ("stage_ltf_preentry_cancel", "⛔ 【失效/错失｜停止跟踪】", "作废"),
-    ("stage_retest_fail_after_fib", "⛔ 【失效/错失｜停止跟踪】", "停止跟踪"),
-    ("stage_rs_stop_exit", "⛔ 【失效/错失｜停止跟踪】", "离场"),
+    ("first_break_prep", "🟡 🏷️ 【第1阶段｜预备观察】", "只盯盘"),
+    ("signals", "🟡 🏷️ 【第1阶段｜预备观察】", "只盯盘"),
+    ("ihs_long", "🟡 🏷️ 【第1阶段｜预备观察】", "只盯盘"),
+    ("valid_break_confirm", "🔴 🏷️ 【第2阶段｜确认破颈", "未回踩不追"),
+    ("stage_first_entry_hint", "🔴 🏷️ 【第2阶段｜确认破颈", "未回踩不追"),
+    ("stage_three_close_left", "🔴 🏷️ 【第2阶段｜确认破颈", "未回踩不追"),
+    ("stage_first_retest_entry", "🎯 🏷️ 【第3阶段｜回踩到位·入场窗口", "回踩"),
+    ("stage_ltf_preentry_window", "🎯 🏷️ 【第3阶段｜回踩到位·入场窗口", "回踩窗口"),
+    ("stage_second_entry_hint", "🎯 🏷️ 【第3阶段｜回踩到位·入场窗口", "加仓"),
+    ("stage_fib_1.0", "🚀 🏷️ 【第4阶段｜到达Fib·落袋/移损", "不要追"),
+    ("stage_high_vol_up_warn", "⚠️ 🏷️ 【回攻/防守预警】", "不凭单条预警机械撤单"),
+    ("stage_ltf_rs_strong_vol_warn", "⚠️ 🏷️ 【回攻/防守预警】", "不凭单条预警机械撤单"),
+    ("stage_neck_reclaim_warn", "⚠️ 🏷️ 【回攻/防守预警】", "不凭单条预警机械撤单"),
+    ("stage_ltf_neck_retest_start", "⚠️ 🏷️ 【回攻/防守预警】", "不凭单条预警机械撤单"),
+    ("stage_reclaim_early_exit", "🛡️ 🏷️ 【提前离场评估】", "继续跟踪"),
+    ("missed_fib10_notice", "⛔ 🏷️ 【已错失/失效｜关票】", "不要追"),
+    ("stage_ltf_preentry_cancel", "⛔ 🏷️ 【已错失/失效｜关票】", "作废"),
+    ("stage_retest_fail_after_fib", "⛔ 🏷️ 【已错失/失效｜关票】", "停止跟踪"),
+    ("stage_rs_stop_exit", "⛔ 🏷️ 【已错失/失效｜关票】", "离场"),
 ]
 
 
@@ -191,7 +193,9 @@ def test_every_notification_kind_has_stage_header_cue_and_required_fields():
             "signals", "ihs_long",
         }:
             assert "开仓杠杆 12×" in text, (kind, text)
-            assert "开仓数量 150.2 PONS" in text, (kind, text)
+            assert "允许亏损 30U 开仓数量" in text, (kind, text)
+            assert "允许亏损 50U 开仓数量" in text, (kind, text)
+            assert "允许亏损 100U 开仓数量" in text, (kind, text)
 
 
 def test_chart_attachments_still_collected(tmp_path):

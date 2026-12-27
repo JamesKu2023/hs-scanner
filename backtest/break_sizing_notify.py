@@ -154,6 +154,7 @@ def wave1_fib618_entry(sig: dict) -> tuple[float | None, dict | None]:
             return None, None
         entry_618 = curr_high - 0.618 * (curr_high - rs_low)
         entry_50 = curr_high - 0.50 * (curr_high - rs_low)
+        entry_382 = curr_high - 0.382 * (curr_high - rs_low)
         if stop is not None and entry_618 <= stop:
             return None, None
         return entry_618, {
@@ -162,6 +163,7 @@ def wave1_fib618_entry(sig: dict) -> tuple[float | None, dict | None]:
             "wave1_extreme": curr_high,
             "entry_618": entry_618,
             "entry_50": entry_50,
+            "entry_382": entry_382,
         }
     else:
         rs_high = None
@@ -186,6 +188,7 @@ def wave1_fib618_entry(sig: dict) -> tuple[float | None, dict | None]:
             return None, None
         entry_618 = curr_low + 0.618 * (rs_high - curr_low)
         entry_50 = curr_low + 0.50 * (rs_high - curr_low)
+        entry_382 = curr_low + 0.382 * (rs_high - curr_low)
         if stop is not None and entry_618 >= stop:
             return None, None
         return entry_618, {
@@ -194,6 +197,7 @@ def wave1_fib618_entry(sig: dict) -> tuple[float | None, dict | None]:
             "wave1_extreme": curr_low,
             "entry_618": entry_618,
             "entry_50": entry_50,
+            "entry_382": entry_382,
         }
 
 
@@ -202,8 +206,9 @@ def _prices(sig: dict):
     if e618 is not None:
         sig["wave1_fib618_entry"] = e618
         sig["wave1_fib50_entry"] = meta.get("entry_50") if isinstance(meta, dict) else None
+        sig["wave1_fib382_entry"] = meta.get("entry_382") if isinstance(meta, dict) else None
         sig["wave1_fib618_meta"] = meta
-    # T-98 统一口径：主核算（盈亏比/最高安全整数杠杆）一律以官方入场参考价为准，0.618仅作括号参考
+    # 盈亏比仍以官方入场为准；最高安全整数杠杆覆盖官方入场与 0.382/0.50/0.618 回踩档。
     entry = sig.get("official_entry")
     if entry is None:
         entry = sig.get("entry")
@@ -476,11 +481,26 @@ def ensure_row_sizing(sig: dict, payload: dict | None = None, *, log=_noop, allo
             pass
     if sig.get("telegram_size_display") and not parsed.get("size_display"):
         parsed["size_display"] = sig.get("telegram_size_display")
-    have_lev = parsed.get("locked_leverage") is not None
-    have_qty = bool(parsed.get("size_display") or parsed.get("skip_recommended"))
+    have_lev = parsed.get("locked_leverage") is not None or sig.get("telegram_locked_leverage") is not None
+    have_qty = bool(parsed.get("size_display") or parsed.get("skip_recommended") or sig.get("telegram_size_display"))
     if have_lev and have_qty:
-        sig["telegram_locked_leverage"] = parsed["locked_leverage"]
-        if parsed.get("size_display"):
+        lev = parsed.get("locked_leverage")
+        if lev is None:
+            lev = sig.get("telegram_locked_leverage")
+        stop_px = sig.get("stop") if sig.get("stop") is not None else sig.get("official_stop")
+        cons = conservative_safe_leverage(sig, stop_px)
+        if lev is not None and cons is not None:
+            lev = min(int(lev), int(cons))
+        elif cons is not None:
+            lev = int(cons)
+        if lev is not None:
+            sig["telegram_locked_leverage"] = int(lev)
+        entry_px = sig.get("official_entry") or sig.get("entry")
+        loss_lines = allowed_loss_size_lines(sig, entry_px, stop_px)
+        if loss_lines:
+            sig["telegram_loss_size_lines"] = loss_lines
+            sig["telegram_size_display"] = loss_lines[0].split("开仓数量 ", 1)[-1]
+        elif parsed.get("size_display"):
             sig["telegram_size_display"] = parsed["size_display"]
         if parsed.get("skip_recommended"):
             sig["telegram_size_skip"] = parsed.get("skip_reason") or "不足最小下单张数，建议跳过"
@@ -542,18 +562,36 @@ def ensure_row_sizing(sig: dict, payload: dict | None = None, *, log=_noop, allo
         except Exception:  # noqa: BLE001
             lev = None
         reason = err or "核算未通过"
+        cons = conservative_safe_leverage(sig, stop)
+        if cons is not None:
+            lev = int(cons) if lev is None else min(int(lev), int(cons))
         if lev is not None:
             sig["telegram_locked_leverage"] = int(lev)
             parsed["locked_leverage"] = int(lev)
+        loss_lines = allowed_loss_size_lines(sig, entry, stop)
+        if loss_lines:
+            sig["telegram_loss_size_lines"] = loss_lines
+            sig["telegram_size_display"] = loss_lines[0].split("开仓数量 ", 1)[-1]
         sig["telegram_sizing_status"] = "failed"
         sig["telegram_sizing_error"] = reason
         parsed["error"] = reason
         return parsed
 
     compact = compact_sizing_from_plan(data, tier_index=tier_index_for_kind(kind))
-    if compact.get("locked_leverage") is not None:
-        sig["telegram_locked_leverage"] = compact["locked_leverage"]
-        sig["locked_leverage"] = compact["locked_leverage"]
+    cons = conservative_safe_leverage(sig, stop)
+    locked = compact.get("locked_leverage")
+    if locked is not None and cons is not None:
+        locked = min(int(locked), int(cons))
+    elif cons is not None:
+        locked = int(cons)
+    if locked is not None:
+        sig["telegram_locked_leverage"] = int(locked)
+        sig["locked_leverage"] = int(locked)
+        compact["locked_leverage"] = int(locked)
+    loss_lines = allowed_loss_size_lines(sig, entry, stop)
+    if loss_lines:
+        sig["telegram_loss_size_lines"] = loss_lines
+        compact["size_display"] = loss_lines[0].split("开仓数量 ", 1)[-1]
     if compact.get("size_display"):
         sig["telegram_size_display"] = compact["size_display"]
     if compact.get("skip_recommended"):
@@ -711,3 +749,104 @@ def attach_to_payload(payload: dict, log=_noop, total_budget_s: float = 20.0) ->
     except Exception as e:  # noqa: BLE001
         log(f"t57 break sizing payload error: {type(e).__name__}: {e}")
     return n
+
+
+ROUND_TRIP_FEE = 0.0015  # 0.15% 双边费用
+ALLOWED_LOSS_TIERS_U = (30, 50, 100)
+
+
+def _fmt_qty(qty: float, symbol: str = "") -> str:
+    if qty <= 0:
+        return "—"
+    if qty >= 1000:
+        s = f"{qty:.1f}"
+    elif qty >= 100:
+        s = f"{qty:.2f}"
+    elif qty >= 1:
+        s = f"{qty:.3f}"
+    elif qty >= 0.01:
+        s = f"{qty:.4f}"
+    else:
+        s = f"{qty:.6f}"
+    s = s.rstrip("0").rstrip(".")
+    base = str(symbol or "").upper().replace("-USDT-SWAP", "").replace("USDT", "")
+    for pre in ("1000000", "1000", "1M"):
+        if base.startswith(pre) and len(base) > len(pre):
+            base = base[len(pre):]
+            break
+    return f"{s} {base}".strip() if base else s
+
+
+def retest_entry_levels(sig: dict | None, official_entry=None) -> list[float]:
+    """Official entry plus 0.382 / 0.50 / 0.618 retrace references when available."""
+    sig = sig if isinstance(sig, dict) else {}
+    out: list[float] = []
+    seen: set[float] = set()
+
+    def _add(v) -> None:
+        x = _to_float(v)
+        if x is None or x <= 0:
+            return
+        key = round(x, 12)
+        if key in seen:
+            return
+        seen.add(key)
+        out.append(x)
+
+    _add(official_entry)
+    _add(sig.get("official_entry"))
+    _add(sig.get("entry"))
+    meta = sig.get("wave1_fib618_meta") if isinstance(sig.get("wave1_fib618_meta"), dict) else {}
+    _add(sig.get("wave1_fib382_entry") or meta.get("entry_382"))
+    _add(sig.get("wave1_fib50_entry") or meta.get("entry_50"))
+    _add(sig.get("wave1_fib618_entry") or meta.get("entry_618"))
+    if not any(k in sig or k in meta for k in ("wave1_fib382_entry", "entry_382", "wave1_fib50_entry", "entry_50")):
+        _e618, meta2 = wave1_fib618_entry(sig)
+        if isinstance(meta2, dict):
+            _add(meta2.get("entry_382"))
+            _add(meta2.get("entry_50"))
+            _add(meta2.get("entry_618"))
+    return out
+
+
+def conservative_safe_leverage(sig: dict | None, stop=None) -> int | None:
+    """Highest integer leverage that keeps >=1.25x buffer on official and retrace entries."""
+    sig = sig if isinstance(sig, dict) else {}
+    st = _to_float(stop if stop is not None else (sig.get("stop") or sig.get("official_stop")))
+    if st is None:
+        return None
+    try:
+        import notify_rr_text as _RRT
+    except Exception:  # noqa: BLE001
+        return None
+    levs = []
+    for entry in retest_entry_levels(sig):
+        lev = _RRT._safe_int_lev(entry, st)
+        if lev is not None:
+            levs.append(int(lev))
+    return min(levs) if levs else None
+
+
+def qty_for_allowed_loss(entry, stop, loss_u: float, *, fee: float = ROUND_TRIP_FEE) -> float | None:
+    e, s = _to_float(entry), _to_float(stop)
+    if e is None or s is None or e <= 0:
+        return None
+    unit = abs(e - s) + abs(e) * float(fee)
+    if unit <= 0:
+        return None
+    qty = float(loss_u) / unit
+    return qty if qty > 0 else None
+
+
+def allowed_loss_size_lines(sig: dict | None, entry=None, stop=None) -> list[str]:
+    sig = sig if isinstance(sig, dict) else {}
+    e = entry if entry is not None else (sig.get("official_entry") or sig.get("entry"))
+    st = stop if stop is not None else (sig.get("stop") or sig.get("official_stop"))
+    symbol = str(sig.get("symbol") or "")
+    lines = []
+    for loss_u in ALLOWED_LOSS_TIERS_U:
+        qty = qty_for_allowed_loss(e, st, loss_u)
+        if qty is None:
+            continue
+        lines.append(f"允许亏损 {loss_u}U 开仓数量 {_fmt_qty(qty, symbol)}")
+    return lines
