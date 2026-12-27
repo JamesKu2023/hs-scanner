@@ -7606,6 +7606,32 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|1636fdbe5db30092a70af060": {
+   "at": "2026-12-27T19:16:17+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_1636fdbe5db30092a70af060.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-9371af98df15c81ebeb4c7ab87192921aeb779098db2cd607629c30c8ed87426",
+   "notification_id": "notification-e3f0ffa7e6bfcbda0bdcf1ff14360464",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T19:17:07+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|missed_fib10_notice|82426a3f3f6e0d5fb5c5a514": {
+   "at": "2026-12-27T19:16:17+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_missed_fib10_notice_82426a3f3f6e0d5fb5c5a514.json",
+   "kind": "missed_fib10_notice",
+   "push": true,
+   "source_event_id": "evt-72a5d2db4a05bc699761c17d3798b87f84eaf8cace54362d32de72837843fac2",
+   "notification_id": "notification-89147f04be192fea4f7cb28b5fca4c6f",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T19:16:59+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -11339,7 +11365,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T19:15:03+08:00"
+   "terminal_at": "2026-12-27T19:16:51+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -13112,7 +13138,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-27T19:15:03+08:00"
+   "terminal_at": "2026-12-27T19:16:51+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -13379,7 +13405,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T19:15:03+08:00"
+   "terminal_at": "2026-12-27T19:16:51+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -13621,23 +13647,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 0.137825,
+    "dynamic_neck": 0.1378,
     "official_stop": 0.13661071428571428,
     "rr_ceiling": 0.13863035714285715,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 0.137825,
+     "neck": 0.1378,
      "stop_distance": 0.001639285714285732,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.13785778571428572,
-     "zone_far": 0.13790696428571428,
-     "limit_ref": 0.137882375,
+     "zone_near": 0.13783278571428573,
+     "zone_far": 0.13788196428571428,
+     "limit_ref": 0.137857375,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.13785778571428572,
-     "zone_hi": 0.13790696428571428
+     "zone_lo": 0.13783278571428573,
+     "zone_hi": 0.13788196428571428
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -13658,22 +13684,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.137882375,
+     "entry_ref": 0.137857375,
      "official_stop": 0.13661071428571428,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 7863.732745425649,
+     "qty_ref": 8021.428673742647,
      "leverage": {
       "ok": true,
-      "leverage": 58,
+      "leverage": 59,
       "buffer_mult": 1.25,
-      "liq_price": 0.1362634457349138,
-      "liq_multiple": 1.2731,
+      "liq_price": 0.1362790248845339,
+      "liq_multiple": 1.2661,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.0012716607142857217
+      "stop_distance": 0.0012466607142857244
      },
-     "rr_at_entry": 2.1763863339558847,
+     "rr_at_entry": 2.240084225001073,
      "side": "long",
      "tf": "15m"
     },
@@ -13686,7 +13712,7 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.13863035714285715,
-     "deviation_frac": -0.19825708061001474,
+     "deviation_frac": -0.18300653594770722,
      "price": 0.1375,
      "side": "long"
     },
@@ -13772,7 +13798,8 @@
     "htf_close_beyond_reclaim_line|1798358400000",
     "htf_close_beyond_reclaim_line|1798365600000",
     "ltf_two_close_reclaim_confirm|1798368600000",
-    "htf_close_beyond_reclaim_line|1798368300000"
+    "htf_close_beyond_reclaim_line|1798368300000",
+    "htf_close_beyond_reclaim_line|1798369200000"
    ],
    "t85_ltf_reclaim_emitted": true,
    "ltf_neck_reclaim_confirmed": true,
@@ -14031,23 +14058,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 0.10691081081081083,
+    "dynamic_neck": 0.10688405405405407,
     "official_stop": 0.10581035714285714,
     "rr_ceiling": 0.10775842181467182,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 0.10691081081081083,
+     "neck": 0.10688405405405407,
      "stop_distance": 0.0015553185328185531,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.1069419171814672,
-     "zone_far": 0.10698857673745175,
-     "limit_ref": 0.10696524695945948,
+     "zone_near": 0.10691516042471044,
+     "zone_far": 0.106961819980695,
+     "limit_ref": 0.10693849020270273,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.1069419171814672,
-     "zone_hi": 0.10698857673745175
+     "zone_lo": 0.10691516042471044,
+     "zone_hi": 0.106961819980695
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -14068,22 +14095,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.10696524695945948,
+     "entry_ref": 0.10693849020270273,
      "official_stop": 0.10581035714285714,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 8658.834683831321,
+     "qty_ref": 8864.20259802396,
      "leverage": {
       "ok": true,
-      "leverage": 52,
+      "leverage": 53,
       "buffer_mult": 1.25,
-      "liq_price": 0.1054965318377469,
-      "liq_multiple": 1.2717,
+      "liq_price": 0.10550894453650245,
+      "liq_multiple": 1.2672,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.0011548898166023475
+      "stop_distance": 0.0011281330598455902
      },
-     "rr_at_entry": 2.3735939893310976,
+     "rr_at_entry": 2.4536079850036874,
      "side": "long",
      "tf": "15m"
     },
@@ -14100,7 +14127,7 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.10775842181467182,
-     "deviation_frac": 1.7418870360141365,
+     "deviation_frac": 1.759090429526248,
      "price": 0.10962,
      "side": "long"
     },
@@ -14175,7 +14202,16 @@
      "locked": "27",
      "size": "4089.0"
     }
-   }
+   },
+   "reached_fib10": true,
+   "too_late_recorded": true,
+   "closed": true,
+   "closed_reason": "missed_reached_fib10",
+   "terminal_reason": "missed_reached_fib10",
+   "no_more_entry": true,
+   "closed_at_ms": 1798355700000,
+   "missed_fib10_notice_emitted": true,
+   "terminal_at": "2026-12-27T19:16:57+08:00"
   },
   "evt-f987916c94862aebb0eeef31d7517a82ea40389ee3a1209cb02b93898d8b5dec": {
    "ltf_preentry_snapshot": {
@@ -23022,6 +23058,18 @@
    "key": "stage|missed_fib10_notice|206cdd4e7ce6044fbf4a467b",
    "kind": "missed_fib10_notice",
    "push": true
+  },
+  "ihs-long|binance|CRVUSDT|15m|long|1798336800000|1798353000000|1798351200000|stage_reclaim_early_exit|1798369200000": {
+   "at": "2026-12-27T19:16:17+08:00",
+   "key": "stage|stage_reclaim_early_exit|1636fdbe5db30092a70af060",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
+  },
+  "ihs-long|binance|ALGOUSDT|15m|long|1798335000000|1798353000000|1798347600000|missed_fib10_notice|1798353000000": {
+   "at": "2026-12-27T19:16:17+08:00",
+   "key": "stage|missed_fib10_notice|82426a3f3f6e0d5fb5c5a514",
+   "kind": "missed_fib10_notice",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -23935,6 +23983,34 @@
     "cluster_wind": "大盘方向未明",
     "text": "概要：【补发】延迟的阶段通知。\n【补发说明】本条为延迟补发，非刚刚发生；实际触发棒 12-27 14:30，确认时间 12-27 14:45（距今约 270 分钟），仍在有效期内；当前已在颈线上方（最新收盘 0.10964，外延颈 0.106900540541），已破位、不追多，入场仍等回踩。只通知不下单。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\nokx ALGO-USDT-SWAP 15m 倒头肩做多\n未入场先触 fib 1.0 已错失不追单\n只通知不下单。\n四价位参考：入场价 官方 0.107397 / 当前参考 0.10876｜离场价 失效离场参考 右肩防线 0.10614 / 官方止损 0.105847｜止损价 0.105847（官方止损，不拆止损）｜止盈价 TP1 0.10967 / TP2 0.110806\n小级别(5m)均线佐证：现价 0.10876｜EMA5 0.108076 / EMA10 0.107712 / BB20中轨 0.10718（站上EMA5/EMA10/BB20均线共振｜小级别K线：实体阳线走强，仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.47（入场参考 0.107397（官方入场）→ 官方 TP1 0.10967，官方止损 0.105847）\n同批相关簇（本批 2 个同向山寨：CRV、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798370111925
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "ALGOUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：CRV、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "CRV",
+     "ALGO"
+    ],
+    "cluster_wind": "大盘方向未明",
+    "text": "概要：【补发】延迟的阶段通知。\n【补发说明】本条为延迟补发，非刚刚发生；实际触发棒 12-27 14:30，确认时间 12-27 14:45（距今约 271 分钟），仍在有效期内；当前已在颈线上方（最新收盘 0.10962，外延颈 0.106884054054），已破位、不追多，入场仍等回踩。只通知不下单。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\nbinance ALGOUSDT 15m 倒头肩做多\n未入场先触 fib 1.0 已错失不追单\n只通知不下单。\n四价位参考：入场价 官方 0.107366 / 当前参考 0.10878｜离场价 失效离场参考 右肩防线 0.10611 / 官方止损 0.10581｜止损价 0.10581（官方止损，不拆止损）｜止盈价 TP1 0.109706 / TP2 0.110877\n小级别(5m)均线佐证：现价 0.10878｜EMA5 0.108077 / EMA10 0.107712 / BB20中轨 0.107173（站上EMA5/EMA10/BB20均线共振｜小级别K线：实体阳线走强，仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.51（入场参考 0.107366（官方入场）→ 官方 TP1 0.109706，官方止损 0.10581）\n同批相关簇（本批 2 个同向山寨：CRV、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798370217416
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "CRVUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：CRV、ALGO） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "CRV",
+     "ALGO"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.1375）越过站回线（0.1378），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.1375）越过站回线（0.1378），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\nbinance CRVUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.1375）越过站回线（0.1378），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.136611）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.46（入场参考 0.13825（官方入场）→ 官方 TP1 0.14065，官方止损 0.136611）\n同批相关簇（本批 2 个同向山寨：CRV、ALGO） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798370217480
    }
   ],
   "recent_signals": [
@@ -23968,6 +24044,14 @@
     "side": "long",
     "tf": "15m",
     "ts_ms": 1798369200000,
+    "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "CRVUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798370100000,
     "kind": "stage_reclaim_early_exit"
    }
   ]
@@ -24876,6 +24960,34 @@
    "cluster_wind": "大盘方向未明",
    "text": "概要：【补发】延迟的阶段通知。\n【补发说明】本条为延迟补发，非刚刚发生；实际触发棒 12-27 14:30，确认时间 12-27 14:45（距今约 270 分钟），仍在有效期内；当前已在颈线上方（最新收盘 0.10964，外延颈 0.106900540541），已破位、不追多，入场仍等回踩。只通知不下单。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\nokx ALGO-USDT-SWAP 15m 倒头肩做多\n未入场先触 fib 1.0 已错失不追单\n只通知不下单。\n四价位参考：入场价 官方 0.107397 / 当前参考 0.10876｜离场价 失效离场参考 右肩防线 0.10614 / 官方止损 0.105847｜止损价 0.105847（官方止损，不拆止损）｜止盈价 TP1 0.10967 / TP2 0.110806\n小级别(5m)均线佐证：现价 0.10876｜EMA5 0.108076 / EMA10 0.107712 / BB20中轨 0.10718（站上EMA5/EMA10/BB20均线共振｜小级别K线：实体阳线走强，仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.47（入场参考 0.107397（官方入场）→ 官方 TP1 0.10967，官方止损 0.105847）\n同批相关簇（本批 2 个同向山寨：CRV、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798370111925
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "ALGOUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：CRV、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "CRV",
+    "ALGO"
+   ],
+   "cluster_wind": "大盘方向未明",
+   "text": "概要：【补发】延迟的阶段通知。\n【补发说明】本条为延迟补发，非刚刚发生；实际触发棒 12-27 14:30，确认时间 12-27 14:45（距今约 271 分钟），仍在有效期内；当前已在颈线上方（最新收盘 0.10962，外延颈 0.106884054054），已破位、不追多，入场仍等回踩。只通知不下单。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\nbinance ALGOUSDT 15m 倒头肩做多\n未入场先触 fib 1.0 已错失不追单\n只通知不下单。\n四价位参考：入场价 官方 0.107366 / 当前参考 0.10878｜离场价 失效离场参考 右肩防线 0.10611 / 官方止损 0.10581｜止损价 0.10581（官方止损，不拆止损）｜止盈价 TP1 0.109706 / TP2 0.110877\n小级别(5m)均线佐证：现价 0.10878｜EMA5 0.108077 / EMA10 0.107712 / BB20中轨 0.107173（站上EMA5/EMA10/BB20均线共振｜小级别K线：实体阳线走强，仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.51（入场参考 0.107366（官方入场）→ 官方 TP1 0.109706，官方止损 0.10581）\n同批相关簇（本批 2 个同向山寨：CRV、ALGO） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798370217416
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "CRVUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：CRV、ALGO） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "CRV",
+    "ALGO"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.1375）越过站回线（0.1378），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.1375）越过站回线（0.1378），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\nbinance CRVUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.1375）越过站回线（0.1378），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.136611）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.46（入场参考 0.13825（官方入场）→ 官方 TP1 0.14065，官方止损 0.136611）\n同批相关簇（本批 2 个同向山寨：CRV、ALGO） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798370217480
   }
  ],
  "display_review_recent_signals": [
@@ -24909,6 +25021,14 @@
    "side": "long",
    "tf": "15m",
    "ts_ms": 1798369200000,
+   "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "CRVUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798370100000,
    "kind": "stage_reclaim_early_exit"
   }
  ],
