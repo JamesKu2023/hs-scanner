@@ -7527,6 +7527,32 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|621363ceb0315da6640a3a93": {
+   "at": "2026-12-27T18:49:50+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_621363ceb0315da6640a3a93.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-9371af98df15c81ebeb4c7ab87192921aeb779098db2cd607629c30c8ed87426",
+   "notification_id": "notification-300ac9ad6c56d9b6ea70fff337ab10d4",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T18:50:39+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_ltf_rs_strong_vol_warn|53453a129ef2ee58a1d3ca29": {
+   "at": "2026-12-27T18:49:50+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_rs_strong_vol_warn_53453a129ef2ee58a1d3ca29.json",
+   "kind": "stage_ltf_rs_strong_vol_warn",
+   "push": true,
+   "source_event_id": "evt-9371af98df15c81ebeb4c7ab87192921aeb779098db2cd607629c30c8ed87426",
+   "notification_id": "notification-1495eabcfb092428db912065234cffdc",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-27T18:50:46+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -11260,7 +11286,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T18:48:36+08:00"
+   "terminal_at": "2026-12-27T18:50:21+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -13031,7 +13057,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-27T18:48:37+08:00"
+   "terminal_at": "2026-12-27T18:50:21+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -13298,7 +13324,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-27T18:48:37+08:00"
+   "terminal_at": "2026-12-27T18:50:21+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -13605,8 +13631,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.13863035714285715,
-     "deviation_frac": 0.09150326797386207,
-     "price": 0.138,
+     "deviation_frac": -0.21350762527232225,
+     "price": 0.1375,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -13672,13 +13698,14 @@
     "ltf_wick_pierce_reclaim|1798367100000",
     "ltf_wick_pierce_reclaim|1798367400000",
     "ltf_wick_pierce_reclaim|1798367700000",
-    "ltf_wick_pierce_reclaim|1798368000000"
+    "ltf_wick_pierce_reclaim|1798368000000",
+    "ltf_single_close_beyond_reclaim|1798368300000"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798367100000,
-    "last_severity": 1,
-    "last_rule": "ltf_wick_pierce_reclaim",
-    "last_vol_expand": false
+    "last_bar_ms": 1798368300000,
+    "last_severity": 3,
+    "last_rule": "ltf_single_close_beyond_reclaim",
+    "last_vol_expand": true
    },
    "retest_started": true,
    "retest_start_bar_ms": 1798355700000,
@@ -13696,7 +13723,9 @@
    "ltf_neck_reclaim_bar": "12-27 15:30",
    "ltf_preentry_cancelled": true,
    "ltf_preentry_cancel_reason": "ltf_body_reclaim",
-   "ltf_preentry_cancel_emitted": true
+   "ltf_preentry_cancel_emitted": true,
+   "t85_rs_strong_vol_warned": true,
+   "t85_rs_strong_vol_bar": "12-27 18:45"
   },
   "evt-11745e670524b57dd6d3ca37baf8231e65f4787e5004f5049745857ddf349a53": {
    "ltf_preentry_snapshot": {
@@ -14012,8 +14041,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.10775842181467182,
-     "deviation_frac": 1.0560103270009913,
-     "price": 0.10858,
+     "deviation_frac": 1.081728531443338,
+     "price": 0.10862,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -14163,8 +14192,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.10775825772200773,
-     "deviation_frac": 1.0608742223356928,
-     "price": 0.1086,
+     "deviation_frac": 1.08022942264458,
+     "price": 0.10863,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -22895,6 +22924,18 @@
    "key": "stage|stage_reclaim_warn_no_add|a8dc661a0160d12dada48165",
    "kind": "stage_reclaim_warn_no_add",
    "push": true
+  },
+  "ihs-long|binance|CRVUSDT|15m|long|1798336800000|1798353000000|1798351200000|stage_reclaim_warn_no_add|1798368300000": {
+   "at": "2026-12-27T18:49:50+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|621363ceb0315da6640a3a93",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
+  },
+  "ihs-long|binance|CRVUSDT|15m|long|1798336800000|1798353000000|1798351200000|stage_ltf_rs_strong_vol_warn|1798368300000": {
+   "at": "2026-12-27T18:49:50+08:00",
+   "key": "stage|stage_ltf_rs_strong_vol_warn|53453a129ef2ee58a1d3ca29",
+   "kind": "stage_ltf_rs_strong_vol_warn",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -23804,6 +23845,22 @@
     "tf": "15m",
     "ts_ms": 1798367400000,
     "kind": "stage_reclaim_warn_no_add"
+   },
+   {
+    "symbol": "CRVUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798368600000,
+    "kind": "stage_reclaim_warn_no_add"
+   },
+   {
+    "symbol": "CRVUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798368600000,
+    "kind": "stage_ltf_rs_strong_vol_warn"
    }
   ]
  },
@@ -24707,6 +24764,22 @@
    "tf": "15m",
    "ts_ms": 1798367400000,
    "kind": "stage_reclaim_warn_no_add"
+  },
+  {
+   "symbol": "CRVUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798368600000,
+   "kind": "stage_reclaim_warn_no_add"
+  },
+  {
+   "symbol": "CRVUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798368600000,
+   "kind": "stage_ltf_rs_strong_vol_warn"
   }
  ],
  "prebreak_watch_pool": {
