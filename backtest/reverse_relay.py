@@ -660,16 +660,20 @@ def persist_reverse_incubating(rows: list[dict] | None) -> int:
         import stage_tracking_followup as STF
         if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("HS_STAGE_TRACKING_STATE"):
             return 0
+        # T-88: filter persistable rows before touching the multi-MB stage state file.
+        pending = [
+            row for row in (rows or [])
+            if isinstance(row, dict)
+            and (row.get("reverse_relay_label") == LABEL_INCUBATING or row.get("reverse_incubating"))
+        ]
+        if not pending:
+            return 0
         state = STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
         bucket = state.setdefault("reverse_incubating", {})
         if not isinstance(bucket, dict):
             bucket = {}
             state["reverse_incubating"] = bucket
-        for row in rows or []:
-            if not isinstance(row, dict):
-                continue
-            if row.get("reverse_relay_label") != LABEL_INCUBATING and not row.get("reverse_incubating"):
-                continue
+        for row in pending:
             key = incubating_idempotency_key(
                 {"exchange": row.get("exchange"), "symbol": row.get("symbol"),
                  "tf": row.get("tf") or row.get("timeframe"), "side": reverse_side(ticket_side(row))},
@@ -695,9 +699,58 @@ def persist_reverse_incubating(rows: list[dict] | None) -> int:
             added += 1
         if added:
             STF._atomic_write(STF.STATE_PATH, state)
+            reset_stage_tracking_cache()
         return added
     except Exception:
         return added
+
+
+# T-88: process-local read-only cache of the parsed stage-tracking state.
+# Key = (abspath, mtime_ns, size). A missing file or failed stat never serves a cached value.
+_STAGE_STATE_CACHE: dict[str, Any] = {"key": None, "raw": None}
+
+
+def reset_stage_tracking_cache() -> None:
+    """Drop the cached stage-tracking state (after writes and in tests)."""
+    _STAGE_STATE_CACHE["key"] = None
+    _STAGE_STATE_CACHE["raw"] = None
+
+
+def _stage_state_fingerprint(path) -> tuple[str, int, int] | None:
+    import os
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (os.path.abspath(str(path)), int(st.st_mtime_ns), int(st.st_size))
+
+
+def _load_stage_state_cached(STF) -> dict:
+    """Return the parsed stage state, reusing the cached parse while the file is unchanged.
+
+    The cached object is internal; callers must hand out copies only.
+    """
+    key = _stage_state_fingerprint(STF.STATE_PATH)
+    cached = _STAGE_STATE_CACHE.get("raw")
+    if key is not None and _STAGE_STATE_CACHE.get("key") == key and isinstance(cached, dict):
+        return cached
+    reset_stage_tracking_cache()
+    raw = STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+    if not isinstance(raw, dict):
+        return raw
+    # Re-stat after the read: if the file vanished or changed mid-read, do not cache.
+    key_after = _stage_state_fingerprint(STF.STATE_PATH)
+    if key is not None and key_after == key:
+        _STAGE_STATE_CACHE["key"] = key_after
+        _STAGE_STATE_CACHE["raw"] = raw
+    return raw
+
+
+def _protected_copy(tickets: list, states: dict) -> tuple[list[dict], dict]:
+    """Shallow-copy the returned containers so callers cannot mutate cached objects."""
+    t_out = [dict(t) if isinstance(t, dict) else t for t in (tickets or [])]
+    s_out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in states.items()} if isinstance(states, dict) else {}
+    return t_out, s_out
 
 
 def load_stage_tracking_readonly() -> tuple[list[dict], dict]:
@@ -706,8 +759,18 @@ def load_stage_tracking_readonly() -> tuple[list[dict], dict]:
     states: dict = {}
     try:
         import stage_tracking_followup as STF
-        tickets = list(STF.list_active_tickets() or [])
-        raw = STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+        raw = _load_stage_state_cached(STF)
+        # list_active_tickets() re-reads the same state file internally; serve it the cached parse.
+        _orig_loader = STF._load_stage_state
+
+        def _shared_loader(default=None):
+            return raw
+
+        STF._load_stage_state = _shared_loader
+        try:
+            tickets = list(STF.list_active_tickets() or [])
+        finally:
+            STF._load_stage_state = _orig_loader
         states = raw.get("tickets") if isinstance(raw.get("tickets"), dict) else {}
         # Include delivered snapshots that already tagged fib 1.0 even if still tracked.
         delivered = raw.get("delivered_tickets") if isinstance(raw.get("delivered_tickets"), dict) else {}
@@ -720,7 +783,7 @@ def load_stage_tracking_readonly() -> tuple[list[dict], dict]:
                 tickets.append(dict(snap))
     except Exception:
         return [], {}
-    return tickets, states
+    return _protected_copy(tickets, states)
 
 
 def mirror_price(p, pivot: float) -> float:
