@@ -167,7 +167,10 @@ def test_rebreak_after_real_rs_reject_still_emits_short():
     cands = S.evaluate_ticket(x, bars, 0, st)
     ks = _kinds(cands)
     assert "stage_rs_reject_second_entry" in ks, ks
-    assert "stage_rebreak_third_entry" in ks, ks
+    # 右肩防线在破颈后被影线击穿（102.05 > 102.0）：该版右肩终结，其后的再破位第三次入场不再推送
+    # （HS_RS_BREACH_INVALIDATE_GATE，默认开启）。开关关闭时保持旧行为。
+    assert "stage_rebreak_third_entry" not in ks, ks
+    assert st.get("rs_breach_invalidated") is True
 
 
 def test_rebreak_after_real_rs_reject_still_emits_long():
@@ -196,4 +199,32 @@ def test_rebreak_after_real_rs_reject_still_emits_long():
     st["valid_break_confirmed"] = True
     ks = _kinds(S.evaluate_ticket(x, [flip(b) for b in bars], 0, st))
     assert "stage_rs_reject_second_entry" in ks, ks
+    # 右肩防线在破颈后被影线击穿（102.05 > 102.0）：该版右肩终结，其后的再破位第三次入场不再推送
+    # （HS_RS_BREACH_INVALIDATE_GATE，默认开启）。开关关闭时保持旧行为。
+    assert "stage_rebreak_third_entry" not in ks, ks
+    assert st.get("rs_breach_invalidated") is True
+
+
+def test_rebreak_after_rs_reject_restored_when_rs_breach_gate_off(monkeypatch):
+    monkeypatch.setenv("HS_RS_BREACH_INVALIDATE_GATE", "0")
+    step = 900_000
+    tb = 1_700_000_000_000
+
+    def bar(t, o, h, l, c, v=100.0):
+        return [t, o, h, l, c, v]
+    pre = [bar(tb - (10 - i) * step, 101, 101.5, 100.5, 101) for i in range(5)]
+    bars = pre + [
+        bar(tb, 100, 100.1, 98.0, 98.5),
+        bar(tb + step, 98.5, 98.6, 97.5, 98.0),
+        bar(tb + 2 * step, 98.0, 100.8, 97.8, 100.4),
+        bar(tb + 3 * step, 100.4, 100.9, 100.1, 100.5),
+        bar(tb + 4 * step, 100.5, 100.8, 100.2, 100.6),
+        bar(tb + 5 * step, 100.6, 102.05, 100.3, 100.7),
+        bar(tb + 6 * step, 100.7, 100.8, 98.5, 98.8, 300),
+    ]
+    x = dict(event_id="evt-s2", signal_id="hs", exchange="binance", symbol="TESTUSDT", tf="15m",
+             step=step, t1=tb - 10 * step, y1=100.0, t2=tb - 2 * step, y2=100.0, tb=tb,
+             rs_t=tb - step, stop=103.0, entry=99.5, tp1=90.0, rs=102.0, delivered_ms=tb, fib_ext={})
+    st = {"first_entry_hinted": True, "valid_break_confirmed": True}
+    ks = _kinds(S.evaluate_ticket(x, bars, 0, st))
     assert "stage_rebreak_third_entry" in ks, ks

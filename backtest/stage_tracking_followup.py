@@ -25,6 +25,7 @@ Spec: /workspace/trading/coordination/20261216_retest_cases_after_entry.md
 """
 from __future__ import annotations
 
+import copy
 import datetime as dt
 import hashlib
 import json
@@ -7230,10 +7231,228 @@ def _t111_ltf_preentry_nodes(x: dict, bars: list, cut_ms: int, ticket_state: dic
     return out
 
 
+# ---------------------------------------------------------------------------
+# 右肩防线破颈后被有效击穿 → 终结该版右肩票据（三栋 2026-12-28 拍板，ask-zkksav 第 2 项）
+# 头肩顶做空：破颈棒之后任一已收盘 K 线 high > 右肩高点；倒头肩做多镜像：low < 右肩低点。
+# 只终结「该版右肩」票据（按 event_id 存于 state["tickets"]），不拉黑同一头部后续新右肩。
+# 一键回退：HS_RS_BREACH_INVALIDATE_GATE=0 关闭（默认 1 开启）。
+RS_BREACH_INVALIDATE_ENV = "HS_RS_BREACH_INVALIDATE_GATE"
+RS_BREACH_TERMINAL_REASON = "rs_breached_after_neck_break"
+
+
+def _rsb_pre_state_nme(ticket_state: dict) -> bool:
+    return bool(ticket_state.pop("rs_breach_prev_no_more_entry", False))
+
+
+def _rs_breach_gate_rollback(ticket_state: dict) -> None:
+    """Gate switched off: undo only the termination marks this gate wrote."""
+    if not isinstance(ticket_state, dict):
+        return
+    if ticket_state.get("closed_reason") == RS_BREACH_TERMINAL_REASON:
+        ticket_state.pop("closed", None)
+        ticket_state.pop("closed_reason", None)
+        ticket_state.pop("closed_at_ms", None)
+        if ticket_state.get("terminal_reason") == RS_BREACH_TERMINAL_REASON:
+            ticket_state.pop("terminal_reason", None)
+        ticket_state.pop("no_more_entry", None)
+        if _rsb_pre_state_nme(ticket_state):
+            ticket_state["no_more_entry"] = True
+
+
+def rs_breach_invalidate_gate_enabled(env: dict | None = None) -> bool:
+    src = os.environ if env is None else env
+    raw = str(src.get(RS_BREACH_INVALIDATE_ENV, "1")).strip().lower()
+    return raw not in ("0", "false", "off", "no")
+
+
+def _rs_defense_price(x: dict, bars: list) -> float | None:
+    """Right-shoulder defense price of this RS version.
+
+    Prefer the recorded right-shoulder price (rs_low for 倒头肩做多, rs / rs_high for 头肩顶做空).
+    Fall back to the rs_t bar extreme, then to the stored rs. Never treat the official stop
+    (RS ± 0.5×ATR) as the RS defense when a real RS price is available.
+    """
+    def _num(v):
+        try:
+            return None if v is None else float(v)
+        except (TypeError, ValueError):
+            return None
+
+    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+    stop = _num(x.get("stop"))
+
+    def _bar_extreme(idx):
+        for b in bars or []:
+            if b[0] == x.get("rs_t"):
+                return float(b[idx])
+        return None
+
+    if is_ihs_long(x):
+        for v in (x.get("rs_low"), row.get("rs_low")):
+            n = _num(v)
+            if n is not None:
+                return n
+        b = _bar_extreme(3)
+        if b is not None:
+            return b
+        n = _num(x.get("rs"))
+        return n if n is not None else stop
+    for v in (x.get("rs_high"), row.get("rs_high"), x.get("right_shoulder_high"), row.get("right_shoulder_high")):
+        n = _num(v)
+        if n is not None:
+            return n
+    rs = _num(x.get("rs"))
+    if rs is not None and (stop is None or abs(rs - stop) > 1e-12):
+        return rs
+    b = _bar_extreme(2)
+    if b is not None:
+        return b
+    return rs if rs is not None else stop
+
+
+def find_rs_breach_after_neck_break(x: dict, bars: list) -> dict | None:
+    """First closed bar strictly after the neck-break bar whose wick pierces the RS defense."""
+    if not bars or x.get("tb") is None:
+        return None
+    rs = _rs_defense_price(x, bars)
+    if rs is None:
+        return None
+    is_long = is_ihs_long(x)
+    tb = int(x["tb"])
+    step = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
+    for b in sorted(bars, key=lambda r: int(r[0])):
+        t, _o, h, l, _c = _ohlc(b)
+        if int(t) <= tb:
+            continue
+        pierced = (float(l) < rs) if is_long else (float(h) > rs)
+        if pierced:
+            return {
+                "bar_ms": int(t),
+                "bar_close_ms": int(t) + step,
+                "extreme": float(l) if is_long else float(h),
+                "rs": rs,
+                "side": "long" if is_long else "short",
+            }
+    return None
+
+
+def _rs_breach_version(x: dict, rs: float | None) -> dict:
+    return {"rs_t": x.get("rs_t"), "rs": rs}
+
+
+def apply_rs_breach_invalidate_gate(
+    x: dict, bars: list, ticket_state: dict, cands: list[dict],
+) -> list[dict]:
+    """Terminate this RS-version ticket once its RS defense is pierced after the neck break.
+
+    Opportunity / stage pushes confirmed on or after the breach bar are dropped. Protective
+    exit notices are kept only when an entry hint had already fired before the breach bar.
+    """
+    if not rs_breach_invalidate_gate_enabled():
+        return cands
+    if not isinstance(ticket_state, dict):
+        return cands
+    breach = None
+    if ticket_state.get("rs_breach_invalidated"):
+        breach = {
+            "bar_ms": int(ticket_state.get("rs_breach_bar_ms") or 0),
+            "bar_close_ms": int(ticket_state.get("rs_breach_bar_close_ms") or 0),
+            "rs": ticket_state.get("rs_breach_rs_price"),
+        }
+    else:
+        breach = find_rs_breach_after_neck_break(x, bars)
+        if breach is None:
+            return cands
+        entry_ms = [
+            int(ticket_state[k]) for k in ("first_entry_close_ms", "first_retest_entry_close_ms")
+            if ticket_state.get(k) is not None
+        ]
+        hinted_before = bool(entry_ms) and min(entry_ms) < int(breach["bar_close_ms"])
+        if not entry_ms and _first_entry_completed(ticket_state):
+            # hinted earlier but without a stored time: keep protective exits rather than silence them
+            hinted_before = True
+        step = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
+        ticket_state["rs_breach_invalidated"] = True
+        ticket_state["rs_breach_version"] = _rs_breach_version(x, breach["rs"])
+        ticket_state["rs_breach_rs_price"] = breach["rs"]
+        ticket_state["rs_breach_bar_ms"] = breach["bar_ms"]
+        ticket_state["rs_breach_bar_close_ms"] = breach["bar_close_ms"]
+        ticket_state["rs_breach_extreme"] = breach["extreme"]
+        ticket_state["rs_breach_entry_hinted_before"] = hinted_before
+        ticket_state["rs_breach_locks_head"] = False
+        ticket_state["no_more_entry"] = True
+        if not hinted_before and not _is_ticket_closed(ticket_state):
+            _mark_ticket_closed(ticket_state, RS_BREACH_TERMINAL_REASON, closed_at_ms=breach["bar_close_ms"])
+        elif not hinted_before:
+            ticket_state["no_more_entry"] = True
+        try:
+            print(
+                f"stage-tracking rs_breach_invalidated {x.get('exchange')} {x.get('symbol')} "
+                f"{x.get('tf')} {x.get('event_id')} rs_t={x.get('rs_t')} rs={breach['rs']} "
+                f"bar={breach['bar_ms']} extreme={breach['extreme']} side={breach['side']} "
+                f"entry_hinted_before={hinted_before}",
+                flush=True,
+            )
+        except Exception:
+            pass
+    breach_close = int(breach["bar_close_ms"])
+    keep_exits = bool(ticket_state.get("rs_breach_entry_hinted_before"))
+    # 击穿棒本根收盘时产生的非入场类阶段（如回攻右肩学习案例、右肩受阻观察）属于击穿当根，
+    # 不算「后续」；入场 / fib / 回踩类机会提示在击穿棒收盘时也一律拦截。
+    opportunity = {
+        "stage_first_entry_hint", "stage_three_close_left", "stage_first_retest_entry",
+        "stage_second_entry_hint", "stage_third_entry_hint", "stage_fourth_entry_hint",
+        "stage_rebreak_third_entry", "stage_rs_reject_third_entry", "stage_ltf_preentry_window",
+        "stage_pullback",
+    }
+    protective = set(_T85_RS_EXIT_KINDS) | {
+        "stage_reclaim_early_exit", "stage_time_floor_exit", "stage_span_stall_exit",
+        "stage_old_runner_force_exit", "stage_reverse_handover",
+    }
+    out = []
+    for c in cands or []:
+        if not isinstance(c, dict):
+            continue
+        cms = _cand_confirm_ms(c)
+        kind = str(c.get("kind") or "")
+        if cms and cms < breach_close:
+            out.append(c)
+            continue
+        if (
+            cms and cms == breach_close
+            and kind not in opportunity
+            and not kind.startswith("stage_fib_")
+        ):
+            out.append(c)
+            continue
+        if keep_exits and str(c.get("kind") or "") in protective:
+            out.append(c)
+            continue
+        ticket_state.setdefault("rs_breach_suppressed_kinds", [])
+        k = str(c.get("kind") or "")
+        if k not in ticket_state["rs_breach_suppressed_kinds"]:
+            ticket_state["rs_breach_suppressed_kinds"].append(k)
+    return out
+
+
 def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     """Dispatch: 头肩顶做空 uses the original logic; 倒头肩做多 uses the T-53 price mirror."""
+    if isinstance(ticket_state, dict) and not rs_breach_invalidate_gate_enabled():
+        _rs_breach_gate_rollback(ticket_state)
+    _rsb_pre_state = (
+        copy.deepcopy(ticket_state)
+        if isinstance(ticket_state, dict) and rs_breach_invalidate_gate_enabled()
+        and not ticket_state.get("rs_breach_invalidated")
+        else None
+    )
     if _is_ticket_closed(ticket_state):
-        return []
+        if not (
+            isinstance(ticket_state, dict)
+            and ticket_state.get("rs_breach_invalidated")
+            and ticket_state.get("rs_breach_entry_hinted_before")
+            and rs_breach_invalidate_gate_enabled()
+        ):
+            return []
     pre_nodes = []
     try:
         pre_nodes = _t111_ltf_preentry_nodes(x, bars, cut_ms, ticket_state)
@@ -7312,6 +7531,26 @@ def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> lis
     except Exception:
         pass
     step_ms = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
+    try:
+        filtered = apply_rs_breach_invalidate_gate(x, bars, ticket_state, filtered)
+        if (
+            _rsb_pre_state is not None
+            and ticket_state.get("rs_breach_invalidated")
+            and not ticket_state.get("rs_breach_entry_hinted_before")
+            and ticket_state.get("closed_reason") in (None, RS_BREACH_TERMINAL_REASON)
+        ):
+            # 评估过程可能已写入 first_entry_hinted / fib_emitted 等阶段标记；终结时回滚到评估前快照，
+            # 仅保留本门写入的 rs_breach_* 与终结标记，保证开关关闭后能完整恢复旧行为。
+            _keep = {k: v for k, v in ticket_state.items()
+                     if k.startswith("rs_breach_") or k in ("closed", "closed_reason", "terminal_reason",
+                                                          "closed_at_ms", "no_more_entry")}
+            ticket_state.clear()
+            ticket_state.update(copy.deepcopy(_rsb_pre_state))
+            if _rsb_pre_state.get("no_more_entry"):
+                _keep["rs_breach_prev_no_more_entry"] = True
+            ticket_state.update(_keep)
+    except Exception as _rsb_ex:
+        print(f"[ERROR] rs breach gate failed {x.get('event_id')} err={type(_rsb_ex).__name__}: {_rsb_ex}", flush=True)
     cands = order_and_dedup_stage_candidates(filtered, ticket_id=str(x.get("event_id") or ""), step_ms=step_ms)
     _extra_annotate = [
         c for c in cands
@@ -7741,7 +7980,13 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             skipped_terminal += 1
             continue
         _reopen_record_only_left(state, ticket_state, tid)
-        if _is_ticket_closed(ticket_state):
+        if not rs_breach_invalidate_gate_enabled():
+            _rs_breach_gate_rollback(ticket_state)
+        if _is_ticket_closed(ticket_state) and not (
+            rs_breach_invalidate_gate_enabled()
+            and ticket_state.get("rs_breach_invalidated")
+            and ticket_state.get("rs_breach_entry_hinted_before")
+        ):
             skipped_terminal += 1
             continue
         if now_ms > int(x["tb"]) + (NRT.HORIZON_BARS + 8) * int(x["step"]):
