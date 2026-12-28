@@ -194,7 +194,7 @@ def test_ingest_cull_probe_uses_existing_cull_decision():
 def test_normal_first_break_prep_not_harmed(monkeypatch, tmp_path):
     df = _load("ake_usdt_swap_1h_20261219.csv", cut="2026-12-19 13:00")
     import scan_ihs_long as SIL
-    rows = [r for r in SIL.detect(df) if r.get("status") == "可入场"]
+    rows = [r for r in SIL.detect(df) if "可入场" in (r.get("status"), r.get("status_before_pr2"))]  # PR-2 F1: AKE rr_est≈4.25 被 RR_tp1<3.0 上限拦下属预期；本测试意图是图表/预备/淘汰口径，取拦截前状态
     assert rows
     row = dict(rows[-1])
     row.update(exchange="okx", symbol="AKE-USDT-SWAP", timeframe="1h", tf="1h", side="long", pattern="ihs")

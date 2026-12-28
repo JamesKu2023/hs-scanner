@@ -39,6 +39,94 @@ RR_MIN = 1.0
 STOP_ATR = 0.5
 
 
+
+# ---------------------------------------------------------------- PR-2 (P0) gates
+# F1: 1.0 <= RR_tp1 < RR_TP1_MAX. RR_MIN stays 1.0 (unchanged). HS_RR_TP1_MAX="0"
+# (or any value <= 0) disables the upper cap and restores the previous behaviour.
+RR_TP1_MAX_DEFAULT = 3.0
+
+
+def rr_tp1_max():
+    """Upper cap for RR to TP1, or None when disabled (HS_RR_TP1_MAX <= 0)."""
+    import os
+    raw = os.environ.get("HS_RR_TP1_MAX", "")
+    try:
+        v = float(str(raw).strip()) if str(raw).strip() != "" else RR_TP1_MAX_DEFAULT
+    except (TypeError, ValueError):
+        v = RR_TP1_MAX_DEFAULT
+    if not np.isfinite(v):
+        v = RR_TP1_MAX_DEFAULT
+    return None if v <= 0 else float(v)
+
+
+def rr_tp1_within_max(rr) -> bool:
+    """True if rr < RR_TP1_MAX (strict). Missing / non-finite rr is left to the existing RR_MIN gate."""
+    cap = rr_tp1_max()
+    if cap is None or rr is None:
+        return True
+    try:
+        v = float(rr)
+    except (TypeError, ValueError):
+        return True
+    if not np.isfinite(v):
+        return True
+    return bool(v < cap)
+
+
+def htf_angle_hard_gate_enabled() -> bool:
+    """F2 switch. Default on; HS_HTF_ANGLE_HARD_GATE="0" restores the previous behaviour."""
+    import os
+    return str(os.environ.get("HS_HTF_ANGLE_HARD_GATE", "1")).strip() != "0"
+
+
+def _side_is_long(row: dict) -> bool:
+    side = str(row.get("side") or "").lower()
+    if side in ("long", "short"):
+        return side == "long"
+    return str(row.get("pattern") or "").lower() in ("ihs", "ihs_long")
+
+
+def angle_hard_gate_reason(row: dict, df=None, *, side: str | None = None) -> str:
+    """PR-2 F2: bilateral inclusive neck-angle hard gate, identical to prebreak T-133.
+
+    Short (head-and-shoulders top): [-6.0, +9.0]; long (IHS): [-9.0, +6.0]; both inclusive,
+    on the angle rounded to 0.1 deg. Missing coordinates / uncomputable angle -> Fail-Closed.
+    Returns "" when the row passes (or when the gate is switched off).
+    """
+    if not htf_angle_hard_gate_enabled():
+        return ""
+    if not isinstance(row, dict):
+        return "angle_missing"
+    import math
+    try:
+        import neck_slope_priority as NSP
+        long_side = (side == "long") if side in ("long", "short") else _side_is_long(row)
+        if long_side:
+            import ihs_notify_gate as IG
+            theta = None
+            if all(row.get(k) is not None for k in ("lt", "y1", "rt", "y2", "head_low")):
+                theta = IG.rounded_standard_neck_angle_deg_ihs(
+                    row.get("lt"), row.get("y1"), row.get("rt"), row.get("y2"), row.get("head_low")
+                )
+            if theta is None and row.get("neck_standard_angle_deg") is not None:
+                try:
+                    v = float(row.get("neck_standard_angle_deg"))
+                    theta = v if math.isfinite(v) else None
+                except (TypeError, ValueError):
+                    theta = None
+            theta = None if theta is None else NSP.round_to_tenth_deg(theta)
+            lo, hi = IG.NECK_STANDARD_ANGLE_BAND
+        else:
+            theta = NSP.rounded_standard_angle_from_row(row, df=df)
+            lo, hi = NSP.standard_angle_band()
+    except Exception as ex:  # noqa: BLE001  Fail-Closed on gate errors
+        return f"angle_gate_error {type(ex).__name__}"
+    if theta is None:
+        return "angle_missing"
+    if not (float(lo) <= float(theta) <= float(hi)):
+        return f"angle_out_of_band theta={float(theta):+.1f} band=[{float(lo):+.1f},{float(hi):+.1f}]"
+    return ""
+
 def _S6():
     import scan_v6 as S6
     return S6
@@ -126,7 +214,8 @@ def pack_structure(high, low, L, H, R, t, g, *, atrv, stop_atr=STOP_ATR, rr_min=
         span_lr=int(R - L),
         neck_s2=None if s2 is None else round(float(s2), 4),
         rr_est=float(rr_est),
-        watch_rr_ok=bool(np.isfinite(stop) and stop > brk > t1 and t2 > 0 and rr_est >= rr_min),
+        watch_rr_ok=bool(np.isfinite(stop) and stop > brk > t1 and t2 > 0 and rr_est >= rr_min
+                        and rr_tp1_within_max(rr_est)),
         prop_score=prop.get("prop_score"),
         prop_score_text=prop.get("prop_score_text"),
         v6_spans=prop.get("v6_spans"),

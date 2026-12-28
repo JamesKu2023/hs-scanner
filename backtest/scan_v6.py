@@ -422,6 +422,10 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
                             ))
             except Exception:
                 pass
+    # PR-2 P0 (F1 + F2): drop live events whose signal RR_tp1 >= 3.0 or whose neck angle is
+    # outside the inclusive short band [-6.0, +9.0] / uncomputable (Fail-Closed).
+    # Dropped entirely (never downgraded to lowrr / 已破位·等回踩).
+    out = [ev for ev in out if not _pr2_event_block_reason(ev, high, low)]
     # keep newest snap per H for intrabar watchlist
     if WATCH_STRUCTURES_BUF:
         keyed = {}
@@ -429,6 +433,31 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
             keyed[(w.get("H"),)] = w
         WATCH_STRUCTURES_BUF[:] = list(keyed.values())
     return out
+
+
+def _pr2_event_block_reason(ev: dict, high, low) -> str:
+    """PR-2 P0 gates on a detect_15m event (live 15m v6 path only). "" = passes."""
+    sig = ev.get("sig")
+    rr = getattr(sig, "rr", None)
+    if ev.get("kind") == "lowrr" and sig is not None:
+        # 已破位·等回踩 is judged at the break level (limit entry = brk), as live_retest does.
+        try:
+            brk, stop, t1 = float(ev["brk"]), float(sig.stop), float(sig.target)
+            rr = (brk - t1) / (stop - brk) if stop > brk else rr
+        except (TypeError, ValueError, KeyError):
+            pass
+    if not SHLS.rr_tp1_within_max(rr):
+        return f"rr_tp1_ge_max rr={float(rr):.3f}"
+    if not SHLS.htf_angle_hard_gate_enabled():
+        return ""
+    row = dict(lt=ev.get("lt"), y1=ev.get("y1"), rt=ev.get("rt"), y2=ev.get("y2"),
+               H=ev.get("H"), side="short")
+    try:
+        row["head_high"] = float(high[int(ev["H"])])
+    except Exception:  # noqa: BLE001
+        pass
+    why = SHLS.angle_hard_gate_reason(row, side="short")
+    return f"angle_gate {why}" if why else ""
 
 
 def attach_pattern_quality(row, df=None, ev=None, **kwargs):

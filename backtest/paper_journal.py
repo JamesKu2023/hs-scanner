@@ -959,6 +959,32 @@ def _simulate_trade(trade: dict, df: pd.DataFrame | None) -> dict:
     )
 
 
+def signal_pattern_culled(sig: dict) -> str:
+    """PR-2 J1: single-source cull check (same口径 as notify_guard cull_block_reason).
+
+    Returns the cull reason, or "" when the signal is not culled. Score-only checks are
+    not applied here (text is unavailable at booking time); explicit cull flags / 淘汰 status.
+    """
+    if not isinstance(sig, dict):
+        return ""
+    if sig.get("culled_pattern") is True or (isinstance(sig.get("culled_pattern"), str)
+                                            and sig.get("culled_pattern").strip().lower() in ("1", "true", "yes")):
+        return "culled_pattern"
+    try:
+        import notify_guard as NG
+        return NG.cull_block_reason(sig, "", check_scores=False) or ""
+    except Exception:  # noqa: BLE001  fall back to explicit flags
+        for k in ("pattern_cull", "notify_blocked_by_cull", "culled_pattern", "culled", "cull"):
+            v = sig.get(k)
+            if v is True or (isinstance(v, str) and v.strip().lower() in ("1", "true", "yes", "y")):
+                return k
+        for k in ("status", "pattern_status", "sym_status", "pattern_cull_status", "decision", "verdict"):
+            v = sig.get(k)
+            if isinstance(v, str) and "淘汰" in v:
+                return f"{k}_culled"
+        return ""
+
+
 def update_from_scan(
     data: dict,
     *,
@@ -1014,7 +1040,38 @@ def update_from_scan(
         if (sig.get("tier") == TIER_V6) != (book == BOOK_V6_15M):
             continue  # v6 rows only go to paper_v6_15m (and only there)
         pid = pattern_id(sig)
+        cull_why = signal_pattern_culled(sig)
         if pid in known:
+            # PR-2 J1: a structure already booked but later marked culled leaves the qualified
+            # account stats (record kept for audit, never deleted).
+            if cull_why:
+                prev = known[pid]
+                if prev.get("account_taken"):
+                    prev["account_taken"] = False
+                if prev.get("account_reason") != "pattern_cull":
+                    prev["account_reason"] = "pattern_cull"
+                    _append_note(prev, f"形态淘汰（{cull_why}），不计入合格档统计。")
+                prev["pattern_cull_excluded"] = True
+            continue
+        if cull_why:
+            # PR-2 J1: culled structures are booked for audit only, never in the qualified tier.
+            trade = _new_trade_from_signal(sig, t, account_taken=False, reason="pattern_cull")
+            trade["pattern_cull_excluded"] = True
+            trade["note"] = f"形态淘汰（{cull_why}），只留审计记录，不计入合格档统计。"
+            et = parse_shanghai(sig.get("official_entry_time"))
+            df = _fetch_cached(cache, fetch, str(sig.get("symbol") or ""), et, fetch_errors) if et is not None else None
+            if df is None:
+                df = pd.DataFrame()
+            try:
+                ok_lv, _ = _valid_levels(sig)
+                if ok_lv:
+                    sim = _simulate_trade(trade, df)
+                    _apply_sim(trade, sim, apply_equity=False, journal=journal)
+            except Exception:  # noqa: BLE001
+                pass
+            journal["trades"].append(trade)
+            known[pid] = trade
+            new_ids.append(pid)
             continue
         ok, why = _valid_levels(sig)
         if not ok:

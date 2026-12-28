@@ -26,7 +26,7 @@ def _ake_frame():
 
 def _ake_row(df):
     import scan_ihs_long as SIL
-    rows = [r for r in SIL.detect(df) if r.get("status") == "可入场"]
+    rows = [r for r in SIL.detect(df) if "可入场" in (r.get("status"), r.get("status_before_pr2"))]  # PR-2 F1: AKE rr_est≈4.25 被 RR_tp1<3.0 上限拦下属预期；本测试意图是图表/预备/淘汰口径，取拦截前状态
     assert rows, "AKE 1H IHS row not detected on fixture"
     r = dict(rows[-1])
     r.update(exchange="okx", symbol="AKE-USDT-SWAP", timeframe="1h", side="long", pattern="ihs")
