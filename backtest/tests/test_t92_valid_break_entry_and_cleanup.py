@@ -172,7 +172,13 @@ def test_15m_1h_three_closes_confirms_valid_break_and_starts_ltf_after_confirm(t
     assert ts.get("valid_break_confirmed") is True
     assert ts.get("valid_break_confirm_ms") == confirm_ms
     assert any(k in ("stage_first_entry_hint", "stage_three_close_left") for k in kinds), kinds
-    assert "stage_ltf_neck_retest_start" in kinds, kinds
+    assert (
+        "stage_ltf_neck_retest_start" in kinds
+        or any(
+            "stage_ltf_neck_retest_start" in (c.get("same_bar_merged_kinds") or [])
+            for c in cands
+        )
+    ), kinds
     # First notice carries valid-break confirmation wording and no 保证金
     first = next(c for c in cands if c["kind"] in ("stage_first_entry_hint", "stage_three_close_left"))
     assert "有效突破确认通知" in first["text"]

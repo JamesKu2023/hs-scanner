@@ -136,6 +136,19 @@ def _merge_ticket(local: dict, remote: dict, *, prefer_remote: bool = False) -> 
                 if item not in seen:
                     seen.append(item)
             out[lf] = seen
+    r_warn = remote.get("t90_reclaim_warn_state") if isinstance(remote.get("t90_reclaim_warn_state"), dict) else {}
+    l_warn = local.get("t90_reclaim_warn_state") if isinstance(local.get("t90_reclaim_warn_state"), dict) else {}
+    if (r_warn or l_warn) and ("last_severity" in r_warn or "last_severity" in l_warn):
+        r_sev = int(r_warn.get("last_severity") or 0)
+        l_sev = int(l_warn.get("last_severity") or 0)
+        if l_sev > r_sev:
+            out["t90_reclaim_warn_state"] = dict(l_warn)
+        elif r_sev > l_sev:
+            out["t90_reclaim_warn_state"] = dict(r_warn)
+        else:
+            r_ms = int(r_warn.get("last_bar_ms") or 0)
+            l_ms = int(l_warn.get("last_bar_ms") or 0)
+            out["t90_reclaim_warn_state"] = dict(l_warn if l_ms >= r_ms else r_warn)
     # Monotonic branch B retention.
     if remote.get("branch") == "B" or local.get("branch") == "B":
         out["branch"] = "B"

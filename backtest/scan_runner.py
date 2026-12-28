@@ -1494,6 +1494,7 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
         if fresh:
             if plan.get("send_breaker_notice") or plan.get("payload"):
                 log("breaker brief requested by unexpected plan; suppressed and not posted")
+            _all_prep_rows = []
             for _rows, _tier, _extra_n in (
                 (v_rows, TIER_V6, None),
                 (f_rows, TIER_FORMAL, None),
@@ -1518,7 +1519,6 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                 except Exception as _ex:
                     log(f"stage-tracking pending register skip ({_tier}): {type(_ex).__name__}: {_ex}")
                     _note_core_error("register_tickets", _ex)
-                _prep_rows = []
                 for s in _rows:
                     pid = resolve_pushed_key(s, pushed)
                     prev = pushed.get(pid) if isinstance(pushed.get(pid), dict) else {}
@@ -1534,34 +1534,29 @@ def _cycle_15m_regular(dry_run: bool = False, journal_paths: dict | None = None,
                         "R_time": s.get("R_time"),
                     }
                     if not prev.get("first_break_prep_sent"):
-                        _prep_rows.append(s)
+                        _all_prep_rows.append(s)
                 save_state(state)
                 log(f"pending_valid_break {len(_rows)} new {_tier} 15m signal(s) registered (awaiting valid break)")
-                # P2（三栋 2026-12-22 10:00）：仅 15m 首根收盘破颈发 1 条轻量预备预警。1H/4H 仍静默。
-                try:
-                    posted_n = _post_15m_first_break_prep(_prep_rows, log=log)
-                    if posted_n:
-                        for s in _prep_rows:
-                            rec = pushed.get(resolve_pushed_key(s, pushed))
-                            if isinstance(rec, dict):
-                                rec["first_break_prep_sent"] = True
-                        save_state(state)
-                    if _tier == TIER_V6:
-                        posted_v6 = posted_v6 or posted_n
-                    elif _tier == TIER_FORMAL:
-                        posted_formal = posted_formal or posted_n
-                    else:
-                        posted_watch = posted_watch or posted_n
-                except Exception as _prep_ex:
-                    _syms = ",".join(
-                        f"{s.get('exchange') or '-'} {s.get('symbol') or '-'} {s.get('timeframe') or s.get('tf') or '15m'}"
-                        for s in (_prep_rows or []) if isinstance(s, dict)
-                    ) or "-"
-                    log(
-                        f"[ERROR] 15m first-break prep send failed ({_tier}) "
-                        f"symbols={_syms} err={type(_prep_ex).__name__}: {_prep_ex}\n"
-                        + traceback.format_exc()
-                    )
+            # Collect every 15m tier first so Binance/OKX of the same coin merge into one prep card.
+            try:
+                posted_n = _post_15m_first_break_prep(_all_prep_rows, log=log)
+                if posted_n:
+                    for s in _all_prep_rows:
+                        rec = pushed.get(resolve_pushed_key(s, pushed))
+                        if isinstance(rec, dict):
+                            rec["first_break_prep_sent"] = True
+                    save_state(state)
+                posted_v6 = posted_formal = posted_watch = bool(posted_n)
+            except Exception as _prep_ex:
+                _syms = ",".join(
+                    f"{s.get('exchange') or '-'} {s.get('symbol') or '-'} {s.get('timeframe') or s.get('tf') or '15m'}"
+                    for s in (_all_prep_rows or []) if isinstance(s, dict)
+                ) or "-"
+                log(
+                    f"[ERROR] 15m first-break prep send failed "
+                    f"symbols={_syms} err={type(_prep_ex).__name__}: {_prep_ex}\n"
+                    + traceback.format_exc()
+                )
 
         # --- bookkeeping AFTER POST (must not undo / block fresh delivery) ---
         journal, wjournal, v6journal = _cycle_15m_update_journals(

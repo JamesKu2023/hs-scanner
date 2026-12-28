@@ -861,6 +861,7 @@ def compute_wave1_fib618(
         return None
     entry_618 = w1_low + 0.618 * (rs - w1_low)
     entry_50 = w1_low + 0.50 * (rs - w1_low)
+    entry_382 = w1_low + 0.382 * (rs - w1_low)
     if entry_618 >= stop:
         return None
     return {
@@ -868,6 +869,7 @@ def compute_wave1_fib618(
         "wave1_extreme": w1_low,
         "entry_618": entry_618,
         "entry_50": entry_50,
+        "entry_382": entry_382,
         # 展示口径：破颈后波段极值是否已被随后已收盘 K 线回头确认。不参与任何硬门。
         "extreme_confirmed": wave1_extreme_confirmed(x, bars, end_ms=end_ms, ltf_bars=ltf_bars),
     }
@@ -1683,6 +1685,18 @@ _ENTRY_CONFIRM_KINDS = frozenset({
     "stage_three_close_left",
 })
 
+_SAME_BAR_RECLAIM_FAMILY = {
+    "stage_ltf_neck_retest_start": 40,
+    "stage_ltf_rs_retest_start": 41,
+    "stage_reclaim_warn_no_add": 50,
+    "stage_high_vol_up_warn": 51,
+    "stage_neck_reclaim_warn": 52,
+    "stage_ltf_rs_strong_vol_warn": 53,
+    "stage_ltf_neck_reclaim_success": 54,
+    "stage_ltf_rs_reclaim_success": 55,
+    "stage_reclaim_early_exit": 70,
+}
+
 _STAGE_PHASE_RANK = {
     "stage_first_entry_hint": 10,
     "stage_three_close_left": 11,
@@ -1923,7 +1937,7 @@ def order_and_dedup_stage_candidates(
             ]
             exits = [ex for ex in exits if ex is earliest_terminal_exit or _cand_confirm_ms(ex) < exit_cms]
 
-    combined = non_exits + exits
+    combined = _merge_same_bar_reclaim_family(non_exits + exits, step_ms=step_ms)
 
     def _sort_key(c: dict):
         kind = str(c.get("kind") or "")
@@ -1941,6 +1955,71 @@ def order_and_dedup_stage_candidates(
 
     combined.sort(key=_sort_key)
     return combined
+
+
+def _cand_bar_key(cand: dict, step_ms: int | None = None) -> int:
+    bar = _cand_bar_open_ms(cand, fallback_step_ms=step_ms)
+    if bar:
+        return int(bar)
+    return int(_cand_confirm_ms(cand) or 0)
+
+
+def _merge_same_bar_reclaim_family(cands: list[dict], *, step_ms: int | None = None) -> list[dict]:
+    """Same ticket + same bar: keep one highest-priority reclaim/warn/early-exit card."""
+    if not cands:
+        return []
+    families: dict[int, list[dict]] = {}
+    passthrough: list[dict] = []
+    for c in cands:
+        kind = str(c.get("kind") or "")
+        # Record-only notices stay visible to evaluators; only outbound pushes merge.
+        do_push = bool(c.get("_push", c.get("push", True)))
+        if kind in _SAME_BAR_RECLAIM_FAMILY and do_push:
+            families.setdefault(_cand_bar_key(c, step_ms), []).append(c)
+        else:
+            passthrough.append(c)
+    merged: list[dict] = []
+    for _bar, items in families.items():
+        if len(items) == 1:
+            merged.append(items[0])
+            continue
+        items_sorted = sorted(
+            items,
+            key=lambda c: _SAME_BAR_RECLAIM_FAMILY.get(str(c.get("kind") or ""), 0),
+            reverse=True,
+        )
+        primary = dict(items_sorted[0])
+        extras = []
+        for other in items_sorted[1:]:
+            sig0 = ((other.get("signals") or [{}])[0] if other.get("signals") else {}) or {}
+            bit = str(
+                other.get("situation")
+                or sig0.get("situation")
+                or other.get("stage")
+                or ""
+            ).strip()
+            if not bit:
+                for ln in str(other.get("text") or "").splitlines():
+                    if ln.startswith("当前："):
+                        bit = ln.split("：", 1)[-1].strip()
+                        break
+            if not bit:
+                bit = str(other.get("kind") or "").strip()
+            if bit:
+                extras.append(bit)
+        if extras:
+            note = "同根合并：" + "；".join(extras)
+            text = str(primary.get("text") or "").rstrip()
+            if note not in text:
+                primary["text"] = (text + "\n" + note).strip()
+            sigs = primary.get("signals") if isinstance(primary.get("signals"), list) else []
+            if sigs and isinstance(sigs[0], dict):
+                sigs[0]["text"] = primary["text"]
+                if isinstance(sigs[0].get("notify_body"), str):
+                    sigs[0]["notify_body"] = primary["text"]
+        primary["same_bar_merged_kinds"] = [str(c.get("kind") or "") for c in items_sorted]
+        merged.append(primary)
+    return passthrough + merged
 
 
 
@@ -1996,7 +2075,7 @@ def build_stage_candidate(
     for _k in (
         "score100", "score100_total", "score100_pattern", "score100_volume",
         "score100_rsi", "score100_macd", "score100_summary_line",
-        "wave1_fib618_entry", "wave1_fib50_entry", "wave1_fib618_meta",
+        "wave1_fib618_entry", "wave1_fib50_entry", "wave1_fib382_entry", "wave1_fib618_meta",
         "rs_high", "rs_low", "pattern", "market_regime_state", "plan_b_regime",
         "btc_line", "htf_strict_yellow_text",
         "neck_standard_angle_deg", "wave_case", "rr", "official_entry",
@@ -3281,7 +3360,7 @@ def _wave1_in_eval_space(x: dict, bars: list, ticket_state: dict) -> dict | None
     piv = x.get("_ltf_mirror_pivot")
     if isinstance(w1, dict) and w1.get("_unmirrored") and piv is not None:
         mw = dict(w1)
-        for pk in ("rs_extreme", "wave1_extreme", "entry_618", "entry_50"):
+        for pk in ("rs_extreme", "wave1_extreme", "entry_618", "entry_50", "entry_382"):
             if mw.get(pk) is not None:
                 try:
                     mw[pk] = float(piv) - float(mw[pk])
@@ -5128,7 +5207,7 @@ def _known_mirror_prices(mx: dict, mbars: list, ticket_state_m: dict) -> list[fl
                         pass
     w1m = ticket_state_m.get("wave1_fib618")
     if isinstance(w1m, dict):
-        for pk in ("rs_extreme", "wave1_extreme", "entry_618"):
+        for pk in ("rs_extreme", "wave1_extreme", "entry_618", "entry_50", "entry_382"):
             if w1m.get(pk) is not None:
                 try:
                     ks.add(float(w1m[pk]))
@@ -5247,6 +5326,8 @@ def _align_candidate_prices_to_ticket(cand: dict, x: dict, ticket_state: dict | 
                 s["wave1_fib618_entry"] = w1.get("entry_618")
             if w1.get("entry_50") is not None:
                 s["wave1_fib50_entry"] = w1.get("entry_50")
+            if w1.get("entry_382") is not None:
+                s["wave1_fib382_entry"] = w1.get("entry_382")
             s["wave1_fib618_meta"] = {k: v for k, v in w1.items() if k != "_unmirrored"}
     return cand
 
@@ -5296,7 +5377,7 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
     _w1_in = ticket_state.get("wave1_fib618")
     if isinstance(_w1_in, dict) and _w1_in.get("_unmirrored"):
         _mw1 = dict(_w1_in)
-        for _pk in ("rs_extreme", "wave1_extreme", "entry_618", "entry_50"):
+        for _pk in ("rs_extreme", "wave1_extreme", "entry_618", "entry_50", "entry_382"):
             if _mw1.get(_pk) is not None:
                 try:
                     _mw1[_pk] = P - float(_mw1[_pk])
@@ -5325,7 +5406,7 @@ def evaluate_ihs_long_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dic
     _w1 = ticket_state.get("wave1_fib618")
     if isinstance(_w1, dict) and not _w1.get("_unmirrored"):
         _uw1 = dict(_w1)
-        for _pk in ("rs_extreme", "wave1_extreme", "entry_618", "entry_50"):
+        for _pk in ("rs_extreme", "wave1_extreme", "entry_618", "entry_50", "entry_382"):
             if _uw1.get(_pk) is not None:
                 try:
                     _uw1[_pk] = P - float(_uw1[_pk])
@@ -5637,10 +5718,16 @@ def format_four_prices_block(
     _w1_meta = x.get("wave1_fib618") if isinstance(x.get("wave1_fib618"), dict) else (
         row.get("wave1_fib618_meta") if isinstance(row.get("wave1_fib618_meta"), dict) else None
     )
+    _e382 = (_w1_meta.get("entry_382") if _w1_meta else None) or x.get("wave1_fib382_entry") or row.get("wave1_fib382_entry")
     _e50 = (_w1_meta.get("entry_50") if _w1_meta else None) or x.get("wave1_fib50_entry") or row.get("wave1_fib50_entry")
     _e618 = (_w1_meta.get("entry_618") if _w1_meta else None) or x.get("wave1_fib618_entry") or row.get("wave1_fib618_entry")
     if _e50 is not None and _e618 is not None and wave1_display_confirmed(_w1_meta):
-        line += f"｜分批限价参考 0.50={_fp(_e50)} / 0.618={_fp(_e618)}"
+        fib_bits = []
+        if _e382 is not None:
+            fib_bits.append(f"0.382={_fp(_e382)}")
+        fib_bits.append(f"0.50={_fp(_e50)}")
+        fib_bits.append(f"0.618={_fp(_e618)}")
+        line += "｜分批限价参考 " + " / ".join(fib_bits)
     elif _e50 is not None or _e618 is not None or _w1_meta is not None:
         line += f"｜分批限价参考 0.50/0.618：{PENDING_EXTREME_TEXT}"
     add_note = _STAGE_ADD_NOTE.get(kind)
@@ -6531,7 +6618,10 @@ def evaluate_post_entry_reclaim_layers(
 
     # Priority 3: 主周期收盘越过站回线（含边界，影线不算）-> 回攻颈线成功提醒（已入场减仓/离场，空仓保留跟踪右肩，不置终态）
     _skip = skip_exit_keys or set()
+    _reclaim_once = "htf_close_beyond_reclaim_line|once" in _skip
     for b in htf_seq:
+        if _reclaim_once:
+            break
         t, o, h, l, cl = _ohlc(b)
         nk = neck_at(x, int(t))
         rl = reclaim_line_for(sd, nk, entry_price)
@@ -6714,9 +6804,10 @@ def _append_post_entry_reclaim_candidates(
     dedup_key = f"{res.get('rule')}|{bar_ms}"
 
     if lvl == "early_exit":
-        if dedup_key in done_exit_keys:
-            return cands
         rule = str(res.get("rule") or "")
+        once_key = f"{rule}|once"
+        if dedup_key in done_exit_keys or once_key in done_exit_keys:
+            return cands
         is_rs_break = rule in ("htf_close_beyond_rs", "ltf_vol_body_beyond_rs")
         if rule == "htf_close_beyond_reclaim_line":
             # T-98（三栋 2026-12-20 17:00 t662s3242）：主周期破站回线只提醒已入场减仓/离场，不置整票终态，
@@ -6747,11 +6838,14 @@ def _append_post_entry_reclaim_candidates(
             extra_key=f"reclaim_exit|{rule}|{NRT.fmt(bar_ms)}", push=True,
         )
         cand["t90_reclaim_layer"] = res
+        cand["reclaim_rule"] = rule
         cand["bar_open_ms"] = bar_ms
         for _sg in cand.get("signals") or []:
             if isinstance(_sg, dict):
                 _sg["bar_open_ms"] = bar_ms
-        ticket_state["t90_reclaim_exit_keys"] = list(done_exit_keys | {dedup_key})
+                _sg["t90_reclaim_layer"] = res
+                _sg["reclaim_rule"] = rule
+        ticket_state["t90_reclaim_exit_keys"] = list(done_exit_keys | {dedup_key, once_key})
         # 仅真正破右肩防线时置终态关闭；主周期破站回线不再关闭整张票据
         if is_rs_break:
             _mark_ticket_closed(ticket_state, "htf_reclaim_early_exit", closed_at_ms=cms)
@@ -6760,8 +6854,7 @@ def _append_post_entry_reclaim_candidates(
         done = set(ticket_state.get("t90_reclaim_warn_keys") or [])
         if dedup_key in done:
             return cands
-        # T-98 防抖去噪：同一波反攻内（<= 3根小周期棒）动作建议未变且风险等级未升级时不重复连推；
-        # 风险升级（影线→实体收盘、缩量→放量>=1.5x）或新一波反攻（间隔 > 3根小周期棒）立即放行。
+        # 同类风险警示只推一次；仅当严重级别实质升级时再推。
         ev = res.get("evidence") if isinstance(res.get("evidence"), dict) else {}
         vol_exp = bool(ev.get("vol_expand"))
         is_close = (res.get("rule") == "ltf_single_close_beyond_reclaim")
@@ -6773,11 +6866,9 @@ def _append_post_entry_reclaim_candidates(
             sev = 1
         warn_st = ticket_state.get("t90_reclaim_warn_state")
         if isinstance(warn_st, dict):
-            last_ms = int(warn_st.get("last_bar_ms") or 0)
             last_sev = int(warn_st.get("last_severity") or 0)
-            cooldown_ms = int(bar_step) * 3
-            if last_ms > 0 and 0 <= (bar_ms - last_ms) <= cooldown_ms and sev <= last_sev:
-                ticket_state["t90_reclaim_warn_keys"] = list(done | {dedup_key})
+            if last_sev > 0 and sev <= last_sev:
+                ticket_state["t90_reclaim_warn_keys"] = list(done | {dedup_key, f"{res.get('rule')}|once"})
                 return cands
         body = (
             f"{x['exchange']} {x['symbol']} {x['tf']} {side_word} · 【风险警示·只预警不离场、禁加仓】："
@@ -6793,11 +6884,14 @@ def _append_post_entry_reclaim_candidates(
             extra_key=f"reclaim_warn|{res.get('rule')}|{NRT.fmt(bar_ms)}", push=True,
         )
         cand["t90_reclaim_layer"] = res
+        cand["reclaim_rule"] = str(res.get("rule") or "")
         cand["bar_open_ms"] = bar_ms
         for _sg in cand.get("signals") or []:
             if isinstance(_sg, dict):
                 _sg["bar_open_ms"] = bar_ms
-        ticket_state["t90_reclaim_warn_keys"] = list(done | {dedup_key})
+                _sg["t90_reclaim_layer"] = res
+                _sg["reclaim_rule"] = str(res.get("rule") or "")
+        ticket_state["t90_reclaim_warn_keys"] = list(done | {dedup_key, f"{res.get('rule')}|once"})
         ticket_state["t90_reclaim_warn_state"] = {
             "last_bar_ms": bar_ms,
             "last_severity": sev,
@@ -7297,7 +7391,15 @@ def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list
             "_source_event_id": sig.get("source_event_id") or cand.get("source_event_id"),
         }
         _fill_stage_merge_prices(row, cand, sig, state)
-        gk = CEM.group_key(row) + (str(row.get("kind") or ""),)
+        kind_s = str(row.get("kind") or "")
+        family = "reclaim" if kind_s in {
+            "stage_ltf_neck_retest_start", "stage_ltf_rs_retest_start",
+            "stage_reclaim_warn_no_add", "stage_high_vol_up_warn",
+            "stage_ltf_rs_strong_vol_warn", "stage_neck_reclaim_warn",
+            "stage_ltf_neck_reclaim_success", "stage_ltf_rs_reclaim_success",
+            "stage_reclaim_early_exit",
+        } else kind_s
+        gk = CEM.group_key(row) + (family,)
         groups.setdefault(gk, []).append(row)
     keep = list(passthrough)
     for _gk, items in groups.items():

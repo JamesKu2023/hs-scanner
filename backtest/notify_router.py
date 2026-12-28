@@ -606,6 +606,10 @@ def _side_of(row: dict) -> str:
 
 
 def _exchange_cn(row: dict) -> str:
+    if row.get("cross_exchange_label"):
+        return str(row.get("cross_exchange_label"))
+    if row.get("cross_exchange_merged") or row.get("cross_exchange_peers"):
+        return "币安/欧易"
     ex = _norm_exchange(row.get("exchange") or row.get("venue") or "")
     if not ex:
         symbol = str(row.get("symbol") or "")
@@ -632,24 +636,27 @@ _STAGE_PREP_KINDS = frozenset({
 })
 _STAGE_BREAK_KINDS = frozenset({
     "valid_break_confirm", "stage_first_entry_hint", "stage_three_close_left",
-    "stage_ltf_neck_retest_start", "stage_ltf_rs_retest_start",
 })
 _STAGE_ENTRY_KINDS = frozenset({
     "stage_first_retest_entry", "stage_ltf_preentry_window",
     "stage_second_entry_hint", "stage_third_entry_hint", "stage_fourth_entry_hint",
     "stage_rebreak_third_entry", "stage_rs_reject_second_entry",
-    "stage_rs_reject_third_entry", "stage_ltf_neck_reclaim_success",
-    "stage_ltf_rs_reclaim_success", "stage_reverse_handover",
+    "stage_rs_reject_third_entry", "stage_reverse_handover",
 })
 _STAGE_FIB_KINDS = frozenset({
     "stage_fib_1.0", "stage_fib_1.272", "stage_fib_1.618", "stage_tp1",
 })
-_STAGE_WARN_KINDS = frozenset({
+_STAGE_RECLAIM_KINDS = frozenset({
+    "stage_ltf_neck_retest_start", "stage_ltf_rs_retest_start",
+    "stage_ltf_neck_reclaim_success", "stage_ltf_rs_reclaim_success",
     "stage_high_vol_up_warn", "stage_ltf_rs_strong_vol_warn",
     "stage_neck_reclaim_warn", "stage_reclaim_warn_no_add",
     "stage_rs_intrabar_pierce_alert", "stage_intrabar_rs_pierce",
     "stage_retest_wick_only", "stage_retest_success_watch",
     "stage_retest_success_learn",
+})
+_STAGE_EARLY_KINDS = frozenset({
+    "stage_reclaim_early_exit",
 })
 _STAGE_VOID_KINDS = frozenset({
     "missed_fib10_notice", "stage_ltf_preentry_cancel",
@@ -657,7 +664,7 @@ _STAGE_VOID_KINDS = frozenset({
     "stage_retest_fail_after_second", "stage_retest_fail_no_pullback_confirm",
     "neckline_retest_failure", "stage_ltf_neck_reclaim_fail",
     "stage_ltf_rs_reclaim_fail", "stage_rs_reclaim_exit",
-    "stage_reclaim_early_exit", "stage_retest_success_exit",
+    "stage_retest_success_exit",
     "stage_rs_stop_exit", "stage_stop", "stage_sl",
     "stage_time_floor_exit", "stage_span_stall_exit",
     "stage_old_runner_force_exit",
@@ -668,7 +675,9 @@ _STAGE_CUES = {
     "break": "已进视线，等小周期回踩；未回踩不追。",
     "entry": "回踩到位，按计划评估入场或加仓。",
     "fib": "若已持仓检查止盈或移损；空仓不要追。",
-    "warn": "先防守，考虑撤销未成交限价。",
+    "reclaim": "综合盘面量价与关键位研判，不凭单条预警机械撤单。",
+    "warn": "综合盘面量价与关键位研判，不凭单条预警机械撤单。",
+    "early": "评估是否提前离场；未破右肩则继续跟踪，不关票。",
     "void": "本票停止跟踪，不要再追。",
     "system": "这是系统告警，不是开仓信号。",
     "other": "先看阶段，再决定是否动手。",
@@ -707,17 +716,19 @@ def classify_telegram_stage(kind: str | None, payload: dict | None = None) -> st
         return "entry"
     if k in _STAGE_FIB_KINDS or k.startswith("stage_fib_"):
         return "fib"
-    if k in _STAGE_WARN_KINDS or "warn" in k:
-        return "warn"
+    if k in _STAGE_EARLY_KINDS:
+        return "early"
     if (
         k in _STAGE_VOID_KINDS
         or k.endswith("_cancel")
         or k.endswith("_fail")
-        or k.endswith("_exit")
+        or (k.endswith("_exit") and k not in _STAGE_EARLY_KINDS)
         or "retest_fail" in k
         or "missed" in k
     ):
         return "void"
+    if k in _STAGE_RECLAIM_KINDS or "warn" in k or "retest_start" in k:
+        return "reclaim"
     if isinstance(payload, dict) and is_observation(payload):
         return "prep"
     return "other"
@@ -732,18 +743,31 @@ def stage_banner_lines(payload: dict | None) -> list[str]:
     side = _side_of(_merged_row(payload, sig if isinstance(sig, dict) else None))
     side_s = _side_cn(side)
     titles = {
-        "prep": "🟡 【第1阶段｜破颈预备·盯盘】",
-        "break": f"🔴 【第2阶段｜确认破颈·进视线｜{side_s}】",
-        "entry": f"🎯 【第3阶段｜回踩到位·入场窗口｜{side_s}】",
-        "fib": f"🚀 【第4阶段｜到达Fib 1.0·落袋/移损｜{side_s}】",
-        "warn": "⚠️ 【异动预警｜放量反攻/转弱】",
-        "void": "⛔ 【失效/错失｜停止跟踪】",
-        "system": "🛠️ 【系统｜扫描链路告警】",
-        "other": "📌 【阶段跟踪】",
+        "prep": "🟡 🏷️ 【第1阶段｜预备观察】",
+        "break": f"🔴 🏷️ 【第2阶段｜确认破颈｜{side_s}】",
+        "entry": f"🎯 🏷️ 【第3阶段｜回踩到位·入场窗口｜{side_s}】",
+        "fib": f"🚀 🏷️ 【第4阶段｜到达Fib·落袋/移损｜{side_s}】",
+        "reclaim": "⚠️ 🏷️ 【回攻/防守预警】",
+        "warn": "⚠️ 🏷️ 【回攻/防守预警】",
+        "early": "🛡️ 🏷️ 【提前离场评估】",
+        "void": "⛔ 🏷️ 【已错失/失效｜关票】",
+        "system": "🛠️ 🏷️ 【系统｜扫描链路告警】",
+        "other": "📌 🏷️ 【阶段跟踪】",
     }
     cue = _STAGE_CUES[family]
     if family == "entry":
         cue = _ENTRY_CUES.get(kind, cue)
+    elif family == "early":
+        cue = "评估是否提前离场；未破右肩则继续跟踪，不关票。"
+        layer = {}
+        row = _merged_row(payload, sig if isinstance(sig, dict) else None)
+        if isinstance(row.get("t90_reclaim_layer"), dict):
+            layer = row.get("t90_reclaim_layer")
+        elif isinstance(payload.get("t90_reclaim_layer"), dict):
+            layer = payload.get("t90_reclaim_layer")
+        rule = str(layer.get("rule") or "")
+        if rule in {"htf_close_beyond_rs", "ltf_vol_body_beyond_rs"}:
+            cue = "已破右肩防线，按提示减仓或离场，不要加仓。"
     elif family == "void":
         cue = _VOID_CUES.get(kind, cue)
         if kind.endswith("_exit") or kind in {"stage_stop", "stage_sl"}:
@@ -752,6 +776,8 @@ def stage_banner_lines(payload: dict | None) -> list[str]:
         cue = f"已进视线，等小周期回踩；未回踩不追{side_s[-1]}。"
     elif family == "prep" and kind == "first_break_prep":
         cue = "破颈预备，只盯盘，先不要开仓。"
+    elif family in {"reclaim", "warn"}:
+        cue = "综合盘面量价与关键位研判，不凭单条预警机械撤单。"
     return [titles[family], f"👉 决策提示：{cue}"]
 
 
@@ -1017,35 +1043,33 @@ def _sizing_lines(row: dict, payload: dict, side: str, entry, stop) -> list[str]
     lev = row.get("telegram_locked_leverage")
     if lev is None:
         lev = row.get("locked_leverage")
-    size = row.get("telegram_size_display")
     skip = row.get("telegram_size_skip")
     err = row.get("telegram_sizing_error")
-    fib_note = ""
-    e618 = row.get("wave1_fib618_entry")
-    meta = row.get("wave1_fib618_meta") if isinstance(row.get("wave1_fib618_meta"), dict) else {}
-    if e618 is None:
-        e618 = meta.get("entry_618")
-    if e618 is not None:
-        fib_note = f"（官方入场核算；0.618回踩参考 {_px(e618)}）"
-    else:
-        fib_note = "（官方入场核算）"
+    try:
+        import break_sizing_notify as _BSN
+        cons = _BSN.conservative_safe_leverage(row, stop)
+        if cons is not None:
+            lev = int(cons) if lev is None else min(int(lev), int(cons))
+        loss_lines = _BSN.allowed_loss_size_lines(row, entry, stop)
+    except Exception:  # noqa: BLE001
+        loss_lines = []
+    fib_note = "（覆盖官方入场与0.382/0.50/0.618回踩档，强平缓冲≥1.25×）"
     lines = []
     if lev is not None:
         lines.append(f"开仓杠杆 {int(lev)}×｜最高安全整数杠杆 {int(lev)}×{fib_note}")
     else:
         lines.append(f"开仓杠杆 —｜最高安全整数杠杆 —{('｜' + str(err)) if err else ''}")
-    tier = row.get("telegram_tier_label") or ""
-    cap = row.get("telegram_tier_cap_u")
-    tier_s = ""
-    if tier or cap:
-        tier_s = f"（{tier}{(' ' + str(cap) + 'U') if cap is not None else ''}）"
-    if size:
-        lines.append(f"开仓数量 {size}{tier_s}")
+    if loss_lines:
+        lines.extend(loss_lines)
     elif skip:
         lines.append(f"开仓数量 {skip}")
     else:
-        reason = err or "未取到合约规格"
-        lines.append(f"开仓数量 暂未取到（{reason}）")
+        size = row.get("telegram_size_display")
+        if size:
+            lines.append(f"开仓数量 {size}")
+        else:
+            reason = err or "未取到合约规格"
+            lines.append(f"开仓数量 暂未取到（{reason}）")
     add = row.get("telegram_add_size_display")
     if add:
         lines.append(f"若前序已成交还需加 {add}")
@@ -1079,9 +1103,12 @@ def _compact_card(payload: dict, sig: dict) -> str:
     tp2 = row.get("target_15h") if row.get("target_15h") is not None else row.get("tp2")
     if tp2 is None:
         tp2 = parsed.get("TP2")
+    f382 = row.get("wave1_fib382_entry")
     f50 = row.get("wave1_fib50_entry")
     f618 = row.get("wave1_fib618_entry")
     meta = row.get("wave1_fib618_meta") if isinstance(row.get("wave1_fib618_meta"), dict) else {}
+    if f382 is None:
+        f382 = meta.get("entry_382") or parsed.get("0.382")
     if f50 is None:
         f50 = meta.get("entry_50") or parsed.get("0.50")
     if f618 is None:
@@ -1092,6 +1119,7 @@ def _compact_card(payload: dict, sig: dict) -> str:
         ident,
         (
             f"入场 {_px(entry)}"
+            + (f"｜0.382 {_px(f382)}" if f382 is not None else "")
             + (f"｜0.50 {_px(f50)}" if f50 is not None else "")
             + (f"｜0.618 {_px(f618)}" if f618 is not None else "")
         ),
