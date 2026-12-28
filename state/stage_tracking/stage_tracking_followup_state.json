@@ -9537,6 +9537,19 @@
    "cross_exchange_merged_into": "stage|stage_ltf_neck_retest_start|ea1fe457953bb96d5a456465",
    "wake_attempted": true,
    "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_rs_reclaim_exit|70b93ce30eb7c4adcf1fba6d": {
+   "at": "2026-12-29T07:14:50+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_70b93ce30eb7c4adcf1fba6d.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true,
+   "source_event_id": "evt-6d83d68ecaef5d1fd7516792b31e09c0ef50a192e565423019d8f1c24eaaf1a5",
+   "notification_id": "notification-e72fab49a20ca196156794ada8d9dcf6",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-29T07:15:38+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -13270,7 +13283,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-29T07:13:37+08:00"
+   "terminal_at": "2026-12-29T07:15:23+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -15043,7 +15056,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-29T07:13:37+08:00"
+   "terminal_at": "2026-12-29T07:15:23+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -15310,7 +15323,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-29T07:13:37+08:00"
+   "terminal_at": "2026-12-29T07:15:23+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -16935,7 +16948,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-29T07:13:37+08:00"
+   "terminal_at": "2026-12-29T07:15:23+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -17067,7 +17080,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-29T07:13:37+08:00"
+   "terminal_at": "2026-12-29T07:15:23+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -18296,8 +18309,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 4.437508928571429,
-     "deviation_frac": -0.2263238289205474,
-     "price": 4.491,
+     "deviation_frac": -0.2690936863543572,
+     "price": 4.494,
      "side": "short"
     },
     "plan_b_yellow": false,
@@ -18418,7 +18431,13 @@
    "branch": "B",
    "neck_reclaim_bar": "12-29 05:15",
    "neck_reclaim_complete_i": 19,
-   "neck_reclaim_close_ms": 1798493400000
+   "neck_reclaim_close_ms": 1798493400000,
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "closed_at_ms": 1798499700000,
+   "terminal_at": "2026-12-29T07:15:32+08:00"
   }
  },
  "delivered_tickets": {
@@ -29927,6 +29946,12 @@
    "key": "stage|stage_ltf_neck_retest_start|9c1652e30cf853d7d9f8fca4",
    "kind": "stage_ltf_neck_retest_start",
    "push": true
+  },
+  "binance|UNIUSDT|15m|short|1798471800000|1798478100000|1798476300000|stage_rs_reclaim_exit|1798498800000": {
+   "at": "2026-12-29T07:14:50+08:00",
+   "key": "stage|stage_rs_reclaim_exit|70b93ce30eb7c4adcf1fba6d",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -31108,6 +31133,20 @@
     "cluster_wind": "顺大盘",
     "text": "概要：建议离场，小周期连收2根越过站回线（4.46425）且满足反推过半（已推进 68%≥50%）且站稳EMA20外侧（EMA20=4.45858925858）、RSI=64.4，建议果断减仓≥50%或全平。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（4.46425）且满足反推过半（已推进 68%≥50%）且站稳EMA20外侧（EMA20=4.45858925858）、RSI=64.4，建议果断减仓≥50%或全平\n【夜间信号】binance UNIUSDT 15m 头肩顶做空 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（4.46425）且满足反推过半（已推进 68%≥50%）且站稳EMA20外侧（EMA20=4.45858925858）、RSI=64.4，建议果断减仓≥50%或全平。 量化辅证：反攻量比 1.67×（放量≥1.5×）；RSI14=64.4（破50轴）；MACD柱反向扩张。严禁撤移交易所预挂官方止损（4.50814），只通知不下单。\n三点扩展参考：ext 1.0 4.414 / 1.618 4.3652（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 4.3811\n形态主止盈：TP1(1.0H) 4.3669 / TP2(1.5H) 4.3251\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.01（入场参考 4.438（官方入场）→ 官方 TP1 4.3669，官方止损 4.5081）\n同批相关簇（本批 2 个同向山寨：DOT、UNI） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798489580671
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "UNIUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：DOT、UNI） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "DOT",
+     "UNI"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：建议离场（反攻右肩失败/止损），回攻右肩成功（收盘站上右肩（收破右肩防线）），建议止损离场。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：建议离场（反攻右肩失败/止损）\n入场提示：不再入场\n当前：回攻右肩成功（收盘站上右肩（收破右肩防线）），建议止损离场\n【夜间信号】binance UNIUSDT 15m 头肩顶做空 · 回攻右肩成功：5m 12-29 07:10 收盘站上右肩（收破右肩防线）（最高 4.496，收盘 4.494，右肩 4.493，官方止损 4.50814285714）。本笔持仓失败，建议止损离场；不等回攻颈线3根确认。只通知，不替他平仓。\n三点扩展参考：ext 1.0 4.414 / 1.618 4.3652（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 4.3811\n形态主止盈：TP1(1.0H) 4.3669 / TP2(1.5H) 4.3251\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n四价位参考：入场价 官方 4.438 / 当前参考 4.479｜离场价 建议离场参考 4.479（右肩防线 4.493）｜止损价 4.50814（官方止损，不拆止损）｜止盈价 TP1 4.36688 / TP2 4.32512\n小级别(5m)均线佐证：现价 4.494｜EMA5 4.48448 / EMA10 4.4764 / BB20中轨 4.4644（站上均线上方（反攻承压测试中），仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.01（入场参考 4.438（官方入场）→ 官方 TP1 4.3669，官方止损 4.5081）\n同批相关簇（本批 2 个同向山寨：DOT、UNI） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798499732327
    }
   ],
   "recent_signals": [
@@ -31118,6 +31157,14 @@
     "tf": "4h",
     "ts_ms": 1798498800000,
     "kind": "stage_ltf_neck_retest_start"
+   },
+   {
+    "symbol": "UNIUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "15m",
+    "ts_ms": 1798499700000,
+    "kind": "stage_rs_reclaim_exit"
    }
   ]
  },
@@ -32291,6 +32338,20 @@
    "cluster_wind": "顺大盘",
    "text": "概要：建议离场，小周期连收2根越过站回线（4.46425）且满足反推过半（已推进 68%≥50%）且站稳EMA20外侧（EMA20=4.45858925858）、RSI=64.4，建议果断减仓≥50%或全平。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（4.46425）且满足反推过半（已推进 68%≥50%）且站稳EMA20外侧（EMA20=4.45858925858）、RSI=64.4，建议果断减仓≥50%或全平\n【夜间信号】binance UNIUSDT 15m 头肩顶做空 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（4.46425）且满足反推过半（已推进 68%≥50%）且站稳EMA20外侧（EMA20=4.45858925858）、RSI=64.4，建议果断减仓≥50%或全平。 量化辅证：反攻量比 1.67×（放量≥1.5×）；RSI14=64.4（破50轴）；MACD柱反向扩张。严禁撤移交易所预挂官方止损（4.50814），只通知不下单。\n三点扩展参考：ext 1.0 4.414 / 1.618 4.3652（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 4.3811\n形态主止盈：TP1(1.0H) 4.3669 / TP2(1.5H) 4.3251\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.01（入场参考 4.438（官方入场）→ 官方 TP1 4.3669，官方止损 4.5081）\n同批相关簇（本批 2 个同向山寨：DOT、UNI） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798489580671
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "UNIUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：DOT、UNI） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "DOT",
+    "UNI"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：建议离场（反攻右肩失败/止损），回攻右肩成功（收盘站上右肩（收破右肩防线）），建议止损离场。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：建议离场（反攻右肩失败/止损）\n入场提示：不再入场\n当前：回攻右肩成功（收盘站上右肩（收破右肩防线）），建议止损离场\n【夜间信号】binance UNIUSDT 15m 头肩顶做空 · 回攻右肩成功：5m 12-29 07:10 收盘站上右肩（收破右肩防线）（最高 4.496，收盘 4.494，右肩 4.493，官方止损 4.50814285714）。本笔持仓失败，建议止损离场；不等回攻颈线3根确认。只通知，不替他平仓。\n三点扩展参考：ext 1.0 4.414 / 1.618 4.3652（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 4.3811\n形态主止盈：TP1(1.0H) 4.3669 / TP2(1.5H) 4.3251\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n四价位参考：入场价 官方 4.438 / 当前参考 4.479｜离场价 建议离场参考 4.479（右肩防线 4.493）｜止损价 4.50814（官方止损，不拆止损）｜止盈价 TP1 4.36688 / TP2 4.32512\n小级别(5m)均线佐证：现价 4.494｜EMA5 4.48448 / EMA10 4.4764 / BB20中轨 4.4644（站上均线上方（反攻承压测试中），仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.01（入场参考 4.438（官方入场）→ 官方 TP1 4.3669，官方止损 4.5081）\n同批相关簇（本批 2 个同向山寨：DOT、UNI） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798499732327
   }
  ],
  "display_review_recent_signals": [
@@ -32301,6 +32362,14 @@
    "tf": "4h",
    "ts_ms": 1798498800000,
    "kind": "stage_ltf_neck_retest_start"
+  },
+  {
+   "symbol": "UNIUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "tf": "15m",
+   "ts_ms": 1798499700000,
+   "kind": "stage_rs_reclaim_exit"
   }
  ],
  "prebreak_watch_pool": {
