@@ -310,6 +310,45 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
     return events
 
 
+def _pr2_signal_rr(row: dict):
+    """RR to TP1 at the signal's own entry: official entry for broken rows, break level for 观望.
+
+    Never the current-price R:R (row["rr"] on 可入场 rows is measured at the current price).
+    """
+    try:
+        stop = float(row.get("stop"))
+        t1 = float(row.get("target_1h"))
+        ref = row.get("official_entry")
+        if ref is None:
+            ref = row.get("suggest_entry")
+        if ref is None:
+            ref = row.get("break_level")
+        ref = float(ref)
+    except (TypeError, ValueError):
+        return None
+    if SHLS._side_is_long(row):
+        risk = ref - stop
+        return (t1 - ref) / risk if risk > 0 else None
+    risk = stop - ref
+    return (ref - t1) / risk if risk > 0 else None
+
+
+def _pr2_block_reason(row: dict, df) -> str:
+    """PR-2 P0 gates for 1H/4H rows. "" = passes.
+
+    F1: RR_tp1 >= HS_RR_TP1_MAX (default 3.0) blocked; HS_RR_TP1_MAX=0 disables.
+    F2: short [-6.0, +9.0] / long [-9.0, +6.0] inclusive; missing angle Fail-Closed;
+        HS_HTF_ANGLE_HARD_GATE=0 disables.
+    Official stop, RR_MIN and angle bands are unchanged.
+    """
+    rr = _pr2_signal_rr(row)
+    if not SHLS.rr_tp1_within_max(rr):
+        return f"rr_tp1_ge_max rr={float(rr):.3f} max={SHLS.rr_tp1_max()}"
+    side = "long" if SHLS._side_is_long(row) else "short"
+    why = SHLS.angle_hard_gate_reason(row, df, side=side)
+    return f"angle_gate {why}" if why else ""
+
+
 # ---------------------------------------------------------------- rows
 def leverage_cap(entry: float, stop: float) -> int | None:
     """Max integer leverage so liquidation distance (≈1/lev − MMR) >= 2 × stop distance."""
@@ -511,6 +550,12 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
                 continue
         except Exception as e:  # noqa: BLE001
             print(f"  htf pattern cull/score100 skipped {tf} {symbol}: {type(e).__name__} {e}", flush=True)
+            continue
+        # PR-2 P0: F1 RR_tp1 < 3.0 (measured at the signal entry / break level;
+        # the current-price R:R is not used) + F2 bilateral inclusive angle hard gate, Fail-Closed.
+        _why = _pr2_block_reason(r, df)
+        if _why:
+            print(f"  pr2-gate {tf} {symbol} {r.get('status')} blocked reason={_why}", flush=True)
             continue
         filtered.append(r)
     try:

@@ -236,6 +236,7 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
             IG.attach_ihs_structure_gate(row, df)
             row["row_ls_wave"] = (row.get("notify_structure_gate") or {}).get("row_ls_wave")
             row["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(row)
+            _pr2_apply_long_gates(row)
             out.append(row)
             # Keep walking this H: a later reclaim + new independent RS may emit again.
             # Same RS re-cross stays locked via broken_R / awaiting_reclaim.
@@ -282,6 +283,41 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
             except Exception:
                 pass
     return out
+
+
+def _pr2_apply_long_gates(row: dict) -> None:
+    """PR-2 P0 for IHS long rows (mirror of short).
+
+    F1: RR_tp1 (rr_est at the break level) >= 3.0 blocked; F2: angle outside [-9.0, +6.0]
+    inclusive or uncomputable blocked (Fail-Closed). The downstream notify path recomputes
+    may_enter_notify_review, so a blocked row is also moved off the notify statuses
+    (original kept in status_before_pr2). kind is left unchanged.
+    """
+    reasons = []
+    rr = row.get("rr_est")
+    if not IHLS.SHLS.rr_tp1_within_max(rr):
+        reasons.append(f"rr_tp1_ge_max rr={float(rr):.3f}")
+    why = IHLS.SHLS.angle_hard_gate_reason(row, side="long")
+    if why:
+        reasons.append(f"angle_gate {why}")
+    if not reasons:
+        return
+    row["pr2_blocked"] = True
+    row["pr2_block_reason"] = "; ".join(reasons)
+    row["may_enter_notify_review"] = False
+    if row.get("status") in ("可入场", "已破位·等回踩"):
+        before = row.get("status")
+        # F1 上限同时令 watch_rr_ok=False，使原「可入场」先被改写成「已破位·等回踩」；
+        # rr_est >= RR_MIN 且超上限时，拦截前状态实为「可入场」。仅审计字段，不参与判定。
+        try:
+            if (before == "已破位·等回踩" and row.get("kind") == "lowrr"
+                    and float(row.get("rr_est")) >= float(IHLS.RR_MIN)
+                    and not IHLS.SHLS.rr_tp1_within_max(row.get("rr_est"))):
+                before = "可入场"
+        except (TypeError, ValueError):
+            pass
+        row["status_before_pr2"] = before
+        row["status"] = "不合格"
 
 
 def dry_run_notify_eligible(df: pd.DataFrame) -> list[dict]:

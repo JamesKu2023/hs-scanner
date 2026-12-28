@@ -115,6 +115,7 @@ def pack_structure(high, low, L, H, R, t, g, *, atrv, stop_atr=STOP_ATR, rr_min=
         rr_est=float(rr_est),
         watch_rr_ok=bool(
             np.isfinite(stop) and t1 > brk > stop and rr_est >= rr_min
+            and SHLS.rr_tp1_within_max(rr_est)  # PR-2 F1: RR_tp1 < 3.0 (mirror short)
         ),
         ls_low=float(low[L]),
         rs_low=float(low[R]),
