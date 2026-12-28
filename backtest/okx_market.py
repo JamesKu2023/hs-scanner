@@ -36,8 +36,24 @@ if "candidates" in HERE.parts:
     OKX_POOL_PATH = ROOT / "pools" / "okx_pool.json"
 else:
     OKX_POOL_PATH = ROOT / "okx_pool.json"
-# 池龄不依赖路径：每次扫描前按当前成交额重选前 100
-OKX_POOL_MAX_AGE_SEC = 0
+# 池龄不依赖路径。2026-12-15 生产快照曾改为每次扫描前按当前成交额重选（0）。
+# T-85：改为 30 分钟短周期缓存复用，省去每个 15m 轮约 20s 的全量重建；
+# 可用环境变量 HS_OKX_POOL_MAX_AGE_SEC 覆盖（0 = 恢复每轮重建）。池筛选规则不变。
+OKX_POOL_MAX_AGE_DEFAULT_SEC = 1800
+
+
+def _okx_pool_max_age_from_env() -> float:
+    raw = os.environ.get("HS_OKX_POOL_MAX_AGE_SEC")
+    if raw is None or not str(raw).strip():
+        return float(OKX_POOL_MAX_AGE_DEFAULT_SEC)
+    try:
+        val = float(str(raw).strip())
+    except ValueError:
+        return float(OKX_POOL_MAX_AGE_DEFAULT_SEC)
+    return val if val >= 0 else float(OKX_POOL_MAX_AGE_DEFAULT_SEC)
+
+
+OKX_POOL_MAX_AGE_SEC = _okx_pool_max_age_from_env()
 OKX_BASE = "https://www.okx.com"
 OKX_POOL_TOP_N = 100
 MIN_LIST_DAYS = 14
@@ -415,6 +431,15 @@ def build_okx_pool(top_n: int | None = None, check_funding: bool = True) -> dict
         "symbols": chosen,
     }
 
+def _pool_file_usable(path: Path) -> bool:
+    """False when the cached pool is unreadable, corrupt, or has no symbols (then rebuild)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and bool(data.get("symbols"))
+
+
 def _pool_age(path: Path) -> float:
     """Age from asof_utc (git checkouts reset mtimes), else mtime."""
     try:
@@ -438,7 +463,7 @@ def load_okx_pool(path: Path = OKX_POOL_PATH, max_age: float = OKX_POOL_MAX_AGE_
         return list(_POOL_MEMO["syms"])
     # Same scan round: 15m child already rebuilt; HTF child must not rebuild again.
     same_round = os.environ.get("HS_OKX_POOL_READY") == "1" and path.exists()
-    fresh = same_round or (path.exists() and _pool_age(path) <= max_age)
+    fresh = same_round or (path.exists() and _pool_age(path) <= max_age and _pool_file_usable(path))
     if not fresh:
         try:
             pool = build_okx_pool()
@@ -449,6 +474,8 @@ def load_okx_pool(path: Path = OKX_POOL_PATH, max_age: float = OKX_POOL_MAX_AGE_
                 os.environ["HS_OKX_POOL_READY"] = "1"
         except Exception as e:
             log(f"okx pool rebuild failed: {type(e).__name__}: {e}")
+    elif not same_round:
+        log(f"okx pool cache hit: age={_pool_age(path):.0f}s max_age={float(max_age):.0f}s")
     if not path.exists():
         return []
     try:
