@@ -13246,7 +13246,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-29T05:30:01+08:00"
+   "terminal_at": "2026-12-29T05:31:47+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -15019,7 +15019,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-29T05:30:01+08:00"
+   "terminal_at": "2026-12-29T05:31:47+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -15286,7 +15286,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-29T05:30:01+08:00"
+   "terminal_at": "2026-12-29T05:31:47+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -16911,7 +16911,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-29T05:30:01+08:00"
+   "terminal_at": "2026-12-29T05:31:47+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -17043,7 +17043,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-29T05:30:01+08:00"
+   "terminal_at": "2026-12-29T05:31:47+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -18203,23 +18203,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "short",
-    "dynamic_neck": 4.467250000000001,
+    "dynamic_neck": 4.468375000000001,
     "official_stop": 4.5081428571428575,
     "rr_ceiling": 4.437508928571429,
     "micro_concession": {
      "ok": true,
      "side": "short",
-     "neck": 4.467250000000001,
+     "neck": 4.468375000000001,
      "stop_distance": 0.07014285714285773,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 4.465847142857144,
-     "zone_far": 4.463742857142858,
-     "limit_ref": 4.4647950000000005,
+     "zone_near": 4.466972142857144,
+     "zone_far": 4.464867857142858,
+     "limit_ref": 4.465920000000001,
      "param_mark": "未验证候选参数",
-     "zone_lo": 4.463742857142858,
-     "zone_hi": 4.465847142857144
+     "zone_lo": 4.464867857142858,
+     "zone_hi": 4.466972142857144
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -18240,22 +18240,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 4.4647950000000005,
+     "entry_ref": 4.465920000000001,
      "official_stop": 4.5081428571428575,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 230.69191095292345,
+     "qty_ref": 236.83854378129791,
      "leverage": {
       "ok": true,
-      "leverage": 56,
+      "leverage": 57,
       "buffer_mult": 1.25,
-      "liq_price": 4.519967109642858,
-      "liq_multiple": 1.2728,
+      "liq_price": 4.519706913684211,
+      "liq_multiple": 1.2739,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.04334785714285694
+      "stop_distance": 0.042222857142856896
      },
-     "rr_at_entry": 2.2589351920510317,
+     "rr_at_entry": 2.3457673568818715,
      "side": "short",
      "tf": "15m"
     },
@@ -18268,7 +18268,7 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 4.437508928571429,
-     "deviation_frac": -0.35285132382890566,
+     "deviation_frac": -0.33681262729122696,
      "price": 4.492,
      "side": "short"
     },
@@ -18362,7 +18362,8 @@
     "1798489500000",
     "1798492500000",
     "1798492800000",
-    "1798493100000"
+    "1798493100000",
+    "1798493400000"
    ],
    "rs_breach_invalidated": true,
    "rs_breach_version": {
@@ -18378,7 +18379,13 @@
    "no_more_entry": true,
    "rs_breach_suppressed_kinds": [
     "stage_rs_intrabar_pierce_alert"
-   ]
+   ],
+   "neck_reclaim_warned": true,
+   "neck_reclaim_confirmed": true,
+   "branch": "B",
+   "neck_reclaim_bar": "12-29 05:15",
+   "neck_reclaim_complete_i": 19,
+   "neck_reclaim_close_ms": 1798493400000
   }
  },
  "delivered_tickets": {
