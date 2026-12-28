@@ -2391,7 +2391,11 @@ def apply_notify_gates_after_cull(row: dict, preferred: dict | None = None,
 
 def apply_to_row(row: dict, high, low, Ls, H, R, *, side: str = "short",
                  times=None, df=None, close=None, open_=None, break_i=None) -> dict:
-    """Attach preference, cull, and score100 onto row. Blocks notify when culled."""
+    """Attach cull + score100 onto the issued LS/H/RS only.
+
+    Gate, score, chart and ticket must use the same L. Alternative shoulders
+    are never substituted for a culled issued structure.
+    """
     if close is None and df is not None and "close" in getattr(df, "columns", []):
         close = df["close"].to_numpy(dtype=float)
     if open_ is None and df is not None and "open" in getattr(df, "columns", []):
@@ -2402,8 +2406,14 @@ def apply_to_row(row: dict, high, low, Ls, H, R, *, side: str = "short",
             adv = row.get("volume_score_adv") or {}
             if isinstance(adv, dict):
                 break_i = adv.get("break_i")
+    issued_L = None
+    if isinstance(row, dict) and row.get("L") is not None:
+        issued_L = int(row["L"])
+    elif Ls:
+        issued_L = int(Ls[0])
+    Ls_issued = [issued_L] if issued_L is not None else list(Ls or [])
     result = enumerate_and_prefer(
-        high, low, Ls, H, R, side=side, times=times,
+        high, low, Ls_issued, H, R, side=side, times=times,
         close=close, open_=open_, break_i=break_i,
     )
     pref = result.get("preferred")

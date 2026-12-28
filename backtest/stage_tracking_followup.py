@@ -373,7 +373,7 @@ def load_tracked(now_ms: int):
                 if tk is not None:
                     if e["id"] in not_sent:
                         skipped.append((e["id"], "mixed_batch_not_actually_sent")); continue
-                    if e["id"] in culled or str(r.get("pattern_cull_status") or "").startswith("淘汰") or r.get("pattern_cull") is True:
+                    if e["id"] in culled or str(r.get("pattern_cull_status") or "").startswith("淘汰") or r.get("pattern_cull") is True or _ticket_pattern_culled(tk) or _ticket_pattern_culled(r):
                         skipped.append((e["id"], "culled")); continue
                     if not _is_contract_tradable(tk.get("exchange"), tk.get("symbol")):
                         skipped.append((e["id"], "contract_not_tradable")); continue
@@ -381,7 +381,7 @@ def load_tracked(now_ms: int):
                 continue
             if e["id"] in not_sent:
                 skipped.append((e["id"], "mixed_batch_not_actually_sent")); continue
-            if e["id"] in culled or str(r.get("pattern_cull_status") or "").startswith("淘汰") or r.get("pattern_cull") is True:
+            if e["id"] in culled or str(r.get("pattern_cull_status") or "").startswith("淘汰") or r.get("pattern_cull") is True or _ticket_pattern_culled(r):
                 skipped.append((e["id"], "culled")); continue
             if not _is_contract_tradable(r.get("exchange"), r.get("symbol")):
                 skipped.append((e["id"], "contract_not_tradable")); continue
@@ -5958,8 +5958,17 @@ def ticket_from_signal_row(
         return None
     if str(row.get("pattern_cull_status") or "").startswith("淘汰") or row.get("pattern_cull") is True:
         return None
+    if row.get("culled_pattern") is True:
+        return None
     if _hard_structure_unqualified(row):
         return None
+    try:
+        import pattern_cull_and_score100 as _PCS
+        if _PCS.ticket_pattern_cull_reason(row):
+            return None
+    except Exception:
+        if row.get("pattern_cull") is True or row.get("culled_pattern") is True:
+            return None
     tf = str(row.get("timeframe") or row.get("tf") or "").lower()
     if tf not in STEP:
         return None
@@ -6047,6 +6056,7 @@ def ticket_from_signal_row(
                 ) if row.get(k) is not None
             },
         }
+        _persist_ticket_cull_geometry(tk, row)
         return _attach_ticket_display_context(tk, row)
 
     # Short H&S
@@ -6100,6 +6110,7 @@ def ticket_from_signal_row(
             ) if row.get(k) is not None
         },
     }
+    _persist_ticket_cull_geometry(tk, row)
     return _attach_ticket_display_context(tk, row)
 
 
@@ -6256,6 +6267,52 @@ def _hard_structure_unqualified(obj) -> bool:
         return False
 
 
+def _persist_ticket_cull_geometry(tk: dict, row: dict | None) -> dict:
+    """Keep issued LS/H/RS + span on the ticket so later rechecks stay ticket-scoped."""
+    if not isinstance(tk, dict):
+        return tk
+    src = row if isinstance(row, dict) else {}
+    try:
+        import pattern_cull_and_score100 as _PCS
+        keys = _PCS.TICKET_CULL_PERSIST_KEYS
+    except Exception:
+        keys = (
+            "L", "H", "R", "lt", "rt", "break_i", "L_ms", "H_ms", "R_ms",
+            "span_left", "span_head", "span_right", "sym_span_left", "sym_span_head",
+            "sym_span_right", "pattern_cull", "pattern_cull_scope", "culled_pattern",
+        )
+    nested = tk.get("row") if isinstance(tk.get("row"), dict) else {}
+    for k in keys:
+        v = src.get(k)
+        if v is None:
+            continue
+        if tk.get(k) is None:
+            tk[k] = v
+        if nested.get(k) is None:
+            nested[k] = v
+    if nested:
+        tk["row"] = nested
+    return tk
+
+
+def _ticket_pattern_culled(obj, bars=None) -> bool:
+    """Ticket-scoped cull. A failed RS never bans the same head's later RS."""
+    if not isinstance(obj, dict):
+        return False
+    if obj.get("culled_pattern") is True or obj.get("pattern_cull") is True:
+        return True
+    if str(obj.get("pattern_cull_status") or "").startswith("淘汰"):
+        return True
+    nested = obj.get("row") if isinstance(obj.get("row"), dict) else {}
+    if nested.get("culled_pattern") is True or nested.get("pattern_cull") is True:
+        return True
+    try:
+        import pattern_cull_and_score100 as _PCS
+        return bool(_PCS.ticket_pattern_cull_reason(obj, bars=bars))
+    except Exception:
+        return False
+
+
 def list_active_tickets(now_ms: int | None = None) -> list[dict]:
     """Return non-terminal, non-expired tickets across load_tracked() and persisted delivered_tickets."""
     now_t = int(now_ms if now_ms is not None else time.time() * 1000)
@@ -6271,7 +6328,7 @@ def list_active_tickets(now_ms: int | None = None) -> list[dict]:
         if d_ms <= 0 or now_t - d_ms > LOOKBACK_MS:
             continue
         if str(eid) not in seen and snap.get("tf") in STEP:
-            if _hard_structure_unqualified(snap):
+            if _hard_structure_unqualified(snap) or _ticket_pattern_culled(snap):
                 continue
             tracked.append(dict(snap))
             seen.add(str(eid))
@@ -6279,7 +6336,7 @@ def list_active_tickets(now_ms: int | None = None) -> list[dict]:
     for x in tracked:
         tid = str(x.get("event_id") or "")
         st_rec = tickets_st.get(tid) or {}
-        if _hard_structure_unqualified(x):
+        if _hard_structure_unqualified(x) or _ticket_pattern_culled(x):
             continue
         if _is_ticket_closed(st_rec):
             continue
@@ -7547,6 +7604,11 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                     "stop", "entry", "tp1", "tp2", "rs", "rs_low", "rs_high", "head_low",
                     "valid_until_shanghai", "delivered_ms", "notification_id",
                     "neck_note", "fib_ext",
+                    "L", "H", "R", "lt", "rt", "break_i", "H_ms", "R_ms",
+                    "span_left", "span_head", "span_right",
+                    "sym_span_left", "sym_span_head", "sym_span_right",
+                    "pattern_cull", "pattern_cull_scope", "culled_pattern",
+                    "pattern_cull_status", "H_time", "R_time", "L_time",
                 ) if x.get(k) is not None
             }
             saved_deliv[eid].update(ticket_display_context(x))
@@ -7647,6 +7709,20 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                 f"{x.get('exchange')} {x.get('symbol')} {tid}"
             )
             continue
+        if _ticket_pattern_culled(x):
+            if not _is_terminal_reason(ticket_state.get("terminal_reason")):
+                ticket_state["terminal_reason"] = "culled_pattern"
+                ticket_state["terminal_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
+                ticket_state["cull_locks_head"] = False
+                state["tickets"][tid] = ticket_state
+            saved_deliv.pop(str(tid), None)
+            skipped_terminal += 1
+            _log(
+                f"stage-tracking skip culled_pattern "
+                f"{x.get('exchange')} {x.get('symbol')} {tid} "
+                f"scope={x.get('pattern_cull_scope') or (x.get('row') or {}).get('pattern_cull_scope')}"
+            )
+            continue
         if not _is_contract_tradable(x.get("exchange"), x.get("symbol")):
             if not _is_terminal_reason(ticket_state.get("terminal_reason")):
                 ticket_state["terminal_reason"] = "contract_not_tradable"
@@ -7674,6 +7750,19 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
             bars = fetch_bars(x, now_ms)
         except Exception as ex:
             report["errors"].append({"event_id": x["event_id"], "error": f"fetch:{type(ex).__name__}:{ex}"[:160]})
+            continue
+        if _ticket_pattern_culled(x, bars=bars):
+            if not _is_terminal_reason(ticket_state.get("terminal_reason")):
+                ticket_state["terminal_reason"] = "culled_pattern"
+                ticket_state["terminal_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
+                ticket_state["cull_locks_head"] = False
+                state["tickets"][tid] = ticket_state
+            saved_deliv.pop(str(tid), None)
+            skipped_terminal += 1
+            _log(
+                f"stage-tracking skip culled_pattern after bar recheck "
+                f"{x.get('exchange')} {x.get('symbol')} {tid}"
+            )
             continue
         try:
             cands = evaluate_ticket(x, bars, cut_ms, ticket_state)

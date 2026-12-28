@@ -690,11 +690,12 @@ def scan_pool(fetch_fn=None, pools: dict | None = None, log=_noop_log, *,
                     r.setdefault("symbol", sym)
                     r["timeframe"] = tf
                     PCS.attach_cull_and_score100(r, df, htf_fetch=True)
-                    if r.get("notify_blocked_by_cull"):
+                    if r.get("notify_blocked_by_cull") or r.get("pattern_cull") is True or r.get("culled_pattern") is True:
                         log(f"ihs-long({tf}) cull {sym} {r.get('sym_preferred_L_time')} {r.get('pattern_cull_reasons')}")
                         continue
                 except Exception as e:  # noqa: BLE001
                     log(f"ihs-long({tf}) score/cull skip {sym}: {type(e).__name__}: {e}")
+                    continue
                 sig = ihs_row_to_signal(r, df, exchange=exchange, symbol=sym, timeframe=tf)
                 # 百分制 + 五浪进正文；做多图用 detect 行几何（L/H/R/lt/rt/y1/y2）
                 try:

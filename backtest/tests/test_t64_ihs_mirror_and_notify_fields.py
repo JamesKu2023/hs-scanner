@@ -39,7 +39,7 @@ def test_score_angle_strict_mirror_short_vs_long():
     assert S100.score_angle(7.0, side="long") == 0.0
 
 
-def test_ihs_prefer_with_primary_sticky_passes_open_for_t63_spike():
+def test_ihs_issued_structure_passes_open_for_t63_spike():
     """T-64: IHS long path must pass open_ so T-63 wick-based spike-head gate works identically to short."""
     n = 40
     high = np.full(n, 0.1010)
@@ -59,8 +59,8 @@ def test_ihs_prefer_with_primary_sticky_passes_open_for_t63_spike():
     low[R] = 0.09949
     op[R], cl[R], high[R] = 0.10000, 0.10001, 0.10018
 
-    res = PCS.prefer_with_primary_sticky(
-        high, low, [L], L, H, R, side="long", close=cl, open_=op, break_i=31,
+    res = PCS.evaluate_issued_structure(
+        high, low, L, H, R, side="long", close=cl, open_=op, break_i=31,
     )
     pref = res["preferred"]
     assert pref["spike_wick"] is not None and pref["spike_wick"] >= 0.45

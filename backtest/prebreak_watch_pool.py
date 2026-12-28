@@ -243,9 +243,10 @@ def _cull_reason_on_frame(row: dict, df, df_up=None) -> str:
         if df is not None:
             FBP.align_prep_row_to_df(probe, df)
         PCS.attach_cull_and_score100(probe, df, df_htf=df_up, htf_fetch=False)
-        return FBP.prep_row_cull_reason(probe)
+        return FBP.prep_row_cull_reason(probe) or PCS.row_pattern_cull_reason(probe, df=df)
     except Exception:
-        return ""
+        # Fail-closed: an unevaluable candidate must not enter the pool.
+        return "pattern_cull_recheck_error"
 
 
 def _watch_row_from_htf(exchange: str, symbol: str, tf: str, df, df_up=None) -> list[dict]:
