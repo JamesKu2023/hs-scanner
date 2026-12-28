@@ -30,69 +30,335 @@ def _side_of(row: dict) -> str:
     return "short"
 
 
-def expand_L_indices(row: dict, high, low, H: int, u: float, *, side: str,
-                       R: int | None = None) -> list[int]:
-    """Enumerate qualified LS for symmetry prefer.
+TICKET_CULL_PERSIST_KEYS = (
+    "L", "H", "R", "lt", "rt", "p0", "break_i",
+    "L_time", "H_time", "R_time", "L_ms", "H_ms", "R_ms",
+    "span_left", "span_head", "span_right", "span_lh", "span_rh", "span_lr",
+    "sym_span_left", "sym_span_head", "sym_span_right",
+    "sym_preferred_L", "sym_preferred_L_time",
+    "pattern_cull", "pattern_cull_status", "pattern_cull_reasons",
+    "notify_blocked_by_cull", "culled_pattern", "culled_reason",
+    "ls_low", "ls_high", "rs_low", "rs_high", "head_low", "head_high",
+    "head_height", "neck_standard_angle_deg",
+)
 
-    Short: always expand (FF needs 15:00 among swings).
-    Long: expand too, but callers use `prefer_with_primary_sticky` so that an
-    already-acceptable primary LS (JUP 23:30) is kept; only a culled primary
-    is replaced by a better companion.
-    """
-    Ls = S100.collect_L_indices_from_row(row)
+
+def evaluate_issued_structure(high, low, L: int, H: int, R: int, *,
+                              side: str, times=None, close=None, open_=None, break_i=None) -> dict:
+    """Cull/score only the issued LS/H/RS. Never swap in an alternate shoulder."""
+    issued = S100.build_ls_candidate(
+        high, low, int(L), int(H), int(R),
+        side=side, times=times, close=close, open_=open_, break_i=break_i,
+    )
+    decision = S100.cull_decision(issued, side=side)
+    return dict(preferred=issued, candidates=[issued], **decision,
+                issued_L=int(L), expanded_used=False)
+
+
+def _issued_L_of(row: dict) -> int | None:
+    if not isinstance(row, dict) or row.get("L") is None:
+        return None
     try:
-        import hs_v6_core as C6
-        if side == "long":
-            import ihs_v6_core as I6
-            import ihs_same_hr_ls as IHLS
-            sw = I6.swing_lows(low)
-            nle = I6.next_lower(low)
-            for c in IHLS.iter_qualified_ls(high, low, sw, nle, H, u, C6.K, include_local_leg=True):
-                Ls.append(int(c["L"]))
-        else:
-            import hs_shoulder_v3_core as V
-            import same_hr_ls as SHLS
-            from scan_v6 import next_greater
-            sw = V.swing_highs(high)
-            nge = next_greater(high)
-            for c in SHLS.iter_qualified_ls(high, low, sw, nge, H, u, C6.K, include_local_leg=True):
-                Ls.append(int(c["L"]))
-    except Exception:
-        pass
-    seen, out = set(), []
-    for L in Ls:
-        if L not in seen:
-            seen.add(L)
-            out.append(int(L))
+        return int(row["L"])
+    except (TypeError, ValueError):
+        return None
+
+
+def enforce_issued_structure_consistency(row: dict) -> dict:
+    """Fail-closed if gate coordinates drifted away from the issued/chart LS."""
+    if not isinstance(row, dict):
+        return row
+    issued = _issued_L_of(row)
+    pref = row.get("sym_preferred_L")
+    if issued is None or pref is None:
+        return row
+    try:
+        pref_i = int(pref)
+    except (TypeError, ValueError):
+        pref_i = None
+    if pref_i is None or pref_i == issued:
+        row["sym_preferred_L"] = issued
+        return row
+    reasons = list(row.get("pattern_cull_reasons") or [])
+    tag = f"issued_L_mismatch: gate L={pref_i} != issued L={issued}"
+    if tag not in reasons:
+        reasons.append(tag)
+    row["pattern_cull"] = True
+    row["pattern_cull_reasons"] = reasons
+    row["pattern_cull_status"] = S100.STATUS_CULL
+    row["notify_blocked_by_cull"] = True
+    row["may_enter_notify_review"] = False
+    row["culled_pattern"] = True
+    row["sym_preferred_L"] = issued
+    if row.get("status") in ("可入场", "已破位·等回踩", "观察", "盘中触线·未收盘"):
+        row["status_before_cull"] = row.get("status")
+        row["status"] = S100.STATUS_CULL
+    return row
+
+
+def _flag_culled(obj: dict | None) -> str:
+    if not isinstance(obj, dict):
+        return ""
+    if obj.get("culled_pattern") is True:
+        return "culled_pattern"
+    if obj.get("pattern_cull") is True:
+        return "pattern_cull"
+    if obj.get("notify_blocked_by_cull") is True and obj.get("notify_block_kind") != "late_target":
+        return "notify_blocked_by_cull"
+    for k in ("status", "pattern_cull_status", "pattern_status"):
+        v = obj.get(k)
+        if isinstance(v, str) and "淘汰" in v:
+            return f"{k}_culled"
+    nested = obj.get("row") if isinstance(obj.get("row"), dict) else None
+    if nested:
+        return _flag_culled(nested)
+    return ""
+
+
+def _span_metrics_of(obj: dict | None) -> dict:
+    obj = obj if isinstance(obj, dict) else {}
+    nested = obj.get("row") if isinstance(obj.get("row"), dict) else {}
+    ts = obj.get("time_span") if isinstance(obj.get("time_span"), dict) else {}
+    if not ts and isinstance(nested.get("time_span"), dict):
+        ts = nested.get("time_span")
+    out = {}
+    for src in (obj, nested, ts, obj.get("sym_metrics") if isinstance(obj.get("sym_metrics"), dict) else {}):
+        if not isinstance(src, dict):
+            continue
+        for src_k, dst_k in (
+            ("span_left", "span_left"), ("span_head", "span_head"), ("span_right", "span_right"),
+            ("sym_span_left", "span_left"), ("sym_span_head", "span_head"), ("sym_span_right", "span_right"),
+            ("span_lh", "span_lh"), ("span_rh", "span_rh"), ("span_lr", "span_lr"),
+            ("hgt", "hgt"), ("head_height", "hgt"),
+            ("ls_px", "ls_px"), ("rs_px", "rs_px"), ("head_px", "head_px"),
+            ("ls_low", "ls_px"), ("rs_low", "rs_px"), ("head_low", "head_px"),
+            ("ls_high", "ls_px"), ("rs_high", "rs_px"), ("head_high", "head_px"),
+            ("shoulder_bal", "shoulder_bal"), ("head_rel", "head_rel"),
+            ("protrusion_ratio", "protrusion_ratio"),
+            ("ls_clears_right_neck", "ls_clears_right_neck"),
+            ("y1", "y1"), ("y2", "y2"),
+        ):
+            if dst_k not in out and src.get(src_k) is not None:
+                out[dst_k] = src.get(src_k)
+    sl, sh, sr = out.get("span_left"), out.get("span_head"), out.get("span_right")
+    if None not in (sl, sh, sr) and sh:
+        out.setdefault("span_lh", float(sl) / float(sh) if float(sh) else None)
+        out.setdefault("span_rh", float(sr) / float(sh) if float(sh) else None)
+        out.setdefault("span_lr", (float(sl) / float(sr)) if sr else None)
     return out
 
 
-def prefer_with_primary_sticky(high, low, Ls, primary_L: int, H: int, R: int, *,
-                               side: str, times=None, close=None, open_=None, break_i=None) -> dict:
-    """If primary LS itself would not be culled, keep it (protects JUP).
-    If primary would be culled, re-prefer among expanded Ls.
+def ohlc_df_from_bars(bars) -> object:
+    import pandas as pd
+    rows = []
+    for b in bars or []:
+        if b is None or len(b) < 5:
+            continue
+        rows.append({
+            "open_time": int(b[0]),
+            "open": float(b[1]),
+            "high": float(b[2]),
+            "low": float(b[3]),
+            "close": float(b[4]),
+            "volume": float(b[5]) if len(b) > 5 else 0.0,
+        })
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return df
+    df["dt"] = pd.to_datetime(df["open_time"].astype("int64"), unit="ms", utc=True)
+    try:
+        from hs_backtest import add_indicators
+        df = add_indicators(df)
+    except Exception:
+        pass
+    return df.reset_index(drop=True)
+
+
+def _idx_of_ms(df, ms) -> int | None:
+    if df is None or ms is None or not len(df) or "open_time" not in getattr(df, "columns", []):
+        return None
+    try:
+        target = int(ms)
+    except (TypeError, ValueError):
+        return None
+    ot = df["open_time"].astype("int64")
+    hits = [i for i, v in enumerate(ot.tolist()) if int(v) == target]
+    if hits:
+        return int(hits[0])
+    return None
+
+
+def reconstruct_issued_row(ticket: dict, df) -> dict | None:
+    """Rebuild the issued LS/H/RS row from a stage ticket plus OHLC frame."""
+    if not isinstance(ticket, dict) or df is None or not len(df):
+        return None
+    nested = ticket.get("row") if isinstance(ticket.get("row"), dict) else {}
+    side = _side_of(ticket if ticket.get("side") or ticket.get("pattern") else nested)
+    L = ticket.get("L", nested.get("L"))
+    H = ticket.get("H", nested.get("H"))
+    R = ticket.get("R", nested.get("R"))
+    # Stage-watch bars are a sliced window; scan indices are not valid there.
+    L_ms_i = _idx_of_ms(df, ticket.get("L_ms") or nested.get("L_ms"))
+    R_ms_i = _idx_of_ms(df, ticket.get("rs_t") or ticket.get("R_ms") or nested.get("R_ms") or nested.get("rs_t"))
+    H_ms_i = _idx_of_ms(df, ticket.get("H_ms") or nested.get("H_ms"))
+    if L_ms_i is not None:
+        L = L_ms_i
+    if R_ms_i is not None:
+        R = R_ms_i
+    if H_ms_i is not None:
+        H = H_ms_i
+    lt = ticket.get("lt", nested.get("lt"))
+    rt = ticket.get("rt", nested.get("rt"))
+    t1_i = _idx_of_ms(df, ticket.get("t1") or nested.get("t1"))
+    t2_i = _idx_of_ms(df, ticket.get("t2") or nested.get("t2"))
+    if t1_i is not None:
+        lt = t1_i
+    elif lt is None:
+        lt = t1_i
+    if t2_i is not None:
+        rt = t2_i
+    if H is None and None not in (L, R):
+        try:
+            lo, hi = int(L), int(R)
+            if 0 <= lo < hi < len(df):
+                if side == "long":
+                    H = lo + int(df["low"].iloc[lo:hi + 1].astype(float).values.argmin())
+                else:
+                    H = lo + int(df["high"].iloc[lo:hi + 1].astype(float).values.argmax())
+        except Exception:
+            H = None
+    if None in (L, H, R):
+        return None
+    row = dict(nested)
+    row.update({k: ticket.get(k) for k in TICKET_CULL_PERSIST_KEYS if ticket.get(k) is not None})
+    row.update(side=side, L=int(L), H=int(H), R=int(R))
+    if lt is not None:
+        row["lt"] = int(lt)
+    if rt is not None:
+        row["rt"] = int(rt)
+    if ticket.get("y1") is not None:
+        row["y1"] = ticket.get("y1")
+    if ticket.get("y2") is not None:
+        row["y2"] = ticket.get("y2")
+    brk = _idx_of_ms(df, ticket.get("tb") or nested.get("tb"))
+    if brk is None:
+        brk = ticket.get("break_i", nested.get("break_i"))
+        if brk is not None and not (0 <= int(brk) < len(df)):
+            brk = None
+    if brk is not None:
+        row["break_i"] = int(brk)
+    # Drop stale scan indices that fall outside this frame.
+    for key in ("L", "H", "R", "lt", "rt"):
+        if row.get(key) is not None and not (0 <= int(row[key]) < len(df)):
+            return None
+    return row
+
+
+def row_pattern_cull_reason(row: dict, df=None) -> str:
+    """Single-source cull check for notify / pool / stage ticket rows."""
+    flagged = _flag_culled(row)
+    if flagged:
+        return flagged
+    probe = dict(row) if isinstance(row, dict) else {}
+    if df is not None and len(df) and None not in (probe.get("L"), probe.get("H"), probe.get("R")):
+        try:
+            attach_cull_and_score100(probe, df, htf_fetch=False, _htf_fill=False)
+        except Exception:
+            return "pattern_cull_recheck_error"
+        flagged = _flag_culled(probe)
+        if flagged:
+            return flagged
+        if probe.get("pattern_cull") is True:
+            return "pattern_cull"
+    span = _span_metrics_of(probe)
+    if None not in (span.get("span_left"), span.get("span_head"), span.get("span_right")):
+        side = _side_of(probe)
+        decision = S100.cull_decision(span, side=side)
+        if decision.get("cull"):
+            return "pattern_cull"
+    return ""
+
+
+_LS_HEAD_REASON_MARKERS = (
+    "左/头",
+    "neck_left_no_intersect",
+    "ls_callback_broke_start",
+    "左肩未",
+    "左肩无效",
+    "尖峰头",
+    "形态高度无效",
+    "图上横向跨度无效",
+    "缺 left/head",
+)
+_RS_ONLY_REASON_MARKERS = (
+    "右/头",
+    "左/右",
+)
+
+
+def classify_cull_scope(row: dict) -> str:
+    """ls_or_head = this issued structure is finalized; rs_only = only this RS version fails.
+
+    Never a head-level or symbol-level lock: a later qualified RS on the same head
+    is a new candidate and must be judged on its own LS/H/RS.
     """
-    if not Ls:
-        Ls = [int(primary_L)]
-    if int(primary_L) not in Ls:
-        Ls = [int(primary_L)] + list(Ls)
-    primary = S100.build_ls_candidate(
-        high, low, int(primary_L), int(H), int(R),
-        side=side, times=times, close=close, open_=open_, break_i=break_i,
-    )
-    primary_dec = S100.cull_decision(primary, side=side)
-    if not primary_dec.get("cull"):
-        return dict(preferred=primary, candidates=[primary], **primary_dec,
-                    sticky_primary=True, expanded_used=False)
-    result = S100.enumerate_and_prefer(
-        high, low, Ls, H, R, side=side, times=times,
-        close=close, open_=open_, break_i=break_i,
-    )
-    result["sticky_primary"] = False
-    result["expanded_used"] = True
-    result["primary_culled"] = True
-    result["primary_cull_reasons"] = list(primary_dec.get("cull_reasons") or [])
-    return result
+    if not isinstance(row, dict) or not row.get("pattern_cull"):
+        return ""
+    reasons = [str(x) for x in (row.get("pattern_cull_reasons") or [])]
+    if any(any(m in r for m in _LS_HEAD_REASON_MARKERS) for r in reasons):
+        return "ls_or_head"
+    if reasons and all(any(m in r for m in _RS_ONLY_REASON_MARKERS) or "右肩" in r for r in reasons):
+        return "rs_only"
+    # Mixed / vertical shoulder imbalance still belongs to this issued ticket only.
+    return "issued_ticket"
+
+
+def stamp_cull_scope(row: dict) -> dict:
+    if not isinstance(row, dict):
+        return row
+    scope = classify_cull_scope(row)
+    if scope:
+        row["pattern_cull_scope"] = scope
+        row["culled_pattern"] = True
+        # Explicitly ticket-scoped: never persist a head/symbol permanent ban.
+        row["cull_locks_head"] = False
+        row["cull_locks_symbol"] = False
+    else:
+        row.pop("pattern_cull_scope", None)
+        if row.get("culled_pattern") is True and row.get("pattern_cull") is not True:
+            row["culled_pattern"] = False
+        row["cull_locks_head"] = False
+        row["cull_locks_symbol"] = False
+    return row
+
+
+def ticket_pattern_cull_reason(ticket: dict, df=None, bars=None) -> str:
+    """Fail-closed cull recheck for stage tickets already in the tracking pool."""
+    flagged = _flag_culled(ticket)
+    if flagged:
+        return flagged
+    if df is None and bars is not None:
+        try:
+            df = ohlc_df_from_bars(bars)
+        except Exception:
+            df = None
+    if df is not None and len(df):
+        rebuilt = reconstruct_issued_row(ticket, df)
+        if rebuilt is not None:
+            why = row_pattern_cull_reason(rebuilt, df=df)
+            if why:
+                return why
+    span = _span_metrics_of(ticket)
+    lh, rh, lr = span.get("span_lh"), span.get("span_rh"), span.get("span_lr")
+    # Horizontal-only fallback when the ticket has span but no OHLC. Do not run
+    # full cull_decision here: missing hgt would false-cull live tickets.
+    if lh is not None and (float(lh) < S100.SPAN_VS_HEAD_LO or float(lh) > S100.SPAN_VS_HEAD_HI):
+        return "pattern_cull"
+    if rh is not None and float(rh) > S100.SPAN_VS_HEAD_HI:
+        return "pattern_cull"
+    if lr is not None and (float(lr) < S100.SPAN_LR_LO or float(lr) > S100.SPAN_LR_HI):
+        return "pattern_cull"
+    return ""
 
 
 def _close_and_break(row, df):
@@ -197,64 +463,17 @@ def attach_cull_and_score100(row: dict, df=None, *, df_htf=None, htf_ts=None,
                          for i in range(len(df))]
             except Exception:
                 times = None
-        Ls = expand_L_indices(row, high, low, H, u, side=side, R=R)
-        # T-66: 若五浪门已锁定有效左肩（第一浪/第三浪），仅允许在五浪认可的 w1/w3 间优选，禁止用非五浪微波动替代被淘汰的主左肩
-        _nsg = row.get("notify_structure_gate") if isinstance(row.get("notify_structure_gate"), dict) else {}
-        _wv = _nsg.get("waves") if isinstance(_nsg.get("waves"), dict) else {}
-        if _nsg.get("row_ls_wave") in ("第一浪", "第三浪"):
-            _allowed = {int(L)}
-            for _wk in ("w1", "w3"):
-                if _wv.get(_wk) is not None:
-                    _allowed.add(int(_wv[_wk]))
-            Ls = [int(x) for x in Ls if int(x) in _allowed] or [int(L)]
+        # Single source of truth: cull/score only the issued LS/H/RS that will be
+        # charted and ticketed. Alternate shoulders must never pass the gate for a
+        # malformed issued structure.
+        Ls = [int(L)]
         open_ = df["open"].to_numpy(dtype=float) if "open" in df.columns else None
-        if side == "long":
-            result = prefer_with_primary_sticky(
-                high, low, Ls, L, H, R, side=side, times=times,
-                close=close, open_=open_, break_i=break_i,
-            )
-            pref = result.get("preferred")
-            row["sym_ls_candidates"] = [
-                {k: c.get(k) for k in (
-                    "L", "L_time", "ls_px", "peak_ratio", "peak_left_bars", "peak_right_bars",
-                    "span_left", "span_head", "span_right", "span_label", "span_lr",
-                    "shoulder_bal", "head_rel", "protrusion_ratio", "hgt")}
-                for c in (result.get("candidates") or ([pref] if pref else []))
-            ]
-            if pref:
-                row["sym_preferred_L"] = pref.get("L")
-                row["sym_preferred_L_time"] = pref.get("L_time")
-                row["sym_preferred_ls_px"] = pref.get("ls_px")
-                row["sym_peak_ratio"] = pref.get("peak_ratio")
-                row["sym_span_label"] = pref.get("span_label")
-                row["sym_span_left"] = pref.get("span_left")
-                row["sym_span_head"] = pref.get("span_head")
-                row["sym_span_right"] = pref.get("span_right")
-                row["sym_shoulder_bal"] = pref.get("shoulder_bal")
-                row["sym_head_rel"] = pref.get("head_rel")
-                row["sym_protrusion_ratio"] = pref.get("protrusion_ratio")
-                row["sym_metrics"] = pref
-                row["sym_sticky_primary"] = bool(result.get("sticky_primary"))
-                row["sym_expanded_used"] = bool(result.get("expanded_used"))
-                row["pattern_cull"] = bool(result.get("cull"))
-                row.update(S100.score_100(row, pref, df=df, side=side, passed=not bool(result.get("cull"))))
-            row["pattern_cull"] = bool(result.get("cull"))
-            row["pattern_cull_reasons"] = list(result.get("cull_reasons") or [])
-            row["pattern_cull_status"] = result.get("status_if_cull")
-            if result.get("notify_blocked"):
-                row["may_enter_notify_review"] = False
-                row["notify_blocked_by_cull"] = True
-                if row.get("status") in ("可入场", "已破位·等回踩", "观察", "盘中触线·未收盘"):
-                    row["status_before_cull"] = row.get("status")
-                    row["status"] = S100.STATUS_CULL
-            elif pref and int(pref.get("L")) != int(L):
-                row["L_time_preferred"] = pref.get("L_time")
-                row["ls_low_preferred"] = pref.get("ls_px")
-        else:
-            S100.apply_to_row(
-                row, high, low, Ls, H, R, side=side, times=times, df=df,
-                close=close, break_i=break_i,
-            )
+        S100.apply_to_row(
+            row, high, low, Ls, H, R, side=side, times=times, df=df,
+            close=close, open_=open_, break_i=break_i,
+        )
+        row["sym_expanded_used"] = False
+        row["sym_sticky_primary"] = True
     else:
         # metrics-only from row prices / existing time_span
         ls = row.get("ls_high") if side == "short" else row.get("ls_low")
@@ -331,6 +550,8 @@ def attach_cull_and_score100(row: dict, df=None, *, df_htf=None, htf_ts=None,
                 row["status_before_cull"] = row.get("status")
                 row["status"] = S100.STATUS_CULL
         row.update(S100.score_100(row, pref, side=side, passed=not bool(decision["cull"])))
+    enforce_issued_structure_consistency(row)
+    stamp_cull_scope(row)
     # 过门后通知门（迟到目标 / 横盘标签 / 双套）
     pref_for_gate = row.get("sym_metrics")
     S100.apply_notify_gates_after_cull(row, pref_for_gate, side=side, df=df)
@@ -361,6 +582,8 @@ def filter_out_culled(rows: list[dict]) -> list[dict]:
     """Drop morph culls and late-target non-enterable notifies."""
     out = []
     for r in rows:
+        if r.get("pattern_cull") is True or r.get("culled_pattern") is True:
+            continue
         if r.get("notify_blocked_by_cull") or r.get("status") == S100.STATUS_CULL:
             continue
         if r.get("notify_blocked_by_late_target") or r.get("status") == S100.STATUS_LATE_TARGET:

@@ -502,7 +502,7 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
             import pattern_cull_and_score100 as PCS
             htf_ts = (_ts(df["dt"].iloc[-1]) + TF_CFG[tf]["bar"]) if ("dt" in df.columns and len(df)) else None
             PCS.attach_cull_and_score100(r, df, df_htf=df_up, htf_ts=htf_ts)
-            if r.get("notify_blocked_by_cull"):
+            if r.get("notify_blocked_by_cull") or r.get("pattern_cull") is True or r.get("culled_pattern") is True:
                 print(
                     f"  cull {tf} {symbol} preferred_L={r.get('sym_preferred_L_time')} reasons={r.get('pattern_cull_reasons')}",
                     flush=True,
@@ -510,6 +510,7 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
                 continue
         except Exception as e:  # noqa: BLE001
             print(f"  htf pattern cull/score100 skipped {tf} {symbol}: {type(e).__name__} {e}", flush=True)
+            continue
         filtered.append(r)
     try:
         import reverse_relay as _RR

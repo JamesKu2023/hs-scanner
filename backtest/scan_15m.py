@@ -2866,11 +2866,12 @@ def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestam
                 import pattern_cull_and_score100 as PCS
                 # T-47 候选：打分前用本扫描已有 1H 数据补齐分数板高周期（只标注；不改 in_scope / htf_align_*）
                 PCS.attach_cull_and_score100(r, df15, df_htf=df1, htf_ts=now)
-                if r.get("notify_blocked_by_cull"):
+                if r.get("notify_blocked_by_cull") or r.get("pattern_cull") is True or r.get("culled_pattern") is True:
                     print(f"  cull {r.get('symbol')} preferred_L={r.get('sym_preferred_L_time')} reasons={r.get('pattern_cull_reasons')}", flush=True)
                     continue
             except Exception as e:  # noqa: BLE001
                 print(f"  pattern cull/score100 skipped: {type(e).__name__} {e}", flush=True)
+                continue
             # s2 priority band: do not enter the existing neck-break notify review.
             # Observe annotation must not resurrect a vetoed row (keep the veto, do not resend).
             if r.get("status") in NSP.NECK_BREAK_NOTIFY_STATUSES and not NSP.may_enter_neck_break_notify_review(r):
