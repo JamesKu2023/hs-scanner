@@ -31,6 +31,7 @@ Writes scan_out/htf/<tf>/signals.json and charts. Usage: scan_htf.py --tf 1h,4h
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import math
 import sys
@@ -742,7 +743,9 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
                 except Exception as e:
                     stats["fail"] += 1
                     print(f"  FAIL {tf} {exchange}:{sym} scan: {type(e).__name__} {e}", flush=True)
+
     _save_htf_cycle_bars_cache(htf_bars_cache)
+    _prebreak_ingest_from_htf_frames(htf_bars_cache)
     now = pd.Timestamp.now(tz="UTC")
     for tf in tfs:
         rs = rows[tf]
@@ -776,6 +779,91 @@ def scan(tfs: list[str], catchup_valid_window: bool = False) -> int:
               f"scan_s={meta['scan_seconds_total']}", flush=True)
     return 0
 
+
+
+def _prebreak_ingest_from_htf_frames(htf_bars_cache: dict) -> None:
+    """T-85: ingest 1H/4H frames already fetched by this HTF scan into the prebreak watch pool.
+
+    Same state file, pool, mark format and rules as scan_15m._prebreak_hoisted_ingest, so the
+    next 15m-only round finds ingest_unchanged=True and skips the repeated detection.
+    Frames are the ones scan_15m would read: 1H fetched here, 4H from the shared kline cache.
+    One load and at most one atomic write. Any failure is logged only; scan_15m keeps its fallback.
+    Engineering timing only: detection rules and frozen gates untouched.
+    """
+    if not htf_bars_cache:
+        return
+    try:
+        import prebreak_watch_pool as PWP
+        import stage_tracking_followup as STF
+        import kline_cache as KC
+    except Exception as e:  # noqa: BLE001
+        print(f"  [ERROR] prebreak htf ingest import: {type(e).__name__}: {e}", flush=True)
+        return
+    try:
+        st = STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+        pool = PWP.load_pool(st)
+    except Exception as e:  # noqa: BLE001
+        print(f"  [ERROR] prebreak htf ingest preload: {type(e).__name__}: {e}", flush=True)
+        return
+    syms: list[tuple[str, str]] = []
+    seen = set()
+    for key in htf_bars_cache:
+        if not isinstance(key, tuple) or len(key) < 3:
+            continue
+        pair = (key[0], key[1])
+        if pair not in seen:
+            seen.add(pair)
+            syms.append(pair)
+    ingested = skipped = failed = 0
+    changed = False
+    for exchange, sym in syms:
+        df1 = htf_bars_cache.get((exchange, sym, "1h"))
+        # scan_15m ingests only symbols whose 1H frame has >= 80 bars; mirror that.
+        # A 4H-only HTF round has no 1H frame here: ingest its 4H only, leave 1H to scan_15m.
+        if df1 is not None and len(df1) < 80:
+            continue
+        if df1 is None and (exchange, sym, "4h") not in htf_bars_cache:
+            continue
+        snap = dict(pool)
+        marks_snap = copy.deepcopy(st.get(PWP.INGEST_MARKS_KEY))
+        try:
+            if df1 is not None:
+                if PWP.ingest_unchanged(st, exchange=exchange, symbol=sym, tf="1h", df=df1):
+                    skipped += 1
+                else:
+                    PWP.ingest_frame(pool, exchange=exchange, symbol=sym, tf="1h", df=df1)
+                    PWP.record_ingest_mark(st, exchange=exchange, symbol=sym, tf="1h", df=df1)
+                    ingested += 1
+                    changed = True
+            try:
+                df4 = KC.load_cached(exchange, sym, "4h")
+            except Exception:  # noqa: BLE001
+                df4 = None
+            if df4 is not None and len(df4):
+                if PWP.ingest_unchanged(st, exchange=exchange, symbol=sym, tf="4h", df=df4):
+                    skipped += 1
+                else:
+                    PWP.ingest_frame(pool, exchange=exchange, symbol=sym, tf="4h", df=df4)
+                    PWP.record_ingest_mark(st, exchange=exchange, symbol=sym, tf="4h", df=df4)
+                    ingested += 1
+                    changed = True
+        except Exception as e:  # noqa: BLE001
+            failed += 1
+            pool.clear()
+            pool.update(snap)
+            if marks_snap is None:
+                st.pop(PWP.INGEST_MARKS_KEY, None)
+            else:
+                st[PWP.INGEST_MARKS_KEY] = marks_snap
+            print(f"  [ERROR] prebreak htf ingest {exchange}:{sym}: {type(e).__name__} {e}", flush=True)
+    try:
+        if changed:
+            PWP.save_pool(st, pool)
+            if SC._stage_state_differs_from_disk(STF, st):
+                STF._atomic_write(STF.STATE_PATH, st)
+    except Exception as e:  # noqa: BLE001
+        print(f"  [ERROR] prebreak htf ingest flush: {type(e).__name__}: {e}", flush=True)
+    print(f"prebreak htf ingest symbols={len(syms)} ingested={ingested} unchanged={skipped} failed={failed}", flush=True)
 
 def main() -> int:
     ap = argparse.ArgumentParser()
