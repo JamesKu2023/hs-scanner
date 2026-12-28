@@ -1158,6 +1158,13 @@ def _compact_card(payload: dict, sig: dict) -> str:
         seen_extra.add(text)
         lines.append(text)
         joined = joined + "\n" + text
+    try:  # PR-1: ext 1.0 / 0.8H 与形态 TP1 / TP2 分列标注（纯展示，Telegram 实际卡片入口）
+        import chart_payload_spec as _CPS_PR1
+        for _ln in _CPS_PR1.ext_split_lines(row):
+            if _ln not in lines:
+                lines.append(_ln)
+    except Exception:  # noqa: BLE001
+        pass
     lines.append("只通知不下单")
     return "\n".join(lines)
 
@@ -1375,13 +1382,24 @@ def send_telegram_for_payload(payload: dict, *, log=None, env: dict | None = Non
     formatted = format_notification(payload)
     try:
         import telegram_notifier as TN
-        return TN.send_telegram_notification(
+        _tg_result = TN.send_telegram_notification(
             formatted["text"],
             formatted["images"],
             env=env,
             http_post=http_post,
             log=log,
         )
+        # PR-1 J5: side-channel delivery receipt ledger; never affects the send result.
+        try:
+            import review_ledger as _RL
+            _RL.record_delivery(payload, _tg_result, env=env, log=log)
+        except Exception as _rl_e:  # noqa: BLE001
+            try:
+                if log:
+                    log(f"[review-ledger] skip err={type(_rl_e).__name__}")
+            except Exception:  # noqa: BLE001
+                pass
+        return _tg_result
     except Exception as e:  # noqa: BLE001
         try:
             import telegram_notifier as TN

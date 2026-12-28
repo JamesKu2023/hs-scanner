@@ -160,5 +160,10 @@ def compose(row: dict, df=None, *, side: str | None = None, touch_event: dict | 
             body_c = _BVN.mark_summary(body_c)
     except Exception:
         pass
+    try:  # PR-1: ext 1.0 / 0.8H 与形态 TP1 / TP2 分列标注（纯展示）
+        import chart_payload_spec as _CPS_PR1
+        body_c = _CPS_PR1.append_ext_split_text(body_c, out)
+    except Exception:
+        pass
     out["candidate_notify_body"] = body_c
     return out

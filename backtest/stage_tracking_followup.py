@@ -2043,6 +2043,15 @@ def build_stage_candidate(
     summary = _summary_for_stage(kind, stage, situation, x=x)
     text = prepend_status(text_body, stage=stage, entry_hint=entry_hint, situation=situation, summary=summary)
     text = append_countertrend_warning(text, x)
+    try:  # PR-1: ext 1.0 / 0.8H 与形态 TP1 / TP2 分列标注（纯展示）
+        import chart_payload_spec as _CPS_PR1
+        _pr1_row = dict(x.get("row") or {}) if isinstance(x.get("row"), dict) else {}
+        for _k, _v in x.items():
+            if _k != "row":
+                _pr1_row[_k] = _v
+        text = _CPS_PR1.append_ext_split_text(text, _pr1_row)
+    except Exception:  # noqa: BLE001
+        pass
     if EQUITY_PCT_REFERENCE not in text:
         text = text.rstrip() + "\n" + EQUITY_PCT_REFERENCE
     sig = dict(
