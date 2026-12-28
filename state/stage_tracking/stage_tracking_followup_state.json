@@ -9339,6 +9339,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_retest_fail_after_fib|f18e616873c1af9d74ef2305": {
+   "at": "2026-12-29T02:45:37+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_retest_fail_after_fib_f18e616873c1af9d74ef2305.json",
+   "kind": "stage_retest_fail_after_fib",
+   "push": true,
+   "source_event_id": "evt-5dbf1440b2fcf4c7b23a55e2cef0dba19bc5f9da692011b1643df5056bca2b70",
+   "notification_id": "notification-e09601987c7dcda33b1d8a6496dba0cf",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-29T02:46:20+08:00",
+   "wake_http_status": 0,
+   "wake_style": "guard_blocked",
+   "wake_status": "wake_failed"
   }
  },
  "tickets": {
@@ -13072,7 +13085,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-29T02:44:21+08:00"
+   "terminal_at": "2026-12-29T02:46:09+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -14845,7 +14858,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-29T02:44:21+08:00"
+   "terminal_at": "2026-12-29T02:46:09+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -15112,7 +15125,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-29T02:44:21+08:00"
+   "terminal_at": "2026-12-29T02:46:09+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -16737,7 +16750,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-29T02:44:21+08:00"
+   "terminal_at": "2026-12-29T02:46:09+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -16869,7 +16882,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-29T02:44:21+08:00"
+   "terminal_at": "2026-12-29T02:46:09+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -17834,23 +17847,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 770.1854545454545,
+    "dynamic_neck": 769.6972727272727,
     "official_stop": 771.7592857142857,
     "rr_ceiling": 788.7860064935064,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 770.1854545454545,
+     "neck": 769.6972727272727,
      "stop_distance": 9.65435064935059,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 770.3785415584415,
-     "zone_far": 770.668172077922,
-     "limit_ref": 770.5233568181818,
+     "zone_near": 769.8903597402597,
+     "zone_far": 770.1799902597402,
+     "limit_ref": 770.035175,
      "param_mark": "未验证候选参数",
-     "zone_lo": 770.3785415584415,
-     "zone_hi": 770.668172077922
+     "zone_lo": 769.8903597402597,
+     "zone_hi": 770.1799902597402
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -17871,22 +17884,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 770.5233568181818,
+     "entry_ref": 770.035175,
      "official_stop": 771.7592857142857,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 8.09108034574111,
+     "qty_ref": 5.80009155858803,
      "leverage": {
       "ok": true,
-      "leverage": 125,
+      "leverage": 120,
       "buffer_mult": 1.25,
-      "liq_price": 772.4496652102273,
-      "liq_multiple": 1.5586,
+      "liq_price": 772.2169413291666,
+      "liq_multiple": 1.2654,
       "param_mark": "未验证候选参数",
-      "stop_distance": 1.2359288961039283
+      "stop_distance": 1.7241107142857572
      },
-     "rr_at_entry": 28.552913169834934,
+     "rr_at_entry": 20.751307892398724,
      "side": "long",
      "tf": "15m"
     },
@@ -17903,8 +17916,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 788.7860064935064,
-     "deviation_frac": 2.4418571803305347,
-     "price": 793.76,
+     "deviation_frac": 2.7171923027771796,
+     "price": 795.93,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -17943,7 +17956,7 @@
    "fib_hit_1_0": true,
    "reached_fib10": true,
    "reverse_relay_unlocked": true,
-   "retest_final": "回攻触及后回落（仅影线触及、未收盘站上，薄弱回落） → 回攻失败（未到颈线） → 回攻失败（未到颈线） → 未到颈线反弹进行中/未决（窗口结束）",
+   "retest_final": "回攻触及后回落（仅影线触及、未收盘站上，薄弱回落） → 回攻失败（未到颈线） → 回攻失败（未到颈线） → 回攻失败（未到颈线）",
    "no_more_entry": true,
    "hv_warn_bars": [
     "12-28 21:45",
@@ -17985,23 +17998,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "short",
-    "dynamic_neck": 4.454875,
+    "dynamic_neck": 4.456,
     "official_stop": 4.5081428571428575,
     "rr_ceiling": 4.437508928571429,
     "micro_concession": {
      "ok": true,
      "side": "short",
-     "neck": 4.454875,
+     "neck": 4.456,
      "stop_distance": 0.07014285714285773,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 4.4534721428571435,
-     "zone_far": 4.451367857142857,
-     "limit_ref": 4.45242,
+     "zone_near": 4.454597142857144,
+     "zone_far": 4.4524928571428575,
+     "limit_ref": 4.453545,
      "param_mark": "未验证候选参数",
-     "zone_lo": 4.451367857142857,
-     "zone_hi": 4.4534721428571435
+     "zone_lo": 4.4524928571428575,
+     "zone_hi": 4.454597142857144
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -18022,22 +18035,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 4.45242,
+     "entry_ref": 4.453545,
      "official_stop": 4.5081428571428575,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 179.45957032251363,
+     "qty_ref": 183.15737143006584,
      "leverage": {
       "ok": true,
-      "leverage": 47,
+      "leverage": 48,
       "buffer_mult": 1.25,
-      "liq_price": 4.522664030425532,
-      "liq_multiple": 1.2606,
+      "liq_price": 4.52183269,
+      "liq_multiple": 1.2507,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.05572285714285741
+      "stop_distance": 0.054597857142857364
      },
-     "rr_at_entry": 1.5351868943239386,
+     "rr_at_entry": 1.587424938184377,
      "side": "short",
      "tf": "15m"
     },
@@ -18050,8 +18063,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 4.437508928571429,
-     "deviation_frac": 0.09801425661914327,
-     "price": 4.448,
+     "deviation_frac": 0.014256619144607493,
+     "price": 4.455,
      "side": "short"
     },
     "plan_b_yellow": false,
@@ -29543,6 +29556,12 @@
    "key": "stage|stage_ltf_neck_reclaim_success|c2a1f17c2b7fadc48fec32b7",
    "kind": "stage_ltf_neck_reclaim_success",
    "push": true
+  },
+  "ihs-long|binance|ZECUSDT|15m|long|762|1798461000000|1798458300000|stage_retest_fail_after_fib|1798482600000": {
+   "at": "2026-12-29T02:45:37+08:00",
+   "key": "stage|stage_retest_fail_after_fib|f18e616873c1af9d74ef2305",
+   "kind": "stage_retest_fail_after_fib",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -30694,6 +30713,14 @@
     "tf": "15m",
     "ts_ms": 1798482900000,
     "kind": "stage_ltf_neck_reclaim_success"
+   },
+   {
+    "symbol": "ZECUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798483500000,
+    "kind": "stage_retest_fail_after_fib"
    }
   ]
  },
@@ -31837,6 +31864,14 @@
    "tf": "15m",
    "ts_ms": 1798482900000,
    "kind": "stage_ltf_neck_reclaim_success"
+  },
+  {
+   "symbol": "ZECUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798483500000,
+   "kind": "stage_retest_fail_after_fib"
   }
  ],
  "prebreak_watch_pool": {
