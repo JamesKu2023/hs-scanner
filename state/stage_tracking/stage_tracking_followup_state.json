@@ -9550,6 +9550,19 @@
    "wake_http_status": 200,
    "wake_style": "bearer",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_intrabar_pierce_alert|dc1aadb62ab08a3c25667521": {
+   "at": "2026-12-29T07:47:10+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_intrabar_pierce_alert_dc1aadb62ab08a3c25667521.json",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true,
+   "source_event_id": "evt-eeba6345a1c8dd856494ea478faba0edd9c864a77adf92d6b1def44a479862f3",
+   "notification_id": "notification-2e346d9fea799a3c24948d6634ba552c",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-29T07:47:57+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -13283,7 +13296,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-29T07:45:59+08:00"
+   "terminal_at": "2026-12-29T07:47:45+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -15056,7 +15069,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-29T07:45:59+08:00"
+   "terminal_at": "2026-12-29T07:47:45+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -15323,7 +15336,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-29T07:45:59+08:00"
+   "terminal_at": "2026-12-29T07:47:45+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -16948,7 +16961,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-29T07:45:59+08:00"
+   "terminal_at": "2026-12-29T07:47:45+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -17080,7 +17093,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-29T07:45:59+08:00"
+   "terminal_at": "2026-12-29T07:47:45+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -17573,6 +17586,9 @@
    "retest_final": "未到颈线反弹进行中/未决（窗口结束）",
    "hv_warn_bars": [
     "12-28 20:00"
+   ],
+   "rs_intrabar_pierce_bars": [
+    "1798498800000"
    ]
   },
   "evt-dbacf676382bd242340e150d23311062d1eaa2c80487abfd0389bdf4317dc8be": {
@@ -18437,7 +18453,7 @@
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "rs_reclaim_failed",
    "closed_at_ms": 1798499700000,
-   "terminal_at": "2026-12-29T07:46:06+08:00"
+   "terminal_at": "2026-12-29T07:47:52+08:00"
   }
  },
  "delivered_tickets": {
@@ -29952,6 +29968,12 @@
    "key": "stage|stage_rs_reclaim_exit|70b93ce30eb7c4adcf1fba6d",
    "kind": "stage_rs_reclaim_exit",
    "push": true
+  },
+  "binance|AAVEUSDT|4h|short|1798200000000|1798416000000|1798387200000|stage_rs_intrabar_pierce_alert|1798487266303": {
+   "at": "2026-12-29T07:47:10+08:00",
+   "key": "stage|stage_rs_intrabar_pierce_alert|dc1aadb62ab08a3c25667521",
+   "kind": "stage_rs_intrabar_pierce_alert",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -31149,7 +31171,16 @@
     "at_ms": 1798499732327
    }
   ],
-  "recent_signals": []
+  "recent_signals": [
+   {
+    "symbol": "AAVEUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "4h",
+    "ts_ms": 1798501666303,
+    "kind": "stage_rs_intrabar_pierce_alert"
+   }
+  ]
  },
  "display_review_events": [
   {
@@ -32337,7 +32368,16 @@
    "at_ms": 1798499732327
   }
  ],
- "display_review_recent_signals": [],
+ "display_review_recent_signals": [
+  {
+   "symbol": "AAVEUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "tf": "4h",
+   "ts_ms": 1798501666303,
+   "kind": "stage_rs_intrabar_pierce_alert"
+  }
+ ],
  "prebreak_watch_pool": {
   "binance|NEARUSDT|1h|long|2026-12-23 01:00|2026-12-23 13:00": {
    "exchange": "binance",
