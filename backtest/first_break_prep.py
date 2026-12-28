@@ -371,7 +371,13 @@ def build_prep_text(row: dict) -> str:
             lines.append(warn)
     except Exception:
         pass
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    try:  # PR-1: ext 1.0 / 0.8H 与形态 TP1 / TP2 分列标注（纯展示）
+        import chart_payload_spec as _CPS_PR1
+        text = _CPS_PR1.append_ext_split_text(text, row)
+    except Exception:
+        pass
+    return text
 
 
 _PREP_TF_LIMIT = {"15m": 800, "1h": 600, "4h": 500, "1d": 200}

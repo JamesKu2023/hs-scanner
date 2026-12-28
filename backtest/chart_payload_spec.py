@@ -691,3 +691,100 @@ def spec_from_touch(ev: dict, entry: dict) -> dict | None:
         }
     except Exception:
         return None
+
+
+# ---------------------------------------------------------------------------
+# PR-1: ext 1.0 / 0.8H 与形态 TP1 / TP2 分列标注（纯文字展示；开关 HS_EXT_SPLIT_LABEL，默认 "1"）
+# 不改 TP1/TP2 数值、止损公式或 50/30/10+10 主止盈骨架；不改主图决策条（避免遮挡头部标注）。
+# ---------------------------------------------------------------------------
+import os as _os_pr1
+
+EXT_SPLIT_LINE_EXT = "三点扩展参考：ext 1.0 {e10} / 1.618 {e1618}（仅近端动能/预警参考，不拆主止盈）"
+EXT_SPLIT_LINE_NEAR = "近端关键位：0.8H {p08}"
+EXT_SPLIT_LINE_TP = "形态主止盈：TP1(1.0H) {tp1} / TP2(1.5H) {tp2}"
+
+
+def ext_split_enabled(env: dict | None = None) -> bool:
+    src = env if env is not None else _os_pr1.environ
+    flag = str(src.get("HS_EXT_SPLIT_LABEL", "1")).strip().lower()
+    return flag not in {"0", "false", "no", "off"}
+
+
+def _pr1_sources(row: dict) -> list[dict]:
+    out = [row]
+    for k in ("row", "chart_spec"):
+        v = row.get(k)
+        if isinstance(v, dict):
+            out.append(v)
+            d = v.get("display")
+            if isinstance(d, dict):
+                out.append(d)
+    return out
+
+
+def _pr1_get(row: dict, *keys):
+    for src in _pr1_sources(row):
+        for k in keys:
+            v = _finite_num(src.get(k))
+            if v is not None:
+                return v
+    return None
+
+
+def _pr1_fib(row: dict, key: str):
+    for src in _pr1_sources(row):
+        fib = src.get("fib_ext")
+        if isinstance(fib, dict):
+            v = _finite_num(fib.get(key))
+            if v is not None:
+                return v
+    return None
+
+
+def _pr1_px(v) -> str:
+    if v is None:
+        return "—"
+    try:
+        from render_ltf_status_chart import fmt_chart_px
+        return str(fmt_chart_px(v))
+    except Exception:  # noqa: BLE001
+        return f"{float(v):.6g}"
+
+
+def ext_split_lines(row: dict | None, env: dict | None = None) -> list[str]:
+    """Three separate display lines. Empty when HS_EXT_SPLIT_LABEL=0. Never raises."""
+    try:
+        if not ext_split_enabled(env):
+            return []
+        row = row if isinstance(row, dict) else {}
+        entry = _pr1_get(row, "official_entry", "entry", "neck", "break_level")
+        tp1 = _pr1_get(row, "target_1h", "tp1", "t1")
+        tp2 = _pr1_get(row, "target_15h", "tp2", "t2")
+        e10 = _pr1_fib(row, "1.0")
+        e1618 = _pr1_fib(row, "1.618")
+        p08 = None
+        if entry is not None and tp1 is not None:
+            # TP1 = 1.0H measured move from the official entry, so 0.8H = entry + 0.8*(TP1-entry).
+            p08 = entry + 0.8 * (tp1 - entry)
+        return [
+            EXT_SPLIT_LINE_EXT.format(e10=_pr1_px(e10), e1618=_pr1_px(e1618)),
+            EXT_SPLIT_LINE_NEAR.format(p08=_pr1_px(p08)),
+            EXT_SPLIT_LINE_TP.format(tp1=_pr1_px(tp1), tp2=_pr1_px(tp2)),
+        ]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def append_ext_split_text(text: str, row: dict | None, env: dict | None = None) -> str:
+    """Append the split lines to a text body once. Returns text unchanged when disabled."""
+    try:
+        lines = ext_split_lines(row, env)
+        if not lines:
+            return text
+        body = str(text or "")
+        if "三点扩展参考：ext 1.0" in body:
+            return body
+        add = "\n".join(lines)
+        return (body.rstrip() + "\n" + add) if body.strip() else add
+    except Exception:  # noqa: BLE001
+        return text

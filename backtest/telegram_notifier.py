@@ -156,7 +156,39 @@ def _ok_response(status: int, body: str) -> bool:
     return True
 
 
-def _post_json(method: str, payload: dict, *, token: str, http_post: HttpPost, env: dict | None) -> tuple[bool, str]:
+def _extract_receipt(body: str) -> tuple[list, str | None]:
+    """PR-1 J5: pull Telegram message_id(s) and server date from a successful response. Never raises."""
+    ids: list = []
+    delivered = None
+    try:
+        data = json.loads(body or "{}")
+        res = data.get("result") if isinstance(data, dict) else None
+        items = res if isinstance(res, list) else ([res] if isinstance(res, dict) else [])
+        for it in items:
+            if isinstance(it, dict) and it.get("message_id") is not None:
+                ids.append(it.get("message_id"))
+                if delivered is None and isinstance(it.get("date"), (int, float)):
+                    from datetime import datetime, timezone
+                    delivered = datetime.fromtimestamp(float(it["date"]), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except Exception:  # noqa: BLE001
+        pass
+    return ids, delivered
+
+
+def _note_receipt(receipt: dict | None, body: str) -> None:
+    if receipt is None:
+        return
+    try:
+        ids, delivered = _extract_receipt(body)
+        receipt.setdefault("message_ids", []).extend(ids)
+        if delivered and not receipt.get("delivered_utc"):
+            receipt["delivered_utc"] = delivered
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _post_json(method: str, payload: dict, *, token: str, http_post: HttpPost, env: dict | None,
+              receipt: dict | None = None) -> tuple[bool, str]:
     try:
         import first_break_prep as _FBP
         raw = json.dumps(payload, ensure_ascii=False, default=_FBP.json_safe_default).encode("utf-8")
@@ -169,6 +201,7 @@ def _post_json(method: str, payload: dict, *, token: str, http_post: HttpPost, e
         timeout=30.0,
     )
     if _ok_response(status, body):
+        _note_receipt(receipt, body)
         return True, ""
     excerpt = redact_secrets((body or "").replace("\n", " ")[:160], env)
     return False, f"http={status} body={excerpt}"
@@ -182,6 +215,7 @@ def _post_multipart(
     token: str,
     http_post: HttpPost,
     env: dict | None,
+    receipt: dict | None = None,
 ) -> tuple[bool, str]:
     data, content_type = _multipart(fields, files)
     status, body = http_post(
@@ -191,6 +225,7 @@ def _post_multipart(
         timeout=30.0,
     )
     if _ok_response(status, body):
+        _note_receipt(receipt, body)
         return True, ""
     excerpt = redact_secrets((body or "").replace("\n", " ")[:160], env)
     return False, f"http={status} body={excerpt}"
@@ -214,6 +249,18 @@ def _existing_images(images) -> list[Path]:
     return out
 
 
+def _attach_receipt(result: dict, receipt: dict) -> None:
+    """PR-1 J5: add message_id / delivered_utc keys. Existing keys are unchanged."""
+    try:
+        from datetime import datetime, timezone
+        ids = list(receipt.get("message_ids") or [])
+        result["message_ids"] = ids
+        result["message_id"] = ids[0] if ids else None
+        result["delivered_utc"] = receipt.get("delivered_utc") or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def send_telegram_notification(
     text: str,
     images=None,
@@ -231,6 +278,7 @@ def send_telegram_notification(
         "images": 0,
         "error": "",
     }
+    receipt: dict = {"message_ids": []}
     try:
         if not telegram_enabled(env):
             result["skipped"] = True
@@ -265,12 +313,14 @@ def send_telegram_notification(
                     token=token,
                     http_post=poster,
                     env=env,
+                    receipt=receipt,
                 )
                 if not ok:
                     result["error"] = err or "sendMessage_failed"
                     _log(log, f"[telegram] send_failed method=sendMessage err={result['error']}", env)
                     return result
             result["ok"] = True
+            _attach_receipt(result, receipt)
             return result
 
         overflow = len(body) > CAPTION_LIMIT
@@ -285,6 +335,7 @@ def send_telegram_notification(
                 token=token,
                 http_post=poster,
                 env=env,
+                receipt=receipt,
             )
             if not ok:
                 result["error"] = err or "sendPhoto_failed"
@@ -307,6 +358,7 @@ def send_telegram_notification(
                 token=token,
                 http_post=poster,
                 env=env,
+                receipt=receipt,
             )
             if not ok:
                 result["error"] = err or "sendMediaGroup_failed"
@@ -323,12 +375,14 @@ def send_telegram_notification(
                     token=token,
                     http_post=poster,
                     env=env,
+                    receipt=receipt,
                 )
                 if not ok:
                     result["error"] = err or "caption_overflow_sendMessage_failed"
                     _log(log, f"[telegram] send_failed method=sendMessage err={result['error']}", env)
                     return result
         result["ok"] = True
+        _attach_receipt(result, receipt)
         return result
     except Exception as e:  # noqa: BLE001
         result["error"] = redact_secrets(f"{type(e).__name__}", env)
