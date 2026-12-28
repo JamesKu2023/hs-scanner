@@ -2055,8 +2055,15 @@ def build_stage_candidate(
         pass
     if EQUITY_PCT_REFERENCE not in text:
         text = text.rstrip() + "\n" + EQUITY_PCT_REFERENCE
+    try:
+        import notify_router as _NR_STF
+        _canonical_sid = _NR_STF.canonical_signal_id(x, x.get("row") if isinstance(x.get("row"), dict) else None) or str(x.get("signal_id") or "")
+    except Exception:
+        _canonical_sid = str(x.get("signal_id") or "")
     sig = dict(
         kind=kind, status=stage, signal_id=f"{kind}|{x['signal_id']}|{extra_key}",
+        source_signal_id=str(x.get("signal_id") or ""),
+        canonical_signal_id=_canonical_sid,
         source_event_id=x["event_id"],
         source_notification_id=(x.get("notification_id") or x.get("source_notification_id")
                                 or ("notification-" + hashlib.sha256(str(x["event_id"]).encode()).hexdigest()[:32])),
@@ -2091,11 +2098,16 @@ def build_stage_candidate(
         "neck_standard_angle_deg", "wave_case", "rr", "official_entry",
         "head_high", "head_low", "five_wave_note", "wave_status_line",
         "volume_ratio_brief", "reclaim_line",
+        "pattern_quality_tier", "pattern_quality_label", "t97_weak_structure", "weak_structure",
+        "htf_strict_blocked", "htf_strict_gate", "market_regime_blocked", "red_card",
+        "rr_tp1", "atr14", "extreme_b_atr_mult", "valid_extreme_b", "two_bar_vol_break",
+        "ltf_preentry_trigger", "ltf_preentry_window_open", "ltf_preentry_snapshot",
     ):
         if sig.get(_k) is None:
             sig[_k] = x.get(_k) if x.get(_k) is not None else row.get(_k)
     return dict(
-        kind=kind, signals=[sig], text=text,
+        kind=kind, signal_id=_canonical_sid, canonical_signal_id=_canonical_sid,
+        signals=[sig], text=text,
         bar_open_ms=sig["bar_open_ms"],
         delivery_ack_required=True, delivery_status="candidate_review_not_delivery",
         push=False, send_performed=False, transport="none", night_signal=night,
@@ -7784,6 +7796,12 @@ def _prepare_wake_batch(state: dict, wake_queue: list, log=None) -> list:
     if not loaded:
         return wake_queue
     prepared = NDP.prepare_push_batch(loaded, record=True, state=state)
+    try:
+        import notify_router as _NR_BATCH
+        if _NR_BATCH.signal_room_curated_gate_enabled():
+            prepared = _NR_BATCH.select_signal_room_cluster_leaders(prepared)
+    except Exception:
+        pass
     key_order = [c.get("_wake_key") for c in prepared if c.get("_wake_key")]
     for cand in prepared:
         k = cand.get("_wake_key")

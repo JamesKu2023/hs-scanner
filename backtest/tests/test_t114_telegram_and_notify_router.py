@@ -36,6 +36,9 @@ def _env(**extra):
         "TELEGRAM_CHAT_ID": CHAT,
         "HS_TELEGRAM_ENABLED": "1",
         "HS_GROK_WEBHOOK_MODE": "dual_actionable_only",
+        # Legacy dual_actionable_only / binance_actionable_only routing contract;
+        # T-91 curated Signal Room gate is verified in test_t91_three_tier_signal_room_route.py.
+        "HS_SIGNAL_ROOM_CURATED_GATE": "0",
     }
     env.update(extra)
     return env

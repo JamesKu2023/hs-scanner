@@ -27,7 +27,8 @@ BJ = timezone(timedelta(hours=8))
 NEWCOIN_DAYS = 90.0
 
 AUDIT_FIELDS = (
-    "signal_id", "symbol", "exchange", "tf", "side", "kind",
+    "signal_id", "stage_signal_id", "symbol", "exchange", "tf", "side", "kind",
+    "tg_sent", "grok_sent", "signal_room_eligible", "signal_room_block_reasons",
     "tg_message_id", "tg_message_ids", "delivered_bj", "delivered_utc", "notify_sent_ts",
     "listing_ts_utc", "listing_source", "coin_age_days", "shadow_newcoin_90d",
     "rs_price", "ls_price", "atr14", "atr_pct_14", "sl_buffer_atr", "entry_mode",
@@ -259,7 +260,7 @@ def _shoulder(row: dict, which: str, side: str):
     return None
 
 
-def build_records(payload, tg_result, *, now=None, root=None) -> list:
+def build_records(payload, tg_result, *, now=None, root=None, route=None) -> list:
     payload = payload if isinstance(payload, dict) else {}
     tg_result = tg_result if isinstance(tg_result, dict) else {}
     now = now or datetime.now(UTC)
@@ -282,14 +283,29 @@ def build_records(payload, tg_result, *, now=None, root=None) -> list:
         atr = _fnum(_first(row, "atr14", "atr", "atr_14"))
         stop = _fnum(_first(row, "stop", "official_stop"))
         ref = _fnum(_first(row, "official_entry", "entry", "neck", "break_level"))
+        raw_stage_sid = _first(sig, "signal_id")
+        shared_sid = _first(row, "canonical_signal_id", "source_signal_id") or (
+            route.get("signal_id") if isinstance(route, dict) and route.get("signal_id") else None
+        ) or _first(row, "signal_id", "pattern_id", "event_id", "source_event_id")
+        route_d = route if isinstance(route, dict) else {}
+        grok_sent_val = route_d.get("grok_sent")
+        if grok_sent_val is None and "send_grok" in route_d:
+            grok_sent_val = False if route_d.get("send_grok") is False else True
+        sr_elig = route_d.get("signal_room_eligible") if "signal_room_eligible" in route_d else None
+        sr_blocks = list(route_d.get("signal_room_block_reasons") or []) if "signal_room_block_reasons" in route_d else None
         rec = {k: None for k in AUDIT_FIELDS}
         rec.update({
-            "signal_id": _first(row, "signal_id", "pattern_id", "event_id", "source_event_id"),
+            "signal_id": shared_sid,
+            "stage_signal_id": raw_stage_sid if raw_stage_sid and raw_stage_sid != shared_sid else None,
             "symbol": symbol,
             "exchange": exchange or None,
             "tf": _first(row, "tf", "timeframe"),
             "side": side,
             "kind": _first(sig, "kind") or payload.get("kind"),
+            "tg_sent": bool(tg_result.get("ok")),
+            "grok_sent": grok_sent_val,
+            "signal_room_eligible": sr_elig,
+            "signal_room_block_reasons": sr_blocks,
             "tg_message_id": first_id,
             "tg_message_ids": ids or ([first_id] if first_id is not None else None),
             "delivered_bj": d_dt.astimezone(BJ).strftime("%Y-%m-%d %H:%M:%S"),
@@ -308,7 +324,7 @@ def build_records(payload, tg_result, *, now=None, root=None) -> list:
     return out
 
 
-def record_delivery(payload, tg_result, *, env=None, log=None, path=None) -> bool:
+def record_delivery(payload, tg_result, *, env=None, log=None, path=None, route=None) -> bool:
     """Side-channel hook after a successful Telegram send. Never raises."""
     try:
         if not ledger_enabled(env):
@@ -318,7 +334,7 @@ def record_delivery(payload, tg_result, *, env=None, log=None, path=None) -> boo
         target = Path(path) if path is not None else ledger_path(env)
         if target is None:
             return False
-        return append_records(build_records(payload, tg_result), path=target, log=log)
+        return append_records(build_records(payload, tg_result, route=route), path=target, log=log)
     except Exception as e:  # noqa: BLE001
         _warn(log, f"[review-ledger] record skipped err={type(e).__name__}")
         return False

@@ -214,6 +214,7 @@ def test_chart_attachments_still_collected(tmp_path):
 
 
 def test_prebreak_telegram_sent_once_when_grok_webhook_disabled(monkeypatch, tmp_path):
+    monkeypatch.setenv("HS_SIGNAL_ROOM_CURATED_GATE", "0")
     _isolate_ledger(monkeypatch, tmp_path)
     rec = _Recorder()
     grok = {"n": 0}
@@ -247,6 +248,7 @@ def test_stage_breakout_telegram_sent_once_when_grok_webhook_disabled(monkeypatc
 
 
 def test_temporary_grok_unavailable_retries_grok_without_resending_telegram(monkeypatch, tmp_path):
+    monkeypatch.setenv("HS_SIGNAL_ROOM_CURATED_GATE", "0")
     _isolate_ledger(monkeypatch, tmp_path)
     rec = _Recorder()
     grok = {"n": 0}
