@@ -871,8 +871,19 @@ def build_prep_payload(row: dict) -> dict:
             sig[LPS.AUDIT_KEY] = row.get(LPS.AUDIT_KEY)
     except Exception:
         pass
+    try:
+        import notify_router as _NR_SID
+        _shared_sid = _NR_SID.canonical_signal_id({"kind": PREP_KIND, "signals": [sig]}, sig)
+    except Exception:
+        _shared_sid = str(sig.get("signal_id") or "")
+    if _shared_sid:
+        sig["canonical_signal_id"] = _shared_sid
+        if not sig.get("signal_id"):
+            sig["signal_id"] = _shared_sid
     payload = {
         "kind": PREP_KIND,
+        "signal_id": _shared_sid or sig.get("signal_id"),
+        "canonical_signal_id": _shared_sid or sig.get("signal_id"),
         "signals": [sig],
         "text": text,
         "notify_lines": [text],
@@ -912,8 +923,19 @@ def build_missed_fib10_payload(row: dict) -> dict:
     sig["push"] = True
     sig["missed_fib10_notice"] = True
     sig["first_break_prep"] = False
+    try:
+        import notify_router as _NR_SID
+        _shared_sid = _NR_SID.canonical_signal_id({"kind": MISSED_KIND, "signals": [sig]}, sig)
+    except Exception:
+        _shared_sid = str(sig.get("signal_id") or "")
+    if _shared_sid:
+        sig["canonical_signal_id"] = _shared_sid
+        if not sig.get("signal_id"):
+            sig["signal_id"] = _shared_sid
     return json_safe({
         "kind": MISSED_KIND,
+        "signal_id": _shared_sid or sig.get("signal_id"),
+        "canonical_signal_id": _shared_sid or sig.get("signal_id"),
         "signals": [sig],
         "text": text,
         "notify_lines": [text],

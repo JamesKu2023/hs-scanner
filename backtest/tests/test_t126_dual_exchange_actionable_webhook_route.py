@@ -37,6 +37,9 @@ def _env(**extra):
         "TELEGRAM_BOT_TOKEN": TOKEN,
         "TELEGRAM_CHAT_ID": CHAT,
         "HS_TELEGRAM_ENABLED": "1",
+        # Legacy dual_actionable_only exchange-scope contract;
+        # T-91 curated Signal Room gate is verified in test_t91_three_tier_signal_room_route.py.
+        "HS_SIGNAL_ROOM_CURATED_GATE": "0",
     }
     env.update(extra)
     return env

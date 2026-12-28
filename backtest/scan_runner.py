@@ -426,6 +426,7 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
     _route = None
     try:
         import notify_router as _NR
+        _NR.ensure_shared_signal_id(payload)
         _route = _NR.decide_channels(payload, log=log)
         if _route.get("blocked"):
             _NR.log_route(_route, tg="skip", grok="suppressed", log=log)
@@ -438,7 +439,7 @@ def _post_webhook_http(payload: dict, styles: list[str] | None = None) -> tuple[
                     f"n={len(payload.get('signals') or [])}; already tg=sent"
                 )
             else:
-                _tg = _NR.send_telegram_for_payload(payload, log=log)
+                _tg = _NR.send_telegram_for_payload(payload, log=log, route=_route)
                 _tg_sent = bool(_tg.get("ok"))
                 if _tg_sent:
                     _mark_telegram_delivery(payload)

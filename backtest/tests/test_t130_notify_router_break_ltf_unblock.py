@@ -176,20 +176,34 @@ def _assert_pool_watch_status(payload):
 
 
 @pytest.mark.parametrize("exchange", ["binance", "okx"])
-@pytest.mark.parametrize("builder", [_first_break, _early_bird])
-def test_pool_break_and_ltf_window_reach_main_chat(tmp_path, monkeypatch, exchange, builder):
-    payload = builder(tmp_path, monkeypatch, exchange)
-    _assert_pool_watch_status(payload)
-    d = NR.decide_channels(payload, env=_env())
-    assert d["blocked"] is False
-    assert d["send_telegram"] is True
-    assert d["send_grok"] is True
-    assert d["reason"] == ("okx_actionable" if exchange == "okx" else "binance_actionable")
+def test_pool_early_bird_two_bar_reaches_main_chat_and_first_break_is_silent_by_default(tmp_path, monkeypatch, exchange):
+    # T-91: ltf_two_bar_body fast-lane passes curated Signal Room gate by default.
+    eb = _early_bird(tmp_path / "eb", monkeypatch, exchange)
+    _assert_pool_watch_status(eb)
+    d_eb = NR.decide_channels(eb, env=_env())
+    assert d_eb["blocked"] is False
+    assert d_eb["send_telegram"] is True
+    assert d_eb["send_grok"] is True
+    assert d_eb["reason"] == ("okx_actionable" if exchange == "okx" else "binance_actionable")
+
+    # T-91: first_break_prep stays silent in backend pool (Telegram ledger only) under default curated gate;
+    # HS_SIGNAL_ROOM_CURATED_GATE=0 restores legacy dual_actionable_only behavior.
+    fb = _first_break(tmp_path / "fb", monkeypatch, exchange)
+    _assert_pool_watch_status(fb)
+    d_fb_curated = NR.decide_channels(fb, env=_env())
+    assert d_fb_curated["blocked"] is False
+    assert d_fb_curated["send_telegram"] is True
+    assert d_fb_curated["send_grok"] is False
+    assert d_fb_curated["reason"] == "signal_room_first_break_silent"
+
+    d_fb_legacy = NR.decide_channels(fb, env=_env(HS_SIGNAL_ROOM_CURATED_GATE="0"))
+    assert d_fb_legacy["send_telegram"] is True
+    assert d_fb_legacy["send_grok"] is True
+    assert d_fb_legacy["reason"] == ("okx_actionable" if exchange == "okx" else "binance_actionable")
 
 
-@pytest.mark.parametrize("builder", [_first_break, _early_bird])
-def test_pool_break_and_ltf_window_merged_dual_exchange_reach_main_chat(tmp_path, monkeypatch, builder):
-    payload = _merged(builder(tmp_path, monkeypatch, "binance"))
+def test_pool_early_bird_merged_dual_exchange_reaches_main_chat(tmp_path, monkeypatch):
+    payload = _merged(_early_bird(tmp_path, monkeypatch, "binance"))
     _assert_pool_watch_status(payload)
     d = NR.decide_channels(payload, env=_env())
     assert d["send_telegram"] is True
@@ -211,7 +225,7 @@ def test_pool_missed_and_cancel_stay_telegram_only(tmp_path, monkeypatch, exchan
 
 @pytest.mark.parametrize("builder", [_first_break, _early_bird])
 def test_binance_actionable_only_scope_unchanged_for_pool_nodes(tmp_path, monkeypatch, builder):
-    env = _env(HS_GROK_WEBHOOK_MODE="binance_actionable_only")
+    env = _env(HS_GROK_WEBHOOK_MODE="binance_actionable_only", HS_SIGNAL_ROOM_CURATED_GATE="0")
     d_okx = NR.decide_channels(builder(tmp_path / "okx", monkeypatch, "okx"), env=env)
     assert d_okx["send_grok"] is False
     assert d_okx["reason"] == "okx_only"
@@ -250,7 +264,7 @@ def _stage_payload(kind, status="观望", **extra):
     "stage_stop",
 ])
 def test_break_followup_exit_kinds_with_leftover_watch_status_reach_main_chat(kind):
-    d = NR.decide_channels(_stage_payload(kind), env=_env())
+    d = NR.decide_channels(_stage_payload(kind), env=_env(HS_SIGNAL_ROOM_CURATED_GATE="0"))
     assert d["send_grok"] is True, d
 
 

@@ -1265,8 +1265,585 @@ def format_notification(payload: dict | None) -> dict:
     return {"text": text, "images": images}
 
 
+
+# ---------------------------------------------------------------------------
+# T-91: Three-tier routing (Telegram full radar / Signal Room curated / 1:1)
+# + shared canonical signal_id across Telegram, Signal Room webhook & ledger.
+# ---------------------------------------------------------------------------
+SIGNAL_ROOM_CURATED_GATE_ENV = "HS_SIGNAL_ROOM_CURATED_GATE"
+SIGNAL_ROOM_MIN_PATTERN_SCORE_ENV = "HS_SIGNAL_ROOM_MIN_PATTERN_SCORE"
+SIGNAL_ROOM_EXTREME_B_ATR_ENV = "HS_SIGNAL_ROOM_EXTREME_B_ATR_MULT"
+SIGNAL_ROOM_CLUSTER_MAX_ENV = "HS_SIGNAL_ROOM_CLUSTER_MAX"
+
+DEFAULT_SIGNAL_ROOM_MIN_PATTERN_SCORE = 50.0
+DEFAULT_SIGNAL_ROOM_EXTREME_B_ATR_MULT = 1.5
+DEFAULT_SIGNAL_ROOM_CLUSTER_MAX = 2
+
+# First-break prep / stage-1 observation stays in silent pool + Telegram ledger.
+SILENT_POOL_KINDS = frozenset({
+    "first_break_prep",
+})
+
+# In-position alerts, exit nodes, and TP/SL notices bypass the new-entry curated gate.
+IN_POSITION_ALERT_KINDS = frozenset({
+    "adverse_in_position_alert",
+    "stage_rs_intrabar_pierce_alert",
+    "stage_intrabar_rs_pierce",
+    "stage_rs_reclaim_exit",
+    "stage_reclaim_early_exit",
+    "stage_retest_success_exit",
+    "stage_rs_stop_exit",
+    "stage_stop",
+    "stage_sl",
+    "stage_old_runner_force_exit",
+    "stage_reverse_handover",
+    "stage_fib_1.0",
+    "stage_fib_1.272",
+    "stage_fib_1.618",
+    "stage_tp1",
+    "stage_time_floor_exit",
+    "stage_span_stall_exit",
+    "stage_ltf_neck_reclaim_success",
+    "stage_ltf_rs_reclaim_success",
+    "stage_neck_reclaim_warn",
+    "stage_reclaim_warn_no_add",
+    "stage_ltf_rs_strong_vol_warn",
+    "stage_high_vol_up_warn",
+})
+
+# H&S new-entry candidate kinds subject to the T-91 curated Signal Room gate.
+# System / unknown / synthetic non-candidate kinds pass through untouched.
+NEW_ENTRY_CURATED_KINDS = frozenset({
+    "signals",
+    "ihs_long",
+    "valid_break_confirm",
+    "stage_first_entry_hint",
+    "stage_three_close_left",
+    "stage_ltf_preentry_window",
+    "stage_first_retest_entry",
+    "stage_second_entry_hint",
+    "stage_third_entry_hint",
+    "stage_fourth_entry_hint",
+    "stage_rebreak_third_entry",
+    "stage_rs_reject_second_entry",
+    "stage_rs_reject_third_entry",
+})
+
+# Stage kinds that already represent a confirmed pullback / retest entry window.
+PULLBACK_WINDOW_STAGE_KINDS = frozenset({
+    "stage_first_retest_entry",
+    "stage_second_entry_hint",
+    "stage_third_entry_hint",
+    "stage_fourth_entry_hint",
+    "stage_rebreak_third_entry",
+    "stage_rs_reject_second_entry",
+    "stage_rs_reject_third_entry",
+})
+
+_PATTERN_SCORE_TEXT_RE = re.compile(r"形态\s*([0-9]+(?:\.[0-9]+)?)\s*/\s*100")
+
+
+def signal_room_curated_gate_enabled(env: dict | None = None) -> bool:
+    src = env if env is not None else os.environ
+    raw = str(src.get(SIGNAL_ROOM_CURATED_GATE_ENV, "1")).strip().lower()
+    return raw not in {"0", "false", "no", "off"}
+
+
+def signal_room_min_pattern_score(env: dict | None = None) -> float:
+    src = env if env is not None else os.environ
+    raw = str(src.get(SIGNAL_ROOM_MIN_PATTERN_SCORE_ENV, "")).strip()
+    if raw:
+        v = _fnum(raw)
+        if v is not None and v >= 0:
+            return float(v)
+    return DEFAULT_SIGNAL_ROOM_MIN_PATTERN_SCORE
+
+
+def signal_room_extreme_b_atr_mult(env: dict | None = None) -> float:
+    src = env if env is not None else os.environ
+    raw = str(src.get(SIGNAL_ROOM_EXTREME_B_ATR_ENV, "")).strip()
+    if raw:
+        v = _fnum(raw)
+        if v is not None and v > 0:
+            return float(v)
+    return DEFAULT_SIGNAL_ROOM_EXTREME_B_ATR_MULT
+
+
+def signal_room_cluster_max(env: dict | None = None) -> int:
+    src = env if env is not None else os.environ
+    raw = str(src.get(SIGNAL_ROOM_CLUSTER_MAX_ENV, "")).strip()
+    if raw:
+        try:
+            n = int(raw)
+            if n >= 1:
+                return n
+        except ValueError:
+            pass
+    return DEFAULT_SIGNAL_ROOM_CLUSTER_MAX
+
+
+def _has_structural_anchor(row: dict) -> bool:
+    nested = row.get("row") if isinstance(row.get("row"), dict) else {}
+    spec = row.get("chart_spec") if isinstance(row.get("chart_spec"), dict) else {}
+    idx = spec.get("idx_ms") if isinstance(spec.get("idx_ms"), dict) else {}
+    for k in ("H_time", "H_ms", "H", "tb", "break_i", "break_bar_shanghai", "rs_t", "R_time", "R"):
+        for src in (row, nested, idx):
+            if isinstance(src, dict) and src.get(k) not in (None, ""):
+                return True
+    return False
+
+
+def _unwrap_stage_signal_id(raw_sid: str, kind: str = "") -> str:
+    s = str(raw_sid or "").strip()
+    if not s:
+        return ""
+    parts = s.split("|")
+    if len(parts) >= 2 and (parts[0] == kind or parts[0].startswith("stage_") or parts[0] == "missed_fib10_notice"):
+        rest = parts[1:]
+        # Stage emitter format: "{kind}|{base_signal_id}|{extra_key}"
+        if len(rest) >= 2 and parts[0].startswith("stage_"):
+            return "|".join(rest[:-1]).strip()
+        return "|".join(rest).strip()
+    return s
+
+
+def canonical_signal_id(payload: dict | None, sig: dict | None = None) -> str:
+    """Resolve one stable canonical signal_id shared across Telegram, Signal Room, and ledger."""
+    if not isinstance(payload, dict) and not isinstance(sig, dict):
+        return ""
+    row = _merged_row(payload or {}, sig)
+    for k in ("canonical_signal_id", "source_signal_id"):
+        v = row.get(k)
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    if row.get("symbol") and _has_structural_anchor(row):
+        try:
+            import notify_delivery as _ND
+            pk = _ND.physical_pattern_key(row)
+            if pk:
+                return pk
+        except Exception:  # noqa: BLE001
+            pass
+    kind = _kind_of(payload or {}, sig)
+    for src in (sig or {}, payload or {}, row):
+        raw = src.get("signal_id")
+        if isinstance(raw, str) and raw.strip():
+            unwrapped = _unwrap_stage_signal_id(raw, kind)
+            if unwrapped:
+                return unwrapped
+    try:
+        import notify_delivery as _ND
+        fallback = _ND.sid(row)
+        if fallback and fallback.strip("|"):
+            return fallback
+    except Exception:  # noqa: BLE001
+        pass
+    for k in ("pattern_id", "source_event_id", "event_id"):
+        v = row.get(k)
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    return ""
+
+
+def ensure_shared_signal_id(payload: dict | None) -> str:
+    """Stamp the shared canonical signal_id onto payload and each signal without breaking stage ids."""
+    if not isinstance(payload, dict):
+        return ""
+    rows = [s for s in (payload.get("signals") or []) if isinstance(s, dict)]
+    primary = canonical_signal_id(payload, rows[0] if rows else None)
+    if primary:
+        payload["canonical_signal_id"] = primary
+        if not payload.get("signal_id"):
+            payload["signal_id"] = primary
+        elif _unwrap_stage_signal_id(str(payload.get("signal_id")), _kind_of(payload, rows[0] if rows else None)) == primary:
+            payload["signal_id"] = primary
+    for sig in rows:
+        sid = canonical_signal_id(payload, sig) or primary
+        if sid:
+            sig["canonical_signal_id"] = sid
+            if not sig.get("signal_id"):
+                sig["signal_id"] = sid
+    return primary
+
+
+def is_in_position_alert(payload: dict | None, sig: dict | None = None) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    row = _merged_row(payload, sig)
+    kind = _kind_of(payload, sig)
+    if kind in IN_POSITION_ALERT_KINDS:
+        return True
+    for flag in ("in_position", "live_position", "has_live_position", "position_alert", "is_position_alert"):
+        if row.get(flag) is True or payload.get(flag) is True:
+            return True
+    return False
+
+
+def extract_pattern_score(row: dict) -> float | None:
+    for k in ("score100_pattern", "pattern_score"):
+        v = _fnum(row.get(k))
+        if v is not None:
+            return v
+    for k in ("score100_display_line", "score100_summary_line", "text", "notify_body", "notify_line", "note", "body"):
+        txt = row.get(k)
+        if isinstance(txt, str) and txt:
+            m = _PATTERN_SCORE_TEXT_RE.search(txt)
+            if m:
+                v = _fnum(m.group(1))
+                if v is not None:
+                    return v
+    return None
+
+
+def _extract_rr(row: dict) -> float | None:
+    for k in ("rr_tp1", "rr", "rr_est", "official_rr", "score100_rr_val"):
+        v = _fnum(row.get(k))
+        if v is not None:
+            return v
+    entry = _fnum(row.get("official_entry") if row.get("official_entry") is not None else row.get("entry") or row.get("neck") or row.get("break_level"))
+    stop = _fnum(row.get("official_stop") if row.get("official_stop") is not None else row.get("stop"))
+    tp1 = _fnum(row.get("tp1") if row.get("tp1") is not None else row.get("target_1h"))
+    if entry is not None and stop is not None and tp1 is not None:
+        risk = abs(entry - stop)
+        reward = abs(tp1 - entry)
+        if risk > 0:
+            return reward / risk
+    parsed = _parse_prices_from_text(_blob_of(row))
+    return _fnum(parsed.get("rr"))
+
+
+def _is_red_card(row: dict) -> bool:
+    if row.get("red_card") is True or row.get("market_regime_blocked") is True or row.get("risk_veto") is True:
+        return True
+    try:
+        import ltf_preentry_split as _LPS
+        if _LPS.plan_b_blocked(row):
+            return True
+    except Exception:  # noqa: BLE001
+        if row.get("htf_strict_blocked") is True:
+            return True
+        audit = row.get("htf_strict_gate")
+        if isinstance(audit, dict) and audit.get("blocked") is True:
+            return True
+    for k in ("risk_card", "regime_card", "gate_mode", "htf_strict_reason_code"):
+        val = str(row.get(k) or "").strip().lower()
+        if val in {"red", "red_card", "红牌"}:
+            return True
+    return False
+
+
+def detect_extreme_b_pullback(
+    bars: list | None,
+    *,
+    side: str,
+    neck: float | None,
+    atr14: float | None,
+    min_atr_mult: float = DEFAULT_SIGNAL_ROOM_EXTREME_B_ATR_MULT,
+) -> dict:
+    """Detect >= 1.5*ATR effective extreme B away from neckline and entry into pullback window."""
+    nk = _fnum(neck)
+    atr = _fnum(atr14)
+    side_s = "long" if str(side or "").lower() == "long" else "short"
+    out = {"ok": False, "extreme_b": None, "atr_mult": None, "reclaimed": False}
+    if not bars or nk is None or atr is None or atr <= 0:
+        return out
+    parsed = []
+    for b in bars:
+        if not b or len(b) < 5:
+            continue
+        parsed.append((int(b[0]), float(b[1]), float(b[2]), float(b[3]), float(b[4])))
+    if not parsed:
+        return out
+    parsed.sort(key=lambda x: x[0])
+    last_close = parsed[-1][4]
+    reclaimed = (last_close <= nk) if side_s == "long" else (last_close >= nk)
+    if side_s == "long":
+        extreme = max(x[2] for x in parsed)
+        move = extreme - nk
+    else:
+        extreme = min(x[3] for x in parsed)
+        move = nk - extreme
+    mult = move / atr
+    out.update(
+        ok=bool((not reclaimed) and mult + 1e-12 >= float(min_atr_mult)),
+        extreme_b=extreme,
+        atr_mult=round(mult, 4),
+        reclaimed=reclaimed,
+    )
+    return out
+
+
+def detect_two_bar_vol_break(
+    bars: list | None,
+    *,
+    side: str,
+    neck: float | None,
+    start_ms: int | None = None,
+) -> dict:
+    """Detect 2 consecutive high-volume real-body closes outside neckline (mirror short/long)."""
+    nk = _fnum(neck)
+    if not bars or nk is None:
+        return {"ok": False, "trigger": None}
+    try:
+        import ltf_preentry_split as _LPS
+        hit = _LPS.find_ltf_two_bar_trigger(
+            bars,
+            side="long" if str(side or "").lower() == "long" else "short",
+            neck_fn=nk,
+            start_ms=start_ms,
+        )
+        if hit:
+            return {"ok": True, "trigger": hit.get("trigger") or "ltf_two_bar_body", "detail": hit}
+    except Exception:  # noqa: BLE001
+        pass
+    return {"ok": False, "trigger": None}
+
+
+def _check_dual_channel(row: dict, kind: str, *, env: dict | None = None) -> tuple[bool, str]:
+    """Return (passed, matched_channel) for Signal Room dual-channel entry gate."""
+    min_atr = signal_room_extreme_b_atr_mult(env)
+    side = _side_of(row)
+    neck = _fnum(row.get("neck") if row.get("neck") is not None else row.get("official_entry") or row.get("entry") or row.get("break_level"))
+    atr14 = _fnum(row.get("atr14") if row.get("atr14") is not None else row.get("atr") or row.get("atr_14"))
+
+    # Channel 2 (fast lane): 2 consecutive high-volume real-body closes outside neckline
+    if row.get("two_bar_vol_break") is True or row.get("fast_lane_break") is True:
+        return True, "two_bar_vol_break"
+    consec = _fnum(row.get("consecutive_vol_outside_bars"))
+    if consec is not None and consec >= 2:
+        return True, "two_bar_vol_break"
+    triggers = [
+        row.get("ltf_preentry_trigger"),
+        (row.get("ltf_preentry") or {}).get("trigger") if isinstance(row.get("ltf_preentry"), dict) else None,
+        (row.get("ltf_preentry_snapshot") or {}).get("trigger") if isinstance(row.get("ltf_preentry_snapshot"), dict) else None,
+    ]
+    if any(str(t or "").strip() == "ltf_two_bar_body" for t in triggers):
+        return True, "two_bar_vol_break"
+
+    # Channel 1 (standard pullback window): >= 1.5*ATR effective extreme B into pullback window
+    if row.get("reclaimed_inside") is not True:
+        if row.get("valid_extreme_b") is True or row.get("extreme_b_confirmed") is True or row.get("pullback_window_open") is True:
+            b_mult = _fnum(row.get("extreme_b_atr_mult") if row.get("extreme_b_atr_mult") is not None else row.get("b_move_atr_mult"))
+            if b_mult is None or b_mult + 1e-12 >= min_atr:
+                return True, "extreme_b_pullback"
+        b_mult = _fnum(row.get("extreme_b_atr_mult") if row.get("extreme_b_atr_mult") is not None else row.get("b_move_atr_mult"))
+        if b_mult is not None and b_mult + 1e-12 >= min_atr:
+            return True, "extreme_b_pullback"
+        b_px = _fnum(row.get("extreme_b_price") if row.get("extreme_b_price") is not None else row.get("extreme_b"))
+        if b_px is not None and neck is not None and atr14 is not None and atr14 > 0:
+            move = (b_px - neck) if side == "long" else (neck - b_px)
+            if (move / atr14) + 1e-12 >= min_atr:
+                return True, "extreme_b_pullback"
+
+    # Bar-level evaluation when caller supplies post-break / LTF bars
+    bars = row.get("post_break_bars") or row.get("ltf_bars") or row.get("recent_bars")
+    if isinstance(bars, list) and bars:
+        b_res = detect_extreme_b_pullback(bars, side=side, neck=neck, atr14=atr14, min_atr_mult=min_atr)
+        if b_res.get("ok"):
+            return True, "extreme_b_pullback"
+        v_res = detect_two_bar_vol_break(bars, side=side, neck=neck, start_ms=row.get("tb"))
+        if v_res.get("ok"):
+            return True, "two_bar_vol_break"
+
+    # Confirmed pullback / retest stage kinds already passed neckline departure & pullback
+    if kind in PULLBACK_WINDOW_STAGE_KINDS and row.get("valid_extreme_b") is not False:
+        return True, "pullback_stage_kind"
+
+    return False, ""
+
+
+def evaluate_signal_room_gate(payload: dict | None, *, env: dict | None = None) -> dict:
+    """Evaluate T-91 curated Signal Room gate (Telegram full radar stays untouched)."""
+    out = {
+        "eligible": True,
+        "block_reasons": [],
+        "channel": "",
+        "pattern_score": None,
+        "rr": None,
+        "in_position_alert": False,
+        "rs_only_block": False,
+    }
+    if not isinstance(payload, dict):
+        out.update(eligible=False, block_reasons=["invalid_payload"])
+        return out
+    rows = _rows(payload)
+    sig0 = rows[0] if rows else {}
+    row = _merged_row(payload, sig0)
+    kind = _kind_of(payload, sig0)
+
+    # (e) In-position alerts always bypass the new-entry curated gate.
+    if is_in_position_alert(payload, sig0):
+        out.update(eligible=True, in_position_alert=True, channel="in_position_alert")
+        return out
+
+    # First-break prep stays silent in backend observation pool (Telegram keeps full radar).
+    if kind in SILENT_POOL_KINDS or (row.get("first_break_prep") is True and kind not in PULLBACK_WINDOW_STAGE_KINDS):
+        out.update(eligible=False, block_reasons=["first_break_silent_pool"])
+        return out
+
+    # Non-candidate / system / empty-signal payloads bypass the H&S new-entry curated gate.
+    has_candidate = bool(row.get("symbol") or (isinstance(payload.get("signals"), list) and len(payload.get("signals")) > 0))
+    if (kind and kind not in NEW_ENTRY_CURATED_KINDS) or not has_candidate:
+        out.update(eligible=True, channel="passthrough")
+        return out
+
+    reasons: list[str] = []
+
+    # (a) Pattern score medium or above; weak structure blocked.
+    min_score = signal_room_min_pattern_score(env)
+    pscore = extract_pattern_score(row)
+    out["pattern_score"] = pscore
+    if row.get("rs_unqualified") is True or str(row.get("pattern_cull_scope") or "").strip().lower() == "rs_only":
+        reasons.append("rs_unqualified_current_only")
+        out["rs_only_block"] = True
+    if pscore is not None and pscore < min_score:
+        reasons.append(f"weak_pattern_score:{pscore:g}<{min_score:g}")
+    try:
+        import notify_display_policy as _NDP
+        if _NDP.is_weak_pattern(row):
+            reasons.append("weak_pattern_tier")
+    except Exception:  # noqa: BLE001
+        pass
+
+    # (b) Hard risk gate: 1.0 <= RR < 3.0 (F1), angle (F2), non-red-card.
+    rr = _extract_rr(row)
+    out["rr"] = rr
+    if row.get("f1_rr_blocked") is True or row.get("f1_passed") is False:
+        reasons.append("f1_rr_failed")
+    elif rr is not None:
+        try:
+            import same_hr_ls as _SHLS
+            if rr < float(_SHLS.RR_MIN):
+                reasons.append("rr_below_min")
+            elif not _SHLS.rr_tp1_within_max(rr):
+                reasons.append("rr_above_max")
+        except Exception:  # noqa: BLE001
+            if rr < 1.0:
+                reasons.append("rr_below_min")
+            elif rr >= 3.0:
+                reasons.append("rr_above_max")
+
+    if row.get("f2_angle_blocked") is True or row.get("f2_passed") is False:
+        reasons.append("f2_angle_failed")
+    elif row.get("neck_standard_angle_deg") is not None or row.get("neck_angle_deg") is not None:
+        try:
+            import same_hr_ls as _SHLS
+            ang_why = _SHLS.angle_hard_gate_reason(row, side=_side_of(row))
+            if ang_why:
+                reasons.append(f"f2_angle_failed:{ang_why}")
+        except Exception:  # noqa: BLE001
+            pass
+
+    if _is_red_card(row):
+        reasons.append("red_card")
+
+    # (c) Dual channel: >=1.5*ATR extreme B pullback window OR 2 consecutive vol real-body closes outside neck.
+    dc_ok, dc_name = _check_dual_channel(row, kind, env=env)
+    if dc_ok:
+        out["channel"] = dc_name
+    else:
+        reasons.append("dual_channel_unmet")
+
+    # (d) Same-batch correlation cluster cap (already ranked by select_signal_room_cluster_leaders).
+    if row.get("signal_room_cluster_overflow") is True or row.get("signal_room_cluster_selected") is False:
+        reasons.append("cluster_cap_overflow")
+
+    out["block_reasons"] = reasons
+    out["eligible"] = len(reasons) == 0
+    return out
+
+
+def _cluster_sort_key(item: dict) -> tuple:
+    """Sort candidates within a correlation cluster: pattern quality strictly before neck proximity."""
+    rows = _rows(item)
+    row = _merged_row(item, rows[0] if rows else None)
+    pscore = extract_pattern_score(row)
+    try:
+        import notify_display_policy as _NDP
+        q_rank = _NDP.quality_rank(row)
+        a_rank = _NDP.action_rank(row)
+        s_val = _NDP.score_value(row)
+    except Exception:  # noqa: BLE001
+        q_rank, a_rank, s_val = 2, 1, 0.0
+    sym = str(row.get("symbol") or "")
+    return (-q_rank, -(pscore if pscore is not None else -1.0), -a_rank, -s_val, sym)
+
+
+def _cluster_group_key(item: dict) -> str | None:
+    """Correlation cluster key for Signal Room cap. Majors (BTC/ETH) and in-position alerts are uncapped."""
+    rows = _rows(item)
+    sig0 = rows[0] if rows else {}
+    row = _merged_row(item, sig0)
+    if is_in_position_alert(item, sig0):
+        return None
+    sym = str(row.get("symbol") or "")
+    ex = str(row.get("exchange") or "")
+    try:
+        import notify_display_policy as _NDP
+        if sym and _NDP.is_major(sym, ex):
+            return None
+    except Exception:  # noqa: BLE001
+        pass
+    explicit = row.get("cluster_id")
+    if isinstance(explicit, str) and explicit.strip():
+        return f"cluster:{explicit.strip()}"
+    side = _side_of(row)
+    return f"alt:{side}"
+
+
+def select_signal_room_cluster_leaders(
+    items: list[dict],
+    *,
+    max_per_cluster: int | None = None,
+    env: dict | None = None,
+) -> list[dict]:
+    """Rank same-batch correlated altcoin candidates by pattern quality and cap Signal Room leaders.
+
+    All items remain in the returned list (Telegram still receives full radar);
+    overflow items are tagged signal_room_cluster_overflow=True / signal_room_cluster_selected=False.
+    """
+    cap = max(1, int(max_per_cluster)) if max_per_cluster is not None else signal_room_cluster_max(env)
+    valid = [x for x in (items or []) if isinstance(x, dict)]
+    if not valid:
+        return []
+
+    buckets: dict[str, list[dict]] = {}
+    for item in valid:
+        ensure_shared_signal_id(item)
+        gkey = _cluster_group_key(item)
+        if gkey is None:
+            continue
+        # Only count curated-eligible candidates toward the cluster cap so weak/ineligible
+        # signals never steal a leader slot from a qualified candidate.
+        probe = dict(item)
+        probe.pop("signal_room_cluster_overflow", None)
+        probe.pop("signal_room_cluster_selected", None)
+        if not evaluate_signal_room_gate(probe, env=env).get("eligible"):
+            continue
+        buckets.setdefault(gkey, []).append(item)
+
+    for gkey, members in buckets.items():
+        ranked = sorted(members, key=_cluster_sort_key)
+        for rank, item in enumerate(ranked, start=1):
+            selected = rank <= cap
+            item["signal_room_cluster_key"] = gkey
+            item["signal_room_cluster_rank"] = rank
+            item["signal_room_cluster_cap"] = cap
+            item["signal_room_cluster_selected"] = selected
+            item["signal_room_cluster_overflow"] = not selected
+            for sig in (item.get("signals") or []):
+                if isinstance(sig, dict):
+                    sig["signal_room_cluster_key"] = gkey
+                    sig["signal_room_cluster_rank"] = rank
+                    sig["signal_room_cluster_cap"] = cap
+                    sig["signal_room_cluster_selected"] = selected
+                    sig["signal_room_cluster_overflow"] = not selected
+    return valid
+
+
 def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, deduplicated: bool = False) -> dict:
     env = env if env is not None else os.environ
+    shared_sid = ensure_shared_signal_id(payload) if isinstance(payload, dict) else ""
     decision = {
         "blocked": False,
         "send_telegram": False,
@@ -1275,6 +1852,11 @@ def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, 
         "exchange": "binance" if involves_binance(payload or {}) else "okx",
         "kind": _kind_of(payload or {}, (_rows(payload or {}) or [{}])[0]),
         "mode": grok_webhook_mode(env),
+        "signal_id": shared_sid,
+        "curated_gate": signal_room_curated_gate_enabled(env),
+        "signal_room_eligible": False,
+        "signal_room_block_reasons": [],
+        "signal_room_channel": "",
     }
     if deduplicated:
         decision.update(blocked=True, reason="deduplicated")
@@ -1309,6 +1891,7 @@ def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, 
         return decision
     if mode == "all":
         decision["send_grok"] = True
+        decision["signal_room_eligible"] = True
         decision["reason"] = "grok_mode_all"
         return decision
 
@@ -1322,35 +1905,58 @@ def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, 
             decision["send_grok"] = False
             decision["reason"] = "observation"
             return decision
-        if involves_binance(payload) and is_actionable_node(payload):
-            decision["send_grok"] = True
-            decision["reason"] = "binance_actionable"
+        if not (involves_binance(payload) and is_actionable_node(payload)):
+            decision["send_grok"] = False
+            decision["reason"] = "non_actionable"
             return decision
-        decision["send_grok"] = False
-        decision["reason"] = "non_actionable"
-        return decision
+        base_reason = "binance_actionable"
+    else:
+        # Default iron rule: dual_actionable_only (Binance + OKX actionable nodes)
+        if is_observation(payload):
+            decision["send_grok"] = False
+            decision["reason"] = "observation"
+            return decision
+        if not is_actionable_node(payload):
+            decision["send_grok"] = False
+            decision["reason"] = "non_actionable"
+            return decision
+        base_reason = "okx_actionable" if is_okx_only(payload) else "binance_actionable"
 
-    # Default iron rule: dual_actionable_only (Binance + OKX actionable nodes)
-    if is_observation(payload):
-        decision["send_grok"] = False
-        decision["reason"] = "observation"
-        return decision
-    if is_actionable_node(payload):
-        decision["send_grok"] = True
-        decision["reason"] = "okx_actionable" if is_okx_only(payload) else "binance_actionable"
-        return decision
-    decision["send_grok"] = False
-    decision["reason"] = "non_actionable"
+    # T-91: Curated Signal Room gate (HS_SIGNAL_ROOM_CURATED_GATE=1 by default; 0 reverts cleanly).
+    if decision["curated_gate"]:
+        sr = evaluate_signal_room_gate(payload, env=env)
+        decision["signal_room_eligible"] = bool(sr.get("eligible"))
+        decision["signal_room_block_reasons"] = list(sr.get("block_reasons") or [])
+        decision["signal_room_channel"] = str(sr.get("channel") or "")
+        if not sr.get("eligible"):
+            decision["send_grok"] = False
+            reasons = decision["signal_room_block_reasons"]
+            if "first_break_silent_pool" in reasons:
+                decision["reason"] = "signal_room_first_break_silent"
+            elif "cluster_cap_overflow" in reasons:
+                decision["reason"] = "signal_room_cluster_cap"
+            else:
+                decision["reason"] = f"signal_room_filtered:{reasons[0]}" if reasons else "signal_room_filtered"
+            return decision
+
+    decision["send_grok"] = True
+    decision["signal_room_eligible"] = True
+    decision["reason"] = base_reason
     return decision
 
 
 def log_route(decision: dict, *, tg: str, grok: str, log=None) -> None:
+    blocks = ",".join(str(x) for x in (decision.get("signal_room_block_reasons") or []))
+    sid = decision.get("signal_id") or "-"
     line = (
         f"[notify-route] kind={decision.get('kind') or '-'} "
         f"exchange={decision.get('exchange') or '-'} "
+        f"signal_id={sid} "
         f"tg={tg} grok={grok} reason={decision.get('reason') or '-'} "
         f"mode={decision.get('mode') or DEFAULT_GROK_MODE}"
     )
+    if blocks:
+        line += f" block={blocks}"
     try:
         import telegram_notifier as TN
         line = TN.redact_secrets(line)
@@ -1365,7 +1971,14 @@ def log_route(decision: dict, *, tg: str, grok: str, log=None) -> None:
         pass
 
 
-def send_telegram_for_payload(payload: dict, *, log=None, env: dict | None = None, http_post=None) -> dict:
+def send_telegram_for_payload(
+    payload: dict,
+    *,
+    log=None,
+    env: dict | None = None,
+    http_post=None,
+    route: dict | None = None,
+) -> dict:
     # T-132：Telegram 出口前防呆，淘汰票据不格式化、不绘图、不发送。
     try:
         import notify_guard as _NG
@@ -1379,6 +1992,7 @@ def send_telegram_for_payload(payload: dict, *, log=None, env: dict | None = Non
             except Exception:  # noqa: BLE001
                 pass
         return {"ok": False, "skipped": True, "method": "", "error": f"tg_cull_guard:{_cull_why}", "images": 0, "chunks": 0}
+    ensure_shared_signal_id(payload)
     formatted = format_notification(payload)
     try:
         import telegram_notifier as TN
@@ -1389,10 +2003,10 @@ def send_telegram_for_payload(payload: dict, *, log=None, env: dict | None = Non
             http_post=http_post,
             log=log,
         )
-        # PR-1 J5: side-channel delivery receipt ledger; never affects the send result.
+        # PR-1 J5 + T-91: side-channel delivery receipt ledger with shared signal_id & route metadata.
         try:
             import review_ledger as _RL
-            _RL.record_delivery(payload, _tg_result, env=env, log=log)
+            _RL.record_delivery(payload, _tg_result, env=env, log=log, route=route)
         except Exception as _rl_e:  # noqa: BLE001
             try:
                 if log:
