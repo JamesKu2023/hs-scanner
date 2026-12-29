@@ -556,7 +556,7 @@ def simulate_live_short(
             fill(max(op, trail_stop) * (1 + slip), remaining, reason, i)
             break
         if (not t1_hit) and hit_t1:
-            px = min(op, target) * (1 - slip)
+            px = min(op, target) * (1 + slip)
             fill(px, 0.60, "target_1.0H", i)
             t1_hit = True
             t1_px = px
@@ -565,11 +565,11 @@ def simulate_live_short(
             if remaining <= 1e-12:
                 break
             if hit_t15:
-                fill(min(op, target15) * (1 - slip), remaining, "target_1.5H", i)
+                fill(min(op, target15) * (1 + slip), remaining, "target_1.5H", i)
                 break
             continue
         if t1_hit and hit_t15:
-            fill(min(op, target15) * (1 - slip), remaining, "target_1.5H", i)
+            fill(min(op, target15) * (1 + slip), remaining, "target_1.5H", i)
             break
 
     fill_time = fmt_sh(dts.iloc[i0])

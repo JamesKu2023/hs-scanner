@@ -53,8 +53,17 @@ SHOULDER_HEIGHT_BAL_MAX = IHLS.SHOULDER_HEIGHT_BAL_MAX
 
 
 def is_ihs_break(open_t, close_t, brk) -> bool:
-    """开盘 ≤ 外延颈 且 收盘 > 颈."""
-    return bool(open_t <= brk and close_t > brk)
+    """收阳 且 收盘 > 外延颈 (HS-P1-3 mirror of short: close < open and close < brk;
+    a gap-up open above the neck is accepted, mirroring the short gap-down break)."""
+    return bool(close_t > open_t and close_t > brk)
+
+
+def immediate_entry_px(opn, close, t, n) -> float:
+    """Immediate-entry reference for the break bar: next-bar open in history (backtest),
+    break-bar close on the latest closed bar (live projection). Mirror of short 15m."""
+    if int(t) + 1 < int(n):
+        return float(opn[int(t) + 1])
+    return float(close[int(t)])
 
 
 def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> list[dict]:
@@ -135,29 +144,44 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
                 continue
             if float(np.min(low[R:t + 1])) < low[R] - 1e-15:
                 continue
-            if not IHLS.time_symmetry_ok(L, H, R):
-                # try local-leg alternate LS
-                promoted = None
+            # HS-P1-3: mirror scan_v6 — if the pick_ls L fails symmetry OR geometry on this R,
+            # try other qualified (incl. local-leg) LS; remember the promoted LS metadata so
+            # p0 / lt / v6_spans are recomputed for the LS actually used.
+            work_L = L
+            work_meta = P
+            g = None
+            if IHLS.time_symmetry_ok(L, H, R):
+                g = IHLS.geo_ihs(high, low, L, H, R)
+            if g is None:
                 for cand in IHLS.iter_qualified_ls(
                     high, low, sw, nle, H, u, K, include_local_leg=True
                 ):
                     Lc = int(cand["L"])
-                    if IHLS.time_symmetry_ok(Lc, H, R) and IHLS.geo_ihs(high, low, Lc, H, R):
-                        promoted = Lc
-                        break
-                if promoted is None:
-                    continue
-                work_L = promoted
-            else:
-                work_L = L
-            g = IHLS.geo_ihs(high, low, work_L, H, R)
+                    if Lc == int(L):
+                        continue
+                    if not IHLS.time_symmetry_ok(Lc, H, R):
+                        continue
+                    gc = IHLS.geo_ihs(high, low, Lc, H, R)
+                    if gc is None:
+                        continue
+                    work_L, g, work_meta = Lc, gc, cand
+                    break
             if g is None:
                 continue
             lt, y1, rt, y2, hgt = g
             if R > rt and float(np.min(low[rt + 1:t + 1])) < low[R] - 1e-15:
                 continue
             nk, brk = IHLS.ihs_break_level(lt, y1, rt, y2, t)
-            if not is_ihs_break(float(opn[t]), float(close[t]), brk):
+            primary_break = is_ihs_break(float(opn[t]), float(close[t]), brk)
+            # HS-P1-3: companion left-shoulder neck break (mirror short companion_break_trigger).
+            same_raw = IHLS.collect_same_hr_ls_ihs(
+                high, low, sw, nle, H, u, K, work_L, R, t, atrv=atrv,
+                stop_atr=IHLS.STOP_ATR, rr_min=IHLS.RR_MIN,
+            )
+            alt_hit = None
+            if not primary_break:
+                alt_hit = IHLS.companion_break_trigger_long(float(close[t]), float(opn[t]), same_raw, work_L)
+            if not (primary_break or alt_hit is not None):
                 continue
 
             # --- same-(H, RS) first-break lock ---
@@ -167,20 +191,45 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
             broke_once = True
             first_break_t = int(t)
             broken_R = int(R)
-            broken_neck = float(brk)
-            broken_geom = (int(lt), float(y1), int(rt), float(y2))
+            trigger_L = None
+            if primary_break:
+                broken_neck = float(brk)
+                broken_geom = (int(lt), float(y1), int(rt), float(y2))
+            else:
+                broken_neck = float(alt_hit.get("break_level") or alt_hit.get("neck") or brk)
+                broken_geom = (
+                    int(alt_hit.get("lt", lt)), float(alt_hit.get("y1", y1)),
+                    int(alt_hit.get("rt", rt)), float(alt_hit.get("y2", y2)),
+                )
+                trigger_L = int(alt_hit["L"])
             awaiting_reclaim = True
 
-            packed = IHLS.pack_structure(
-                high, low, work_L, H, R, t, g, atrv=atrv,
-                stop_atr=IHLS.STOP_ATR, rr_min=IHLS.RR_MIN, role="primary",
-            )
+            if primary_break:
+                packed = IHLS.pack_structure(
+                    high, low, work_L, H, R, t, g, atrv=atrv,
+                    stop_atr=IHLS.STOP_ATR, rr_min=IHLS.RR_MIN, role="primary",
+                )
+            else:
+                # Companion-only break: measure the event on the companion's own neck.
+                packed = IHLS.pack_structure(
+                    high, low, trigger_L, H, R, t,
+                    (int(alt_hit["lt"]), float(alt_hit["y1"]), int(alt_hit["rt"]),
+                     float(alt_hit["y2"]), float(alt_hit["head_height"])),
+                    atrv=atrv, stop_atr=IHLS.STOP_ATR, rr_min=IHLS.RR_MIN, role="companion",
+                )
+                packed["primary_L"] = int(work_L)
+                lt, y1, rt, y2 = int(alt_hit["lt"]), float(alt_hit["y1"]), int(alt_hit["rt"]), float(alt_hit["y2"])
             theta = IG.rounded_standard_neck_angle_deg_ihs(
                 lt, y1, rt, y2, float(low[H])
             )
             spans = None
+            span_L = trigger_L if trigger_L is not None else work_L
             try:
-                props = I6.props(high, low, dict(L=work_L, p0=P.get("p0", work_L), lt=P.get("lt", lt)), H, R, t)
+                props = I6.props(high, low, dict(
+                    L=span_L,
+                    p0=work_meta.get("p0", span_L) if trigger_L is None else span_L,
+                    lt=work_meta.get("lt", lt) if trigger_L is None else lt,
+                ), H, R, t)
                 spans = {"ls": int(props["span_L"]), "head": int(props["span_H"]), "rs": int(props["span_R"])}
             except Exception:
                 spans = packed.get("v6_spans")
@@ -193,12 +242,29 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
             if far:
                 status = "已破位·远离·不追多"
                 kind = "far"
-            elif packed["watch_rr_ok"]:
-                status = "可入场"
-                kind = "entry"
             else:
-                status = "已破位·等回踩"
-                kind = "lowrr"
+                # HS-P0-4: immediate entry is judged at the break-bar close (live) or the
+                # next-bar open (history), mirroring short. Only the 已破位·等回踩 retest
+                # limit keeps the neck/break-level R:R (rr_est / watch_rr_ok unchanged).
+                imm_px = immediate_entry_px(opn, close, t, n)
+                rr_imm = None
+                try:
+                    st_ = float(packed["stop"])
+                    rr_imm = IHLS._rr_at_long(imm_px, st_, float(packed["t1"]))
+                    imm_ok = bool(float(packed["t1"]) > imm_px > st_ and rr_imm >= float(IHLS.RR_MIN))
+                except (TypeError, ValueError, KeyError):
+                    imm_ok = False
+                packed["rr_immediate"] = rr_imm
+                packed["rr_immediate_px"] = imm_px
+                packed["rr_immediate_basis"] = "next_open" if int(t) + 1 < int(n) else "break_close"
+                packed["rr_neck"] = packed.get("rr_est")
+                if packed["watch_rr_ok"] and imm_ok:
+                    status = "可入场"
+                    kind = "entry"
+                    packed["rr_est"] = float(rr_imm)
+                else:
+                    status = "已破位·等回踩"
+                    kind = "lowrr"
 
             row = dict(
                 packed,
@@ -209,8 +275,11 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
                 first_break_t=first_break_t,
                 neck_standard_angle_deg=theta,
                 v6_spans=spans,
-                p0=P.get("p0"),
-                v6_ls_start=P.get("p0"),
+                p0=(work_meta.get("p0") if trigger_L is None else None),
+                v6_ls_start=(work_meta.get("p0") if trigger_L is None else None),
+                pick_ls_L=int(L),
+                ls_promoted=bool(int(work_L) != int(L)),
+                same_hr_ls_raw=same_raw,
                 entry_discipline=discipline,
                 age=int(age),
                 frame_len=int(frame_len),
@@ -237,6 +306,8 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
                         row["may_enter_notify_review"] = False
                 except Exception as e:  # noqa: BLE001
                     print(f"  shadow m-gates skipped: {type(e).__name__} {e}", flush=True)
+                if trigger_L is not None:
+                    row["same_hr_ls_trigger_L"] = trigger_L
                 out.append(row)
                 continue
 
@@ -253,6 +324,8 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
                     row["may_enter_notify_review"] = False
             except Exception as e:  # noqa: BLE001
                 print(f"  shadow m-gates skipped: {type(e).__name__} {e}", flush=True)
+            if trigger_L is not None:
+                row["same_hr_ls_trigger_L"] = trigger_L
             out.append(row)
             # Keep walking this H: a later reclaim + new independent RS may emit again.
             # Same RS re-cross stays locked via broken_R / awaiting_reclaim.
@@ -269,17 +342,21 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
                     and (int(R_cur) - H) <= V.MAX_SIDE
                     and float(np.min(low[H + 1:n])) > low[H] + 1e-15
                 ):
+                    # HS-P1-3: same fallback as the break loop (symmetry OR geometry failure).
                     work_L = L
-                    if not IHLS.time_symmetry_ok(L, H, R_cur):
-                        promoted = None
+                    meta_cur = P
+                    g_cur = IHLS.geo_ihs(high, low, L, H, R_cur) if IHLS.time_symmetry_ok(L, H, R_cur) else None
+                    if g_cur is None:
+                        work_L = None
                         for cand in IHLS.iter_qualified_ls(
                             high, low, sw, nle, H, u, K, include_local_leg=True
                         ):
                             Lc = int(cand["L"])
+                            if Lc == int(L):
+                                continue
                             if IHLS.time_symmetry_ok(Lc, H, R_cur) and IHLS.geo_ihs(high, low, Lc, H, R_cur):
-                                promoted = Lc
+                                work_L, meta_cur = Lc, cand
                                 break
-                        work_L = promoted if promoted is not None else None
                     g_cur = IHLS.geo_ihs(high, low, work_L, H, R_cur) if work_L is not None else None
                     if g_cur is not None:
                         lt, y1, rt, y2, _hgt = g_cur
@@ -293,7 +370,7 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
                                 R_ms=int(df["open_time"].iloc[int(R_cur)]),
                                 lt_ms=int(df["open_time"].iloc[int(lt)]),
                                 rt_ms=int(df["open_time"].iloc[int(rt)]),
-                                p0_ms=(int(df["open_time"].iloc[int(P["p0"])]) if P.get("p0") is not None else None),
+                                p0_ms=(int(df["open_time"].iloc[int(meta_cur["p0"])]) if meta_cur.get("p0") is not None else None),
                                 side="long", pattern="ihs",
                             ))
             except Exception:

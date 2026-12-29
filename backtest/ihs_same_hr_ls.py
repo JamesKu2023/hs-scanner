@@ -139,3 +139,42 @@ def iter_qualified_ls(high, low, sw_low, nle, H, u, k=I6.K, *, include_local_leg
     return SHLS.iter_qualified_ls(
         fh, fl, sw_low, nle, H, u, k, include_local_leg=include_local_leg
     )
+
+
+def collect_same_hr_ls_ihs(high, low, sw_low, nle, H, u, k, primary_L, R, t, *,
+                         atrv=None, stop_atr=STOP_ATR, rr_min=RR_MIN) -> list[dict]:
+    """IHS mirror of same_hr_ls.collect_same_hr_ls: primary LS first, then other
+    independently qualified LS on the same H+R (annotation + companion trigger source)."""
+    g0 = geo_ihs(high, low, int(primary_L), int(H), int(R))
+    if g0 is None or not time_symmetry_ok(int(primary_L), int(H), int(R)):
+        return []
+    out = [pack_structure(high, low, int(primary_L), H, R, t, g0, atrv=atrv,
+                          stop_atr=stop_atr, rr_min=rr_min, role="primary_pick_ls")]
+    seen = {int(primary_L)}
+    for cand in iter_qualified_ls(high, low, sw_low, nle, H, u, k):
+        L = int(cand["L"])
+        if L in seen:
+            continue
+        if not time_symmetry_ok(L, int(H), int(R)):
+            continue
+        g = geo_ihs(high, low, L, int(H), int(R))
+        if g is None:
+            continue
+        out.append(pack_structure(high, low, L, H, R, t, g, atrv=atrv,
+                                  stop_atr=stop_atr, rr_min=rr_min, role="companion"))
+        seen.add(L)
+    return out
+
+
+def companion_break_trigger_long(close_t, open_t, structs, primary_L: int) -> dict | None:
+    """IHS mirror of same_hr_ls.companion_break_trigger: a companion may trigger only on a
+    bullish close above its own neck AND if it independently meets R:R >= RR_MIN at its neck."""
+    if not (close_t > open_t):
+        return None
+    hits = [s for s in structs
+            if int(s["L"]) != int(primary_L)
+            and s.get("watch_rr_ok")
+            and close_t > float(s["break_level"])]
+    if not hits:
+        return None
+    return hits[0]
