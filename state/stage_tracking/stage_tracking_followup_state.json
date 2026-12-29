@@ -9613,6 +9613,30 @@
    "cross_exchange_merged_into": "stage|stage_reclaim_early_exit|5aa5810b208add883ad8874c",
    "wake_attempted": true,
    "wake_status": "cross_exchange_merged"
+  },
+  "stage|stage_reclaim_warn_no_add|5dd070f41aeae71e47d41799": {
+   "at": "2026-12-29T08:02:14+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_5dd070f41aeae71e47d41799.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-dbacf676382bd242340e150d23311062d1eaa2c80487abfd0389bdf4317dc8be",
+   "notification_id": "notification-218f62b421dfb1b9a8979aa27cd1a00a",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-29T08:02:50+08:00",
+   "wake_http_status": 0,
+   "wake_style": "idempotent_skip",
+   "wake_status": "idempotent_skip"
+  },
+  "stage|stage_reclaim_warn_no_add|74fc1c4b52622670171cbb5a": {
+   "at": "2026-12-29T08:02:14+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_74fc1c4b52622670171cbb5a.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": false,
+   "source_event_id": "evt-dd69875f5d93d61fbda47777f09ba9516b7b366156e724c296dcd348415d69a8",
+   "notification_id": "notification-cc0e2e51137294c5b2bc82f3b4ac4f93",
+   "cross_exchange_merged_into": "stage|stage_reclaim_warn_no_add|5dd070f41aeae71e47d41799",
+   "wake_attempted": true,
+   "wake_status": "cross_exchange_merged"
   }
  },
  "tickets": {
@@ -13346,7 +13370,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-29T08:00:53+08:00"
+   "terminal_at": "2026-12-29T08:02:44+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -15119,7 +15143,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-29T08:00:53+08:00"
+   "terminal_at": "2026-12-29T08:02:44+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -15386,7 +15410,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-29T08:00:53+08:00"
+   "terminal_at": "2026-12-29T08:02:44+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -17011,7 +17035,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-29T08:00:53+08:00"
+   "terminal_at": "2026-12-29T08:02:44+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -17143,7 +17167,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-29T08:00:53+08:00"
+   "terminal_at": "2026-12-29T08:02:44+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -17811,12 +17835,14 @@
     "ltf_wick_pierce_reclaim|once",
     "ltf_wick_pierce_reclaim|1798466400000",
     "ltf_wick_pierce_reclaim|1798470000000",
-    "ltf_wick_pierce_reclaim|1798495200000"
+    "ltf_wick_pierce_reclaim|1798495200000",
+    "ltf_single_close_beyond_reclaim|1798498800000",
+    "ltf_single_close_beyond_reclaim|once"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798462800000,
-    "last_severity": 1,
-    "last_rule": "ltf_wick_pierce_reclaim",
+    "last_bar_ms": 1798498800000,
+    "last_severity": 2,
+    "last_rule": "ltf_single_close_beyond_reclaim",
     "last_vol_expand": false
    },
    "retest_started": true,
@@ -17977,12 +18003,14 @@
     "ltf_wick_pierce_reclaim|1798462800000",
     "ltf_wick_pierce_reclaim|1798466400000",
     "ltf_wick_pierce_reclaim|1798470000000",
-    "ltf_wick_pierce_reclaim|1798495200000"
+    "ltf_wick_pierce_reclaim|1798495200000",
+    "ltf_single_close_beyond_reclaim|1798498800000",
+    "ltf_single_close_beyond_reclaim|once"
    ],
    "t90_reclaim_warn_state": {
-    "last_bar_ms": 1798459200000,
-    "last_severity": 1,
-    "last_rule": "ltf_wick_pierce_reclaim",
+    "last_bar_ms": 1798498800000,
+    "last_severity": 2,
+    "last_rule": "ltf_single_close_beyond_reclaim",
     "last_vol_expand": false
    },
    "retest_started": true,
@@ -18540,7 +18568,7 @@
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "rs_reclaim_failed",
    "closed_at_ms": 1798499700000,
-   "terminal_at": "2026-12-29T08:01:00+08:00"
+   "terminal_at": "2026-12-29T08:02:49+08:00"
   }
  },
  "delivered_tickets": {
@@ -30085,6 +30113,18 @@
    "key": "stage|stage_reclaim_early_exit|dec9ab2ff9586f5e48340535",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "binance|DOTUSDT|4h|short|1797768000000|1798430400000|1798185600000|stage_reclaim_warn_no_add|1798498800000": {
+   "at": "2026-12-29T08:02:14+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|5dd070f41aeae71e47d41799",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
+  },
+  "okx|DOT-USDT-SWAP|4h|short|1797768000000|1798430400000|1798185600000|stage_reclaim_warn_no_add|1798498800000": {
+   "at": "2026-12-29T08:02:14+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|74fc1c4b52622670171cbb5a",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -31322,6 +31362,20 @@
     "cluster_wind": "顺大盘",
     "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.5233）越过站回线（0.518703），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.5233）越过站回线（0.518703），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】binance DOTUSDT 4h 头肩顶做空 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.5233）越过站回线（0.518703），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.5887）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n⚠️ 逆势警示：⚠️ 黄牌强警示：更高级背景周期取数失败或缺失，降级为黄牌警示（≤50% 减半档 / 同源批簇最多 1 笔）（只提醒，不拦单）\n三点扩展参考：ext 1.0 0.4969 / 1.618 0.44369（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.448884\n形态主止盈：TP1(1.0H) 0.432556 / TP2(1.5H) 0.389487\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.10（入场参考 0.5142（官方入场）→ 官方 TP1 0.432556，官方止损 0.5887）\n对照 okx DOT-USDT-SWAP：现价 — / 入场 0.5143 / 止损 0.58823929\n同批相关簇（本批 2 个同向山寨：AAVE、DOT） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798502460734
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "DOTUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：AAVE、DOT） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "AAVE",
+     "DOT"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：回攻颈线成功（持仓风险警告），仅1根小周期收盘（0.5233）越过站回线（0.518704861111）。\n阶段：回攻颈线成功（持仓风险警告）\n入场提示：禁加仓、继续观察\n当前：仅1根小周期收盘（0.5233）越过站回线（0.518704861111）\n【夜间信号】binance DOTUSDT 4h 头肩顶做空 · 【风险警示·只预警不离场、禁加仓】：仅1根小周期收盘（0.5233）越过站回线（0.518704861111）。 量化辅证：反攻量比 0.87×；RSI14=54.5（破50轴）；MACD柱反向扩张。继续紧盯站回线（0.518705）与官方止损（0.5887），暂不加仓，只通知不下单。\n⚠️ 逆势警示：⚠️ 黄牌强警示：更高级背景周期取数失败或缺失，降级为黄牌警示（≤50% 减半档 / 同源批簇最多 1 笔）（只提醒，不拦单）\n三点扩展参考：ext 1.0 0.4969 / 1.618 0.44369（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.448884\n形态主止盈：TP1(1.0H) 0.432556 / TP2(1.5H) 0.389487\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.10（入场参考 0.5142（官方入场）→ 官方 TP1 0.432556，官方止损 0.5887）\n对照 okx DOT-USDT-SWAP：现价 — / 入场 0.5143 / 止损 0.58823929\n同批相关簇（本批 2 个同向山寨：AAVE、DOT） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798502569674
    }
   ],
   "recent_signals": [
@@ -31356,6 +31410,14 @@
     "tf": "4h",
     "ts_ms": 1798502400000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "DOTUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "4h",
+    "ts_ms": 1798502400000,
+    "kind": "stage_reclaim_warn_no_add"
    }
   ]
  },
@@ -32585,6 +32647,20 @@
    "cluster_wind": "顺大盘",
    "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.5233）越过站回线（0.518703），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.5233）越过站回线（0.518703），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\n【夜间信号】binance DOTUSDT 4h 头肩顶做空 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.5233）越过站回线（0.518703），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.5887）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n⚠️ 逆势警示：⚠️ 黄牌强警示：更高级背景周期取数失败或缺失，降级为黄牌警示（≤50% 减半档 / 同源批簇最多 1 笔）（只提醒，不拦单）\n三点扩展参考：ext 1.0 0.4969 / 1.618 0.44369（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.448884\n形态主止盈：TP1(1.0H) 0.432556 / TP2(1.5H) 0.389487\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.10（入场参考 0.5142（官方入场）→ 官方 TP1 0.432556，官方止损 0.5887）\n对照 okx DOT-USDT-SWAP：现价 — / 入场 0.5143 / 止损 0.58823929\n同批相关簇（本批 2 个同向山寨：AAVE、DOT） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798502460734
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "DOTUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：AAVE、DOT） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "AAVE",
+    "DOT"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：回攻颈线成功（持仓风险警告），仅1根小周期收盘（0.5233）越过站回线（0.518704861111）。\n阶段：回攻颈线成功（持仓风险警告）\n入场提示：禁加仓、继续观察\n当前：仅1根小周期收盘（0.5233）越过站回线（0.518704861111）\n【夜间信号】binance DOTUSDT 4h 头肩顶做空 · 【风险警示·只预警不离场、禁加仓】：仅1根小周期收盘（0.5233）越过站回线（0.518704861111）。 量化辅证：反攻量比 0.87×；RSI14=54.5（破50轴）；MACD柱反向扩张。继续紧盯站回线（0.518705）与官方止损（0.5887），暂不加仓，只通知不下单。\n⚠️ 逆势警示：⚠️ 黄牌强警示：更高级背景周期取数失败或缺失，降级为黄牌警示（≤50% 减半档 / 同源批簇最多 1 笔）（只提醒，不拦单）\n三点扩展参考：ext 1.0 0.4969 / 1.618 0.44369（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.448884\n形态主止盈：TP1(1.0H) 0.432556 / TP2(1.5H) 0.389487\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.10（入场参考 0.5142（官方入场）→ 官方 TP1 0.432556，官方止损 0.5887）\n对照 okx DOT-USDT-SWAP：现价 — / 入场 0.5143 / 止损 0.58823929\n同批相关簇（本批 2 个同向山寨：AAVE、DOT） + 顺大盘｜方向 做空。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798502569674
   }
  ],
  "display_review_recent_signals": [
@@ -32619,6 +32695,14 @@
    "tf": "4h",
    "ts_ms": 1798502400000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "DOTUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "tf": "4h",
+   "ts_ms": 1798502400000,
+   "kind": "stage_reclaim_warn_no_add"
   }
  ],
  "prebreak_watch_pool": {
