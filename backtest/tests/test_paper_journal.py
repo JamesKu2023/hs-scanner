@@ -185,7 +185,7 @@ def test_partial_tp1_then_remainder_stopped_at_breakeven(tmp_path):
     assert t["hit"] == "stop_breakeven"
     slip = slippage_for("AAVEUSDT")
     fill = 100.0 * (1 - slip)
-    t1_px = 97.0 * (1 - slip)  # min(open=100, target=97)
+    t1_px = 97.0 * (1 + slip)  # min(open=100, target=97); short buy-back pays adverse slip (HS-P0-3)
     be_px = max(97.5, fill) * (1 + slip)
     exit_px = 0.60 * t1_px + 0.40 * be_px
     raw = (fill - exit_px) / fill

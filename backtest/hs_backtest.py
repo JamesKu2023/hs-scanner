@@ -528,7 +528,7 @@ def simulate_trade(sig: Signal, df15: pd.DataFrame, exit_mode: str) -> Trade | N
                 fill(max(op, trail_stop) * (1 + slip), 1.0, "stop", i)
                 break
             if hit_t1:
-                fill(min(op, target) * (1 - slip), 1.0, "target_1.0H", i)
+                fill(min(op, target) * (1 + slip), 1.0, "target_1.0H", i)
                 break
 
         elif exit_mode == "partial60_1.5H":
@@ -539,18 +539,18 @@ def simulate_trade(sig: Signal, df15: pd.DataFrame, exit_mode: str) -> Trade | N
                 fill(max(op, trail_stop) * (1 + slip), remaining, "stop", i)
                 break
             if (not t1_hit) and hit_t1:
-                fill(min(op, target) * (1 - slip), 0.60, "target_1.0H", i)
+                fill(min(op, target) * (1 + slip), 0.60, "target_1.0H", i)
                 t1_hit = True
                 trail_stop = entry  # move remainder to breakeven
                 if remaining <= 1e-12:
                     break
                 # if also hit 1.5H same bar after T1
                 if hit_t15:
-                    fill(min(op, target15) * (1 - slip), remaining, "target_1.5H", i)
+                    fill(min(op, target15) * (1 + slip), remaining, "target_1.5H", i)
                     break
                 continue
             if t1_hit and hit_t15:
-                fill(min(op, target15) * (1 - slip), remaining, "target_1.5H", i)
+                fill(min(op, target15) * (1 + slip), remaining, "target_1.5H", i)
                 break
 
         elif exit_mode == "partial60_trail":
@@ -561,7 +561,7 @@ def simulate_trade(sig: Signal, df15: pd.DataFrame, exit_mode: str) -> Trade | N
                 fill(max(op, trail_stop) * (1 + slip), remaining, "stop", i)
                 break
             if (not t1_hit) and hit_t1:
-                fill(min(op, target) * (1 - slip), 0.60, "target_1.0H", i)
+                fill(min(op, target) * (1 + slip), 0.60, "target_1.0H", i)
                 t1_hit = True
                 trail_stop = entry
                 if remaining <= 1e-12:
@@ -579,7 +579,7 @@ def simulate_trade(sig: Signal, df15: pd.DataFrame, exit_mode: str) -> Trade | N
     else:
         # end of data
         last = float(df15["close"].iloc[-1])
-        fill(last * (1 - slip), remaining, "eod", len(df15) - 1)
+        fill(last * (1 + slip), remaining, "eod", len(df15) - 1)
 
     if filled_w <= 0:
         return None

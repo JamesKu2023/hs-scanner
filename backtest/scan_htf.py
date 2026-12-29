@@ -253,7 +253,7 @@ def detect(df: pd.DataFrame, k: float = K_U, trace: dict | None = None) -> list[
                         stop=stop, t1=t1, t2=t2, brk=float(brk), same_hr_ls_raw=same_raw,
                         pick_ls_L=int(L), ls_promoted=bool(int(work_L) != int(L)))
             primary_break = close[t] < opn[t] and close[t] < brk
-            alt_hit = SHLS.companion_break_trigger(close[t], opn[t], same_raw, L)
+            alt_hit = SHLS.companion_break_trigger(close[t], opn[t], same_raw, work_L)  # HS-P1-1
             if primary_break or alt_hit is not None:
                 if broken_R is not None and int(R) == int(broken_R):
                     continue

@@ -409,6 +409,51 @@ def load_stage_records(state: dict | None = None) -> list[dict]:
     return out
 
 
+def _norm_side(v) -> str | None:
+    s = str(v or "").strip().lower()
+    if s in ("long", "buy", "ihs", "ihs_long", "多", "做多"):
+        return "long"
+    if s in ("short", "sell", "hs", "空", "做空"):
+        return "short"
+    return None
+
+
+def _trade_side(trade: dict) -> str | None:
+    """Paper htf_1h trades carry no side field; infer it from stop vs entry when absent."""
+    for k in ("side", "direction"):
+        s = _norm_side(trade.get(k))
+        if s:
+            return s
+    pid = str(trade.get("pattern_id") or trade.get("id") or "")
+    if "ihs" in pid.lower() or "|long|" in pid.lower():
+        return "long"
+    try:
+        stop = float(trade.get("stop"))
+        ref = trade.get("official_entry")
+        if ref is None:
+            ref = trade.get("fill_entry")
+        ref = float(ref)
+    except (TypeError, ValueError):
+        return None
+    if stop > ref:
+        return "short"
+    if stop < ref:
+        return "long"
+    return None
+
+
+def _rec_side(rec: dict) -> str | None:
+    s = _norm_side(rec.get("side"))
+    if s:
+        return s
+    sid = (str(rec.get("signal_id") or "") + "|" + str(rec.get("source_signal_id") or "")).lower()
+    if "|long|" in sid or sid.startswith("ihs-long") or "|ihs-long" in sid:
+        return "long"
+    if "|short|" in sid:
+        return "short"
+    return None
+
+
 def _trade_matches(trade: dict, item: dict) -> bool:
     rec = item["rec"]
     if str(trade.get("symbol") or "") != str(rec.get("symbol") or ""):
@@ -416,6 +461,10 @@ def _trade_matches(trade: dict, item: dict) -> bool:
     if trade.get("exchange") and rec.get("exchange") and str(trade.get("exchange")) != str(rec.get("exchange")):
         return False
     if str(trade.get("timeframe") or "1h").lower() != TF_ONLY:
+        return False
+    # HS-P1-4: never pair a long record with a short paper trade (or vice versa) on the same symbol.
+    rs, ts_ = _rec_side(rec), _trade_side(trade)
+    if rs is not None and ts_ is not None and rs != ts_:
         return False
     sid = str(rec.get("source_signal_id") or "") + "|" + str(rec.get("signal_id") or "")
     h_time = str(trade.get("H_time") or "")

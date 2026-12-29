@@ -306,10 +306,17 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
                 continue
             work_L = L
             g = None
-            if V.SYM_LO <= (R - H) / (H - L) <= V.SYM_HI:
-                if R not in combo:
-                    combo[R] = geo_head(high, low, L, H, R)
-                g = combo[R]
+            # HS-P0-1: cache the LS that actually produced the geometry together with it.
+            # A promoted local LS (Lc) must not be paired with the failed pick_ls L on the next bar.
+            cached = combo.get(R)
+            if isinstance(cached, tuple) and cached[1] is not None:
+                work_L, g = int(cached[0]), cached[1]
+            else:
+                if V.SYM_LO <= (R - H) / (H - L) <= V.SYM_HI:
+                    if R not in combo:
+                        combo[R] = (int(L), geo_head(high, low, L, H, R))
+                    work_L, g = combo[R]
+                    work_L = int(work_L)
             if g is None:
                 for cand in SHLS.iter_qualified_ls(high, low, sw, nge, H, u, K, include_local_leg=True):
                     Lc = int(cand["L"])
@@ -321,7 +328,7 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
                     if gc is None:
                         continue
                     work_L, g = Lc, gc
-                    combo[R] = gc
+                    combo[R] = (int(Lc), gc)
                     break
             if g is None:
                 continue
@@ -366,14 +373,34 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
                 continue
             if htf_bullish_at(df_htf, _ts(times.iloc[t]) + bar, htf_delta):
                 continue
+            # HS-P1-2: when only a companion left-shoulder neck broke, the event must be
+            # measured on that companion's neck (mirror scan_htf companion branch).
+            sig_lt, sig_y1, sig_rt, sig_y2 = lt, y1, rt, y2
+            sig_neck, sig_brk, sig_hgt = nk, brk, hgt
+            trigger_L = None
+            if (not primary_break) and alt_hit is not None:
+                try:
+                    sig_lt, sig_y1 = int(alt_hit["lt"]), float(alt_hit["y1"])
+                    sig_rt, sig_y2 = int(alt_hit["rt"]), float(alt_hit["y2"])
+                    sig_hgt = float(alt_hit.get("head_height", hgt))
+                    sig_neck = float(alt_hit.get("neck", nk))
+                    sig_brk = float(alt_hit.get("break_level", brk))
+                    trigger_L = int(alt_hit["L"])
+                except (KeyError, TypeError, ValueError):
+                    sig_lt, sig_y1, sig_rt, sig_y2 = lt, y1, rt, y2
+                    sig_neck, sig_brk, sig_hgt = nk, brk, hgt
+                    trigger_L = None
             sig, entry_projected = make_signal_for_break(
-                symbol, df, work_L, H, R, t, lt, y1, rt, y2, vr)
+                symbol, df, work_L, H, R, t, sig_lt, sig_y1, sig_rt, sig_y2, vr)
             if sig is None:
                 continue
-            ev = dict(sig=sig, L=work_L, H=H, R=R, t=t, lt=lt, y1=y1, rt=rt, y2=y2, neck=nk, brk=brk, hgt=hgt,
+            ev = dict(sig=sig, L=work_L, H=H, R=R, t=t, lt=sig_lt, y1=sig_y1, rt=sig_rt, y2=sig_y2,
+                      neck=sig_neck, brk=sig_brk, hgt=sig_hgt,
                       entry_projected=bool(entry_projected),
                       entry_projected_note=(ENTRY_PROJECTED_NOTE if entry_projected else None),
                       same_hr_ls_raw=same_raw, pick_ls_L=int(L), ls_promoted=bool(int(work_L) != int(L)), **vol_ann)
+            if trigger_L is not None:
+                ev["same_hr_ls_trigger_L"] = trigger_L
             if live_measured_ok(sig):
                 out.append(dict(ev, kind="entry"))
                 continue
