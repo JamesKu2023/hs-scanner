@@ -8333,6 +8333,12 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
         if term:
             ticket_state["terminal_reason"] = term
             ticket_state["terminal_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
+        try:  # PR-4: 1H 专属 E1/E2 早退预警与对照记账（只记录，不发通知、不平仓、不改任何硬门）
+            if str(x.get("tf") or "").lower() == "1h":
+                import early_exit_1h as _EE1H
+                _EE1H.apply_to_ticket(x, bars, ticket_state, now_ms=now_ms)
+        except Exception as ex:
+            report["errors"].append({"event_id": tid, "error": f"early_exit_1h:{type(ex).__name__}:{ex}"[:160]})
         state["tickets"][tid] = ticket_state
         item = {"event_id": tid, "symbol": x["symbol"], "tf": x["tf"], "exchange": x["exchange"],
                 "ticket": ticket_state, "candidates": []}

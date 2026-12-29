@@ -144,6 +144,7 @@ jobs:
           HS_TELEGRAM_ENABLED: ${{ vars.HS_TELEGRAM_ENABLED }}
           HS_GROK_WEBHOOK_MODE: ${{ vars.HS_GROK_WEBHOOK_MODE }}
           HS_MUTE_EXPIRED_NO_POS_SIGNAL_ROOM: ${{ vars.HS_MUTE_EXPIRED_NO_POS_SIGNAL_ROOM || '1' }}
+          HS_1H_EARLY_EXIT_WARN: ${{ vars.HS_1H_EARLY_EXIT_WARN || '1' }}
           MPLBACKEND: Agg
           TZ: Asia/Shanghai
         run: bash backtest/gha_self_chain_dispatch.sh wait
@@ -159,6 +160,7 @@ jobs:
           HS_TELEGRAM_ENABLED: ${{ vars.HS_TELEGRAM_ENABLED }}
           HS_GROK_WEBHOOK_MODE: ${{ vars.HS_GROK_WEBHOOK_MODE }}
           HS_MUTE_EXPIRED_NO_POS_SIGNAL_ROOM: ${{ vars.HS_MUTE_EXPIRED_NO_POS_SIGNAL_ROOM || '1' }}
+          HS_1H_EARLY_EXIT_WARN: ${{ vars.HS_1H_EARLY_EXIT_WARN || '1' }}
           HS_FORCE_15M: ${{ github.event.inputs.force_15m || '0' }}
           HS_FORCE_ALL: ${{ (github.event_name == 'workflow_dispatch' && (github.event.inputs.chain || '0') != '1') && '1' || '0' }}
           HS_KLINE_CACHE: "1"
