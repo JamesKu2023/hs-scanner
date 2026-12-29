@@ -1104,6 +1104,13 @@ def update_from_scan(
         b["tripped"] = False
         b["reason"] = ""
 
+    if book == BOOK_HTF_1H:
+        try:  # PR-4: 1H E1/E2 早退影子对照字段同步到 1H 纸面账本（只增字段，不改原路径记账）
+            import early_exit_1h as _EE1H
+            _EE1H.sync_paper_journal(journal)
+        except Exception:  # noqa: BLE001
+            pass
+
     journal["updated_shanghai"] = fmt_sh(t, with_seconds=True)
     if fetch_errors:
         journal["last_fetch_errors"] = fetch_errors[:12]
@@ -1389,6 +1396,28 @@ CSV_FIELDS = [
     "missed_condition",
     "missed_text",
     "note",
+    "early_exit_1h_signal_id",
+    "early_exit_1h_status",
+    "early_exit_1h_side",
+    "early_exit_1h_e1_triggered",
+    "early_exit_1h_e1_close_bj",
+    "early_exit_1h_e1_close_px",
+    "early_exit_1h_e1_shadow_exit_px",
+    "early_exit_1h_e1_shadow_R",
+    "early_exit_1h_e2_triggered",
+    "early_exit_1h_e2_close_bj",
+    "early_exit_1h_e2_close_px",
+    "early_exit_1h_e2_shadow_exit_px",
+    "early_exit_1h_e2_shadow_R",
+    "early_exit_1h_original_status",
+    "early_exit_1h_original_exit_reason",
+    "early_exit_1h_original_exit_px",
+    "early_exit_1h_original_exit_bj",
+    "early_exit_1h_original_R",
+    "early_exit_1h_e1_minus_original_R",
+    "early_exit_1h_e2_minus_original_R",
+    "early_exit_1h_updated_bj",
+    "early_exit_1h_mode",
 ]
 
 

@@ -154,6 +154,7 @@ jobs:
           HS_TELEGRAM_ENABLED: ${{ vars.HS_TELEGRAM_ENABLED }}
           HS_GROK_WEBHOOK_MODE: ${{ vars.HS_GROK_WEBHOOK_MODE }}
           HS_MUTE_EXPIRED_NO_POS_SIGNAL_ROOM: ${{ vars.HS_MUTE_EXPIRED_NO_POS_SIGNAL_ROOM || '1' }}
+          HS_1H_EARLY_EXIT_WARN: ${{ vars.HS_1H_EARLY_EXIT_WARN || '1' }}
           HS_STAGE_WATCH_DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
           HS_BIG_MONEY_ENABLED: ${{ vars.HS_BIG_MONEY_ENABLED || '1' }}
           HS_HL_WHALE_ADDRESSES: ${{ vars.HS_HL_WHALE_ADDRESSES }}
