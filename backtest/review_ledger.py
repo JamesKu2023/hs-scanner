@@ -320,6 +320,20 @@ def build_records(payload, tg_result, *, now=None, root=None, route=None) -> lis
             "notification_id": payload.get("notification_id"),
         })
         rec.update(coin_age_from_cache(symbol, exchange, now=d_dt, root=root))
+        # PR-3: carry M1-M4a/b shadow fields from the scan row into the delivery receipt.
+        try:
+            import shadow_m_gates as SMG
+            if SMG.shadow_enabled() or SMG.hard_enabled():
+                sid_keep = rec.get("signal_id")
+                SMG.copy_fields(rec, row)
+                if sid_keep:
+                    rec["signal_id"] = sid_keep
+                if rec.get("coin_age_days") is not None:
+                    rec["n1_status"] = "newcoin_lt_90d" if rec.get("shadow_newcoin_90d") else "seasoned"
+                elif "shadow_m_version" in row:
+                    rec["n1_status"] = "pending"
+        except Exception:  # noqa: BLE001
+            pass
         out.append(rec)
     return out
 

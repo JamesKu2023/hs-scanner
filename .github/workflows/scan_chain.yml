@@ -168,6 +168,9 @@ jobs:
           HS_CHAIN_SKIP_STAGE_WEBHOOK: "1"
           HS_BINANCE_SOURCE: auto
           HS_BIG_MONEY_ENABLED: ${{ vars.HS_BIG_MONEY_ENABLED || '1' }}
+          # PR-3: M1-M4a/b + N1 shadow labels on (record only); hard M gates locked off.
+          HS_SHADOW_M_GATES: ${{ vars.HS_SHADOW_M_GATES || '1' }}
+          HS_HARD_M_GATES: ${{ vars.HS_HARD_M_GATES || '0' }}
           HS_HL_WHALE_ADDRESSES: ${{ vars.HS_HL_WHALE_ADDRESSES }}
           TZ: Asia/Shanghai
           MPLBACKEND: Agg
