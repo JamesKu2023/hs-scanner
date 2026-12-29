@@ -426,6 +426,23 @@ def detect_15m(symbol: str, df: pd.DataFrame, df_htf: pd.DataFrame | None, bar=p
     # outside the inclusive short band [-6.0, +9.0] / uncomputable (Fail-Closed).
     # Dropped entirely (never downgraded to lowrr / 已破位·等回踩).
     out = [ev for ev in out if not _pr2_event_block_reason(ev, high, low)]
+    # PR-3: M1-M4a/b shadow labels on v6 events (record only; never drops an event).
+    try:
+        import shadow_m_gates as SMG
+        if SMG.shadow_enabled() or SMG.hard_enabled():
+            for ev in out:
+                probe = dict(ev)
+                probe.setdefault("symbol", symbol)
+                probe.setdefault("break_i", ev.get("t"))
+                sig_ = ev.get("sig")
+                if sig_ is not None and probe.get("head_height") is None:
+                    probe["head_height"] = getattr(sig_, "height", None)
+                SMG.attach(probe, df, side="short")
+                for k in SMG.SHADOW_FIELDS:
+                    if k in probe and k != "signal_id":
+                        ev[k] = probe[k]
+    except Exception:  # noqa: BLE001
+        pass
     # keep newest snap per H for intrabar watchlist
     if WATCH_STRUCTURES_BUF:
         keyed = {}

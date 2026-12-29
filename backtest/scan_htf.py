@@ -437,6 +437,12 @@ def make_row(symbol: str, tf: str, df: pd.DataFrame, ev: dict, df_up: pd.DataFra
         FL.attach_notify_line(row)
     except Exception as e:  # annotation only; never break the scan
         print(f"  four-layer annotation skipped: {type(e).__name__} {e}", flush=True)
+    # PR-3: M1-M4a/b + N1 pure shadow labels (record only; HS_HARD_M_GATES default 0).
+    try:
+        import shadow_m_gates as SMG
+        SMG.attach(row, df, side="short")
+    except Exception as e:  # noqa: BLE001
+        print(f"  shadow m-gates skipped: {type(e).__name__} {e}", flush=True)
     return row
 
 
@@ -557,6 +563,14 @@ def live_rows(symbol: str, tf: str, df: pd.DataFrame, df_up: pd.DataFrame | None
         if _why:
             print(f"  pr2-gate {tf} {symbol} {r.get('status')} blocked reason={_why}", flush=True)
             continue
+        # PR-3: optional hard M gates; inert unless HS_HARD_M_GATES=1 (default 0).
+        try:
+            import shadow_m_gates as SMG
+            if SMG.hard_blocked(r):
+                print(f"  shadow-m hard gate {tf} {symbol} blocked reasons={r.get('shadow_m_hard_reasons')}", flush=True)
+                continue
+        except Exception:  # noqa: BLE001
+            pass
         filtered.append(r)
     try:
         import reverse_relay as _RR

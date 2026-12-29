@@ -877,6 +877,30 @@ def _new_trade_from_signal(sig: dict, now: datetime, account_taken: bool, reason
     }
     if not account_taken and reason == "capacity":
         trade["note"] = "账户已满 2 笔并发空单，本笔只记账、不计入账户权益与熔断。"
+    # PR-3: persist M1-M4a/b + N1 shadow fields and signal_id for audit (record only).
+    try:
+        import shadow_m_gates as SMG
+        if SMG.shadow_enabled() or SMG.hard_enabled():
+            SMG.copy_fields(trade, sig)
+            if not trade.get("signal_id"):
+                trade["signal_id"] = pid
+            if trade.get("coin_age_days") is None and sig.get("symbol"):
+                try:
+                    import review_ledger as RL
+                    got = RL.coin_age_from_cache(sig.get("symbol"), sig.get("exchange") or trade.get("exchange"))
+                    for k in ("listing_ts_utc", "listing_source", "coin_age_days", "shadow_newcoin_90d"):
+                        trade[k] = got.get(k)
+                    trade["n1_status"] = ("pending" if got.get("coin_age_days") is None else
+                                         ("newcoin_lt_90d" if got.get("shadow_newcoin_90d") else "seasoned"))
+                    if got.get("shadow_newcoin_90d"):
+                        tags = list(trade.get("shadow_tags") or [])
+                        if "shadow_newcoin_90d" not in tags:
+                            tags.append("shadow_newcoin_90d")
+                        trade["shadow_tags"] = tags
+                except Exception:  # noqa: BLE001
+                    pass
+    except Exception:  # noqa: BLE001
+        pass
     return trade
 
 

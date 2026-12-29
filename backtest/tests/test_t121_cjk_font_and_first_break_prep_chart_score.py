@@ -281,9 +281,9 @@ def test_first_break_prep_scores_chart_and_sendphoto(kind, tmp_path, monkeypatch
     assert not bad, bad
     _assert_numeric_scores(payload.get("text") or "")
     _assert_numeric_scores(formatted.get("text") or "")
-    assert "顺逆风：" in (payload.get("text") or "")
+    assert "高周期顺逆风：" in (payload.get("text") or "")
     assert "顺逆风待核" not in (payload.get("text") or "")
-    assert "顺逆风：" in (formatted.get("text") or "")
+    assert "高周期顺逆风：" in (formatted.get("text") or "")
     assert "顺逆风待核" not in (formatted.get("text") or "")
     chart = payload.get("chart_path") or payload.get("chart") or (payload.get("signals") or [{}])[0].get("chart_path")
     assert chart and Path(chart).is_file(), payload
@@ -506,7 +506,7 @@ def test_genuine_post_rs_breakout_sends_once_with_scores_chart_sendphoto(tmp_pat
     payload = posts[0]
     assert payload.get("kind") == "first_break_prep"
     _assert_numeric_scores(payload.get("text") or "")
-    assert "顺逆风：" in (payload.get("text") or "")
+    assert "高周期顺逆风：" in (payload.get("text") or "")
     chart = payload.get("chart_path") or payload.get("chart")
     assert chart and Path(chart).is_file()
     _assert_png(Path(chart))

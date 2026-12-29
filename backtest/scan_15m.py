@@ -2901,6 +2901,15 @@ def live_v6(symbol: str, df15: pd.DataFrame, df1: pd.DataFrame, now: pd.Timestam
                             continue
                     except Exception:
                         continue
+            # PR-3: M1-M4a/b + N1 pure shadow labels (record only; HS_HARD_M_GATES default 0).
+            try:
+                import shadow_m_gates as SMG
+                SMG.attach(r, df15, side="short")
+                if SMG.hard_blocked(r):
+                    print(f"  shadow-m hard gate 15m {symbol} blocked reasons={r.get('shadow_m_hard_reasons')}", flush=True)
+                    continue
+            except Exception as e:  # noqa: BLE001
+                print(f"  shadow m-gates skipped: {type(e).__name__} {e}", flush=True)
             rows.append(r)
     entry_heads = {r["H"] for r in rows if r["status"] == "可入场"}
     return [r for r in rows if r["status"] == "可入场" or r["H"] not in entry_heads]

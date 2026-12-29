@@ -229,6 +229,14 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
                 row["kind"] = "hard_fail"
                 IG.attach_ihs_structure_gate(row, df)
                 row["may_enter_notify_review"] = False
+                # PR-3: M1-M4a/b + N1 pure shadow labels (record only; HS_HARD_M_GATES default 0).
+                try:
+                    import shadow_m_gates as SMG
+                    SMG.attach(row, df, side="long")
+                    if SMG.hard_blocked(row):
+                        row["may_enter_notify_review"] = False
+                except Exception as e:  # noqa: BLE001
+                    print(f"  shadow m-gates skipped: {type(e).__name__} {e}", flush=True)
                 out.append(row)
                 continue
 
@@ -237,6 +245,14 @@ def detect(df: pd.DataFrame, *, max_age_bars: int | None = ENTRY_FRESH_BARS) -> 
             row["row_ls_wave"] = (row.get("notify_structure_gate") or {}).get("row_ls_wave")
             row["may_enter_notify_review"] = IG.may_enter_ihs_neck_break_notify_review(row)
             _pr2_apply_long_gates(row)
+            # PR-3: M1-M4a/b + N1 pure shadow labels (record only; HS_HARD_M_GATES default 0).
+            try:
+                import shadow_m_gates as SMG
+                SMG.attach(row, df, side="long")
+                if SMG.hard_blocked(row):
+                    row["may_enter_notify_review"] = False
+            except Exception as e:  # noqa: BLE001
+                print(f"  shadow m-gates skipped: {type(e).__name__} {e}", flush=True)
             out.append(row)
             # Keep walking this H: a later reclaim + new independent RS may emit again.
             # Same RS re-cross stays locked via broken_R / awaiting_reclaim.

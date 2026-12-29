@@ -326,7 +326,7 @@ def build_prep_text(row: dict) -> str:
         (f"颈线 {_fmt(neck)}｜0.50/0.618：待形成有效极值" if f50 == "待形成有效极值"
          else f"颈线 {_fmt(neck)}｜0.50 {f50}｜0.618 {f618}"),
         f"官方止损 {_fmt(stop)}｜TP1 {_fmt(tp1)}｜盈亏比 {rr_s}",
-        f"顺逆风：{wind_text(row, side)}｜{five_wave_text(row)}",
+        f"高周期顺逆风：{wind_text(row, side)}｜{five_wave_text(row)}",
         "只通知不下单。未满 3 根收盘站稳前，不启动小周期回攻跟踪。",
     ]
     lines.append("仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%")
