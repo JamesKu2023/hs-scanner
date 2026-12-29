@@ -1652,6 +1652,39 @@ def _check_dual_channel(row: dict, kind: str, *, env: dict | None = None) -> tup
     return False, ""
 
 
+
+def _t95_hydrate_dual_channel_row(row: dict) -> None:
+    """T-95: fill dual-channel facts for direct scan payloads when the row carries evidence.
+
+    Only derives facts from data already on the row (post-break bars, post-neck extreme,
+    independent ltf_two_bar). Never marks a channel without >=1.5xATR extreme B or a
+    2-bar volume body break. Does not touch score / RR / angle / red-card gates.
+    """
+    if not isinstance(row, dict):
+        return
+    snap = row.get("ltf_preentry") if isinstance(row.get("ltf_preentry"), dict) else None
+    snap2 = row.get("ltf_preentry_snapshot") if isinstance(row.get("ltf_preentry_snapshot"), dict) else None
+    for src in (snap, snap2):
+        if src is None:
+            continue
+        v = src.get("ltf_two_bar")
+        if (v is True or (isinstance(v, dict) and v)) and row.get("two_bar_vol_break") is not True:
+            row["two_bar_vol_break"] = True
+    if row.get("ltf_two_bar") is True and row.get("two_bar_vol_break") is not True:
+        row["two_bar_vol_break"] = True
+    if row.get("extreme_b_atr_mult") is None and row.get("b_move_atr_mult") is None:
+        side = _side_of(row)
+        neck = _fnum(row.get("dynamic_neck") if row.get("dynamic_neck") is not None else (
+            row.get("neck") if row.get("neck") is not None else row.get("official_entry") or row.get("entry") or row.get("break_level")))
+        atr = _fnum(row.get("atr14") if row.get("atr14") is not None else row.get("atr") or row.get("atr_14"))
+        ext = _fnum(row.get("post_neck_extreme"))
+        if ext is not None and neck is not None and atr is not None and atr > 0:
+            move = (ext - neck) if side == "long" else (neck - ext)
+            row["extreme_b_atr_mult"] = round(move / atr, 4)
+            if row.get("valid_extreme_b") is None:
+                row["valid_extreme_b"] = bool(move / atr + 1e-12 >= signal_room_extreme_b_atr_mult() and row.get("reclaimed_inside") is not True)
+
+
 def evaluate_signal_room_gate(payload: dict | None, *, env: dict | None = None) -> dict:
     """Evaluate T-91 curated Signal Room gate (Telegram full radar stays untouched)."""
     out = {
@@ -1670,6 +1703,10 @@ def evaluate_signal_room_gate(payload: dict | None, *, env: dict | None = None) 
     sig0 = rows[0] if rows else {}
     row = _merged_row(payload, sig0)
     kind = _kind_of(payload, sig0)
+    try:
+        _t95_hydrate_dual_channel_row(row)
+    except Exception:  # noqa: BLE001
+        pass
 
     # (e) In-position alerts always bypass the new-entry curated gate.
     if is_in_position_alert(payload, sig0):
@@ -1750,6 +1787,9 @@ def evaluate_signal_room_gate(payload: dict | None, *, env: dict | None = None) 
 
     out["block_reasons"] = reasons
     out["eligible"] = len(reasons) == 0
+    out["extreme_b_atr_mult"] = _fnum(
+        row.get("extreme_b_atr_mult") if row.get("extreme_b_atr_mult") is not None else row.get("b_move_atr_mult")
+    )
     return out
 
 
@@ -1928,6 +1968,9 @@ def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, 
         decision["signal_room_eligible"] = bool(sr.get("eligible"))
         decision["signal_room_block_reasons"] = list(sr.get("block_reasons") or [])
         decision["signal_room_channel"] = str(sr.get("channel") or "")
+        decision["signal_room_pattern_score"] = sr.get("pattern_score")
+        decision["signal_room_rr"] = sr.get("rr")
+        decision["signal_room_b_atr"] = sr.get("extreme_b_atr_mult")
         if not sr.get("eligible"):
             decision["send_grok"] = False
             reasons = decision["signal_room_block_reasons"]
@@ -1957,6 +2000,19 @@ def log_route(decision: dict, *, tg: str, grok: str, log=None) -> None:
     )
     if blocks:
         line += f" block={blocks}"
+    # T-95 观测字段（追加在行尾，既有解析按 key=value 读取不受影响）
+    if any(k in decision for k in ("signal_room_pattern_score", "signal_room_rr", "signal_room_b_atr", "signal_room_channel")):
+        def _fmt(v):
+            try:
+                return f"{float(v):.4g}" if v is not None else "-"
+            except (TypeError, ValueError):
+                return "-"
+        line += (
+            f" score={_fmt(decision.get('signal_room_pattern_score'))}"
+            f" rr={_fmt(decision.get('signal_room_rr'))}"
+            f" b_atr={_fmt(decision.get('signal_room_b_atr'))}"
+            f" channel={decision.get('signal_room_channel') or '-'}"
+        )
     try:
         import telegram_notifier as TN
         line = TN.redact_secrets(line)
