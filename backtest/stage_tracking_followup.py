@@ -2149,6 +2149,23 @@ def _t95_finalize_xex_merge(entry: dict, *, success: bool) -> None:
     entry["xex_merge_retry_pending"] = True
 
 
+def _attach_original_entry_window(cand: dict, entry: dict, state: dict,
+                                  tracked: dict | None = None, log=None) -> dict:
+    try:
+        import expired_signal_room_filter as _ESF
+        return _ESF.attach(cand, entry, state, tracked=tracked, horizon_bars=NRT.HORIZON_BARS)
+    except Exception as ex:
+        msg = f"[notify-filter] context skip err={type(ex).__name__}"
+        try:
+            if log:
+                log(msg)
+            else:
+                print(msg, flush=True)
+        except Exception:
+            pass
+        return cand
+
+
 def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
     if entry.get("wake_attempted"):
         return {"key": key, "skipped": "already_attempted"}
@@ -8320,6 +8337,10 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
         item = {"event_id": tid, "symbol": x["symbol"], "tf": x["tf"], "exchange": x["exchange"],
                 "ticket": ticket_state, "candidates": []}
         for cand in cands:
+            _attach_original_entry_window(
+                cand, {"source_event_id": str(tid)}, state,
+                tracked={str(tid): x}, log=_log,
+            )
             meta = _emit(store, state, report, wake_queue, cand,
                          meta_extra={"symbol": x["symbol"], "exchange": x["exchange"], "tf": x["tf"]})
             if meta:
@@ -8333,6 +8354,21 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                     continue
                 wake_queue.append(k)
         wake_queue = _merge_cross_exchange_wakes(state, wake_queue, _log)
+        try:
+            import expired_signal_room_filter as _ESF
+            if _ESF.enabled():
+                _filter_tracked = {str(t.get("event_id")): t for t in tracked if isinstance(t, dict)}
+                for _fk in wake_queue:
+                    _fe = state["emitted"].get(_fk) or {}
+                    if _fe.get("path"):
+                        _fp = Path(_fe["path"])
+                        if _fp.exists():
+                            _fc = json.loads(_fp.read_text(encoding="utf-8"))
+                            if isinstance(_fc, dict):
+                                _attach_original_entry_window(_fc, _fe, state, tracked=_filter_tracked, log=_log)
+                                _atomic_write(_fp, _fc)
+        except Exception as _fe_ex:
+            _log(f"[notify-filter] batch context skip err={type(_fe_ex).__name__}")
         wake_queue = _prepare_wake_batch(state, wake_queue, _log)
         if wake_queue:
             try:
@@ -8347,7 +8383,25 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
                 if fn is None:
                     continue
                 _atomic_write(STATE_PATH, state)
-                res = wake_candidate(k, ent, fn, _log)
+                import expired_signal_room_filter as _ESF_SEND
+                if _ESF_SEND.enabled():
+                    def _context_post(payload, *args, _fn=fn, _ent=ent, **kw):
+                        _attach_original_entry_window(
+                            payload, _ent, state,
+                            tracked={str(t.get("event_id")): t for t in tracked if isinstance(t, dict)},
+                            log=_log,
+                        )
+                        try:
+                            if _ESF_SEND.evaluate(payload):
+                                _ent["signal_room_filter_reason"] = _ESF_SEND.REASON
+                            else:
+                                _ent.pop("signal_room_filter_reason", None)
+                        except Exception:
+                            pass
+                        return _fn(payload, *args, **kw)
+                    res = wake_candidate(k, ent, _context_post, _log)
+                else:
+                    res = wake_candidate(k, ent, fn, _log)
                 report["wakes"].append(res)
                 _atomic_write(STATE_PATH, state)
 
