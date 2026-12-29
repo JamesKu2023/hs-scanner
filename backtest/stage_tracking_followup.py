@@ -2102,6 +2102,7 @@ def build_stage_candidate(
         "htf_strict_blocked", "htf_strict_gate", "market_regime_blocked", "red_card",
         "rr_tp1", "atr14", "extreme_b_atr_mult", "valid_extreme_b", "two_bar_vol_break",
         "ltf_preentry_trigger", "ltf_preentry_window_open", "ltf_preentry_snapshot",
+        "reclaimed_inside", "ltf_two_bar", "extreme_b_price",
     ):
         if sig.get(_k) is None:
             sig[_k] = x.get(_k) if x.get(_k) is not None else row.get(_k)
@@ -2126,6 +2127,26 @@ def _default_post_fn():
             return fn
     import scan_runner
     return scan_runner._post_webhook_http
+
+
+def _t95_finalize_xex_merge(entry: dict, *, success: bool) -> None:
+    """Write merged-peer dedup keys only after the primary notice was actually sent."""
+    if not isinstance(entry, dict):
+        return
+    peer_keys = list(entry.get("xex_merged_peer_keys") or [])
+    if not peer_keys:
+        return
+    if success:
+        try:
+            import notify_idempotency as NI
+            NI.mark_sent(peer_keys, extra={"merged": True})
+        except Exception:
+            pass
+        entry["xex_merged_peer_keys_written"] = True
+        return
+    # Send failed: do not leave a placeholder; allow the merged notice to be retried.
+    entry["wake_attempted"] = False
+    entry["xex_merge_retry_pending"] = True
 
 
 def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
@@ -2166,6 +2187,7 @@ def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
         entry["wake_http_status"] = status
         entry["wake_style"] = style
         entry["wake_status"] = "idempotent_skip"
+        _t95_finalize_xex_merge(entry, success=True)
         if log:
             log(f"stage-track wake key={key} skipped; idempotency ledger already has this event")
         return {"key": key, "status": "idempotent_skip", "http": status, "style": style}
@@ -2183,6 +2205,7 @@ def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
     entry["wake_http_status"] = status
     entry["wake_style"] = style
     entry["wake_status"] = "accepted_not_delivered" if 200 <= int(status or 0) < 300 else "wake_failed"
+    _t95_finalize_xex_merge(entry, success=entry["wake_status"] == "accepted_not_delivered")
     if log:
         log(f"stage-track wake key={key} notification_id={payload.get('notification_id')} "
             f"HTTP {status} -> {entry['wake_status']} (accepted is NOT delivered) night={bool(payload.get('night_signal'))}")
@@ -7447,7 +7470,182 @@ def apply_rs_breach_invalidate_gate(
     return out
 
 
+
+# --------------------------------------------------------------------------- T-95 Bug A
+# 双通道生产数据接通：阶段候选此前从未携带 extreme_b_atr_mult / valid_extreme_b /
+# two_bar_vol_break，导致内部信号台把真实满足 ≥1.5×ATR 极值 B 或连续 2 根放量实体突破的
+# 候选误判为 dual_channel_unmet。这里只补「事实字段」，不改 50 分 / RR / 夹角 / 红牌 / 同簇门槛。
+_T95_DUAL_FIELDS = (
+    "atr14", "extreme_b_atr_mult", "valid_extreme_b", "two_bar_vol_break", "reclaimed_inside",
+)
+
+
+def _t95_fnum(v):
+    try:
+        if v is None or isinstance(v, bool):
+            return None
+        f = float(v)
+        return f if math.isfinite(f) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _t95_dynamic_neck(x: dict, ticket_state: dict | None, t_ms) -> float | None:
+    row = x.get("row") if isinstance(x.get("row"), dict) else {}
+    t1 = x.get("t1") if x.get("t1") is not None else row.get("t1")
+    y1 = x.get("y1") if x.get("y1") is not None else row.get("y1")
+    t2 = x.get("t2") if x.get("t2") is not None else row.get("t2")
+    y2 = x.get("y2") if x.get("y2") is not None else row.get("y2")
+    try:
+        import ltf_preentry_split as _LPS
+        nk = _LPS.neck_at_time(t1, y1, t2, y2, t_ms)
+        if nk is not None:
+            return float(nk)
+    except Exception:
+        pass
+    snap = (ticket_state or {}).get("ltf_preentry_snapshot") if isinstance(ticket_state, dict) else None
+    if isinstance(snap, dict) and _t95_fnum(snap.get("dynamic_neck")) is not None:
+        return float(snap["dynamic_neck"])
+    for v in (x.get("neck"), x.get("entry"), row.get("neck"), row.get("official_entry")):
+        if _t95_fnum(v) is not None:
+            return float(v)
+    return None
+
+
+def _t95_ltf_two_bar_seen(x: dict, ticket_state: dict | None, cands: list) -> bool:
+    """Independent read of ltf_two_bar (not only the earliest-trigger label)."""
+    srcs = []
+    if isinstance(x, dict):
+        srcs.append(x.get("ltf_preentry"))
+        srcs.append(x)
+    if isinstance(ticket_state, dict):
+        srcs.append(ticket_state.get("ltf_preentry_snapshot"))
+        srcs.append(ticket_state)
+    for c in cands or []:
+        if isinstance(c, dict):
+            srcs.append(c.get("ltf_preentry"))
+            for s in c.get("signals") or []:
+                if isinstance(s, dict):
+                    srcs.append(s.get("ltf_preentry"))
+                    srcs.append(s)
+    for s in srcs:
+        if not isinstance(s, dict):
+            continue
+        v = s.get("ltf_two_bar")
+        if v is True or (isinstance(v, dict) and v):
+            return True
+        if s.get("ltf_two_bar_seen") is True:
+            return True
+        if str(s.get("ltf_preentry_trigger") or "").strip() == "ltf_two_bar_body":
+            return True
+        if str(s.get("trigger") or "").strip() == "ltf_two_bar_body":
+            return True
+    return False
+
+
+def compute_dual_channel_facts(x: dict, bars: list, ticket_state: dict | None, cands: list | None = None) -> dict:
+    """Real-price, closed-bar dual-channel facts for one ticket (short and long mirror)."""
+    import notify_router as _NR
+    side = "long" if is_ihs_long(x) else "short"
+    step = int(x.get("step") or STEP.get(str(x.get("tf") or "").lower(), 900_000))
+    tb = _t95_fnum(x.get("tb"))
+    htf = [b for b in (bars or []) if b and len(b) >= 5]
+    htf.sort(key=lambda b: int(b[0]))
+    post = [b for b in htf if tb is None or int(b[0]) >= int(tb)]
+    ltf = None
+    ltf_step = None
+    try:
+        _ltf_tf, ltf_step, ltf = _t85_resolve_ltf(x, bars)
+    except Exception:
+        ltf = x.get("_ltf_bars") or x.get("_ltf_extreme_bars")
+    ltf = [b for b in (ltf or []) if b and len(b) >= 5]
+    ltf.sort(key=lambda b: int(b[0]))
+    ltf_post = [b for b in ltf if tb is None or int(b[0]) >= int(tb)]
+    atr_bars = htf
+    atr = bar_atr(atr_bars) if len(atr_bars) >= 2 else None
+    if atr is None:
+        atr = _t95_fnum(x.get("atr14"))
+    last_t = int(post[-1][0]) if post else (int(htf[-1][0]) if htf else None)
+    neck = _t95_dynamic_neck(x, ticket_state, last_t)
+    facts = {
+        "atr14": atr,
+        "extreme_b_atr_mult": None,
+        "valid_extreme_b": False,
+        "two_bar_vol_break": False,
+        "reclaimed_inside": None,
+        "dual_channel_neck": neck,
+        "dual_channel_side": side,
+    }
+    ext_bars = ltf_post if ltf_post else post
+    if ext_bars and neck is not None and atr is not None and atr > 0:
+        res = _NR.detect_extreme_b_pullback(ext_bars, side=side, neck=neck, atr14=atr)
+        facts["extreme_b_atr_mult"] = res.get("atr_mult")
+        facts["valid_extreme_b"] = bool(res.get("ok"))
+        facts["reclaimed_inside"] = bool(res.get("reclaimed"))
+        facts["extreme_b_price"] = res.get("extreme_b")
+    tb_hit = False
+    for series in (ltf_post, post):
+        if series and neck is not None:
+            v = _NR.detect_two_bar_vol_break(series, side=side, neck=neck, start_ms=int(tb) if tb is not None else None)
+            if v.get("ok"):
+                tb_hit = True
+                break
+    if not tb_hit and _t95_ltf_two_bar_seen(x, ticket_state, cands or []):
+        tb_hit = True
+    facts["two_bar_vol_break"] = bool(tb_hit)
+    return facts
+
+
+def attach_dual_channel_facts(x: dict, bars: list, ticket_state: dict | None, cands: list) -> list:
+    if not cands:
+        return cands
+    try:
+        import notify_router as _NR
+        curated = _NR.NEW_ENTRY_CURATED_KINDS
+    except Exception:
+        return cands
+    targets = [c for c in cands if isinstance(c, dict) and str(c.get("kind") or "") in curated]
+    if not targets:
+        return cands
+    try:
+        facts = compute_dual_channel_facts(x, bars, ticket_state, cands)
+    except Exception as ex:
+        print(f"[WARN] dual-channel facts skip {x.get('event_id')} err={type(ex).__name__}: {ex}", flush=True)
+        return cands
+    try:
+        pullback_kinds = _NR.PULLBACK_WINDOW_STAGE_KINDS
+    except Exception:
+        pullback_kinds = frozenset()
+    for c in targets:
+        sigs = [s for s in (c.get("signals") or []) if isinstance(s, dict)]
+        for dst in [c] + sigs:
+            for k in _T95_DUAL_FIELDS:
+                if facts.get(k) is None:
+                    continue
+                if (
+                    k == "valid_extreme_b"
+                    and facts.get(k) is False
+                    and str(c.get("kind") or "") in pullback_kinds
+                ):
+                    # 已确认回踩/回测入场阶段原本按种类通过双通道；不写 False 以免改变既有放行。
+                    continue
+                dst[k] = facts[k]
+            if facts.get("extreme_b_price") is not None and dst.get("extreme_b_price") is None:
+                dst["extreme_b_price"] = facts["extreme_b_price"]
+            dst["dual_channel_facts_wired"] = True
+    return cands
+
+
 def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
+    cands = _evaluate_ticket_dispatch(x, bars, cut_ms, ticket_state)
+    try:
+        cands = attach_dual_channel_facts(x, bars, ticket_state, cands)
+    except Exception:
+        pass
+    return cands
+
+
+def _evaluate_ticket_dispatch(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     """Dispatch: 头肩顶做空 uses the original logic; 倒头肩做多 uses the T-53 price mirror."""
     if isinstance(ticket_state, dict) and not rs_breach_invalidate_gate_enabled():
         _rs_breach_gate_rollback(ticket_state)
@@ -7742,7 +7940,16 @@ def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list
                 _atomic_write(path, cand)
         keep.append(primary["_wake_key"])
         # Mark the suppressed venue so the other workflow does not send it later.
+        # T-95 Bug B：绝不在主通知发送之前写入 xex|... 共享键（否则主通知会被自己预写的
+        # 记录判为重复而两个渠道都不发）。被合并方的去重键先附着在主通知上，
+        # 等主通知实际发送成功后再统一落盘；发送失败则不写，并恢复可重试状态。
         peer_keys = []
+        peer_wake_keys = []
+        already_real = False
+        try:
+            already_real = bool(NI.payload_already_sent(cand))
+        except Exception:
+            already_real = False
         for r in others:
             ok = r["_wake_key"]
             ent = state["emitted"].get(ok) or {}
@@ -7751,12 +7958,29 @@ def _merge_cross_exchange_wakes(state: dict, wake_queue: list, log=None) -> list
             ent["wake_attempted"] = True
             ent["wake_status"] = "cross_exchange_merged"
             state["emitted"][ok] = ent
+            peer_wake_keys.append(ok)
             peer_keys.extend(NI.keys_from_payload(r.get("_cand")))
-        if peer_keys:
             try:
-                NI.mark_sent(peer_keys, extra={"merged": True})
+                if NI.payload_already_sent(r.get("_cand")):
+                    already_real = True
             except Exception:
                 pass
+        p_ent = state["emitted"].get(primary["_wake_key"]) or {}
+        if peer_keys:
+            prev = list(p_ent.get("xex_merged_peer_keys") or [])
+            for kk in peer_keys:
+                if kk and kk not in prev:
+                    prev.append(kk)
+            p_ent["xex_merged_peer_keys"] = prev
+            prevw = list(p_ent.get("xex_merged_peer_wake_keys") or [])
+            for kk in peer_wake_keys:
+                if kk not in prevw:
+                    prevw.append(kk)
+            p_ent["xex_merged_peer_wake_keys"] = prevw
+        if already_real:
+            # 另一边此前已真实发送：按原规则保留去重，主通知不再重复发。
+            p_ent["xex_merge_peer_already_sent"] = True
+        state["emitted"][primary["_wake_key"]] = p_ent
         if log:
             log(f"cross-exchange merge kind={primary.get('kind')} primary={primary.get('exchange')} peers={len(others)}")
     # Preserve original order.

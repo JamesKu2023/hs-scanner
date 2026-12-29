@@ -857,6 +857,14 @@ def persist_snapshot(ticket_state: dict, snap: dict) -> None:
             "plan_b_blocked", "reached_fib10", "param_mark",
         )
     }
+    # T-95：独立持久化 ltf_two_bar 是否出现过（htf_first_close 先触发时 trigger 会掩盖它）。
+    _two = snap.get("ltf_two_bar")
+    ticket_state["ltf_preentry_snapshot"]["ltf_two_bar"] = bool(_two) if not isinstance(_two, dict) else bool(_two)
+    if isinstance(_two, dict) and _two:
+        ticket_state["ltf_preentry_snapshot"]["ltf_two_bar_detail"] = {
+            k: _two.get(k) for k in ("trigger", "t", "close", "neck") if k in _two
+        }
+
     if snap.get("window_open") or snap.get("allow_open"):
         ticket_state["ltf_preentry_window_open"] = bool(snap.get("window_open"))
         if snap.get("trigger"):
