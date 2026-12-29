@@ -1858,6 +1858,12 @@ def select_signal_room_cluster_leaders(
         probe = dict(item)
         probe.pop("signal_room_cluster_overflow", None)
         probe.pop("signal_room_cluster_selected", None)
+        try:
+            import expired_signal_room_filter as _ESF
+            if _ESF.evaluate(probe, env=env):
+                continue
+        except Exception:  # noqa: BLE001
+            pass
         if not evaluate_signal_room_gate(probe, env=env).get("eligible"):
             continue
         buckets.setdefault(gkey, []).append(item)
@@ -1882,6 +1888,33 @@ def select_signal_room_cluster_leaders(
 
 
 def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, deduplicated: bool = False) -> dict:
+    decision = _decide_channels_base(payload, env=env, log=log, deduplicated=deduplicated)
+    if decision.get("blocked") or not decision.get("send_grok"):
+        return decision
+    try:
+        import expired_signal_room_filter as _ESF
+        info = _ESF.evaluate(payload, env=env)
+    except Exception as _esf_e:  # noqa: BLE001
+        try:
+            if log:
+                log(f"[notify-filter] skip err={type(_esf_e).__name__}")
+        except Exception:  # noqa: BLE001
+            pass
+        return decision
+    if info:
+        decision.update(
+            send_grok=False,
+            signal_room_eligible=False,
+            reason=_ESF.REASON,
+            signal_room_block_reasons=[_ESF.REASON],
+            signal_room_channel="",
+            signal_room_filter=info,
+        )
+        _ESF.log_filtered(info, decision, log=log)
+    return decision
+
+
+def _decide_channels_base(payload: dict | None, *, env: dict | None = None, log=None, deduplicated: bool = False) -> dict:
     env = env if env is not None else os.environ
     shared_sid = ensure_shared_signal_id(payload) if isinstance(payload, dict) else ""
     decision = {
