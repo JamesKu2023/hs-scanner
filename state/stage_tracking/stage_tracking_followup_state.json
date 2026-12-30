@@ -14676,7 +14676,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-31T00:04:40+08:00"
+   "terminal_at": "2026-12-31T00:06:34+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -16449,7 +16449,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-31T00:04:40+08:00"
+   "terminal_at": "2026-12-31T00:06:34+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -16716,7 +16716,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-31T00:04:40+08:00"
+   "terminal_at": "2026-12-31T00:06:34+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -18341,7 +18341,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-31T00:04:40+08:00"
+   "terminal_at": "2026-12-31T00:06:34+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -18473,7 +18473,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-31T00:04:40+08:00"
+   "terminal_at": "2026-12-31T00:06:34+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -19927,7 +19927,7 @@
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "horizon_expired_stale",
    "closed_at_ms": 1798499700000,
-   "terminal_at": "2026-12-31T00:04:45+08:00"
+   "terminal_at": "2026-12-31T00:06:39+08:00"
   },
   "evt-1781861f8b21eec65636cc4f55290104634f59e683a739708df0968a29c77bf4": {
    "ltf_preentry_snapshot": {
@@ -22362,8 +22362,8 @@
       "fib10"
      ],
      "rr_ceiling": 0.04528375,
-     "deviation_frac": -0.13894139886577572,
-     "price": 0.04503,
+     "deviation_frac": -0.04631379962191912,
+     "price": 0.0451,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -37660,22 +37660,6 @@
     "exchange": "okx",
     "side": "long",
     "tf": "15m",
-    "ts_ms": 1798644900000,
-    "kind": "stage_ltf_neck_retest_start"
-   },
-   {
-    "symbol": "HBARUSDT",
-    "exchange": "binance",
-    "side": "long",
-    "tf": "15m",
-    "ts_ms": 1798644900000,
-    "kind": "stage_reclaim_early_exit"
-   },
-   {
-    "symbol": "GRASS-USDT-SWAP",
-    "exchange": "okx",
-    "side": "long",
-    "tf": "15m",
     "ts_ms": 1798645456632,
     "kind": "stage_rs_reclaim_exit"
    },
@@ -39088,22 +39072,6 @@
   }
  ],
  "display_review_recent_signals": [
-  {
-   "symbol": "GRASS-USDT-SWAP",
-   "exchange": "okx",
-   "side": "long",
-   "tf": "15m",
-   "ts_ms": 1798644900000,
-   "kind": "stage_ltf_neck_retest_start"
-  },
-  {
-   "symbol": "HBARUSDT",
-   "exchange": "binance",
-   "side": "long",
-   "tf": "15m",
-   "ts_ms": 1798644900000,
-   "kind": "stage_reclaim_early_exit"
-  },
   {
    "symbol": "GRASS-USDT-SWAP",
    "exchange": "okx",
@@ -250767,7 +250735,9 @@
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false,
-   "neck_standard_angle_deg": -4.5
+   "neck_standard_angle_deg": -4.5,
+   "voided": true,
+   "void_reason": "post_rs_extreme_broken_scan_rule"
   },
   "binance|EVAAUSDT|1h|long|2026-12-30 00:00|2026-12-30 23:00": {
    "exchange": "binance",
@@ -250811,7 +250781,9 @@
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false,
-   "neck_standard_angle_deg": -4.4
+   "neck_standard_angle_deg": -4.4,
+   "voided": true,
+   "void_reason": "post_rs_extreme_broken_scan_rule"
   },
   "okx|ENA-USDT-SWAP|1h|long|2026-12-30 04:00|2026-12-30 23:00": {
    "exchange": "okx",
@@ -251031,7 +251003,9 @@
    "early_bird_sent": false,
    "first_break_prep_sent": false,
    "cancelled": false,
-   "neck_standard_angle_deg": 4.8
+   "neck_standard_angle_deg": 4.8,
+   "voided": true,
+   "void_reason": "post_rs_extreme_broken_scan_rule"
   },
   "okx|SHIB-USDT-SWAP|1h|long|2026-12-30 02:00|2026-12-30 23:00": {
    "exchange": "okx",
@@ -251161,12 +251135,12 @@
     {
      "structure_id": "2026-12-20 20:00|2026-12-25 16:00|2026-12-30 16:00",
      "ls_role": "primary_pick_ls",
-     "L": 494,
-     "H": 523,
-     "R": 553,
-     "lt": 504,
+     "L": 439,
+     "H": 468,
+     "R": 498,
+     "lt": 449,
      "y1": 56.44,
-     "rt": 540,
+     "rt": 485,
      "y2": 58.0,
      "head_height": 5.386666666666663,
      "neck": 58.60666666666667,
@@ -251209,14 +251183,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 494,
-      "H": 523,
-      "R": 553,
+      "L": 439,
+      "H": 468,
+      "R": 498,
       "p0": null,
       "t": null,
-      "lt": 504,
+      "lt": 449,
       "y1": 56.44,
-      "rt": 540,
+      "rt": 485,
       "y2": 58.0,
       "L_time": "2026-12-20 20:00",
       "H_time": "2026-12-25 16:00",
@@ -251297,12 +251271,12 @@
     {
      "structure_id": "2026-12-18 00:00|2026-12-25 16:00|2026-12-30 16:00",
      "ls_role": "companion",
-     "L": 477,
-     "H": 523,
-     "R": 553,
-     "lt": 482,
+     "L": 422,
+     "H": 468,
+     "R": 498,
+     "lt": 427,
      "y1": 54.62,
-     "rt": 540,
+     "rt": 485,
      "y2": 58.0,
      "head_height": 5.640689655172416,
      "neck": 58.815862068965515,
@@ -251345,14 +251319,14 @@
       "按现用 v6 资格已合格"
      ],
      "pattern_quality_observations": {
-      "L": 477,
-      "H": 523,
-      "R": 553,
+      "L": 422,
+      "H": 468,
+      "R": 498,
       "p0": null,
       "t": null,
-      "lt": 482,
+      "lt": 427,
       "y1": 54.62,
-      "rt": 540,
+      "rt": 485,
       "y2": 58.0,
       "L_time": "2026-12-18 00:00",
       "H_time": "2026-12-25 16:00",
@@ -252343,7 +252317,7 @@
    "htf_board_fill_source": "no_htf_input",
    "sym_ls_candidates": [
     {
-     "L": 494,
+     "L": 439,
      "L_time": "2026-12-20 20:00",
      "ls_px": 61.57,
      "peak_ratio": 1.0344827586206897,
