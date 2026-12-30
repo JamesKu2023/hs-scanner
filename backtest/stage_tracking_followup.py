@@ -2193,6 +2193,14 @@ def wake_candidate(key: str, entry: dict, post_fn, log=None) -> dict:
         http_accepted_is_not_delivery=True,
         review_required=True,
     )
+    stamp_payload_valid_break_flags(payload, entry)
+    if emitted_ticket_culled(entry):
+        entry["wake_attempted"] = True
+        entry["wake_attempt_at"] = dt.datetime.now(NRT.CST).isoformat(timespec="seconds")
+        entry["wake_status"] = "culled_pattern_skip"
+        if log:
+            log(f"stage-track wake key={key} skipped; culled or hard-ruler ticket sends no webhook/backfill")
+        return {"key": key, "status": "culled_pattern_skip", "skipped": "culled_pattern"}
     try:
         status, style, _ = post_fn(payload)
     except Exception as ex:
@@ -7653,10 +7661,95 @@ def attach_dual_channel_facts(x: dict, bars: list, ticket_state: dict | None, ca
     return cands
 
 
+def stamp_valid_break_flags(cands: list, ticket_state: dict | None) -> list:
+    """Stamp pending / confirmed flags so the webhook router can suppress premature Grok wakes."""
+    awaiting = ticket_awaiting_valid_break(ticket_state)
+    confirmed = not awaiting
+    for c in cands or []:
+        if not isinstance(c, dict):
+            continue
+        c["pending_valid_break"] = bool(awaiting)
+        c["valid_break_confirmed"] = bool(confirmed)
+        for s in c.get("signals") or []:
+            if isinstance(s, dict):
+                s["pending_valid_break"] = bool(awaiting)
+                s["valid_break_confirmed"] = bool(confirmed)
+    return cands
+
+
+def stamp_payload_valid_break_flags(payload: dict, entry: dict | None = None) -> dict:
+    """Fill missing valid-break flags on a wake payload from current ticket state."""
+    if not isinstance(payload, dict):
+        return payload
+    if payload.get("valid_break_confirmed") is True or payload.get("pending_valid_break") is True:
+        return payload
+    sigs = payload.get("signals") if isinstance(payload.get("signals"), list) else []
+    if any(isinstance(s, dict) and (s.get("valid_break_confirmed") is True or s.get("pending_valid_break") is True) for s in sigs):
+        return payload
+    eid = ""
+    for src in [payload, entry or {}] + [s for s in sigs if isinstance(s, dict)]:
+        if isinstance(src, dict) and src.get("source_event_id"):
+            eid = str(src.get("source_event_id"))
+            break
+    if not eid:
+        return payload
+    try:
+        state = _load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+        ts = (state.get("tickets") or {}).get(eid)
+        snap = (state.get("delivered_tickets") or {}).get(eid)
+        awaiting = None
+        if isinstance(ts, dict):
+            awaiting = ticket_awaiting_valid_break(ts)
+        elif isinstance(snap, dict) and "pending_valid_break" in str(snap.get("source") or ""):
+            awaiting = True
+        if awaiting is None:
+            return payload
+        payload["pending_valid_break"] = bool(awaiting)
+        payload["valid_break_confirmed"] = not bool(awaiting)
+        for s in sigs:
+            if isinstance(s, dict):
+                s["pending_valid_break"] = bool(awaiting)
+                s["valid_break_confirmed"] = not bool(awaiting)
+    except Exception:
+        return payload
+    return payload
+
+
+def emitted_ticket_culled(entry: dict | None, state: dict | None = None, tracked: dict | None = None) -> bool:
+    """True when a delayed/follow-up wake belongs to a culled or hard-ruler-failed ticket."""
+    ent = entry if isinstance(entry, dict) else {}
+    eid = str(ent.get("source_event_id") or "")
+    ticket = None
+    if eid and isinstance(tracked, dict):
+        ticket = tracked.get(eid)
+    st = state if isinstance(state, dict) else {}
+    if ticket is None and eid:
+        saved = st.get("delivered_tickets") if isinstance(st.get("delivered_tickets"), dict) else {}
+        ticket = saved.get(eid)
+    if isinstance(ticket, dict) and (_ticket_pattern_culled(ticket) or _hard_structure_unqualified(ticket)):
+        return True
+    path = Path(ent.get("path") or "")
+    if path.exists():
+        try:
+            cand = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            cand = None
+        if isinstance(cand, dict) and (_ticket_pattern_culled(cand) or _hard_structure_unqualified(cand)):
+            return True
+        for s in (cand.get("signals") or []) if isinstance(cand, dict) else []:
+            if isinstance(s, dict) and (_ticket_pattern_culled(s) or _hard_structure_unqualified(s)):
+                return True
+    return False
+
+
 def evaluate_ticket(x: dict, bars: list, cut_ms: int, ticket_state: dict) -> list[dict]:
     cands = _evaluate_ticket_dispatch(x, bars, cut_ms, ticket_state)
     try:
         cands = attach_dual_channel_facts(x, bars, ticket_state, cands)
+    except Exception:
+        pass
+    try:
+        cands = stamp_valid_break_flags(cands, ticket_state)
     except Exception:
         pass
     return cands
@@ -8354,9 +8447,16 @@ def run_followup(*, log=None, enqueue: bool = True, dry_report_only: bool = Fals
         report["results"].append(item)
 
     if wake and store is not None:
+        _wake_tracked = {str(t.get("event_id")): t for t in tracked if isinstance(t, dict)}
         for k, ent in state["emitted"].items():
             if ent.get("notification_id") and not ent.get("wake_attempted") and ent.get("push", True) and k not in wake_queue:
                 if skip_stage_send and is_stage_webhook_kind(ent.get("kind")):
+                    continue
+                if emitted_ticket_culled(ent, state=state, tracked=_wake_tracked):
+                    ent["wake_attempted"] = True
+                    ent["wake_status"] = "culled_pattern_skip"
+                    state["emitted"][k] = ent
+                    _log(f"stage-track skip delayed wake key={k}; culled or hard-ruler ticket")
                     continue
                 wake_queue.append(k)
         wake_queue = _merge_cross_exchange_wakes(state, wake_queue, _log)
