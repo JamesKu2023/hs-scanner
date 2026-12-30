@@ -8,18 +8,18 @@ from typing import Any
 from research_lab.portfolio import RiskConfig
 
 V51_BASELINE_12_SYMBOLS = (
-    "BTCUSDT",
-    "ETHUSDT",
-    "BNBUSDT",
-    "SOLUSDT",
-    "XRPUSDT",
-    "DOGEUSDT",
+    "AAVEUSDT",
     "ADAUSDT",
-    "AVAXUSDT",
-    "LINKUSDT",
+    "APTUSDT",
+    "ARBUSDT",
+    "ATOMUSDT",
+    "DOGEUSDT",
     "DOTUSDT",
+    "INJUSDT",
     "LTCUSDT",
-    "BCHUSDT",
+    "NEARUSDT",
+    "OPUSDT",
+    "UNIUSDT",
 )
 
 

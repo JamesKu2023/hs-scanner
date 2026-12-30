@@ -5,8 +5,8 @@ from research_lab.engine import BtcRegimeLookup, run_backtest
 from research_lab.gate_report import compute_metrics, perturb_value
 from research_lab.indicators import atr_wilder
 from research_lab.portfolio import RiskConfig, gate_new_entry, CircuitBreaker, OpenRiskView
-from research_lab.profiles import v51_baseline_12_config
-from research_lab.reconcile import reconcile_baseline
+from research_lab.profiles import V51_BASELINE_12_SYMBOLS, v51_baseline_12_config
+from research_lab.reconcile import load_baseline_trades, reconcile_baseline
 from research_lab.strategies import v51_short
 from research_lab.tests.conftest import TF_MS, make_bar, trending_daily
 from research_lab.tests.helpers import (
@@ -166,6 +166,71 @@ def test_reconcile_baseline_reports_first_diff(tmp_path) -> None:
     assert mismatched["matched"] is False
     assert mismatched["first_diff"]["index"] == 0
     assert mismatched["baseline_final_equity_diff_u"] == -5.0
+
+
+def test_reconcile_matches_regardless_of_row_order(tmp_path) -> None:
+    bars_a = constant_bars(12, START, "4h", 100.0)
+    bars_b = constant_bars(12, START, "4h", 50.0)
+    sig_a = short_signal("AAAUSDT", 2, bars_a[2], stop=110.0, tp1_r=None, trail_donchian_n=None, cooldown_bars=0)
+    sig_b = short_signal("BBBUSDT", 4, bars_b[4], stop=55.0, tp1_r=None, trail_donchian_n=None, cooldown_bars=0)
+    market = market_from_bars({"AAAUSDT": bars_a, "BBBUSDT": bars_b})
+    result = run_backtest(
+        market,
+        [(ScriptedStrategy("s", [sig_a, sig_b]), {})],
+        RiskConfig(max_unprotected_positions=2, max_open_risk_pct=0.05, enforce_unprotected_cap=False),
+    )
+    assert len(result.trades) == 2
+    # Lab emits entry order; baseline CSV is written in reverse/exit order.
+    baseline_rows = []
+    for tr in reversed(result.trades):
+        baseline_rows.append(
+            {
+                "symbol": tr.symbol,
+                "side": tr.side,
+                "entry_time_ms": tr.entry_time_ms,
+                "exit_time_ms": tr.exit_time_ms,
+                "net_r": tr.net_r,
+                "net_pnl_u": tr.net_pnl_u,
+            }
+        )
+    matched = reconcile_baseline(result, baseline_rows, baseline_final_equity=result.final_equity)
+    assert matched["matched"] is True
+    assert matched["first_diff"] is None
+    assert matched["baseline_trade_count_diff"] == 0
+
+    csv_path = tmp_path / "baseline_trades.csv"
+    csv_path.write_text(
+        "symbol,side,entry_ot,exit_ct,net_r,net_u\n"
+        + "\n".join(
+            f"{tr.symbol},{tr.side},{tr.entry_time_ms},{tr.exit_time_ms},{tr.net_r},{tr.net_pnl_u}"
+            for tr in reversed(result.trades)
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    loaded = load_baseline_trades(csv_path)
+    assert loaded[0]["exit_time_ms"] == result.trades[-1].exit_time_ms
+    from_csv = reconcile_baseline(result, loaded, baseline_final_equity=result.final_equity)
+    assert from_csv["matched"] is True
+
+
+def test_v51_baseline_12_symbols() -> None:
+    assert V51_BASELINE_12_SYMBOLS == (
+        "AAVEUSDT",
+        "ADAUSDT",
+        "APTUSDT",
+        "ARBUSDT",
+        "ATOMUSDT",
+        "DOGEUSDT",
+        "DOTUSDT",
+        "INJUSDT",
+        "LTCUSDT",
+        "NEARUSDT",
+        "OPUSDT",
+        "UNIUSDT",
+    )
+    assert "BCHUSDT" not in V51_BASELINE_12_SYMBOLS
+    assert "BTCUSDT" not in V51_BASELINE_12_SYMBOLS
 
 
 def test_year_tz_bj_entry_and_internal_recon_field() -> None:

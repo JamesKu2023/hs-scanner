@@ -34,7 +34,7 @@ def load_baseline_trades(path: Path | str) -> list[dict[str, Any]]:
                     "symbol": _s(raw, "symbol", "sym", "Symbol"),
                     "side": _s(raw, "side", "direction", default="short"),
                     "entry_time_ms": _f(raw, "entry_time_ms", "entry_ot", "entry_time", "entry_ts"),
-                    "exit_time_ms": _f(raw, "exit_time_ms", "exit_time", "exit_ts"),
+                    "exit_time_ms": _f(raw, "exit_time_ms", "exit_ct", "exit_time", "exit_ts"),
                     "entry_price": _f(raw, "entry_price", "entry_px", "entry"),
                     "exit_price": _f(raw, "exit_price", "exit_px", "exit"),
                     "net_pnl_u": _f(raw, "net_pnl_u", "net_u", "pnl", "net_pnl"),
@@ -73,25 +73,44 @@ def reconcile_baseline(
     base = list(baseline_trades)
     lab_sum_r = sum(float(t["net_r"] or 0.0) for t in lab)
     base_sum_r = sum(float(t.get("net_r") or 0.0) for t in base)
+    lab_by_key = {
+        _trade_key(str(t["symbol"]), t.get("entry_time_ms"), str(t.get("side") or "short")): t for t in lab
+    }
+    base_by_key = {
+        _trade_key(str(t.get("symbol") or ""), t.get("entry_time_ms"), str(t.get("side") or "short")): t
+        for t in base
+    }
     first_diff: dict[str, Any] | None = None
-    n = max(len(lab), len(base))
-    for i in range(n):
-        left = lab[i] if i < len(lab) else None
-        right = base[i] if i < len(base) else None
+    keys = sorted(set(lab_by_key) | set(base_by_key))
+    for i, key in enumerate(keys):
+        left = lab_by_key.get(key)
+        right = base_by_key.get(key)
         if left is None or right is None:
-            first_diff = {"index": i, "lab": left, "baseline": right, "reason": "count_mismatch"}
+            first_diff = {
+                "index": i,
+                "key": key,
+                "lab": left,
+                "baseline": right,
+                "reason": "unpaired_trade",
+            }
             break
         reasons = []
         if str(left["symbol"]) != str(right.get("symbol") or ""):
             reasons.append("symbol")
         if right.get("entry_time_ms") is not None and int(left["entry_time_ms"]) != int(right["entry_time_ms"]):
             reasons.append("entry_time_ms")
+        if (
+            right.get("exit_time_ms") is not None
+            and left.get("exit_time_ms") is not None
+            and int(left["exit_time_ms"]) != int(right["exit_time_ms"])
+        ):
+            reasons.append("exit_time_ms")
         if right.get("net_r") is not None and abs(float(left["net_r"]) - float(right["net_r"])) > 1e-6:
             reasons.append("net_r")
         if right.get("net_pnl_u") is not None and abs(float(left["net_pnl_u"]) - float(right["net_pnl_u"])) > 1e-6:
             reasons.append("net_pnl_u")
         if reasons:
-            first_diff = {"index": i, "lab": left, "baseline": right, "reason": ",".join(reasons)}
+            first_diff = {"index": i, "key": key, "lab": left, "baseline": right, "reason": ",".join(reasons)}
             break
     equity_diff = None
     if baseline_final_equity is not None:
