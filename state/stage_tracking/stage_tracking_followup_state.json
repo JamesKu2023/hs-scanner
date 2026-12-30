@@ -10936,6 +10936,13 @@
    "wake_attempted": true,
    "wake_attempt_at": "2026-12-30T23:44:28+08:00",
    "wake_status": "culled_pattern_skip"
+  },
+  "stage|stage_high_vol_up_warn|495faa20c3a60827d633d9e6": {
+   "at": "2026-12-30T23:45:32+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_high_vol_up_warn_495faa20c3a60827d633d9e6.json",
+   "kind": "stage_high_vol_up_warn",
+   "push": false,
+   "source_event_id": "evt-37c848d4f716db8bcea25559aaba0e00768ed6c5ef2693ce2055660041d1f096"
   }
  },
  "tickets": {
@@ -14669,7 +14676,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-30T23:44:10+08:00"
+   "terminal_at": "2026-12-30T23:46:09+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -16442,7 +16449,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-30T23:44:10+08:00"
+   "terminal_at": "2026-12-30T23:46:09+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -16709,7 +16716,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-30T23:44:10+08:00"
+   "terminal_at": "2026-12-30T23:46:09+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -18334,7 +18341,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-30T23:44:10+08:00"
+   "terminal_at": "2026-12-30T23:46:09+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -18466,7 +18473,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-30T23:44:10+08:00"
+   "terminal_at": "2026-12-30T23:46:09+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -19906,7 +19913,7 @@
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "horizon_expired_stale",
    "closed_at_ms": 1798499700000,
-   "terminal_at": "2026-12-30T23:44:14+08:00"
+   "terminal_at": "2026-12-30T23:46:14+08:00"
   },
   "evt-1781861f8b21eec65636cc4f55290104634f59e683a739708df0968a29c77bf4": {
    "ltf_preentry_snapshot": {
@@ -22274,23 +22281,23 @@
     "tf": "15m",
     "ltf_tf": "5m",
     "side": "long",
-    "dynamic_neck": 0.045138571428571424,
+    "dynamic_neck": 0.04513678571428571,
     "official_stop": 0.04441142857142857,
     "rr_ceiling": 0.04528375,
     "micro_concession": {
      "ok": true,
      "side": "long",
-     "neck": 0.045138571428571424,
+     "neck": 0.04513678571428571,
      "stop_distance": 0.0007557142857142901,
      "lo_frac": 0.02,
      "hi_frac": 0.05,
      "default_frac": 0.035,
-     "zone_near": 0.04515368571428571,
-     "zone_far": 0.045176357142857136,
-     "limit_ref": 0.04516502142857142,
+     "zone_near": 0.0451519,
+     "zone_far": 0.045174571428571425,
+     "limit_ref": 0.04516323571428571,
      "param_mark": "未验证候选参数",
-     "zone_lo": 0.04515368571428571,
-     "zone_hi": 0.045176357142857136
+     "zone_lo": 0.0451519,
+     "zone_hi": 0.045174571428571425
     },
     "split": {
      "label": "40/60 拆单参考",
@@ -22311,22 +22318,22 @@
       "yellow_cap_u": 5.0,
       "tailwind_cap_u": 10.0
      },
-     "entry_ref": 0.04516502142857142,
+     "entry_ref": 0.04516323571428571,
      "official_stop": 0.04441142857142857,
      "official_stop_locked": true,
      "stop_formula": "RS ± 0.5×ATR",
      "never_ltf_narrow_stop": true,
-     "qty_ref": 13269.764840810269,
+     "qty_ref": 13301.283573864876,
      "leverage": {
       "ok": true,
-      "leverage": 37,
+      "leverage": 38,
       "buffer_mult": 1.25,
-      "liq_price": 0.044192752791602306,
-      "liq_multiple": 1.2902,
+      "liq_price": 0.044223127307706764,
+      "liq_multiple": 1.2505,
       "param_mark": "未验证候选参数",
-      "stop_distance": 0.0007535928571428541
+      "stop_distance": 0.000751807142857143
      },
-     "rr_at_entry": 1.3151000445485113,
+     "rr_at_entry": 1.3205989377975027,
      "side": "long",
      "tf": "15m"
     },
@@ -22341,8 +22348,8 @@
       "fib10"
      ],
      "rr_ceiling": 0.04528375,
-     "deviation_frac": -0.24952741020793576,
-     "price": 0.04495,
+     "deviation_frac": -0.4324196597353416,
+     "price": 0.04481,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -22377,7 +22384,8 @@
    "retest_final": "破位失效（离开颈线前收盘回到外延颈上方；既有规则，不通知）",
    "hv_warn_bars": [
     "12-30 22:30",
-    "12-30 23:00"
+    "12-30 23:00",
+    "12-30 23:30"
    ],
    "t85_start_episodes": [
     "1",
@@ -37638,30 +37646,6 @@
     "exchange": "okx",
     "side": "long",
     "tf": "15m",
-    "ts_ms": 1798643700000,
-    "kind": "stage_ltf_neck_retest_start"
-   },
-   {
-    "symbol": "GRASS-USDT-SWAP",
-    "exchange": "okx",
-    "side": "long",
-    "tf": "1h",
-    "ts_ms": 1798643700000,
-    "kind": "stage_reclaim_warn_no_add"
-   },
-   {
-    "symbol": "HBARUSDT",
-    "exchange": "binance",
-    "side": "long",
-    "tf": "15m",
-    "ts_ms": 1798643700000,
-    "kind": "stage_reclaim_early_exit"
-   },
-   {
-    "symbol": "GRASS-USDT-SWAP",
-    "exchange": "okx",
-    "side": "long",
-    "tf": "15m",
     "ts_ms": 1798644900000,
     "kind": "stage_ltf_neck_retest_start"
    },
@@ -39090,30 +39074,6 @@
   }
  ],
  "display_review_recent_signals": [
-  {
-   "symbol": "GRASS-USDT-SWAP",
-   "exchange": "okx",
-   "side": "long",
-   "tf": "15m",
-   "ts_ms": 1798643700000,
-   "kind": "stage_ltf_neck_retest_start"
-  },
-  {
-   "symbol": "GRASS-USDT-SWAP",
-   "exchange": "okx",
-   "side": "long",
-   "tf": "1h",
-   "ts_ms": 1798643700000,
-   "kind": "stage_reclaim_warn_no_add"
-  },
-  {
-   "symbol": "HBARUSDT",
-   "exchange": "binance",
-   "side": "long",
-   "tf": "15m",
-   "ts_ms": 1798643700000,
-   "kind": "stage_reclaim_early_exit"
-  },
   {
    "symbol": "GRASS-USDT-SWAP",
    "exchange": "okx",
