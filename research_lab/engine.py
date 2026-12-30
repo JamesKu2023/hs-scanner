@@ -71,6 +71,7 @@ class Trade:
     trail_mode: str = "donchian"
     atr_mult: float = 2.0
     funded_through_ms: int = 0
+    tf: str = ""
 
     @property
     def unprotected(self) -> bool:
@@ -107,6 +108,7 @@ class BacktestResult:
     tf: str
     start_ms: int | None
     end_ms: int | None
+    tf_breakdown: dict[str, Any] | None = None
 
     def closed_trades(self) -> list[Trade]:
         return [t for t in self.trades if t.exit_time_ms is not None]

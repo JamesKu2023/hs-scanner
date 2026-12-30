@@ -318,6 +318,35 @@ class MarketData:
         return make_closed_1d_fn(daily)
 
 
+def base_timeframe(tfs: Sequence[str]) -> str:
+    order = sorted(tfs, key=lambda tf: TF_MS[tf])
+    if not order:
+        raise DataError("at least one timeframe is required")
+    return order[0]
+
+
+def load_market_multi(
+    data_dir: Path | str,
+    symbols: Iterable[str],
+    tfs: Sequence[str],
+    *,
+    start_ms: int | None = None,
+    end_ms: int | None = None,
+    btc_symbol: str = "BTCUSDT",
+) -> dict[str, MarketData]:
+    """Load one MarketData book per timeframe. 2h may be resampled from 1h."""
+    wanted = [tf.strip() for tf in tfs if tf.strip()]
+    if not wanted:
+        raise DataError("tfs is empty")
+    for tf in wanted:
+        if tf not in SUPPORTED_TFS:
+            raise DataError(f"unsupported timeframe {tf!r}")
+    return {
+        tf: load_market(data_dir, symbols, tf, start_ms=start_ms, end_ms=end_ms, btc_symbol=btc_symbol)
+        for tf in wanted
+    }
+
+
 def load_market(
     data_dir: Path | str,
     symbols: Iterable[str],

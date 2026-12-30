@@ -46,6 +46,8 @@ Useful flags:
 - `--profile v51_baseline_12` switches to the original 12-coin matching book
 - `--equity-mode {mtm,realized}`, `--funding-mode {strict,bar_close}`, `--year-tz {utc_exit,bj_entry}`
 - `--max-unprotected`, `--max-open-risk-pct`
+- `--tfs 4h,2h` runs a unified multi-timeframe account book
+- `--cooldown-bars N` locks a symbol across timeframe legs after a stop-out
 - `--reconcile-baseline trades.csv` compares lab trades with an external baseline
 
 ## Strategies

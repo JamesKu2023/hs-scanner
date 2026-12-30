@@ -99,6 +99,7 @@ def compute_metrics(result: BacktestResult, year_tz: str = "utc_exit") -> dict[s
         "final_equity": result.final_equity,
         "rejected_count": len(result.rejected),
         "breaker_reasons": list(result.breaker_reasons),
+        "tf_breakdown": getattr(result, "tf_breakdown", None),
     }
 
 
@@ -403,9 +404,11 @@ def build_payload(
                 "funding_u": t.funding_u,
                 "exit_reason": t.exit_reason,
                 "tp1_hit": t.tp1_hit,
+                "tf": getattr(t, "tf", ""),
             }
             for t in result.trades
         ],
+        "tf_breakdown": getattr(result, "tf_breakdown", None),
     }
     if baseline_gate_cfg is not None:
         base_metrics = compute_metrics(result, year_tz="bj_entry")

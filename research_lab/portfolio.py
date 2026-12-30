@@ -40,6 +40,7 @@ class RiskConfig:
     cooldown_on_full_loss: bool = False
     open_risk_add_risk_pct: bool = False
     skip_entry_sets_cooldown: bool = False
+    cooldown_bars: int | None = None
 
 
 @dataclass
@@ -216,7 +217,7 @@ def gate_new_entry(
             return "max_open_risk"
     else:
         open_risk = sum(p.open_risk_u for p in unprotected) + proposed_risk_u
-        if equity > 0 and (open_risk / equity) > cfg.max_open_risk_pct + 1e-12:
+        if equity > 0 and (open_risk / equity) > cfg.max_open_risk_pct + 1e-9:
             # Allow the first unprotected trade even if risk_pct == max_open_risk_pct.
             if unprotected:
                 return "max_open_risk"

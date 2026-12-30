@@ -9,8 +9,16 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from research_lab.data_loader import DEFAULT_DATA_DIR, DataError, list_symbols, load_market, parse_timestamp_ms
+from research_lab.data_loader import (
+    DEFAULT_DATA_DIR,
+    DataError,
+    list_symbols,
+    load_market,
+    load_market_multi,
+    parse_timestamp_ms,
+)
 from research_lab.engine import run_backtest
+from research_lab.multitf import run_multitf_backtest
 from research_lab.gate_report import (
     GateConfig,
     append_trials_csv,
@@ -49,6 +57,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--symbols", default=None, help="Comma-separated symbols; default = all in data-dir")
     p.add_argument("--strategies", default="v5.1-SHORT", help="Comma-separated strategy names")
     p.add_argument("--tf", default="4h", choices=["1h", "2h", "4h", "1d"])
+    p.add_argument("--tfs", default=None, help="Comma-separated timeframes for a unified multi-TF book, e.g. 4h,2h")
+    p.add_argument("--cooldown-bars", type=int, default=None, help="Cross-leg symbol cooldown in base-timeframe bars")
     p.add_argument("--start", default=None, help="Inclusive start timestamp (ms or ISO)")
     p.add_argument("--end", default=None, help="Inclusive end timestamp (ms or ISO)")
     p.add_argument("--profile", default="default", choices=["default", "v51_baseline_12"])
@@ -96,6 +106,8 @@ def _risk_from_args(args: argparse.Namespace):
         updates["funding_mode"] = args.funding_mode
     if args.year_tz is not None:
         updates["year_tz"] = args.year_tz
+    if args.cooldown_bars is not None:
+        updates["cooldown_bars"] = args.cooldown_bars
     if updates:
         risk = replace(risk, **updates)
     if args.profile == "default" and args.max_open_risk_pct is None and args.risk_pct is not None:
@@ -111,13 +123,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     data_dir = args.data_dir
+    tfs = [t.strip() for t in args.tfs.split(",") if t.strip()] if args.tfs else []
+    multi_tf = len(tfs) > 1
+    primary_tf = tfs[0] if tfs else args.tf
     try:
         if args.symbols:
-            symbols = _parse_symbols(args.symbols, data_dir, args.tf)
+            symbols = _parse_symbols(args.symbols, data_dir, primary_tf)
         elif args.profile == "v51_baseline_12":
             symbols = list(V51_BASELINE_12_SYMBOLS)
         else:
-            symbols = _parse_symbols(None, data_dir, args.tf)
+            symbols = _parse_symbols(None, data_dir, primary_tf)
         strategy_names = _parse_strategies(args.strategies)
     except (DataError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -129,8 +144,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.params_json:
         overrides = json.loads(args.params_json)
 
+    markets = None
     try:
-        market = load_market(data_dir, symbols, args.tf, start_ms=start_ms, end_ms=end_ms)
+        if multi_tf:
+            markets = load_market_multi(data_dir, symbols, tfs, start_ms=start_ms, end_ms=end_ms)
+            market = markets[tfs[0]]
+        else:
+            market = load_market(data_dir, symbols, primary_tf, start_ms=start_ms, end_ms=end_ms)
     except DataError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -168,7 +188,10 @@ def main(argv: list[str] | None = None) -> int:
 
     last_result = None
     for label, strat_pairs in runs:
-        result = run_backtest(market, strat_pairs, risk)
+        if multi_tf and markets is not None:
+            result = run_multitf_backtest(markets, strat_pairs, risk)
+        else:
+            result = run_backtest(market, strat_pairs, risk)
         last_result = result
         robustness = None
         fragile = False
@@ -193,6 +216,9 @@ def main(argv: list[str] | None = None) -> int:
         payload["profile"] = risk.profile
         payload["equity_mode"] = risk.equity_mode
         payload["funding_mode"] = risk.funding_mode
+        payload["tfs"] = tfs or [primary_tf]
+        if result.tf_breakdown:
+            payload["tf_breakdown"] = result.tf_breakdown
         if args.reconcile_baseline:
             baseline_rows = load_baseline_trades(args.reconcile_baseline)
             payload["baseline_reconciliation"] = reconcile_baseline(
@@ -218,6 +244,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"wrote {md_path}")
     for payload in reports:
         print(f"{payload['label']}: {payload['verdict']} failures={payload['failures']}")
+        if payload.get("tf_breakdown"):
+            for tf_name, leg in payload["tf_breakdown"].items():
+                print(f"  {tf_name}: trades={leg['trades']} net_r={leg['net_r']:.4f}")
         recon = payload.get("baseline_reconciliation")
         if recon:
             print(
