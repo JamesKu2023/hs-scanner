@@ -10888,6 +10888,30 @@
    "kind": "stage_ltf_neck_reclaim_success",
    "push": false,
    "source_event_id": "evt-37c848d4f716db8bcea25559aaba0e00768ed6c5ef2693ce2055660041d1f096"
+  },
+  "stage|stage_ltf_neck_retest_start|f3afbf7a895277be30a5f8a2": {
+   "at": "2026-12-30T23:35:54+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_ltf_neck_retest_start_f3afbf7a895277be30a5f8a2.json",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true,
+   "source_event_id": "evt-17ab335764940dc38741824056a4617d66b2f2868d784d5214d6c88ab9caf84d",
+   "notification_id": "notification-acbbd7a88d4e257cb8e95224d1f1338a",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-30T23:36:56+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|8d14e6f793802b66ebdde74e": {
+   "at": "2026-12-30T23:35:54+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_8d14e6f793802b66ebdde74e.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-37c848d4f716db8bcea25559aaba0e00768ed6c5ef2693ce2055660041d1f096",
+   "notification_id": "notification-60c0bb1901fe86acc6caa7385895069b",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-30T23:36:56+08:00",
+   "wake_status": "culled_pattern_skip"
   }
  },
  "tickets": {
@@ -14621,7 +14645,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-30T23:34:47+08:00"
+   "terminal_at": "2026-12-30T23:36:38+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -16394,7 +16418,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-30T23:34:47+08:00"
+   "terminal_at": "2026-12-30T23:36:38+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -16661,7 +16685,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-30T23:34:47+08:00"
+   "terminal_at": "2026-12-30T23:36:38+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -18286,7 +18310,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-30T23:34:47+08:00"
+   "terminal_at": "2026-12-30T23:36:38+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -18418,7 +18442,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-30T23:34:47+08:00"
+   "terminal_at": "2026-12-30T23:36:38+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -19858,7 +19882,7 @@
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "horizon_expired_stale",
    "closed_at_ms": 1798499700000,
-   "terminal_at": "2026-12-30T23:34:52+08:00"
+   "terminal_at": "2026-12-30T23:36:42+08:00"
   },
   "evt-1781861f8b21eec65636cc4f55290104634f59e683a739708df0968a29c77bf4": {
    "ltf_preentry_snapshot": {
@@ -21948,8 +21972,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.33968030888030887,
-     "deviation_frac": 0.14000000000000215,
-     "price": 0.3366,
+     "deviation_frac": -0.10864000000000068,
+     "price": 0.3348,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -22008,7 +22032,8 @@
    "retest_success_open": true,
    "t85_start_episodes": [
     "1",
-    "2"
+    "2",
+    "3"
    ],
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|once",
@@ -22023,7 +22048,8 @@
     "ltf_wick_pierce_reclaim|1798641600000",
     "ltf_wick_pierce_reclaim|1798641900000",
     "ltf_single_close_beyond_reclaim|1798643400000",
-    "ltf_wick_pierce_reclaim|1798643700000"
+    "ltf_wick_pierce_reclaim|1798643700000",
+    "ltf_single_close_beyond_reclaim|1798644600000"
    ],
    "t90_reclaim_warn_state": {
     "last_bar_ms": 1798640700000,
@@ -22165,7 +22191,7 @@
     "bars_evaluated": 2,
     "status": "ok",
     "first_recorded_bj": "2026-12-30 21:03",
-    "updated_bj": "2026-12-30 23:34"
+    "updated_bj": "2026-12-30 23:35"
    },
    "valid_break_confirmed": true,
    "valid_break_confirm_ms": 1798642800000,
@@ -22276,8 +22302,8 @@
       "fib10"
      ],
      "rr_ceiling": 0.04528375,
-     "deviation_frac": -0.02457466918713851,
-     "price": 0.04512,
+     "deviation_frac": -0.2230623818525403,
+     "price": 0.04497,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -22348,7 +22374,9 @@
    },
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|once",
-    "htf_close_beyond_reclaim_line|1798642800000"
+    "htf_close_beyond_reclaim_line|1798642800000",
+    "ltf_two_close_reclaim_confirm|once",
+    "ltf_two_close_reclaim_confirm|1798644600000"
    ],
    "t85_ltf_reclaim_emitted": true,
    "ltf_neck_reclaim_confirmed": true,
@@ -36132,6 +36160,18 @@
    "key": "stage|stage_reclaim_early_exit|a813665ed798f84b4ca353eb",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "ihs-long|okx|GRASS-USDT-SWAP|15m|long|1798603200000|1798632000000|1798626600000|stage_ltf_neck_retest_start|1798644600000": {
+   "at": "2026-12-30T23:35:54+08:00",
+   "key": "stage|stage_ltf_neck_retest_start|f3afbf7a895277be30a5f8a2",
+   "kind": "stage_ltf_neck_retest_start",
+   "push": true
+  },
+  "ihs-long|binance|HBARUSDT|15m|long|755|1798629300000|1798612200000|stage_reclaim_early_exit|1798644600000": {
+   "at": "2026-12-30T23:35:54+08:00",
+   "key": "stage|stage_reclaim_early_exit|8d14e6f793802b66ebdde74e",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -37483,6 +37523,34 @@
     "cluster_wind": "大盘方向未明",
     "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.04506）越过站回线（0.04514），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.04506）越过站回线（0.04514），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\nbinance HBARUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.04506）越过站回线（0.04514），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.044411）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n三点扩展参考：ext 1.0 0.0455 / 1.618 0.046106（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.045958\n形态主止盈：TP1(1.0H) 0.046156 / TP2(1.5H) 0.046651\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.31（入场参考 0.045167（官方入场）→ 官方 TP1 0.046156，官方止损 0.044411）\n同批相关簇（本批 2 个同向山寨：GRASS、HBAR） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798643860730
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "GRASS-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：GRASS、HBAR） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "GRASS",
+     "HBAR"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：小周期已开始回攻颈线，正在观察是回攻成功还是失败，暂不加仓。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：回攻颈线\n入场提示：暂不加仓\n当前：正在观察是回攻成功还是失败，暂不加仓\nokx GRASS-USDT-SWAP 15m 倒头肩做多 · 小周期（5m）已开始回攻颈线：5m 12-30 23:30 最低 0.3348 触及/进入颈线区（外延颈 0.3355）。正在观察是回攻成功还是失败，暂不加仓。 量能佐证：当前小周期量能为右肩均量 0.76 倍。只通知不下单。\n三点扩展参考：ext 1.0 0.3429567568 / 1.618 0.3506567568（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.347254\n形态主止盈：TP1(1.0H) 0.349889 / TP2(1.5H) 0.356478\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n四价位参考：入场价 官方 0.336711 / 当前参考 0.3366｜离场价 失效离场参考 右肩防线 0.3306 / 官方止损 0.329471｜止损价 0.329471（官方止损，不拆止损）｜止盈价 TP1 0.349889 / TP2 0.356478\n小级别(5m)均线佐证：现价 0.3348｜EMA5 0.335811 / EMA10 0.336128 / BB20中轨 0.336835（位于均线下方（回踩/反攻承压测试中），仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.82（入场参考 0.336711（官方入场）→ 官方 TP1 0.349889，官方止损 0.329471）\n同批相关簇（本批 2 个同向山寨：GRASS、HBAR） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798645009233
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "HBARUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 2 个同向山寨：GRASS、HBAR） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "GRASS",
+     "HBAR"
+    ],
+    "cluster_wind": "大盘方向未明",
+    "text": "概要：建议离场，小周期连收2根越过站回线（0.0451367857143）且满足反推过半（已推进 54%≥50%）且站稳EMA20外侧（EMA20=0.0452378361839）、RSI=39.4，建议果断减仓≥50%或全平。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（0.0451367857143）且满足反推过半（已推进 54%≥50%）且站稳EMA20外侧（EMA20=0.0452378361839）、RSI=39.4，建议果断减仓≥50%或全平\nbinance HBARUSDT 15m 倒头肩做多 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（0.0451367857143）且满足反推过半（已推进 54%≥50%）且站稳EMA20外侧（EMA20=0.0452378361839）、RSI=39.4，建议果断减仓≥50%或全平。 量化辅证：反攻量比 0.59×；RSI14=39.4（破50轴）；MACD柱反向扩张。严禁撤移交易所预挂官方止损（0.044411），只通知不下单。\n三点扩展参考：ext 1.0 0.0455 / 1.618 0.046106（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.045958\n形态主止盈：TP1(1.0H) 0.046156 / TP2(1.5H) 0.046651\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.31（入场参考 0.045167（官方入场）→ 官方 TP1 0.046156，官方止损 0.044411）\n同批相关簇（本批 2 个同向山寨：GRASS、HBAR） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798645009322
    }
   ],
   "recent_signals": [
@@ -37508,6 +37576,22 @@
     "side": "long",
     "tf": "15m",
     "ts_ms": 1798643700000,
+    "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "GRASS-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798644900000,
+    "kind": "stage_ltf_neck_retest_start"
+   },
+   {
+    "symbol": "HBARUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798644900000,
     "kind": "stage_reclaim_early_exit"
    }
   ]
@@ -38852,6 +38936,34 @@
    "cluster_wind": "大盘方向未明",
    "text": "概要：回攻颈线成功（继续跟踪），主周期收盘（0.04506）越过站回线（0.04514），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。\n阶段：回攻颈线成功（继续跟踪）\n入场提示：已入场减仓或离场；空仓保留跟踪右肩机会\n当前：主周期收盘（0.04506）越过站回线（0.04514），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩\nbinance HBARUSDT 15m 倒头肩做多 · 【回攻颈线成功·持仓避险提醒（不关票）】：主周期收盘（0.04506）越过站回线（0.04514），回攻颈线成功：已入场仓位建议减仓或全平离场避险，空仓继续紧盯回攻右肩。已入场仓位建议果断减仓或全平离场避险（禁加仓，严禁撤移交易所预挂官方止损 0.044411）；空仓/待回踩者不关单，继续紧盯后续回攻右肩及回攻右肩失败入场机会（仅破右肩/官方止损/到达TP1/超时效才终态关闭）。只通知不下单。\n三点扩展参考：ext 1.0 0.0455 / 1.618 0.046106（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.045958\n形态主止盈：TP1(1.0H) 0.046156 / TP2(1.5H) 0.046651\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.31（入场参考 0.045167（官方入场）→ 官方 TP1 0.046156，官方止损 0.044411）\n同批相关簇（本批 2 个同向山寨：GRASS、HBAR） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798643860730
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "GRASS-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：GRASS、HBAR） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "GRASS",
+    "HBAR"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：小周期已开始回攻颈线，正在观察是回攻成功还是失败，暂不加仓。\n100分评分：形态 —/100 · 量能 —/100 · RSI —/50 · MACD —/50\n阶段：回攻颈线\n入场提示：暂不加仓\n当前：正在观察是回攻成功还是失败，暂不加仓\nokx GRASS-USDT-SWAP 15m 倒头肩做多 · 小周期（5m）已开始回攻颈线：5m 12-30 23:30 最低 0.3348 触及/进入颈线区（外延颈 0.3355）。正在观察是回攻成功还是失败，暂不加仓。 量能佐证：当前小周期量能为右肩均量 0.76 倍。只通知不下单。\n三点扩展参考：ext 1.0 0.3429567568 / 1.618 0.3506567568（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.347254\n形态主止盈：TP1(1.0H) 0.349889 / TP2(1.5H) 0.356478\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n四价位参考：入场价 官方 0.336711 / 当前参考 0.3366｜离场价 失效离场参考 右肩防线 0.3306 / 官方止损 0.329471｜止损价 0.329471（官方止损，不拆止损）｜止盈价 TP1 0.349889 / TP2 0.356478\n小级别(5m)均线佐证：现价 0.3348｜EMA5 0.335811 / EMA10 0.336128 / BB20中轨 0.336835（位于均线下方（回踩/反攻承压测试中），仅作入场/加仓/止盈止损参考，不改官方硬门）\n盈亏比参考：盈亏比 1.82（入场参考 0.336711（官方入场）→ 官方 TP1 0.349889，官方止损 0.329471）\n同批相关簇（本批 2 个同向山寨：GRASS、HBAR） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798645009233
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "HBARUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 2 个同向山寨：GRASS、HBAR） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "GRASS",
+    "HBAR"
+   ],
+   "cluster_wind": "大盘方向未明",
+   "text": "概要：建议离场，小周期连收2根越过站回线（0.0451367857143）且满足反推过半（已推进 54%≥50%）且站稳EMA20外侧（EMA20=0.0452378361839）、RSI=39.4，建议果断减仓≥50%或全平。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（0.0451367857143）且满足反推过半（已推进 54%≥50%）且站稳EMA20外侧（EMA20=0.0452378361839）、RSI=39.4，建议果断减仓≥50%或全平\nbinance HBARUSDT 15m 倒头肩做多 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（0.0451367857143）且满足反推过半（已推进 54%≥50%）且站稳EMA20外侧（EMA20=0.0452378361839）、RSI=39.4，建议果断减仓≥50%或全平。 量化辅证：反攻量比 0.59×；RSI14=39.4（破50轴）；MACD柱反向扩张。严禁撤移交易所预挂官方止损（0.044411），只通知不下单。\n三点扩展参考：ext 1.0 0.0455 / 1.618 0.046106（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.045958\n形态主止盈：TP1(1.0H) 0.046156 / TP2(1.5H) 0.046651\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.31（入场参考 0.045167（官方入场）→ 官方 TP1 0.046156，官方止损 0.044411）\n同批相关簇（本批 2 个同向山寨：GRASS、HBAR） + 大盘方向未明｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798645009322
   }
  ],
  "display_review_recent_signals": [
@@ -38877,6 +38989,22 @@
    "side": "long",
    "tf": "15m",
    "ts_ms": 1798643700000,
+   "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "GRASS-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798644900000,
+   "kind": "stage_ltf_neck_retest_start"
+  },
+  {
+   "symbol": "HBARUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798644900000,
    "kind": "stage_reclaim_early_exit"
   }
  ],
