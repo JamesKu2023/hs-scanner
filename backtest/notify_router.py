@@ -1887,6 +1887,103 @@ def select_signal_room_cluster_leaders(
     return valid
 
 
+def _payload_rows_for_gate(payload: dict | None) -> list[dict]:
+    if not isinstance(payload, dict):
+        return []
+    rows = [payload]
+    rows.extend(s for s in _rows(payload) if isinstance(s, dict))
+    return rows
+
+
+def _flag_true(v) -> bool:
+    if isinstance(v, str):
+        return v.strip().lower() in ("1", "true", "yes", "y")
+    return v is True
+
+
+def is_stage_webhook_payload(payload: dict | None) -> bool:
+    """True for stage-tracking notices that can wake the Grok webhook."""
+    if not isinstance(payload, dict):
+        return False
+    kinds = {_kind_of(payload, s) for s in (_rows(payload) or [payload])}
+    kinds.discard("")
+    if not kinds:
+        kinds.add(str(payload.get("kind") or ""))
+    return any(k.startswith("stage_") or k == "neckline_retest_failure" for k in kinds)
+
+
+def payload_valid_break_confirmed(payload: dict | None) -> bool:
+    for row in _payload_rows_for_gate(payload):
+        if _flag_true(row.get("valid_break_confirmed")):
+            return True
+        if _flag_true(row.get("first_entry_hinted")) or _flag_true(row.get("left_recorded")):
+            return True
+    return False
+
+
+def payload_pending_valid_break_flag(payload: dict | None) -> bool:
+    for row in _payload_rows_for_gate(payload):
+        if _flag_true(row.get("pending_valid_break")):
+            return True
+        if str(row.get("delivery_status") or "").strip() == "pending_valid_break":
+            return True
+    return False
+
+
+def _source_event_id_of(payload: dict | None) -> str:
+    for row in _payload_rows_for_gate(payload):
+        eid = row.get("source_event_id")
+        if eid:
+            return str(eid)
+    return ""
+
+
+def lookup_ticket_awaiting_valid_break(payload: dict | None) -> bool | None:
+    """Best-effort stage-state lookup. None = unknown (fail-open)."""
+    eid = _source_event_id_of(payload)
+    if not eid:
+        return None
+    try:
+        import stage_tracking_followup as _STF
+        state = _STF._load_stage_state({"emitted": {}, "tickets": {}, "delivered_tickets": {}})
+        ts = (state.get("tickets") or {}).get(eid)
+        if isinstance(ts, dict):
+            return bool(_STF.ticket_awaiting_valid_break(ts))
+        snap = (state.get("delivered_tickets") or {}).get(eid)
+        if isinstance(snap, dict) and "pending_valid_break" in str(snap.get("source") or ""):
+            return True
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def payload_awaiting_valid_break(payload: dict | None) -> bool:
+    """True when a stage notice belongs to a ticket that has not confirmed valid break."""
+    if payload_valid_break_confirmed(payload):
+        return False
+    if payload_pending_valid_break_flag(payload):
+        return True
+    looked = lookup_ticket_awaiting_valid_break(payload)
+    return bool(looked)
+
+
+def pending_stage_blocks_grok(payload: dict | None) -> bool:
+    """Pending valid-break tickets must not wake Grok via stage webhooks.
+
+    Telegram routing is unchanged. Live-position / hang-order alerts stay eligible.
+    first_break_prep is not a stage webhook and is left to the existing silent-pool rule.
+    """
+    if not isinstance(payload, dict):
+        return False
+    rows = _rows(payload) or [payload]
+    sig0 = rows[0] if rows and isinstance(rows[0], dict) else payload
+    if is_in_position_alert(payload, sig0):
+        return False
+    if not is_stage_webhook_payload(payload):
+        return False
+    return payload_awaiting_valid_break(payload)
+
+
 def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, deduplicated: bool = False) -> dict:
     decision = _decide_channels_base(payload, env=env, log=log, deduplicated=deduplicated)
     if decision.get("blocked") or not decision.get("send_grok"):
@@ -1900,7 +1997,7 @@ def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, 
                 log(f"[notify-filter] skip err={type(_esf_e).__name__}")
         except Exception:  # noqa: BLE001
             pass
-        return decision
+        info = None
     if info:
         decision.update(
             send_grok=False,
@@ -1911,6 +2008,21 @@ def decide_channels(payload: dict | None, *, env: dict | None = None, log=None, 
             signal_room_filter=info,
         )
         _ESF.log_filtered(info, decision, log=log)
+        return decision
+    if decision.get("send_grok") and pending_stage_blocks_grok(payload):
+        decision.update(
+            send_grok=False,
+            signal_room_eligible=False,
+            reason="pending_valid_break",
+        )
+        try:
+            if log:
+                log(
+                    f"[notify-route] grok suppressed pending_valid_break "
+                    f"kind={decision.get('kind') or '-'} telegram unchanged"
+                )
+        except Exception:  # noqa: BLE001
+            pass
     return decision
 
 
