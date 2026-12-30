@@ -46,7 +46,7 @@ def load_baseline_trades(path: Path | str) -> list[dict[str, Any]]:
 
 
 def _trade_key(symbol: str, entry_time_ms: float | None, side: str) -> tuple[str, int, str]:
-    return (symbol, int(entry_time_ms or 0), side)
+    return (str(symbol).strip().upper(), int(entry_time_ms or 0), str(side).strip().upper())
 
 
 def reconcile_baseline(
@@ -95,7 +95,7 @@ def reconcile_baseline(
             }
             break
         reasons = []
-        if str(left["symbol"]) != str(right.get("symbol") or ""):
+        if str(left["symbol"]).strip().upper() != str(right.get("symbol") or "").strip().upper():
             reasons.append("symbol")
         if right.get("entry_time_ms") is not None and int(left["entry_time_ms"]) != int(right["entry_time_ms"]):
             reasons.append("entry_time_ms")

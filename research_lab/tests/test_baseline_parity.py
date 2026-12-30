@@ -214,6 +214,30 @@ def test_reconcile_matches_regardless_of_row_order(tmp_path) -> None:
     assert from_csv["matched"] is True
 
 
+def test_reconcile_pairs_mixed_case_side_and_symbol() -> None:
+    bars = constant_bars(10, START, "4h", 100.0)
+    sig = short_signal("AAAUSDT", 3, bars[3], stop=110.0, tp1_r=None, trail_donchian_n=None, cooldown_bars=0)
+    market = market_from_bars({"AAAUSDT": bars})
+    result = run_backtest(market, [(ScriptedStrategy("s", [sig]), {})], RiskConfig())
+    assert result.trades
+    tr = result.trades[0]
+    assert tr.side == "short"
+    baseline = [
+        {
+            "symbol": tr.symbol.lower(),
+            "side": "SHORT",
+            "entry_time_ms": tr.entry_time_ms,
+            "exit_time_ms": tr.exit_time_ms,
+            "net_r": tr.net_r,
+            "net_pnl_u": tr.net_pnl_u,
+        }
+    ]
+    matched = reconcile_baseline(result, baseline, baseline_final_equity=result.final_equity)
+    assert matched["matched"] is True
+    assert matched["first_diff"] is None
+    assert matched["baseline_trade_count_diff"] == 0
+
+
 def test_v51_baseline_12_symbols() -> None:
     assert V51_BASELINE_12_SYMBOLS == (
         "AAVEUSDT",
