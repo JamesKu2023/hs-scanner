@@ -61,6 +61,7 @@ def _result_from_trades(trades: list[Trade], init: float = 10_000.0) -> Backtest
         total_fees_u=sum(t.fees_u for t in trades),
         total_funding_u=0.0,
         reconciliation_error_u=0.0,
+        internal_reconciliation_error_u=0.0,
         rejected=[],
         breaker_reasons=[],
         symbols=["AAAUSDT"],
@@ -106,6 +107,9 @@ def test_perturb_value_twenty_percent() -> None:
     assert perturb_value(10, 0.8) == 8
     assert abs(perturb_value(2.0, 1.2) - 2.4) < 1e-12
     assert abs(perturb_value(2.0, 0.8) - 1.6) < 1e-12
+    assert perturb_value(0, 0.8) == 0
+    assert perturb_value(0, 1.2) == 1
+    assert perturb_value(0, 0.8) >= 0
 
 
 def test_robustness_runner_flags_neighborhood() -> None:

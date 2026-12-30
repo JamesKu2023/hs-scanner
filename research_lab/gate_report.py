@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -14,6 +14,7 @@ from research_lab.portfolio import RiskConfig
 
 
 MS_PER_WEEK = 7 * 86_400_000
+BJ = timezone(timedelta(hours=8))
 
 
 @dataclass
@@ -43,7 +44,14 @@ def _max_drawdown_pct(curve: Sequence[Any], init_equity: float) -> float:
     return max_dd
 
 
-def compute_metrics(result: BacktestResult) -> dict[str, Any]:
+def _trade_year(trade: Any, year_tz: str) -> int:
+    if year_tz == "bj_entry":
+        return datetime.fromtimestamp(trade.entry_time_ms / 1000.0, tz=BJ).year
+    stamp = trade.exit_time_ms if trade.exit_time_ms is not None else trade.entry_time_ms
+    return datetime.fromtimestamp(stamp / 1000.0, tz=timezone.utc).year
+
+
+def compute_metrics(result: BacktestResult, year_tz: str = "utc_exit") -> dict[str, Any]:
     closed = [t for t in result.trades if t.exit_time_ms is not None]
     n = len(closed)
     wins = sum(1 for t in closed if t.net_pnl_u > 0)
@@ -62,14 +70,14 @@ def compute_metrics(result: BacktestResult) -> dict[str, Any]:
     trades_per_week = (n / weeks) if weeks > 0 else 0.0
     yearly: dict[str, float] = {"2024": 0.0, "2025": 0.0, "2026": 0.0}
     for t in closed:
-        year = str(datetime.fromtimestamp(t.exit_time_ms / 1000.0, tz=timezone.utc).year)
+        year = str(_trade_year(t, year_tz))
         yearly[year] = yearly.get(year, 0.0) + t.net_r
     total_return_pct = (
         (result.final_equity - result.init_equity) / result.init_equity * 100.0
         if result.init_equity
         else 0.0
     )
-    recon = result.reconciliation_error_u
+    recon = getattr(result, "internal_reconciliation_error_u", result.reconciliation_error_u)
     if abs(recon) < 1e-9:
         recon = 0.0
     return {
@@ -85,6 +93,8 @@ def compute_metrics(result: BacktestResult) -> dict[str, Any]:
         "total_fees_u": result.total_fees_u,
         "total_funding_u": result.total_funding_u,
         "reconciliation_error_u": recon,
+        "internal_reconciliation_error_u": recon,
+        "year_tz": year_tz,
         "init_equity": result.init_equity,
         "final_equity": result.final_equity,
         "rejected_count": len(result.rejected),
@@ -128,7 +138,7 @@ def judge_gates(metrics: Mapping[str, Any], cfg: GateConfig | None = None) -> di
         failures.append("net_r_ex_top2")
     if int(metrics.get("trades", 0)) < cfg.min_trades:
         failures.append("trades")
-    recon = float(metrics.get("reconciliation_error_u", 0.0))
+    recon = float(metrics.get("internal_reconciliation_error_u", metrics.get("reconciliation_error_u", 0.0)))
     if abs(recon) >= 1e-6:
         failures.append("reconciliation")
 
@@ -141,6 +151,7 @@ def judge_gates(metrics: Mapping[str, Any], cfg: GateConfig | None = None) -> di
         "max_drawdown_pct": metrics.get("max_drawdown_pct"),
         "net_r_ex_top2": metrics.get("net_r_ex_top2"),
         "trades": metrics.get("trades"),
+        "internal_reconciliation_error_u": recon,
         "reconciliation_error_u": recon,
     }}
 
@@ -162,7 +173,7 @@ def metrics_table_markdown(rows: Sequence[Mapping[str, Any]]) -> str:
         "net_r_2026",
         "total_fees_u",
         "total_funding_u",
-        "reconciliation_error_u",
+        "internal_reconciliation_error_u",
     ]
     lines = ["| " + " | ".join(headers) + " |", "| " + " | ".join("---" for _ in headers) + " |"]
     for row in rows:
@@ -184,7 +195,7 @@ def metrics_table_markdown(rows: Sequence[Mapping[str, Any]]) -> str:
             f"{float(yearly.get('2026', 0.0)):.4f}",
             f"{float(m.get('total_fees_u', 0.0)):.6f}",
             f"{float(m.get('total_funding_u', 0.0)):.6f}",
-            f"{float(m.get('reconciliation_error_u', 0.0)):.8f}",
+            f"{float(m.get('internal_reconciliation_error_u', m.get('reconciliation_error_u', 0.0))):.8f}",
         ]
         lines.append("| " + " | ".join(vals) + " |")
     return "\n".join(lines) + "\n"
@@ -208,10 +219,18 @@ def perturb_value(original: Any, factor: float) -> Any:
     if isinstance(original, int):
         perturbed = int(round(raw))
         if perturbed == original:
-            perturbed = original + (1 if factor > 1 else -1)
-        if isinstance(original, int) and original >= 1:
+            if original == 0:
+                # Keep a zero cooldown at 0 on the down shock; step to 1 on the up shock.
+                perturbed = 0 if factor < 1.0 else 1
+            else:
+                perturbed = original + (1 if factor > 1 else -1)
+        if original >= 0:
+            perturbed = max(0, perturbed)
+        elif original >= 1:
             perturbed = max(1, perturbed)
         return perturbed
+    if isinstance(original, float) and original >= 0:
+        return max(0.0, raw)
     return raw
 
 
@@ -289,7 +308,7 @@ def append_trials_csv(path: Path | str, rows: Sequence[Mapping[str, Any]]) -> No
         "net_r_2026",
         "total_fees_u",
         "total_funding_u",
-        "reconciliation_error_u",
+        "internal_reconciliation_error_u",
         "fragile",
     ]
     exists = path.is_file()
@@ -323,7 +342,9 @@ def append_trials_csv(path: Path | str, rows: Sequence[Mapping[str, Any]]) -> No
                     "net_r_2026": yearly.get("2026", ""),
                     "total_fees_u": m.get("total_fees_u", ""),
                     "total_funding_u": m.get("total_funding_u", ""),
-                    "reconciliation_error_u": m.get("reconciliation_error_u", ""),
+                    "internal_reconciliation_error_u": m.get(
+                        "internal_reconciliation_error_u", m.get("reconciliation_error_u", "")
+                    ),
                     "fragile": row.get("fragile", ""),
                 }
             )
@@ -349,15 +370,19 @@ def build_payload(
     result: BacktestResult,
     gate_cfg: GateConfig | None = None,
     robustness: Mapping[str, Any] | None = None,
+    year_tz: str = "utc_exit",
+    baseline_gate_cfg: GateConfig | None = None,
 ) -> dict[str, Any]:
-    metrics = compute_metrics(result)
+    metrics = compute_metrics(result, year_tz=year_tz)
     judged = judge_gates(metrics, gate_cfg)
-    return {
+    payload = {
         "label": label,
         "verdict": judged["verdict"],
         "failures": judged["failures"],
         "metrics": metrics,
         "gates": judged["gates"],
+        "year_tz": year_tz,
+        "internal_reconciliation_error_u": metrics["internal_reconciliation_error_u"],
         "strategies": result.strategies,
         "symbols": result.symbols,
         "tf": result.tf,
@@ -382,3 +407,10 @@ def build_payload(
             for t in result.trades
         ],
     }
+    if baseline_gate_cfg is not None:
+        base_metrics = compute_metrics(result, year_tz="bj_entry")
+        base_judge = judge_gates(base_metrics, baseline_gate_cfg)
+        payload["baseline_metrics"] = base_metrics
+        payload["baseline_verdict"] = base_judge["verdict"]
+        payload["baseline_failures"] = base_judge["failures"]
+    return payload

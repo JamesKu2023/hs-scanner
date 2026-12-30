@@ -50,9 +50,9 @@ def test_cli_end_to_end_synthetic(tmp_path: Path) -> None:
     assert "verdict" in md
     assert trials.is_file()
     text = trials.read_text(encoding="utf-8")
-    assert "reconciliation_error_u" in text
+    assert "internal_reconciliation_error_u" in text
     for payload in report["reports"]:
-        assert payload["metrics"]["reconciliation_error_u"] == 0.0
+        assert payload["metrics"]["internal_reconciliation_error_u"] == 0.0
         assert payload["verdict"] in {"PASS", "FAIL_GATE"}
 
 

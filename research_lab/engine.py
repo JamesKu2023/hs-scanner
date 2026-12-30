@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
+from datetime import datetime, timedelta, timezone
+
 from research_lab.costs import ENTRY_SLIP, MAKER_FEE, STOP_SLIP, TAKER_FEE
 from research_lab.data_loader import Bar, FundingEvent, MarketData, make_closed_1d_fn
 from research_lab.indicators import atr_wilder, btc_regime, ema_series
@@ -15,6 +17,8 @@ from research_lab.portfolio import (
     gate_new_entry,
     size_position,
 )
+
+BJ = timezone(timedelta(hours=8))
 from research_lab.strategies.base import SignalIntent
 
 
@@ -51,6 +55,7 @@ class Trade:
     cooldown_bars: int
     risk_u: float
     notional: float
+    open_risk_u: float = 0.0
     tp1_hit: bool = False
     moved_to_be: bool = False
     exit_time_ms: int | None = None
@@ -94,6 +99,7 @@ class BacktestResult:
     total_fees_u: float
     total_funding_u: float
     reconciliation_error_u: float
+    internal_reconciliation_error_u: float
     rejected: list[dict[str, Any]]
     breaker_reasons: list[str]
     symbols: list[str]
@@ -232,6 +238,16 @@ class Engine:
         total_fees = 0.0
         total_funding = 0.0
         last_close_ms: int | None = None
+        fund_idx: dict[str, int] = {sym: 0 for sym in symbols}
+        global_cb_until_bar = -1
+        month_key: tuple[int, int] | None = None
+        month_peak_eq = init_equity
+        baseline = self.risk.profile == "v51_baseline_12" or self.risk.funding_mode == "bar_close"
+
+        def sizing_equity(price_lookup: Callable[[str], float | None]) -> float:
+            if self.risk.equity_mode == "realized":
+                return cash
+            return mark_equity(price_lookup)
 
         def mark_equity(price_lookup: Callable[[str], float | None]) -> float:
             upnl = 0.0
@@ -260,6 +276,25 @@ class Engine:
             if until_ms > tr.funded_through_ms:
                 tr.funded_through_ms = until_ms
 
+        def apply_bar_close_funding(tr: Trade, bar: Bar) -> None:
+            """Baseline funding: ot < ft <= ct+1 and ft > entry_ot, marked at close."""
+            nonlocal cash, total_funding
+            events: Sequence[FundingEvent] = self.market.symbols[tr.symbol].funding
+            idx = fund_idx.get(tr.symbol, 0)
+            while idx < len(events) and events[idx].funding_time <= bar.open_time:
+                idx += 1
+            window_end = bar.close_time + 1
+            while idx < len(events) and events[idx].funding_time <= window_end:
+                ev = events[idx]
+                if ev.funding_time > tr.entry_time_ms and ev.funding_time > tr.funded_through_ms:
+                    cf = funding_cashflow(tr.side, tr.qty, bar.close, ev.funding_rate)
+                    cash += cf
+                    total_funding += cf
+                    tr.funding_u += cf
+                    tr.funded_through_ms = ev.funding_time
+                idx += 1
+            fund_idx[tr.symbol] = idx
+
         def close_qty(
             tr: Trade,
             qty: float,
@@ -269,7 +304,7 @@ class Engine:
             liquidity: str,
             bar_index: int | None = None,
         ) -> None:
-            nonlocal cash, total_fees
+            nonlocal cash, total_fees, global_cb_until_bar
             qty = min(qty, tr.qty)
             if qty <= 0:
                 return
@@ -292,15 +327,36 @@ class Engine:
                 tr.net_r = tr.net_pnl_u / tr.risk_u if tr.risk_u else 0.0
                 stop_out = reason in {"stop", "stop_gap"}
                 full_loss = (not tr.tp1_hit) and tr.net_pnl_u < 0
-                breaker.on_closed_trade(time_ms, full_loss, self.risk)
-                if stop_out and tr.cooldown_bars > 0 and bar_index is not None:
+                if self.risk.cb_mode != "bars":
+                    breaker.on_closed_trade(time_ms, full_loss, self.risk)
+                else:
+                    if full_loss:
+                        breaker.consecutive_full_losses += 1
+                        if breaker.consecutive_full_losses >= self.risk.consecutive_full_losses:
+                            if bar_index is not None:
+                                nxt = bar_index + self.risk.cb_bars
+                                if nxt > global_cb_until_bar:
+                                    global_cb_until_bar = nxt
+                            breaker.reasons.append(
+                                f"consecutive_full_losses_{breaker.consecutive_full_losses}"
+                            )
+                            breaker.consecutive_full_losses = 0
+                    else:
+                        breaker.consecutive_full_losses = 0
+                apply_cd = tr.cooldown_bars > 0 and bar_index is not None and (
+                    (self.risk.cooldown_on_full_loss and full_loss) or (stop_out and not self.risk.cooldown_on_full_loss)
+                )
+                if apply_cd:
                     cooldown_until[(tr.strategy, tr.symbol)] = bar_index + tr.cooldown_bars
+                    cooldown_until[("*", tr.symbol)] = bar_index + tr.cooldown_bars
                 if tr in open_trades:
                     open_trades.remove(tr)
 
         def process_open_trade(tr: Trade, bar: Bar, bar_index: int) -> None:
-            # Funding printed at this bar's open, after entry, while still in the trade.
-            apply_funding_until(tr, bar.open_time, bar.open)
+            if self.risk.funding_mode == "bar_close":
+                apply_bar_close_funding(tr, bar)
+            else:
+                apply_funding_until(tr, bar.open_time, bar.open)
 
             stop = tr.stop_price
             hit_stop = _bar_hits_stop(bar, tr.side, stop)
@@ -309,25 +365,28 @@ class Engine:
 
             # Conservative same-bar tie-breaker: stop-loss always wins.
             if hit_stop:
-                if _gap_through_stop(bar, tr.side, stop):
-                    fill_px = apply_stop_slip(bar.open, tr.side)
-                    reason = "stop_gap"
-                    exit_t = bar.open_time
+                if tr.side == "short":
+                    raw_px = max(bar.open, stop)
+                    fill_px = raw_px * (1.0 + STOP_SLIP)
                 else:
-                    fill_px = apply_stop_slip(stop, tr.side)
-                    if tr.moved_to_be:
-                        reason = "trail" if (tr.tp1_hit or tr.trail_mode == "atr") else "be_stop"
-                    else:
-                        reason = "stop"
-                    exit_t = bar.close_time
-                apply_funding_until(tr, exit_t, fill_px)
+                    raw_px = min(bar.open, stop)
+                    fill_px = raw_px * (1.0 - STOP_SLIP)
+                reason = "stop_gap" if _gap_through_stop(bar, tr.side, stop) else (
+                    "trail" if tr.moved_to_be and (tr.tp1_hit or tr.trail_mode == "atr") else (
+                        "be_stop" if tr.moved_to_be else "stop"
+                    )
+                )
+                exit_t = bar.open_time if reason == "stop_gap" and self.risk.funding_mode != "bar_close" else bar.close_time
+                if self.risk.funding_mode != "bar_close":
+                    apply_funding_until(tr, exit_t, fill_px)
                 close_qty(tr, tr.qty, fill_px, exit_t, reason, "taker", bar_index=bar_index)
                 return
 
             if hit_tp1 and tp1 is not None:
                 frac = min(max(tr.tp1_frac, 0.0), 1.0)
                 close_amt = tr.init_qty * frac if frac > 0 else 0.0
-                apply_funding_until(tr, bar.close_time, tp1)
+                if self.risk.funding_mode != "bar_close":
+                    apply_funding_until(tr, bar.close_time, tp1)
                 if close_amt > 0:
                     close_qty(tr, close_amt, tp1, bar.close_time, "tp1", "maker", bar_index=bar_index)
                 if tr.qty <= 0:
@@ -335,15 +394,18 @@ class Engine:
                 tr.tp1_hit = True
                 if tr.side == "short":
                     be = tr.entry_price * (1.0 - tr.be_buffer_pct)
-                    tr.stop_price = min(tr.stop_price, be)
+                    tr.stop_price = be if baseline else min(tr.stop_price, be)
                 else:
                     be = tr.entry_price * (1.0 + tr.be_buffer_pct)
-                    tr.stop_price = max(tr.stop_price, be)
+                    tr.stop_price = be if baseline else max(tr.stop_price, be)
                 tr.moved_to_be = True
+                if baseline:
+                    tr.open_risk_u = 0.0
                 # Same-bar reversal through the new BE stop after TP1.
                 if _bar_hits_stop(bar, tr.side, tr.stop_price):
                     fill_px = apply_stop_slip(tr.stop_price, tr.side)
-                    close_qty(tr, tr.qty, fill_px, bar.close_time, "be_stop", "taker", bar_index=bar_index)
+                    reason = "tp1_then_be_samebar" if baseline else "be_stop"
+                    close_qty(tr, tr.qty, fill_px, bar.close_time, reason, "taker", bar_index=bar_index)
                     return
 
             if tr.qty <= 0:
@@ -366,14 +428,17 @@ class Engine:
                             tr.moved_to_be = True
             elif tr.trail_donchian_n and tr.tp1_hit:
                 n = int(tr.trail_donchian_n)
-                if tr.side == "short":
+                if baseline and bar_index < 9:
+                    pass
+                elif tr.side == "short":
                     trail = _donchian_high(bars, bar_index, n)
                     tr.stop_price = min(tr.stop_price, trail)
                 else:
                     trail = _donchian_low(bars, bar_index, n)
                     tr.stop_price = max(tr.stop_price, trail)
 
-            apply_funding_until(tr, bar.close_time, bar.close)
+            if self.risk.funding_mode != "bar_close":
+                apply_funding_until(tr, bar.close_time, bar.close)
 
         signals_at: dict[tuple[str, int], list[SignalIntent]] = {}
         for mod, params in self.strategies:
@@ -414,10 +479,23 @@ class Engine:
                     )
                     continue
                 key_cd = (sig.strategy, sig.symbol)
-                if sig.bar_index <= cooldown_until.get(key_cd, -1):
+                if (
+                    sig.bar_index <= cooldown_until.get(key_cd, -1)
+                    or sig.bar_index <= cooldown_until.get(("*", sig.symbol), -1)
+                ):
                     rejected.append(
                         {
                             "reason": "cooldown",
+                            "symbol": sig.symbol,
+                            "strategy": sig.strategy,
+                            "bar": bar_index,
+                        }
+                    )
+                    continue
+                if self.risk.cb_mode == "bars" and bar_index < global_cb_until_bar:
+                    rejected.append(
+                        {
+                            "reason": "circuit_breaker",
                             "symbol": sig.symbol,
                             "strategy": sig.strategy,
                             "bar": bar_index,
@@ -428,11 +506,13 @@ class Engine:
                 stop = float(sig.stop_price)
                 if sig.side == "short" and stop <= entry:
                     rejected.append({"reason": "stop_wrong_side", "symbol": sig.symbol, "bar": bar_index})
+                    if self.risk.skip_entry_sets_cooldown:
+                        cooldown_until[("*", sig.symbol)] = bar_index + 12
                     continue
                 if sig.side == "long" and stop >= entry:
                     rejected.append({"reason": "stop_wrong_side", "symbol": sig.symbol, "bar": bar_index})
                     continue
-                equity_now = mark_equity(lambda s: current[s][1].open if s in current else None)
+                equity_now = sizing_equity(lambda s: current[s][1].open if s in current else None)
                 qty, notional, size_reason = size_position(
                     equity=equity_now, entry=entry, stop=stop, cfg=self.risk
                 )
@@ -445,7 +525,7 @@ class Engine:
                         strategy=t.strategy,
                         side=t.side,
                         unprotected=t.unprotected,
-                        open_risk_u=t.risk_u if t.unprotected else 0.0,
+                        open_risk_u=(t.open_risk_u if t.open_risk_u else t.risk_u) if t.unprotected else 0.0,
                         notional=t.remaining_notional,
                     )
                     for t in open_trades
@@ -506,6 +586,7 @@ class Engine:
                     trail_donchian_n=sig.trail_donchian_n,
                     cooldown_bars=sig.cooldown_bars,
                     risk_u=risk_u,
+                    open_risk_u=risk_u,
                     notional=notional,
                     fees_u=fee,
                     fills=[
@@ -542,7 +623,25 @@ class Engine:
                 return None
 
             equity = mark_equity(_close_px)
-            breaker.on_mark(close_ms, equity, self.risk)
+            if self.risk.cb_mode == "bars":
+                dt = datetime.fromtimestamp(close_ms / 1000.0, tz=BJ if self.risk.month_tz == "bj" else timezone.utc)
+                key = (dt.year, dt.month)
+                step = max((idx for idx, _ in current.values()), default=0)
+                if month_key != key:
+                    month_key = key
+                    month_peak_eq = equity
+                else:
+                    if equity > month_peak_eq:
+                        month_peak_eq = equity
+                    if (
+                        month_peak_eq > 0
+                        and (month_peak_eq - equity) / month_peak_eq >= self.risk.monthly_dd_pause_pct / 100.0
+                        and step >= global_cb_until_bar
+                    ):
+                        global_cb_until_bar = max(global_cb_until_bar, step + self.risk.cb_bars)
+                        breaker.reasons.append(f"monthly_dd_bar_{step}")
+            else:
+                breaker.on_mark(close_ms, equity, self.risk)
             curve.append(EquityPoint(time_ms=close_ms, equity=equity, cash=cash, unrealized=equity - cash))
 
             for sym, (bar_index, bar) in current.items():
@@ -553,9 +652,12 @@ class Engine:
         for tr in list(open_trades):
             bars = self.market.symbols[tr.symbol].bars
             last = bars[-1]
-            apply_funding_until(tr, last.close_time, last.close)
+            if self.risk.funding_mode == "bar_close":
+                apply_bar_close_funding(tr, last)
+            else:
+                apply_funding_until(tr, last.close_time, last.close)
             px = last.close * ((1.0 - ENTRY_SLIP) if tr.side == "long" else (1.0 + ENTRY_SLIP))
-            close_qty(tr, tr.qty, px, last.close_time, "eod_flatten", "taker", bar_index=len(bars) - 1)
+            close_qty(tr, tr.qty, px, last.close_time, "end_of_window" if baseline else "eod_flatten", "taker", bar_index=len(bars) - 1)
 
         final_equity = cash
         sum_net = sum(t.net_pnl_u for t in trades)
@@ -571,6 +673,7 @@ class Engine:
             total_fees_u=total_fees,
             total_funding_u=total_funding,
             reconciliation_error_u=recon,
+            internal_reconciliation_error_u=recon,
             rejected=rejected,
             breaker_reasons=list(breaker.reasons),
             symbols=symbols,

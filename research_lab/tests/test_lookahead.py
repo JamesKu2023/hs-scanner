@@ -24,9 +24,9 @@ def test_v51_future_bars_cannot_change_signal_at_i() -> None:
     daily_start = START - 90 * TF_MS["1d"]
     btc_daily = trending_daily(90, daily_start, 30000.0, 0.006)  # bull regime
     sym_daily = trending_daily(90, daily_start, 200.0, -0.006)  # bearish stack
-    bars = constant_bars(40, START, "4h", 100.0, width=0.15, vol=100.0)
-    # Build a compression breakdown at i=30.
-    i = 30
+    bars = constant_bars(80, START, "4h", 100.0, width=0.15, vol=100.0)
+    # Build a compression breakdown at i=60 (v5.1 warmup is 55).
+    i = 60
     # Keep box tight; breakdown close below prior 20 lows (~99.85).
     bars[i] = make_bar(bars[i].open_time, "4h", 99.95, 100.00, 99.60, 99.62, 220.0)
     closed_fn = make_closed_1d_fn(sym_daily)

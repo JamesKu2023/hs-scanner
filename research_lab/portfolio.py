@@ -27,6 +27,19 @@ class RiskConfig:
     mmr: float = DEFAULT_MMR
     liq_stop_headroom: float = LIQ_STOP_HEADROOM
     init_equity: float = 10_000.0
+    # Matching / reporting modes. Defaults preserve the new-strategy book.
+    profile: str = "default"
+    equity_mode: str = "mtm"  # mtm | realized
+    funding_mode: str = "strict"  # strict | bar_close
+    year_tz: str = "utc_exit"  # utc_exit | bj_entry
+    enforce_liquidation: bool = True
+    enforce_unprotected_cap: bool = True
+    cb_mode: str = "time"  # time | bars
+    cb_bars: int = 12
+    month_tz: str = "utc"  # utc | bj
+    cooldown_on_full_loss: bool = False
+    open_risk_add_risk_pct: bool = False
+    skip_entry_sets_cooldown: bool = False
 
 
 @dataclass
@@ -154,7 +167,7 @@ def size_position(
         notional = max_notional
         qty = notional / entry
     leverage = notional / equity if equity else 0.0
-    if not stop_inside_liquidation(entry, stop, "long" if stop < entry else "short", leverage, cfg.mmr, cfg.liq_stop_headroom):
+    if cfg.enforce_liquidation and not stop_inside_liquidation(entry, stop, "long" if stop < entry else "short", leverage, cfg.mmr, cfg.liq_stop_headroom):
         side = "long" if stop < entry else "short"
         max_lev = min(cfg.max_notional_mult, max_leverage_for_stop(entry, stop, side, cfg.mmr, cfg.liq_stop_headroom))
         capped_notional = equity * max_lev
@@ -195,11 +208,16 @@ def gate_new_entry(
     if len(positions) >= cfg.max_concurrent:
         return "max_concurrent"
     unprotected = [p for p in positions if p.unprotected]
-    if len(unprotected) >= cfg.max_unprotected_positions:
+    if cfg.enforce_unprotected_cap and len(unprotected) >= cfg.max_unprotected_positions:
         return "max_unprotected"
-    open_risk = sum(p.open_risk_u for p in unprotected) + proposed_risk_u
-    if equity > 0 and (open_risk / equity) > cfg.max_open_risk_pct + 1e-12:
-        # Allow the first unprotected trade even if risk_pct == max_open_risk_pct.
-        if unprotected:
+    if cfg.open_risk_add_risk_pct:
+        open_risk = sum(p.open_risk_u for p in unprotected) + equity * cfg.risk_pct
+        if equity > 0 and open_risk > equity * cfg.max_open_risk_pct + 1e-9:
             return "max_open_risk"
+    else:
+        open_risk = sum(p.open_risk_u for p in unprotected) + proposed_risk_u
+        if equity > 0 and (open_risk / equity) > cfg.max_open_risk_pct + 1e-12:
+            # Allow the first unprotected trade even if risk_pct == max_open_risk_pct.
+            if unprotected:
+                return "max_open_risk"
     return None

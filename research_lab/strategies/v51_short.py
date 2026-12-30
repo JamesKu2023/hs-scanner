@@ -29,6 +29,7 @@ DEFAULT_PARAMS: dict[str, Any] = {
     "cooldown_bars": 12,
     "ema_fast": 20,
     "ema_slow": 50,
+    "min_bar_index": 55,
 }
 
 
@@ -59,16 +60,20 @@ def generate_signals(
     breakdown_n = int(p["breakdown_n"])
     vol_sma_n = int(p["vol_sma_n"])
     atr_period = int(p["atr_period"])
-    warmup = max(box_n, breakdown_n, vol_sma_n, atr_period) + 1
-    if len(bars) < warmup:
+    min_bar = max(int(p.get("min_bar_index", 55)), box_n, breakdown_n, vol_sma_n, atr_period)
+    if len(bars) < min_bar + 1:
         return []
 
     atr = atr_wilder(bars, atr_period)
     signals: list[SignalIntent] = []
-    for i in range(warmup - 1, len(bars)):
+    n_bars = len(bars)
+    for i in range(min_bar, n_bars):
+        # Baseline only emits a signal when the next bar exists for entry.
+        if i + 1 >= n_bars:
+            continue
         bar = bars[i]
-        atr_i = atr[i]
-        if atr_i is None or atr_i <= 0:
+        atr_prev = atr[i - 1]
+        if atr_prev is None or atr_prev <= 0:
             continue
         close_time = int(bar.close_time)
         regime = btc_regime_fn(close_time)
@@ -78,12 +83,13 @@ def generate_signals(
         if not _daily_bearish(closed_1d, int(p["ema_fast"]), int(p["ema_slow"])):
             continue
 
-        box_slice_h = [float(bars[j].high) for j in range(i - box_n + 1, i + 1)]
-        box_slice_l = [float(bars[j].low) for j in range(i - box_n + 1, i + 1)]
+        # Box window excludes the signal bar: range(i - box_n, i).
+        box_slice_h = [float(bars[j].high) for j in range(i - box_n, i)]
+        box_slice_l = [float(bars[j].low) for j in range(i - box_n, i)]
         box_high = max(box_slice_h)
         box_low = min(box_slice_l)
         box12 = box_high - box_low
-        if box12 > float(p["box_atr_mult"]) * float(atr_i):
+        if box12 > float(p["box_atr_mult"]) * float(atr_prev):
             continue
 
         prior_low = min(float(bars[j].low) for j in range(i - breakdown_n, i))
@@ -105,7 +111,7 @@ def generate_signals(
         if sma_vol <= 0 or float(bar.volume) < float(p["vol_mult"]) * sma_vol:
             continue
 
-        stop = box_high + float(p["stop_atr_pad"]) * float(atr_i)
+        stop = box_high + float(p["stop_atr_pad"]) * float(atr_prev)
         signals.append(
             SignalIntent(
                 bar_index=i,
@@ -122,7 +128,7 @@ def generate_signals(
                 meta={
                     "regime": regime,
                     "box12": box12,
-                    "atr14": float(atr_i),
+                    "atr14": float(atr_prev),
                     "prior_low": prior_low,
                     "body_ratio": body_ratio,
                     "sma_vol": sma_vol,

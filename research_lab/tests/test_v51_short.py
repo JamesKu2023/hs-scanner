@@ -14,9 +14,9 @@ def _v51_setup():
     daily_start = START - 90 * TF_MS["1d"]
     btc_daily = trending_daily(90, daily_start, 30000.0, 0.006)
     sym_daily = trending_daily(90, daily_start, 200.0, -0.006)
-    bars = constant_bars(48, START, "4h", 100.0, width=0.15, vol=100.0)
-    i = 30
-    # Tight breakdown so box12 (which includes bar i) stays <= 3*ATR.
+    bars = constant_bars(80, START, "4h", 100.0, width=0.15, vol=100.0)
+    i = 60
+    # Tight breakdown; box window excludes the signal bar.
     bars[i] = make_bar(bars[i].open_time, "4h", 99.95, 100.00, 99.60, 99.62, 220.0)
     return bars, btc_daily, sym_daily, i
 
@@ -60,7 +60,7 @@ def test_v51_tp1_breakeven_and_donchian_trail() -> None:
     # Wide drop on entry bar to hit TP1. Stop is around 100.x so keep high below stop.
     # Keep the entry-bar high below the eventual BE stop so TP1 can print first.
     bars[entry_i] = make_bar(bars[entry_i].open_time, "4h", 99.62, 99.70, 99.40, 99.50, 150.0)
-    bars[entry_i + 1] = make_bar(bars[entry_i + 1].open_time, "4h", 99.40, 99.45, 90.0, 91.0, 150.0)
+    bars[entry_i + 1] = make_bar(bars[entry_i + 1].open_time, "4h", 98.80, 98.90, 90.0, 91.0, 150.0)
     px = 91.0
     for j in range(entry_i + 2, len(bars)):
         px -= 0.4

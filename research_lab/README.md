@@ -43,6 +43,10 @@ Useful flags:
 - `--append-trials-csv path.csv` appends one row per run
 - `--list-strategies` prints registered plugin names
 - `--risk-pct 0.025` matches the v5.1-SHORT benchmark risk budget
+- `--profile v51_baseline_12` switches to the original 12-coin matching book
+- `--equity-mode {mtm,realized}`, `--funding-mode {strict,bar_close}`, `--year-tz {utc_exit,bj_entry}`
+- `--max-unprotected`, `--max-open-risk-pct`
+- `--reconcile-baseline trades.csv` compares lab trades with an external baseline
 
 ## Strategies
 
