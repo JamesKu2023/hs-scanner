@@ -358,6 +358,155 @@ def test_first_break_prep_returns_false_on_http_failure_and_true_when_sent(monke
     assert SR._post_15m_first_break_prep([row]) is True
 
 
+def _git_init_repo(repo, remote):
+    import subprocess
+
+    subprocess.run(["git", "init", "--bare", "-b", "main", str(remote)], check=True, capture_output=True)
+    subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "t"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "commit.gpgsign", "false"], check=True)
+
+
+def _write_stage_watch_state(repo, *, stage, idem, ledger_lines):
+    stage_dir = repo / "state" / "stage_tracking"
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    (stage_dir / "stage_tracking_followup_state.json").write_text(json.dumps(stage), encoding="utf-8")
+    (repo / "state" / "notify_idempotency.json").write_text(json.dumps(idem), encoding="utf-8")
+    ledger = repo / "state" / "review_ledger.jsonl"
+    ledger.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in ledger_lines), encoding="utf-8")
+
+
+def test_review_ledger_jsonl_union_preserves_order_and_dedups():
+    import gha_stage_watch as GSW
+
+    remote = '{"notification_id":"n-remote","signal_id":"s1"}\n{"notification_id":"n-shared","signal_id":"s2"}\n'
+    local = '{"notification_id":"n-shared","signal_id":"s2"}\n{"notification_id":"n-local","signal_id":"s3"}\n'
+    merged = GSW.merge_review_ledger_jsonl(remote, local)
+    rows = [json.loads(ln) for ln in merged.splitlines() if ln.strip()]
+    assert [r["notification_id"] for r in rows] == ["n-remote", "n-shared", "n-local"]
+    assert GSW.state_files_changed("same", "same", "same", "same", "old", "new") is True
+    assert GSW.state_files_changed("same", "same", "same", "same", "same", "same") is False
+
+
+def test_commit_push_unions_review_ledger_across_concurrent_origin_append(tmp_path, monkeypatch):
+    import subprocess
+    import gha_stage_watch as GSW
+
+    repo = tmp_path / "repo"
+    remote = tmp_path / "remote.git"
+    other = tmp_path / "other"
+    _git_init_repo(repo, remote)
+    base_stage = {"tickets": {}, "emitted": {}}
+    base_idem = {"version": 1, "entries": {"shared": {"at_ms": 2_000_000_000_000, "key": "shared"}}}
+    base_ledger = [{"notification_id": "n-base", "signal_id": "s-base"}]
+    _write_stage_watch_state(repo, stage=base_stage, idem=base_idem, ledger_lines=base_ledger)
+    subprocess.run(["git", "-C", str(repo), "add", "state"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-m", "base state"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "branch", "-M", "main"], check=True)
+    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", str(remote)], check=True)
+    subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "main"], check=True, capture_output=True)
+
+    subprocess.run(["git", "clone", "-b", "main", str(remote), str(other)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(other), "config", "user.name", "scan"], check=True)
+    subprocess.run(["git", "-C", str(other), "config", "user.email", "scan@example.com"], check=True)
+    subprocess.run(["git", "-C", str(other), "config", "commit.gpgsign", "false"], check=True)
+    other_ledger = other / "state" / "review_ledger.jsonl"
+    other_ledger.write_text(
+        other_ledger.read_text(encoding="utf-8")
+        + json.dumps({"notification_id": "n-remote", "signal_id": "s-remote"}, ensure_ascii=False)
+        + "\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(other), "add", "state/review_ledger.jsonl"], check=True)
+    subprocess.run(["git", "-C", str(other), "commit", "-m", "scan-chain ledger"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(other), "push", "origin", "HEAD:main"], check=True, capture_output=True)
+
+    local_stage = {"tickets": {"t-local": {"closed": False}}, "emitted": {"k-local": {"at": 1}}}
+    local_idem = {
+        "version": 1,
+        "entries": {
+            "shared": {"at_ms": 2_000_000_000_000, "key": "shared"},
+            "local-only": {"at_ms": 2_000_000_000_000, "key": "local-only"},
+        },
+    }
+    _write_stage_watch_state(
+        repo,
+        stage=local_stage,
+        idem=local_idem,
+        ledger_lines=base_ledger + [{"notification_id": "n-local", "signal_id": "s-local"}],
+    )
+    monkeypatch.setattr(GSW, "ROOT", repo)
+    monkeypatch.setattr(GSW.time, "sleep", lambda _s: None)
+    assert GSW.git_commit_and_push_state("main") is True
+    subprocess.run(["git", "-C", str(repo), "fetch", "-q", "origin", "main"], check=True, capture_output=True)
+
+    pushed = subprocess.run(
+        ["git", "-C", str(repo), "show", "origin/main:state/review_ledger.jsonl"],
+        check=True, capture_output=True, text=True,
+    )
+    ids = [json.loads(ln)["notification_id"] for ln in pushed.stdout.splitlines() if ln.strip()]
+    assert ids.count("n-base") == 1
+    assert ids.count("n-local") == 1
+    assert ids.count("n-remote") == 1
+    assert set(ids) == {"n-base", "n-local", "n-remote"}
+    pushed_idem = json.loads(
+        subprocess.run(
+            ["git", "-C", str(repo), "show", "origin/main:state/notify_idempotency.json"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+    )
+    assert "local-only" in pushed_idem["entries"]
+    status = subprocess.run(
+        ["git", "-C", str(repo), "status", "--short", "--untracked-files=no"],
+        check=True, capture_output=True, text=True,
+    )
+    assert status.stdout.strip() == ""
+
+
+def test_commit_push_rejects_disallowed_staged_paths(tmp_path, monkeypatch):
+    import subprocess
+    import gha_stage_watch as GSW
+
+    repo = tmp_path / "repo"
+    remote = tmp_path / "remote.git"
+    _git_init_repo(repo, remote)
+    _write_stage_watch_state(
+        repo,
+        stage={"tickets": {}, "emitted": {}},
+        idem={"version": 1, "entries": {}},
+        ledger_lines=[{"notification_id": "n-base", "signal_id": "s-base"}],
+    )
+    subprocess.run(["git", "-C", str(repo), "add", "state"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-m", "base state"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "branch", "-M", "main"], check=True)
+    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", str(remote)], check=True)
+    subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "main"], check=True, capture_output=True)
+
+    (repo / "state" / "review_ledger.jsonl").write_text(
+        (repo / "state" / "review_ledger.jsonl").read_text(encoding="utf-8")
+        + json.dumps({"notification_id": "n-local", "signal_id": "s-local"})
+        + "\n",
+        encoding="utf-8",
+    )
+    secret = repo / "state" / "webhook_secret.env"
+    secret.write_text("HS_WEBHOOK_KEY=should-not-commit\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "-f", "state/webhook_secret.env"], check=True)
+    monkeypatch.setattr(GSW, "ROOT", repo)
+    monkeypatch.setattr(GSW.time, "sleep", lambda _s: None)
+    assert GSW.git_commit_and_push_state("main") is False
+    head_files = subprocess.run(
+        ["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "HEAD"],
+        check=True, capture_output=True, text=True,
+    ).stdout.splitlines()
+    assert "state/webhook_secret.env" not in head_files
+    remote_head = subprocess.run(
+        ["git", "-C", str(remote), "ls-tree", "-r", "--name-only", "main"],
+        check=True, capture_output=True, text=True,
+    ).stdout.splitlines()
+    assert "state/webhook_secret.env" not in remote_head
+
+
 def test_fetch_okx_5m_does_not_raise_unsupported(monkeypatch):
     calls = []
 
