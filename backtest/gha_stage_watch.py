@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -37,6 +38,9 @@ MAPPED_FILES = [
 READONLY_AUX_FILES: list[tuple[str, str]] = []
 STATE_REL = "state/stage_tracking/stage_tracking_followup_state.json"
 IDEM_REL = "state/notify_idempotency.json"
+LEDGER_REL = "state/review_ledger.jsonl"
+ALLOWED_STATE_PATHS = ("state/stage_tracking/", "state/notify_idempotency.json", "state/review_ledger.jsonl")
+DISALLOWED_PATH_MARKERS = ("webhook", "secret", ".env", "sqlite", "box_push", "notify_runtime")
 
 
 def log(msg: str) -> None:
@@ -107,6 +111,102 @@ def git_pull_latest_state(branch: str = "main") -> None:
     ):
         _git("checkout", f"origin/{branch}", "--", rel)
     _merge_remote_idempotency(branch)
+    _merge_remote_review_ledger(branch)
+
+
+def _jsonl_lines(text: str) -> list[str]:
+    return [ln for ln in (text or "").splitlines() if ln.strip()]
+
+
+def _review_ledger_canonical_key(line: str) -> str | None:
+    """review_ledger.py has no merge helper; notification_id is the delivery identity when present."""
+    try:
+        obj = json.loads(line)
+    except Exception:  # noqa: BLE001
+        return None
+    if isinstance(obj, dict) and obj.get("notification_id"):
+        return f"nid:{obj.get('notification_id')}"
+    return None
+
+
+def merge_review_ledger_jsonl(base_text: str, extra_text: str) -> str:
+    """Union JSONL receipts: keep base order, append unseen extra lines, drop exact/canonical duplicates."""
+    seen_lines: set[str] = set()
+    seen_keys: set[str] = set()
+    out: list[str] = []
+    for blob in (base_text, extra_text):
+        for ln in _jsonl_lines(blob):
+            if ln in seen_lines:
+                continue
+            key = _review_ledger_canonical_key(ln)
+            if key and key in seen_keys:
+                continue
+            seen_lines.add(ln)
+            if key:
+                seen_keys.add(key)
+            out.append(ln)
+    return ("\n".join(out) + "\n") if out else ""
+
+
+def _write_review_ledger(text: str) -> None:
+    local_p = ROOT / LEDGER_REL
+    local_p.parent.mkdir(parents=True, exist_ok=True)
+    local_p.write_text(text, encoding="utf-8")
+
+
+def _merge_remote_review_ledger(branch: str) -> None:
+    """Union local review_ledger.jsonl with origin so scan-chain and fast-watch cannot drop receipts."""
+    local_p = ROOT / LEDGER_REL
+    res = _git("show", f"origin/{branch}:{LEDGER_REL}")
+    remote_text = res.stdout if res.returncode == 0 else ""
+    local_text = local_p.read_text(encoding="utf-8") if local_p.exists() else ""
+    if not remote_text.strip() and not local_text.strip():
+        return
+    merged = merge_review_ledger_jsonl(remote_text, local_text)
+    current = local_text if local_text.endswith("\n") or not local_text else local_text + "\n"
+    if merged != current:
+        _write_review_ledger(merged)
+
+
+def _remerge_review_ledger_after_rebase(branch: str, snapshot: str) -> None:
+    """Union the pre-rebase local JSONL with the post-rebase file and origin, then amend if needed."""
+    local_p = ROOT / LEDGER_REL
+    current = local_p.read_text(encoding="utf-8") if local_p.exists() else ""
+    merged = merge_review_ledger_jsonl(current, snapshot)
+    if merged != (current if current.endswith("\n") or not current else current + "\n"):
+        _write_review_ledger(merged)
+    _merge_remote_review_ledger(branch)
+    if local_p.exists() and _git("diff", "--quiet", "--", LEDGER_REL).returncode != 0:
+        _git("add", "--", LEDGER_REL)
+        _git("commit", "-q", "--amend", "--no-edit")
+
+
+def _state_path_allowed(path: str) -> bool:
+    if not path.startswith(ALLOWED_STATE_PATHS):
+        return False
+    low = path.lower()
+    return not any(bad in low for bad in DISALLOWED_PATH_MARKERS)
+
+
+def _status_short_paths(short_status: str) -> list[str]:
+    paths: list[str] = []
+    for line in (short_status or "").splitlines():
+        if len(line) < 4:
+            continue
+        rest = line[3:]
+        if " -> " in rest:
+            rest = rest.split(" -> ", 1)[1]
+        paths.append(rest.strip().strip('"'))
+    return paths
+
+
+def _log_unexpected_dirty_tracked() -> None:
+    """Refuse to hide unexpected dirt: log it, never commit secrets/sqlite/notify_runtime."""
+    st = _git("status", "--short", "--untracked-files=no")
+    unexpected = [p for p in _status_short_paths(st.stdout) if p and not _state_path_allowed(p)]
+    if unexpected:
+        log("unexpected dirty tracked files before git pull --rebase; refusing to commit disallowed paths")
+        log((st.stdout or "").strip() or "(git status --short empty)")
 
 
 def _merge_remote_idempotency(branch: str) -> None:
@@ -151,27 +251,39 @@ def _remerge_idempotency_after_rebase(branch: str, snapshot: str) -> None:
         _git("commit", "-q", "--amend", "--no-edit")
 
 
-def state_files_changed(before_stage: str, after_stage: str, before_idem: str, after_idem: str) -> bool:
-    """True when stage state or the shared notify ledger changed this round."""
-    return before_stage != after_stage or before_idem != after_idem
+def state_files_changed(
+    before_stage: str,
+    after_stage: str,
+    before_idem: str,
+    after_idem: str,
+    before_ledger: str = "",
+    after_ledger: str = "",
+) -> bool:
+    """True when stage state, the shared notify ledger, or the review ledger changed this round."""
+    return (
+        before_stage != after_stage
+        or before_idem != after_idem
+        or before_ledger != after_ledger
+    )
 
 
 def git_commit_and_push_state(branch: str = "main") -> bool:
-    """Commit ONLY state/stage_tracking/ with merge_stage_state conflict protection and 3x rebase retry."""
+    """Commit stage_tracking, notify_idempotency, and review_ledger with merge protection and 3x rebase retry."""
     _git("config", "user.name", "hs-scanner-bot")
     _git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
     _git("fetch", "-q", "--no-tags", "origin", branch)
     _merge_with_remote_state(branch)
     _merge_remote_idempotency(branch)
-    _git("add", "--", "state/stage_tracking", "state/notify_idempotency.json")
+    _merge_remote_review_ledger(branch)
+    add_paths = ["state/stage_tracking", "state/notify_idempotency.json"]
+    if (ROOT / LEDGER_REL).exists():
+        add_paths.append(LEDGER_REL)
+    _git("add", "--", *add_paths)
     staged = _git("diff", "--cached", "--name-only").stdout.splitlines()
     if not staged:
         return True
-    allowed = ("state/stage_tracking/", "state/notify_idempotency.json")
     for p in staged:
-        if not p.startswith(allowed) or any(
-            bad in p.lower() for bad in ("webhook", "secret", ".env", "sqlite", "box_push", "notify_runtime")
-        ):
+        if not _state_path_allowed(p):
             log(f"refusing to commit unexpected path: {p}")
             _git("reset", "-q")
             return False
@@ -187,6 +299,11 @@ def git_commit_and_push_state(branch: str = "main") -> bool:
         idem_path = ROOT / IDEM_REL
         if idem_path.exists():
             idem_snapshot = idem_path.read_text(encoding="utf-8")
+        ledger_snapshot = ""
+        ledger_path = ROOT / LEDGER_REL
+        if ledger_path.exists():
+            ledger_snapshot = ledger_path.read_text(encoding="utf-8")
+        _log_unexpected_dirty_tracked()
         pr = _git("pull", "-q", "--rebase", "-X", "theirs", "origin", branch)
         if pr.returncode == 0:
             _merge_with_remote_state(branch)
@@ -194,6 +311,7 @@ def git_commit_and_push_state(branch: str = "main") -> bool:
                 _git("add", "--", STATE_REL)
                 _git("commit", "-q", "--amend", "--no-edit")
             _remerge_idempotency_after_rebase(branch, idem_snapshot)
+            _remerge_review_ledger_after_rebase(branch, ledger_snapshot)
             push = _git("push", "-q", "origin", f"HEAD:{branch}")
             if push.returncode == 0:
                 log(f"state pushed to origin/{branch} (attempt={attempt})")
@@ -273,6 +391,7 @@ def run_watch_loop(
             git_pull_latest_state(branch)
         before_hash = _file_sha256(state_path)
         before_idem = _file_sha256(ROOT / IDEM_REL)
+        before_ledger = _file_sha256(ROOT / LEDGER_REL)
         rep = run_watch(dry_run=dry_run)
         elapsed = time.monotonic() - t0
         n_new = len(rep.get("new_candidates") or [])
@@ -286,7 +405,10 @@ def run_watch_loop(
         )
         after_hash = _file_sha256(state_path)
         after_idem = _file_sha256(ROOT / IDEM_REL)
-        if git_sync and not dry_run and state_files_changed(before_hash, after_hash, before_idem, after_idem):
+        after_ledger = _file_sha256(ROOT / LEDGER_REL)
+        if git_sync and not dry_run and state_files_changed(
+            before_hash, after_hash, before_idem, after_idem, before_ledger, after_ledger
+        ):
             git_commit_and_push_state(branch)
 
         spent = time.monotonic() - start
