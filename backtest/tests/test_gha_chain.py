@@ -246,17 +246,108 @@ def test_heal_stop_does_not_dispatch_or_scan(tmp_path):
 
 
 def test_heal_does_not_scan_when_the_queue_cannot_be_listed(tmp_path):
-    fake = _Fake([(500, "unavailable")])
+    fake = _Fake([(500, "unavailable")] * CH.LIST_ATTEMPTS)
     env = _env(CHAIN_HEAL="1", GITHUB_OUTPUT=str(tmp_path / "out"))
-    assert CH.cmd_dispatch(fake, env=env, sleep=lambda _s: None) == 1
+    slept = []
+    assert CH.cmd_dispatch(fake, env=env, sleep=slept.append) == 1
+    assert slept == [1, 2, 4]
     assert [c for c in fake.calls if c[0] == "POST"] == []
     assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=0"
 
 
 def test_chain_run_still_scans_when_listing_runs_fails(tmp_path):
-    fake = _Fake([(500, "unavailable")])
+    fake = _Fake([(500, "unavailable")] * CH.LIST_ATTEMPTS)
     env = _env(GITHUB_OUTPUT=str(tmp_path / "out"))
-    assert CH.cmd_dispatch(fake, env=env, sleep=lambda _s: None) == 1
+    slept = []
+    assert CH.cmd_dispatch(fake, env=env, sleep=slept.append) == 1
+    assert slept == [1, 2, 4]
+    assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=1"
+
+
+class _NetFake:
+    """Like _Fake, but a response item may be an exception to raise."""
+
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def __call__(self, method, url, token, payload=None):
+        self.calls.append((method, url, token, payload))
+        item = self.responses.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+
+def test_list_runs_retries_urlerror_then_dispatches():
+    import urllib.error
+
+    empty = (200, json.dumps({"workflow_runs": []}))
+    fake = _NetFake(
+        [urllib.error.URLError("timed out"), TimeoutError("timed out")]
+        + [empty] * len(CH.ACTIVE_STATUSES)
+        + [(204, "")]
+    )
+    slept = []
+    assert CH.cmd_dispatch(fake, env=_env(), sleep=slept.append) == 0
+    assert slept == [1, 2]
+    gets = [c for c in fake.calls if c[0] == "GET"]
+    posts = [c for c in fake.calls if c[0] == "POST"]
+    assert len(gets) == 2 + len(CH.ACTIVE_STATUSES)
+    assert len(posts) == 1
+
+
+def test_list_runs_retries_timeout_then_dispatches():
+    empty = (200, json.dumps({"workflow_runs": []}))
+    fake = _NetFake(
+        [TimeoutError("timed out")]
+        + [empty] * len(CH.ACTIVE_STATUSES)
+        + [(204, "")]
+    )
+    slept = []
+    assert CH.cmd_dispatch(fake, env=_env(), sleep=slept.append) == 0
+    assert slept == [1]
+    assert len([c for c in fake.calls if c[0] == "POST"]) == 1
+
+
+def test_list_runs_retries_transient_http_then_dispatches():
+    empty = (200, json.dumps({"workflow_runs": []}))
+    fake = _Fake([(503, "unavailable"), (429, "rate limited")] + [empty] * len(CH.ACTIVE_STATUSES) + [(204, "")])
+    slept = []
+    assert CH.cmd_dispatch(fake, env=_env(), sleep=slept.append) == 0
+    assert slept == [1, 2]
+    assert len([c for c in fake.calls if c[0] == "POST"]) == 1
+
+
+def test_list_runs_exhausted_urlerror_writes_output_and_exits_1(tmp_path):
+    import urllib.error
+
+    fake = _NetFake([urllib.error.URLError("<urlopen error timed out>")] * CH.LIST_ATTEMPTS)
+    env = _env(GITHUB_OUTPUT=str(tmp_path / "out"))
+    slept = []
+    assert CH.cmd_dispatch(fake, env=env, sleep=slept.append) == 1
+    assert slept == [1, 2, 4]
+    assert [c for c in fake.calls if c[0] == "POST"] == []
+    assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=1"
+
+
+def test_heal_list_runs_exhausted_timeout_does_not_scan(tmp_path):
+    fake = _NetFake([TimeoutError("timed out")] * CH.LIST_ATTEMPTS)
+    env = _env(CHAIN_HEAL="1", GITHUB_OUTPUT=str(tmp_path / "out"))
+    slept = []
+    assert CH.cmd_dispatch(fake, env=env, sleep=slept.append) == 1
+    assert slept == [1, 2, 4]
+    assert [c for c in fake.calls if c[0] == "POST"] == []
+    assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=0"
+
+
+def test_cmd_dispatch_catches_uncaught_list_timeout_without_traceback(tmp_path, monkeypatch):
+    def boom(*_a, **_k):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(CH, "other_active_run_ids", boom)
+    env = _env(GITHUB_OUTPUT=str(tmp_path / "out"))
+    assert CH.cmd_dispatch(_Fake([]), env=env, sleep=lambda _s: None) == 1
     assert (tmp_path / "out").read_text(encoding="utf-8").strip() == "scan=1"
 
 

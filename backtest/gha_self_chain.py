@@ -35,6 +35,10 @@ API_VERSION = "2026-03-10"
 ACTIVE_STATUSES = ("queued", "pending", "waiting", "requested", "in_progress")
 STOP_AFTER_MARK = "[stop_after=1]"
 ROOT = Path(__file__).resolve().parent.parent
+# Bounded retries for GitHub Actions list-runs. Dispatch already retries POST.
+LIST_ATTEMPTS = 4
+LIST_RETRY_DELAY_SEC = 1
+TRANSIENT_HTTP = frozenset({429, 500, 502, 503, 504})
 
 
 def _as_sh(now: datetime) -> datetime:
@@ -191,8 +195,44 @@ def blocks_another_dispatch(run: dict) -> bool:
     return True
 
 
+def _transient_http(code: int) -> bool:
+    return int(code) in TRANSIENT_HTTP or 500 <= int(code) <= 599
+
+
+def _list_runs_with_retries(request, url: str, token: str, sleep) -> tuple[int, str]:
+    """GET one workflow-runs page, retrying timeouts and transient HTTP errors.
+
+    ``http_request`` lets URLError/TimeoutError/OSError escape. A single 30s
+    socket timeout on api.github.com used to crash dispatch before GITHUB_OUTPUT
+    was written, which broke the self-chain until the fallback cron recovered.
+    """
+    delay = LIST_RETRY_DELAY_SEC
+    last_error = ""
+    last_code, last_body = 0, ""
+    for attempt in range(1, LIST_ATTEMPTS + 1):
+        try:
+            code, body = request("GET", url, token, None)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+            print(f"[chain] list runs attempt {attempt} {last_error}", flush=True)
+            if attempt < LIST_ATTEMPTS:
+                sleep(delay)
+                delay *= 2
+                continue
+            raise RuntimeError(f"list runs failed after retries ({last_error})") from exc
+        last_code, last_body = int(code), str(body or "")
+        if last_code == 200 or not _transient_http(last_code):
+            return last_code, last_body
+        last_error = f"HTTP {last_code}: {last_body[:200]}"
+        print(f"[chain] list runs attempt {attempt} {last_error}", flush=True)
+        if attempt < LIST_ATTEMPTS:
+            sleep(delay)
+            delay *= 2
+    raise RuntimeError(f"list runs HTTP {last_code}: {last_body[:200]}")
+
+
 def other_active_run_ids(request, *, repo: str, token: str, workflow: str,
-                         run_id: str) -> list[int]:
+                         run_id: str, sleep=time.sleep) -> list[int]:
     """Chain runs already queued or running, excluding this one.
 
     A second dispatch while one successor is waiting would stack runs in the
@@ -203,7 +243,9 @@ def other_active_run_ids(request, *, repo: str, token: str, workflow: str,
     mine = int(run_id or 0)
     found: list[int] = []
     for status in ACTIVE_STATUSES:
-        code, body = request("GET", _runs_url(repo, workflow, status), token, None)
+        code, body = _list_runs_with_retries(
+            request, _runs_url(repo, workflow, status), token, sleep,
+        )
         if code != 200:
             raise RuntimeError(f"list runs HTTP {code}: {body[:200]}")
         try:
@@ -347,8 +389,10 @@ def cmd_dispatch(request=http_request, env: dict | None = None, sleep=time.sleep
         print(f"[chain] refusing repository {repo!r}", flush=True)
         return _finish(env, scan=not heal, code=1)
     try:
-        active = other_active_run_ids(request, repo=repo, token=token, workflow=workflow, run_id=run_id)
-    except RuntimeError as exc:
+        active = other_active_run_ids(
+            request, repo=repo, token=token, workflow=workflow, run_id=run_id, sleep=sleep,
+        )
+    except (RuntimeError, urllib.error.URLError, TimeoutError, OSError) as exc:
         # 404 here means the workflow file is not on the default branch yet.
         text = str(exc)
         if "HTTP 404" in text:
