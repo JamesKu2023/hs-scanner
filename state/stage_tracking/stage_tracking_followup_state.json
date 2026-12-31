@@ -11132,6 +11132,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_early_exit|ec12e98f6341662472ce825f": {
+   "at": "2026-12-31T10:24:33+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_early_exit_ec12e98f6341662472ce825f.json",
+   "kind": "stage_reclaim_early_exit",
+   "push": true,
+   "source_event_id": "evt-351c6776b2dda06e2bf57299735add14d2925eea9147b44b57cbe8215f4f8da1",
+   "notification_id": "notification-7e5e954cf93b6fab719bcbe10f92b6c2",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-31T10:25:23+08:00",
+   "wake_http_status": 200,
+   "wake_style": "bearer",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -14865,7 +14878,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-31T10:23:17+08:00"
+   "terminal_at": "2026-12-31T10:25:03+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -16638,7 +16651,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-31T10:23:17+08:00"
+   "terminal_at": "2026-12-31T10:25:03+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -16905,7 +16918,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-31T10:23:17+08:00"
+   "terminal_at": "2026-12-31T10:25:03+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -18530,7 +18543,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-31T10:23:17+08:00"
+   "terminal_at": "2026-12-31T10:25:03+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -18662,7 +18675,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-31T10:23:17+08:00"
+   "terminal_at": "2026-12-31T10:25:03+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -20116,7 +20129,7 @@
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "horizon_expired_stale",
    "closed_at_ms": 1798499700000,
-   "terminal_at": "2026-12-31T10:23:22+08:00"
+   "terminal_at": "2026-12-31T10:25:08+08:00"
   },
   "evt-1781861f8b21eec65636cc4f55290104634f59e683a739708df0968a29c77bf4": {
    "ltf_preentry_snapshot": {
@@ -23008,8 +23021,8 @@
       "fib10"
      ],
      "rr_ceiling": 0.1814,
-     "deviation_frac": -0.045454545454546885,
-     "price": 0.1797,
+     "deviation_frac": 0.0,
+     "price": 0.1799,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -23087,7 +23100,11 @@
    },
    "retest_started": true,
    "retest_start_bar_ms": 1798682400000,
-   "retest_start_bar": "12-31 10:00"
+   "retest_start_bar": "12-31 10:00",
+   "t90_reclaim_exit_keys": [
+    "ltf_two_close_reclaim_confirm|1798683600000",
+    "ltf_two_close_reclaim_confirm|once"
+   ]
   },
   "evt-ec0ca94153a7bf8520dd904de8d0cd89b48a68b05b02a64d96bf39c457253759": {
    "ltf_preentry_snapshot": {
@@ -23162,8 +23179,8 @@
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.06692491071428572,
-     "deviation_frac": 0.19290586630286694,
-     "price": 0.0668,
+     "deviation_frac": 0.246384720327424,
+     "price": 0.06687,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -23305,8 +23322,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.02151357142857143,
-     "deviation_frac": -0.20630372492836255,
-     "price": 0.02123,
+     "deviation_frac": -0.10601719197707017,
+     "price": 0.02128,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -37728,6 +37745,12 @@
    "key": "stage|stage_ltf_preentry_cancel|a8c6146f9887026ce8021eef",
    "kind": "stage_ltf_preentry_cancel",
    "push": true
+  },
+  "ihs-long|okx|JTO-USDT-SWAP|15m|long|1798659000000|1798676100000|1798672500000|stage_reclaim_early_exit|1798683600000": {
+   "at": "2026-12-31T10:24:33+08:00",
+   "key": "stage|stage_reclaim_early_exit|ec12e98f6341662472ce825f",
+   "kind": "stage_reclaim_early_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -39249,6 +39272,21 @@
     "cluster_wind": "顺大盘",
     "text": "概要：建议离场，小周期连收2根越过站回线（0.0665475）且满足反推过半（已推进 74%≥50%）且站稳EMA20外侧（EMA20=0.0669056968449）、RSI=37.9，建议果断减仓≥50%或全平。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（0.0665475）且满足反推过半（已推进 74%≥50%）且站稳EMA20外侧（EMA20=0.0669056968449）、RSI=37.9，建议果断减仓≥50%或全平\nokx ZRX-USDT-SWAP 15m 倒头肩做多 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（0.0665475）且满足反推过半（已推进 74%≥50%）且站稳EMA20外侧（EMA20=0.0669056968449）、RSI=37.9，建议果断减仓≥50%或全平。 量化辅证：反攻量比 0.32×；RSI14=37.9（破50轴）；MACD柱反向扩张。严禁撤移交易所预挂官方止损（0.065381），只通知不下单。\n三点扩展参考：ext 1.0 0.06735 / 1.618 0.068376（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.068113\n形态主止盈：TP1(1.0H) 0.068469 / TP2(1.5H) 0.069358\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.36（入场参考 0.06669（官方入场）→ 官方 TP1 0.068469，官方止损 0.065381）\n同批相关簇（本批 2 个同向山寨：ZRX、CHIP） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
     "at_ms": 1798682717338
+   },
+   {
+    "kind": "cluster_related",
+    "symbol": "JTO-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "cluster_line": "同批相关簇（本批 3 个同向山寨：ZRX、CHIP、JTO） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "cluster_coins": [
+     "ZRX",
+     "CHIP",
+     "JTO"
+    ],
+    "cluster_wind": "顺大盘",
+    "text": "概要：建议离场，小周期连收2根越过站回线（0.1799）且满足反推过半（已推进 57%≥50%）且站稳EMA20外侧（EMA20=0.181084321649）、RSI=42.6，建议果断减仓≥50%或全平。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（0.1799）且满足反推过半（已推进 57%≥50%）且站稳EMA20外侧（EMA20=0.181084321649）、RSI=42.6，建议果断减仓≥50%或全平\nokx JTO-USDT-SWAP 15m 倒头肩做多 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（0.1799）且满足反推过半（已推进 57%≥50%）且站稳EMA20外侧（EMA20=0.181084321649）、RSI=42.6，建议果断减仓≥50%或全平。 量化辅证：反攻量比 0.23×；RSI14=42.6（破50轴）。严禁撤移交易所预挂官方止损（0.1755），只通知不下单。\n三点扩展参考：ext 1.0 0.1837 / 1.618 0.188273（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.18582\n形态主止盈：TP1(1.0H) 0.1873 / TP2(1.5H) 0.191\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.68（入场参考 0.1799（官方入场）→ 官方 TP1 0.1873，官方止损 0.1755）\n同批相关簇（本批 3 个同向山寨：ZRX、CHIP、JTO） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+    "at_ms": 1798683915102
    }
   ],
   "recent_signals": [
@@ -39274,6 +39312,14 @@
     "side": "long",
     "tf": "15m",
     "ts_ms": 1798682700000,
+    "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "JTO-USDT-SWAP",
+    "exchange": "okx",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798683900000,
     "kind": "stage_reclaim_early_exit"
    }
   ]
@@ -40788,6 +40834,21 @@
    "cluster_wind": "顺大盘",
    "text": "概要：建议离场，小周期连收2根越过站回线（0.0665475）且满足反推过半（已推进 74%≥50%）且站稳EMA20外侧（EMA20=0.0669056968449）、RSI=37.9，建议果断减仓≥50%或全平。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（0.0665475）且满足反推过半（已推进 74%≥50%）且站稳EMA20外侧（EMA20=0.0669056968449）、RSI=37.9，建议果断减仓≥50%或全平\nokx ZRX-USDT-SWAP 15m 倒头肩做多 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（0.0665475）且满足反推过半（已推进 74%≥50%）且站稳EMA20外侧（EMA20=0.0669056968449）、RSI=37.9，建议果断减仓≥50%或全平。 量化辅证：反攻量比 0.32×；RSI14=37.9（破50轴）；MACD柱反向扩张。严禁撤移交易所预挂官方止损（0.065381），只通知不下单。\n三点扩展参考：ext 1.0 0.06735 / 1.618 0.068376（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.068113\n形态主止盈：TP1(1.0H) 0.068469 / TP2(1.5H) 0.069358\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.36（入场参考 0.06669（官方入场）→ 官方 TP1 0.068469，官方止损 0.065381）\n同批相关簇（本批 2 个同向山寨：ZRX、CHIP） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
    "at_ms": 1798682717338
+  },
+  {
+   "kind": "cluster_related",
+   "symbol": "JTO-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "cluster_line": "同批相关簇（本批 3 个同向山寨：ZRX、CHIP、JTO） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "cluster_coins": [
+    "ZRX",
+    "CHIP",
+    "JTO"
+   ],
+   "cluster_wind": "顺大盘",
+   "text": "概要：建议离场，小周期连收2根越过站回线（0.1799）且满足反推过半（已推进 57%≥50%）且站稳EMA20外侧（EMA20=0.181084321649）、RSI=42.6，建议果断减仓≥50%或全平。\n阶段：建议离场\n入场提示：禁加仓、按规则减仓或离场\n当前：小周期连收2根越过站回线（0.1799）且满足反推过半（已推进 57%≥50%）且站稳EMA20外侧（EMA20=0.181084321649）、RSI=42.6，建议果断减仓≥50%或全平\nokx JTO-USDT-SWAP 15m 倒头肩做多 · 【建议果断减仓≥50%或全平】：小周期连收2根越过站回线（0.1799）且满足反推过半（已推进 57%≥50%）且站稳EMA20外侧（EMA20=0.181084321649）、RSI=42.6，建议果断减仓≥50%或全平。 量化辅证：反攻量比 0.23×；RSI14=42.6（破50轴）。严禁撤移交易所预挂官方止损（0.1755），只通知不下单。\n三点扩展参考：ext 1.0 0.1837 / 1.618 0.188273（仅近端动能/预警参考，不拆主止盈）\n近端关键位：0.8H 0.18582\n形态主止盈：TP1(1.0H) 0.1873 / TP2(1.5H) 0.191\n仓位参考（双所账户总净值）：逆风黄牌 4% / 常规顺风 8% / 顶级共振 12%–15%\n盈亏比参考：盈亏比 1.68（入场参考 0.1799（官方入场）→ 官方 TP1 0.1873，官方止损 0.1755）\n同批相关簇（本批 3 个同向山寨：ZRX、CHIP、JTO） + 顺大盘｜方向 做多。逆风期同批相关簇全组最多只选 1 笔，封顶逆风黄牌 4%（双所账户总净值，减半档）。",
+   "at_ms": 1798683915102
   }
  ],
  "display_review_recent_signals": [
@@ -40813,6 +40874,14 @@
    "side": "long",
    "tf": "15m",
    "ts_ms": 1798682700000,
+   "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "JTO-USDT-SWAP",
+   "exchange": "okx",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798683900000,
    "kind": "stage_reclaim_early_exit"
   }
  ],
