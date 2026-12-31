@@ -11983,6 +11983,20 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|177be188b891f715b860cea9": {
+   "at": "2026-12-31T22:55:43+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_177be188b891f715b860cea9.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true,
+   "source_event_id": "evt-b5bc2d0abc69594de1bc7062de11cd57ca0fd010b61a740486263b4265101c6e",
+   "notification_id": "notification-1252ec4204d93552943f3f2990cd3b30",
+   "signal_room_filter_reason": "expired_no_position_followup_muted",
+   "wake_attempted": true,
+   "wake_attempt_at": "2026-12-31T22:56:27+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -15716,7 +15730,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-31T22:54:32+08:00"
+   "terminal_at": "2026-12-31T22:56:16+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -17489,7 +17503,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2026-12-31T22:54:32+08:00"
+   "terminal_at": "2026-12-31T22:56:16+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -17756,7 +17770,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2026-12-31T22:54:32+08:00"
+   "terminal_at": "2026-12-31T22:56:16+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -19381,7 +19395,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-31T22:54:32+08:00"
+   "terminal_at": "2026-12-31T22:56:16+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -19513,7 +19527,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2026-12-31T22:54:32+08:00"
+   "terminal_at": "2026-12-31T22:56:16+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -20973,7 +20987,7 @@
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "horizon_expired_stale",
    "closed_at_ms": 1798499700000,
-   "terminal_at": "2026-12-31T22:54:37+08:00"
+   "terminal_at": "2026-12-31T22:56:20+08:00"
   },
   "evt-1781861f8b21eec65636cc4f55290104634f59e683a739708df0968a29c77bf4": {
    "ltf_preentry_snapshot": {
@@ -25004,12 +25018,11 @@
      "forbid_chase": true,
      "reasons": [
       "fib10",
-      "rr_ceiling",
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.033306483516483514,
-     "deviation_frac": 0.6238639695104073,
-     "price": 0.03342,
+     "deviation_frac": 0.4371152154793345,
+     "price": 0.03314,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -25067,7 +25080,14 @@
    ],
    "fib_hit_1_0": true,
    "reached_fib10": true,
-   "reverse_relay_unlocked": true
+   "reverse_relay_unlocked": true,
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "no_more_entry": true,
+   "closed_at_ms": 1798728981565,
+   "terminal_at": "2026-12-31T22:56:22+08:00"
   }
  },
  "delivered_tickets": {
@@ -40094,6 +40114,12 @@
    "key": "stage|stage_high_vol_up_warn|db2b8c3e336012bb3b9367be",
    "kind": "stage_high_vol_up_warn",
    "push": true
+  },
+  "ihs-long|binance|JELLYJELLYUSDT|15m|long|1798708500000|1798720200000|1798719300000|stage_rs_reclaim_exit|1798728081565": {
+   "at": "2026-12-31T22:55:43+08:00",
+   "key": "stage|stage_rs_reclaim_exit|177be188b891f715b860cea9",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -41740,6 +41766,14 @@
     "tf": "15m",
     "ts_ms": 1798728300000,
     "kind": "stage_high_vol_up_warn"
+   },
+   {
+    "symbol": "JELLYJELLYUSDT",
+    "exchange": "binance",
+    "side": "long",
+    "tf": "15m",
+    "ts_ms": 1798728981565,
+    "kind": "stage_rs_reclaim_exit"
    }
   ]
  },
@@ -43378,6 +43412,14 @@
    "tf": "15m",
    "ts_ms": 1798728300000,
    "kind": "stage_high_vol_up_warn"
+  },
+  {
+   "symbol": "JELLYJELLYUSDT",
+   "exchange": "binance",
+   "side": "long",
+   "tf": "15m",
+   "ts_ms": 1798728981565,
+   "kind": "stage_rs_reclaim_exit"
   }
  ],
  "prebreak_watch_pool": {
