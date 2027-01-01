@@ -12216,6 +12216,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_rs_reclaim_exit|0f44a3e03369b86c9f1e1e8a": {
+   "at": "2027-01-01T21:35:45+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_rs_reclaim_exit_0f44a3e03369b86c9f1e1e8a.json",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true,
+   "source_event_id": "evt-75aeba36493086b92203059290d17f90c3202e4a2a3a85cbb2f9ceaab098a8ef",
+   "notification_id": "notification-375adb02bc747278bf5a3c8dd1191275",
+   "wake_attempted": true,
+   "wake_attempt_at": "2027-01-01T21:36:22+08:00",
+   "wake_http_status": 200,
+   "wake_style": "telegram",
+   "wake_status": "accepted_not_delivered"
   }
  },
  "tickets": {
@@ -15949,7 +15962,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2027-01-01T21:34:30+08:00"
+   "terminal_at": "2027-01-01T21:36:13+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -17722,7 +17735,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2027-01-01T21:34:30+08:00"
+   "terminal_at": "2027-01-01T21:36:13+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -17989,7 +18002,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2027-01-01T21:34:30+08:00"
+   "terminal_at": "2027-01-01T21:36:13+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -19614,7 +19627,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2027-01-01T21:34:30+08:00"
+   "terminal_at": "2027-01-01T21:36:13+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -19746,7 +19759,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2027-01-01T21:34:30+08:00"
+   "terminal_at": "2027-01-01T21:36:13+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -21210,7 +21223,7 @@
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "horizon_expired_stale",
    "closed_at_ms": 1798499700000,
-   "terminal_at": "2027-01-01T21:34:30+08:00"
+   "terminal_at": "2027-01-01T21:36:13+08:00"
   },
   "evt-1781861f8b21eec65636cc4f55290104634f59e683a739708df0968a29c77bf4": {
    "ltf_preentry_snapshot": {
@@ -25628,8 +25641,8 @@
      "forbid_chase": false,
      "reasons": [],
      "rr_ceiling": 0.015698928571428572,
-     "deviation_frac": -0.46768336964415663,
-     "price": 0.01645,
+     "deviation_frac": -0.7218591140159799,
+     "price": 0.0167,
      "side": "short"
     },
     "plan_b_yellow": true,
@@ -25715,7 +25728,14 @@
    "neck_reclaim_close_ms": 1798804800000,
    "rs_intrabar_pierce_bars": [
     "1798810200000"
-   ]
+   ],
+   "rs_reclaim_exit_emitted": true,
+   "closed": true,
+   "closed_reason": "rs_reclaim_failed",
+   "terminal_reason": "rs_reclaim_failed",
+   "no_more_entry": true,
+   "closed_at_ms": 1798810500000,
+   "terminal_at": "2027-01-01T21:36:15+08:00"
   },
   "evt-632d69f7f7aaba768f3fa7d805668d899dfd72308256ec46d3c5b6e7c66cc064": {
    "ltf_preentry_snapshot": {
@@ -25786,12 +25806,11 @@
     "no_chase": {
      "forbid_chase": true,
      "reasons": [
-      "rr_ceiling",
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.965725,
-     "deviation_frac": 0.3227383863080639,
-     "price": 0.967,
+     "deviation_frac": 0.18581907090464148,
+     "price": 0.965,
      "side": "long"
     },
     "plan_b_yellow": false,
@@ -25901,27 +25920,28 @@
     },
     "trigger": "htf_first_close",
     "trigger_ms": 1798810200000,
-    "window_open": true,
-    "cancel_reason": null,
+    "window_open": false,
+    "cancel_reason": "fib10",
     "forbid_chase": true,
     "no_chase": {
      "forbid_chase": true,
      "reasons": [
+      "fib10",
       "rr_ceiling",
       "deviation_gt_15pct"
      ],
      "rr_ceiling": 0.003628856203007519,
-     "deviation_frac": 0.5401741922059439,
-     "price": 0.003648,
+     "deviation_frac": 0.7457566659730739,
+     "price": 0.003661,
      "side": "long"
     },
     "plan_b_yellow": false,
     "plan_b_blocked": false,
-    "reached_fib10": false,
+    "reached_fib10": true,
     "param_mark": "未验证候选参数",
     "ltf_two_bar": false
    },
-   "ltf_preentry_window_open": true,
+   "ltf_preentry_window_open": false,
    "ltf_preentry_trigger": "htf_first_close",
    "ltf_preentry_trigger_ms": 1798810200000,
    "ltf_preentry_window_emitted": true,
@@ -25940,7 +25960,9 @@
      "locked": "22",
      "size": "97202"
     }
-   }
+   },
+   "ltf_preentry_cancelled": true,
+   "ltf_preentry_cancel_reason": "fib10"
   }
  },
  "delivered_tickets": {
@@ -41455,6 +41477,12 @@
    "key": "stage|stage_rs_intrabar_pierce_alert|246f750489667461b972ff9a",
    "kind": "stage_rs_intrabar_pierce_alert",
    "push": true
+  },
+  "binance|BANKUSDT|15m|short|1798772400000|1798797600000|1798794000000|stage_rs_reclaim_exit|1798809600000": {
+   "at": "2027-01-01T21:35:45+08:00",
+   "key": "stage|stage_rs_reclaim_exit|0f44a3e03369b86c9f1e1e8a",
+   "kind": "stage_rs_reclaim_exit",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -43117,6 +43145,14 @@
     "tf": "15m",
     "ts_ms": 1798810471596,
     "kind": "stage_rs_intrabar_pierce_alert"
+   },
+   {
+    "symbol": "BANKUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "15m",
+    "ts_ms": 1798810500000,
+    "kind": "stage_rs_reclaim_exit"
    }
   ]
  },
@@ -44771,6 +44807,14 @@
    "tf": "15m",
    "ts_ms": 1798810471596,
    "kind": "stage_rs_intrabar_pierce_alert"
+  },
+  {
+   "symbol": "BANKUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "tf": "15m",
+   "ts_ms": 1798810500000,
+   "kind": "stage_rs_reclaim_exit"
   }
  ],
  "prebreak_watch_pool": {
