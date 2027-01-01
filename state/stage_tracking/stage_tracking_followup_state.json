@@ -12125,6 +12125,19 @@
    "wake_http_status": 200,
    "wake_style": "telegram",
    "wake_status": "accepted_not_delivered"
+  },
+  "stage|stage_reclaim_warn_no_add|48e64b364ee7c8d769cbca73": {
+   "at": "2027-01-01T19:32:00+08:00",
+   "path": "/home/runner/work/hs-scanner/hs-scanner/backtest/notify_runtime/stage_tracking_candidates/stage_stage_reclaim_warn_no_add_48e64b364ee7c8d769cbca73.json",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true,
+   "source_event_id": "evt-75aeba36493086b92203059290d17f90c3202e4a2a3a85cbb2f9ceaab098a8ef",
+   "notification_id": "notification-241afc6d5016ea056e91389e8188bae3",
+   "wake_attempted": true,
+   "wake_attempt_at": "2027-01-01T19:32:36+08:00",
+   "wake_http_status": 0,
+   "wake_style": "idempotent_skip",
+   "wake_status": "idempotent_skip"
   }
  },
  "tickets": {
@@ -15858,7 +15871,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2027-01-01T19:30:51+08:00"
+   "terminal_at": "2027-01-01T19:32:30+08:00"
   },
   "evt-9d481c5c5a0c9fac2c38589a1a6ffed776b17dfb157c336696ac021facc82c7d": {
    "ltf_preentry_snapshot": {
@@ -17631,7 +17644,7 @@
     "htf_close_beyond_reclaim_line|1798335900000"
    ],
    "terminal_reason": "horizon_expired_stale",
-   "terminal_at": "2027-01-01T19:30:51+08:00"
+   "terminal_at": "2027-01-01T19:32:30+08:00"
   },
   "evt-7af5df1153c346dbbb180be96a7f7135be8bc7e28c80833d14b5d3e5214f5aee": {
    "ltf_preentry_snapshot": {
@@ -17898,7 +17911,7 @@
    "closed_reason": "invalidated_before_valid_break",
    "terminal_reason": "horizon_expired_stale",
    "no_more_entry": true,
-   "terminal_at": "2027-01-01T19:30:51+08:00"
+   "terminal_at": "2027-01-01T19:32:30+08:00"
   },
   "evt-7801846dff258922f9a0c816c6ba99c086d48255764e7a84d4891e75e2bb8b8a": {
    "ltf_preentry_snapshot": {
@@ -19523,7 +19536,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798406100000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2027-01-01T19:30:51+08:00"
+   "terminal_at": "2027-01-01T19:32:30+08:00"
   },
   "evt-e5b1b93812b1206204276f24fa8a7918eb9615b6e3487cbef85784c40a651f3d": {
    "ltf_preentry_snapshot": {
@@ -19655,7 +19668,7 @@
    "no_more_entry": true,
    "closed_at_ms": 1798411500000,
    "missed_fib10_notice_emitted": true,
-   "terminal_at": "2027-01-01T19:30:51+08:00"
+   "terminal_at": "2027-01-01T19:32:30+08:00"
   },
   "evt-aaa68344009e625f1c6f429f4af0bb6b4b6684357b56cd5031ac0bcb8ce701e8": {
    "ltf_preentry_snapshot": {
@@ -21115,7 +21128,7 @@
    "closed_reason": "rs_reclaim_failed",
    "terminal_reason": "horizon_expired_stale",
    "closed_at_ms": 1798499700000,
-   "terminal_at": "2027-01-01T19:30:56+08:00"
+   "terminal_at": "2027-01-01T19:32:35+08:00"
   },
   "evt-1781861f8b21eec65636cc4f55290104634f59e683a739708df0968a29c77bf4": {
    "ltf_preentry_snapshot": {
@@ -25595,7 +25608,17 @@
    "t90_reclaim_exit_keys": [
     "htf_close_beyond_reclaim_line|1798802100000",
     "htf_close_beyond_reclaim_line|once"
-   ]
+   ],
+   "t90_reclaim_warn_keys": [
+    "ltf_single_close_beyond_reclaim|1798802700000",
+    "ltf_single_close_beyond_reclaim|once"
+   ],
+   "t90_reclaim_warn_state": {
+    "last_bar_ms": 1798802700000,
+    "last_severity": 3,
+    "last_rule": "ltf_single_close_beyond_reclaim",
+    "last_vol_expand": true
+   }
   }
  },
  "delivered_tickets": {
@@ -40924,6 +40947,12 @@
    "key": "stage|stage_reclaim_early_exit|ff370edde0aad69ff764ac24",
    "kind": "stage_reclaim_early_exit",
    "push": true
+  },
+  "binance|BANKUSDT|15m|short|1798772400000|1798797600000|1798794000000|stage_reclaim_warn_no_add|1798802700000": {
+   "at": "2027-01-01T19:32:00+08:00",
+   "key": "stage|stage_reclaim_warn_no_add|48e64b364ee7c8d769cbca73",
+   "kind": "stage_reclaim_warn_no_add",
+   "push": true
   }
  },
  "twin_ticket_aliases": {
@@ -42586,6 +42615,14 @@
     "tf": "15m",
     "ts_ms": 1798803000000,
     "kind": "stage_reclaim_early_exit"
+   },
+   {
+    "symbol": "BANKUSDT",
+    "exchange": "binance",
+    "side": "short",
+    "tf": "15m",
+    "ts_ms": 1798803000000,
+    "kind": "stage_reclaim_warn_no_add"
    }
   ]
  },
@@ -44240,6 +44277,14 @@
    "tf": "15m",
    "ts_ms": 1798803000000,
    "kind": "stage_reclaim_early_exit"
+  },
+  {
+   "symbol": "BANKUSDT",
+   "exchange": "binance",
+   "side": "short",
+   "tf": "15m",
+   "ts_ms": 1798803000000,
+   "kind": "stage_reclaim_warn_no_add"
   }
  ],
  "prebreak_watch_pool": {
